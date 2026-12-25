@@ -53,7 +53,7 @@ def fallen(mesh, r, x, z, heading, length, width, tint):
         center = shift(center, across, width * sin(tau * u) * bend)
         span = width * (0.038 + sin(0.5 * tau * u) ** 0.8) * (1.18 - 0.48 * u)
         row = len(mesh.vertices)
-        left, right = (1 - 0.48 * r.random() ** 6 for _ in range(2))
+        left, right = (1 - 0.25 * r.random() ** 5 for _ in range(2))
         for side in (-left, -0.42, -0.041, 0, 0.041, 0.42, right):
             p = shift(center, across, side * span)
             p = shift(p, d, abs(side) * span * 0.46)
@@ -69,7 +69,9 @@ def fallen(mesh, r, x, z, heading, length, width, tint):
                 shade *= r.uniform(0.17, 0.91)
             elif side and r.random() < 0.06:
                 shade *= 0.12
-            mesh.vertex((px, h, pz), n, mul(c, shade))
+            # U follows the herringbone rows. V in (0, 1) distinguishes
+            # dry blades from plain soil, stems and living crown geometry.
+            mesh.vertex((px, h, pz), n, mul(c, shade), uv=(u, 0.5 + 0.49 * side))
         if i:
             mesh.surface(row - 7, 7)
 
@@ -131,26 +133,26 @@ def dress(mesh):
         (1.32, -17.69, 0.21, 2.56, 0.63, "744222"),
         (-1.40, -17.78, 3.43, 1.73, 0.42, "9d751d"),
         (2.07, -14.38, 1.28, 1.52, 0.36, "9c4820"),
-        (-4.23, 14.64, 0.39, 1.88, 0.49, "ce7125"),
-        (-2.17, 18.66, -1.37, 2.74, 0.65, "a65019"),
+        (-6.2, 15.0, 0.39, 1.88, 0.49, "ce7125"),
+        (-1.97, 18.87, -1.37, 2.74, 0.65, "a65019"),
         (2.47, 18.84, -0.53, 1.52, 0.34, "ca8732"),
-        (-2.13, 23.95, 1.78, 2.33, 0.58, "ce641c"),
-        (2.93, 24.32, -0.67, 2.34, 0.5, "b69332"),
+        (-3.95, 23.55, 1.78, 2.33, 0.58, "ce641c"),
+        (3.99, 24.02, -0.67, 2.34, 0.5, "b69332"),
         (-0.61, 27.55, 0.35, 1.82, 0.4, "91411b"),
         (14.37, 38.26, -0.27, 2.48, 0.55, "875226"),
-        (17.03, 34.14, 1.12, 2.42, 0.54, "b26a28"),
-        (12.86, 36.82, 0.46, 1.49, 0.39, "8b4a1e"),
+        (18.33, 33.6, 1.12, 2.42, 0.54, "b26a28"),
+        (11.55, 37.11, 0.46, 1.49, 0.39, "8b4a1e"),
     ):
         fallen(mesh, r, *args)
     for args in (
         (-2.47, -15.47, 0.55, 3),
         (1.79, -16.79, 0.49, 0),
-        (-4.98, 15.59, 0.55, 0),
+        (-6.33, 16.39, 0.55, 0),
         (-2.05, 17.58, 0.52, 2),
-        (-2.31, 25.30, 0.76, 4),
-        (2.02, 24.09, 0.53, 0),
-        (13.48, 35.53, 0.38, 0),
-        (18.31, 35.40, 0.62, 2),
+        (-3.55, 25.9, 0.76, 4),
+        (3.85, 25.8, 0.53, 0),
+        (11.31, 35.8, 0.38, 0),
+        (19.06, 35.66, 0.62, 2),
     ):
         nursery(mesh, r, *args)
     # Spoil becomes finer and sparser away from the nest mouth.
@@ -164,12 +166,12 @@ def dress(mesh):
         tint = mix(color("662a11"), color("f4a461"), r.random())
         grain(mesh, r, mesh.soil.at(x, z), size, tint)
     for ox, oz in (
-        (-2.67, -13.61), (2.05, -14.42), (-4.16, 15.33), (-2.06, 16.98),
-        (1.98, 25.17), (-1.98, 24.62), (17.36, 34.94), (13.12, 36.72),
+        (-2.67, -13.61), (2.05, -14.42), (-5.72, 16.06), (-2.06, 16.98),
+        (2.35, 26.17), (-2.75, 26.32), (18.88, 34.99), (12.0, 36.72),
     ):
         for _ in range(44):
             x, z = ox + r.uniform(-0.69, 0.69), oz + r.uniform(-0.81, 0.81)
             tint = mix(color("765038"), color("d5954b"), r.random())
             grain(mesh, r, mesh.soil.at(x, z), r.triangular(0.016, 0.14, 0.025), tint)
-    for x, z in ((-2.04, -16.23), (-3.82, 14.39), (1.83, 25.37), (14.04, 37.27)):
+    for x, z in ((-2.04, -16.23), (-5.92, 15.4), (2.46, 26.37), (13.15, 37.27)):
         moss(mesh, r, x, z)

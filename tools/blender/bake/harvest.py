@@ -1,4 +1,4 @@
-"""Food trees for the three hairpins in ant-client::walker, in body lengths."""
+"""Food trees for the three harvest approaches in ant-client, in body lengths."""
 
 from math import cos, sin, tau
 
@@ -6,7 +6,7 @@ from terrain import UP, angle, color, mix, mul, normal, shift
 
 
 # Reuse the foot of each stem for the soil, root flare and contact shading.
-ROOTS = ((-4.2, 16.95), (2.34, 26.72), (18.41, 36.38))
+ROOTS = ((-5.7, 18.53), (2.8, 27.7), (19.1, 37.75))
 
 
 def cross(a, b):
@@ -41,6 +41,7 @@ def stem(mesh, p, q, radius, tint, sides=5):
 
 def leaf(mesh, base, azimuth, length, width, rise, droop, tint, heart=False, cut=False):
     """A folded lamina, blade tip, raised midrib and paired oblique veins."""
+    first = len(mesh.vertices)
     r = mesh.rng
     along = angle(azimuth)
     across = (along[2], 0, -along[0])
@@ -89,11 +90,19 @@ def leaf(mesh, base, azimuth, length, width, rise, droop, tint, heart=False, cut
             mesh.triangle(vein, vein + 1, vein + 2)
 
 
+    # A live crown blade and its veins grow from the same petiole.
+    # Pack the attachment point into unused UV and material channels.
+    if base[1] > 0.25:
+        for i in range(first, len(mesh.vertices)):
+            v = mesh.vertices[i]
+            mesh.vertices[i] = (*v[:9], base[0], base[2], -13 - base[1])
+
+
 def guava(mesh):
     """Spreading twigs with opposite oval leaves and golden flower centers."""
-    p = (-4.16, -0.46, 16.91)
+    p = (-5.66, -0.46, 18.49)
     trunk = color("805632")
-    q = (-4.5, 2.41, 17.22)
+    q = (-5.98, 2.41, 18.8)
     stem(mesh, p, q, 0.143, trunk, 8)
     for j, a in enumerate((0.45, 4.85, 2.63, 5.77, 1.18)):
         origin = mix(p, q, 0.34 + 0.15 * j)
@@ -118,7 +127,7 @@ def guava(mesh):
 def cecropia(mesh):
     """Pale ringed sapling with radiating, deeply lobed parasol leaves."""
     trunk = color("a8894f")
-    p = (2.22, -0.4, 26.68)
+    p = (2.68, -0.4, 27.66)
     for i in range(5):
         q = shift(p, (-0.1, 1, 0.1), 0.8)
         stem(mesh, p, q, 0.138, trunk, 8)
@@ -136,7 +145,7 @@ def cecropia(mesh):
 
 def vine(mesh):
     """Climbing tendrils with asymmetric heart-shaped blades on a woody host."""
-    post = (18.29, -0.28, 36.38)
+    post = (18.98, -0.28, 37.75)
     slope = (0.35, 1, 0.3)
     stem(mesh, post, shift(post, slope, 9), 0.43, color("5c3826"), 9)
     last = post
@@ -163,12 +172,12 @@ def planting(mesh):
         # blades and veins. Leave the soil, cuttings and root flare unmarked.
         for i in range(first, len(mesh.vertices)):
             v = mesh.vertices[i]
-            if v[1] > 0.8:
+            if v[1] > 0.8 and v[11] == -2:
                 mesh.vertices[i] = (*v[:9], x, -z, v[11])
     for x, z in (
-        (-5, 18),
+        (-7.5, 19.5),
         (-4, 22),
-        (3, 26),
+        (4.1, 29),
         (3, 29),
         (17.8, 39),
         (14.5, 40),
@@ -182,10 +191,16 @@ def planting(mesh):
         mesh.rosette(p, mesh.rng.uniform(2.1, 3.6))
     for x, z in ROOTS:
         soil(mesh, x, z)
-    leaf_litter(mesh, (-2.79, 0.048, 17.22), 4.83)
-    leaf_litter(mesh, (0.36, 0.048, 25.62), 3.33)
-    leaf_litter(mesh, (15.94, 0.048, 37.67), 3.38)
-    for x, z in ((12.69, 36.46), (18.51, 34.33), (12.21, 34.65)):
+    # Connect the three low cutting blades in ant-client/harvest.rs.
+    bases = ((-3.32, 0.128, 18.45), (0.0, 0.128, 27.28), (16.65, 0.128, 38.04))
+    for (x, z), base in zip(ROOTS, bases):
+        elbow = shift(base, (0, 1, 1), 0.46)
+        stem(mesh, (x, 0.61, z), elbow, 0.066, color("658232"))
+        stem(mesh, elbow, base, 0.045, color("89aa33"))
+    leaf_litter(mesh, (-5.9, 0.048, 17.1), 4.83)
+    leaf_litter(mesh, (3.95, 0.048, 27.62), 3.33)
+    leaf_litter(mesh, (19.84, 0.048, 37.67), 3.38)
+    for x, z in ((11.68, 36.8), (19.8, 34.33), (10.32, 34.63)):
         mesh.fern((x, -0.018, z), 1.27)
 
 

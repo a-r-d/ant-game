@@ -154,3 +154,10 @@ body.bare #debug{display:none}
 @media(max-width:390px){.brand h1{font-size:20px}nav{gap:2px}nav button{min-width:32px}}
 @media(max-width:350px){.brand h1{font-size:17px}nav button{min-width:29px}header{gap:6px}}
 @media(max-height:510px){#score{top:calc(var(--space) + 48px);padding:10px 14px}#score .label,#score p{display:none}}
+
+body.testing .hud,body.testing #shade{display:none}
+body.testing canvas{object-fit:contain;cursor:default}
+#benchmark{position:fixed;top:var(--space);left:var(--space);background:#0b1d14db;border:1px solid #fff2;
+  border-radius:14px;padding:12px 18px;font-variant-numeric:tabular-nums;max-width:calc(100vw - 2 * var(--space))}
+#benchStatus{white-space:pre-wrap;margin:6px 0}
+#benchSave{margin-right:16px}

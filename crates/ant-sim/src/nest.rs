@@ -47,6 +47,8 @@ pub struct Census {
     /// Unknown plants stay hidden until their first scout returns.
     pub known_stock: [Option<u32>; 3],
     pub reported_at: [Seconds; 3],
+    /// Last physical pickup on each blade section. Zero means still intact.
+    pub cut_at: [[Seconds; 4]; 3],
     pub missed_cuts: u32,
     pub patience: u32,
     pub totals: Totals,
@@ -92,6 +94,7 @@ pub(crate) struct Nest {
     next_scout: [Seconds; 3],
     seen: [Option<u32>; 3],
     reported_at: [Seconds; 3],
+    cut_at: [[Seconds; 4]; 3],
     target: Option<Patch>,
     rejections: u32,
     last_rejection: Seconds,
@@ -136,6 +139,7 @@ impl Nest {
             next_scout,
             seen: [None; 3],
             reported_at: [0; 3],
+            cut_at: [[0; 4]; 3],
             target: None,
             rejections: 0,
             last_rejection: 0,
@@ -178,6 +182,7 @@ impl Nest {
             preference: self.preference,
             known_stock: self.seen,
             reported_at: self.reported_at,
+            cut_at: self.cut_at,
             missed_cuts: self.rejections,
             patience: self.patience(),
             totals: self.totals,
@@ -204,11 +209,14 @@ impl Nest {
         let mut reports = [false; 3];
         for i in (0..self.workers.task.len()).rev() {
             if let Task::Travel(trip) = self.workers.task[i] {
-                if trip.scout
-                    && t == (trip.depart + trip.arrive) / 2
+                if t == (trip.depart + trip.arrive) / 2
                     && let Some(p) = trip.patch
                 {
-                    self.workers.sample[i] = plants[p.index()].leaves();
+                    if trip.scout {
+                        self.workers.sample[i] = plants[p.index()].leaves();
+                    } else {
+                        self.cut_at[p.index()][cut_section(trip.depart)] = t;
+                    }
                 }
                 if t < trip.arrive {
                     continue;

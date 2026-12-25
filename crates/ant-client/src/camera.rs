@@ -26,9 +26,9 @@ impl Camera {
     pub fn destination(index: u32) -> Self {
         let (center, yaw, pitch, distance) = match index {
             0 => (V(0., 0.36, -14.7), 1.14, 0.54, 7.7),
-            1 => (V(-1.95, 0.85, 14.9), -1.2, 0.53, 8.5),
-            2 => (V(0.3, 1., 24.3), -1.15, 0.53, 9.3),
-            3 => (V(15.45, 0.9, 36.1), -2.12, 0.53, 8.9),
+            1 => (V(-1.95, 0.39, 14.9), -1.2, 0.53, 8.5),
+            2 => (V(0.3, 0.42, 24.3), -1.15, 0.53, 9.3),
+            3 => (V(15.45, 0.42, 36.1), -2.12, 0.53, 8.9),
             _ => return Self::default(),
         };
         Self {
@@ -138,7 +138,16 @@ impl Tour {
                 },
                 3.8,
             ),
-            Shot::Plant(id) => (Camera::destination(id), 9.),
+            Shot::Plant(id) => {
+                let mut shot = Camera::destination(id);
+                // Settle over the leaf, then slide across its edge as the
+                // next worker takes her load.
+                let t = ((self.elapsed - 7.) / 7.).clamp(0., 1.);
+                let slide = t * t * (3. - 2. * t);
+                shot.yaw += 0.21 * slide;
+                shot.distance -= 1.45 * slide;
+                (shot, 9.)
+            }
             Shot::Overview => (
                 Camera {
                     pitch: 1.15,

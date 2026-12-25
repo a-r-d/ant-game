@@ -83,16 +83,20 @@ class TestBake(unittest.TestCase):
                 self.assertLess(self.index[name]["indices"] // 3, 1600)
                 self.assertEqual(sum(v[11] == -6 for v in vertices), 4 * 13 * 6)
             elif name == "banks":
-                self.assertEqual(tags, {-2, -3})
+                self.assertEqual({t for t in tags if t > -13}, {-2, -3})
+                self.assertTrue(any(t < -13 for t in tags))
                 self.assertLess(self.index[name]["indices"] // 3, 50000)
             elif name == "leaf-low":
                 self.assertEqual(tags, {-1})
-                self.assertTrue(set(vertices) <= set(self.mesh("leaf")))
+                self.assertTrue(
+                    {v[:6] + v[9:11] for v in vertices}
+                    <= {v[:6] + v[9:11] for v in self.mesh("leaf")}
+                )
                 self.assertLess(self.index[name]["indices"] // 3, 300)
             else:
                 png = (self.out / f"{name}.png").read_bytes()
                 self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
-                self.assertEqual(tags, {"twig": {-2, -5}, "leaf": {-1}}.get(name, {27}))
+                self.assertEqual(tags, {"twig": {-2, -5}, "leaf": {-8, -9, -10, -11, -12}}.get(name, {27}))
 
     def test_worker_contact_shading_only_darkens_cuticle(self):
         source = bake.Glb(bake.ROOT / "assets" / "worker" / "worker.glb")
@@ -135,6 +139,12 @@ class TestBake(unittest.TestCase):
                 for p in leaf[at : at + len(cut)]
             )
             self.assertEqual(seam, 21)
+            pose = bake.MATRIX.unpack_from((self.out / "cuts.bin").read_bytes(), (i - 1) * 64)
+            for piece, insert in zip(cut, leaf[at : at + len(cut)]):
+                self.assertEqual(insert[11], -8 - i)
+                self.assertEqual(piece[6:9], insert[:3])
+                self.assertLess(math.dist(bake.transform(pose, piece[:3], 1), insert[:3]), 1e-5)
+                self.assertTrue(any(math.dist(insert[6:9], q[:3]) < 1e-5 for q in spine))
             at += len(cut)
 
     def test_crowd_worker_and_path(self):

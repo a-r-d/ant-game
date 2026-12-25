@@ -4,7 +4,7 @@
 
 **Design target** · Run a local, single-player match with 100,000 individually simulated ants across up to eight colonies. Draw 50,000 moving ants in the same view at 60 fps at 1920 × 1080. Follow any worker from that view down to her feet without changing the outcome of the match.
 
-These remain hardware targets. The [first browser build](browser.md) uses a Rust worker and client with a direct JavaScript WebGPU binding, plus WebGL 2 fallback. It exercises the real foraging load. The wgpu migration, crowd test and hardware measurements below remain planned.
+The [browser game](browser.md) runs the simulation worker and Rust client as separate Wasm modules. JavaScript submits draws directly to WebGPU or WebGL 2. The [1,000-worker benchmark](benchmark.md) exercises the same renderer with scripted traffic. The wgpu migration, larger crowd tests and physical GPU measurements remain ahead.
 
 | Stage | Question to answer |
 | --- | --- |
@@ -14,9 +14,9 @@ These remain hardware targets. The [first browser build](browser.md) uses a Rust
 | [The Twig](prototype.md) | Is directing two colonies fun? Start with 30 adults per side and test the match systems with about 400 total. |
 | Full game | Can we keep real individual identities and responsive controls with 100,000 ants while drawing half the population? |
 
-The fixed graphics benchmark deliberately has more ants than the first match. Keep its repeatable script separate from live Automatic mode. Share the renderer and the format of the data it receives.
-
 ## Technology choices
+
+The table describes the intended stack. Today JavaScript loads both modules, transfers snapshots and handles browser input, the DOM, sound and GPU calls. Rust owns the rules, camera, picking, culling, animation and instance preparation. The [Rust engineering guide](rust.md) defines the build, lint, test and release requirements.
 
 | Responsibility | Choice | Scope |
 | --- | --- | --- |
@@ -29,8 +29,6 @@ The fixed graphics benchmark deliberately has more ants than the first match. Ke
 | Storage and deployment | IndexedDB for future saves, static HTTPS hosting | No account or server required to run a match. Cloudflare Pages or equivalent is sufficient. |
 
 Target desktop browsers with WebGPU first. Check adapter and device availability at startup and explain an unsupported setup. Keep enough state on the CPU to rebuild graphics resources after device loss. Pause the match while recovering.
-
-Keep handwritten JavaScript small enough to audit at a glance. It loads generated bindings, starts the worker and relays messages with transferable buffers. Rust owns game rules, traffic, camera controls and rendering. The [Rust engineering guide](rust.md) defines the build, lint, test and release requirements.
 
 ## Who controls the colony?
 
@@ -50,11 +48,11 @@ flowchart TD
     Core --> Frames["Packed snapshots"]
     Core --> Events["Events and summaries"]
     Core --> Checks["Headless checks"]
-    Frames --> Renderer["Rust client and wgpu"]
-    Events --> HUD["Rust HUD and audio"]
+    Frames --> Renderer["Rust client and graphics adapters"]
+    Events --> HUD["HUD and audio"]
 ```
 
-**Main thread · client Wasm.** Own input, camera, rendering, audio and the HUD. Respond to camera input immediately, even if the simulation is busy. Send orders using stable target IDs. Show acknowledgements or reasons for rejection. Ask for inspection details only for the selected entity.
+**Main thread · client Wasm and browser host.** Own input, camera, rendering, audio and the HUD. Respond to camera input immediately, even if the simulation is busy. Send orders using stable target IDs. Show acknowledgements or reasons for rejection. Ask for inspection details only for the selected entity.
 
 **Dedicated Web Worker · simulation Wasm.** Run movement, navigation, claims, combat, colony systems and rival decisions. Use the same command validation for human and computer players. The worker owns the clock and publishes snapshots, small summaries and ordered events. Give each Wasm instance its own linear memory. The first build needs neither shared memory nor a Rust thread pool.
 
@@ -83,7 +81,11 @@ Replay the accepted orders for **both** sides with live rival decisions disabled
 
 ### Moving data to the screen
 
-Publish a versioned binary snapshot with tick, match identity, record count and stride. Each record carries a stable ant ID, pose, body variant, animation state, stride phase and cargo appearance. Use fixed-width fields, explicit byte order and checked lengths. Keep Rust's in-memory layout private. Send a few bulk buffers per tick, never a call or JavaScript object per ant.
+The [version 3 protocol](../crates/ant-protocol/src/lib.rs) uses little-endian 32-bit words. A 75-word header carries the clock, both nests' summaries and reports, the race result and the canopy state. Up to 256 shared trips follow. Each takes six words for side, worker ID within the nest, plant, scout flag, departure and arrival seconds. The [worker](../crates/ant-worker/src/lib.rs) sends whole-second snapshots. The client samples each journey between updates.
+
+The colony reserves a fragment at dispatch. It stays attached until the midpoint of the trip. The worker adds both sides' outbound reservations back to available stock and caps the sum at plant capacity. Each plant gets one word for that fullness in thousandths and one word per side for the ages of four cuts, packed as bytes in seconds. A value of 255 covers old and untouched sections. The visible plant can change while a colony's last scout report goes stale.
+
+For the larger match, add tick, match identity, record count and stride. Each record should carry a stable ant ID, pose, body variant, animation state, stride phase and cargo appearance. Keep Rust's in-memory layout private. Send a few bulk buffers per tick, never a call or JavaScript object per ant.
 
 1. Copy a packed snapshot out of worker Wasm memory into a pooled [transferable ArrayBuffer](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects). Transfer ownership to the main thread, copy into reusable client Wasm storage, then return the buffer. Only the transfer between threads avoids a copy. Reacquire views after Wasm memory growth. The renderer keeps two completed snapshots and interpolates matching IDs roughly one tick behind.
 2. If the renderer falls behind, skip publishing obsolete visual samples. Preserve gameplay ticks, commands and discrete events such as a delivery or death. If a new sample is late, hold the last known pose. Measure snapshot age and tick backlog.
@@ -107,6 +109,8 @@ Budget separately for identity maps, navigation, claims, snapshots, geometry, te
 
 ### Share routes, preserve individuals
 
+In live play [stride phase](../crates/ant-client/src/locomotion.rs) follows distance along the trail. A [37 × 209 height field](../web/footing.py) sampled from the bark sets body tilt and six foot corrections. The shaders preserve the lift in each step. Workers yield more space to returning loads and scouts slip past slower traffic. These offsets use the original positions in each frame and leave trip times unchanged. Pairwise comparisons suit the 256-trip limit. Larger crowds need bounded neighbor searches.
+
 - **Strategic graph.** Connect entrances, crossings, junctions and resources. Cache routes by destination, colony access and graph revision. Invalidate affected routes when access, cost or topology changes. A blocked bridge should trigger shared replanning instead of thousands of independent searches.
 - **Trail geometry.** Sample each curve by distance and store height, tangent and surface normal. Each traveler advances by distance with direction, lane and speed. At a junction, reserve capacity and queue explicitly. Give the renderer the same surface data so feet and cargo follow the twig.
 - **Local movement.** Around cutting sites and fights, query nearby cells in a spatial grid. Bound work even when a single cell is packed. Use ordered lanes, explicit queues and fair rotation of neighbor samples. Protect gameplay-critical checks such as entrance occupancy from cosmetic avoidance limits.
@@ -114,6 +118,10 @@ Budget separately for identity maps, navigation, claims, snapshots, geometry, te
 - **Scent.** Start with traffic reinforcing trail strength. Later test coarse fields for food, home, danger, territorial presence, exploration and construction. Keep authoritative results on the CPU for replay. GPU compute is a candidate for visual diffusion, culling and other work whose output can stay on the GPU.
 
 ## Rendering from canopy to ground
+
+The [browser meshes](../tools/blender/bake/README.md) include two worker models at 16,342 and 994 triangles. Both use the same walk and loaded walk poses. Rust builds batches of 64-byte transforms for both graphics adapters. The sun and color passes share the poses, leaf motion and harvest geometry.
+
+Each trail ends at a blade with four reusable sections. The [client](../crates/ant-client/src/harvest.rs) curves a worker's approach to the selected margin, closes her jaws and lifts the matching section into her grip. Texture coordinates and dew stay with the fragment. Scouts leave it intact. Cut ages, patch fullness and approaching reservations determine when the margin fills in again. Across the crown, leaves and veins recede toward their stems at staggered fullness thresholds, so prolonged harvesting changes the plant's silhouette.
 
 Group workers, soldiers, carried fragments and environment props by spatial region, geometry, material and level of detail. Cull regions in Rust before filling visible batches. Keep static vertex and index buffers on the GPU. Stream compact per-instance attributes into reusable wgpu buffers and draw indexed instances per batch. Include moving legs and cargo in bounds. Aim for tens of crowd draw calls in a typical view. Count shadow passes separately.
 
@@ -130,36 +138,38 @@ Choose detail by projected size. Use different entry and exit thresholds to prev
 
 This example counts ant bodies in one pass. Measure leaves, terrain, shadow casters, blending, pixel coverage and post-processing too. A density overlay can help at extreme zoom but cannot substitute for the 50,000 individually drawn ants in the benchmark.
 
-Bake crowd motion offline and sample animation textures in the WGSL vertex shader. Vary starting phase and drive stride from distance traveled. Keep a few close rigs for planted feet, antennal motion and smooth action transitions. Check baked playback for stepping and abrupt clip changes. Interpolate poses if visible. Begin with walk, loaded walk and idle. Add cutting, fighting, digging, grooming, antennal contact and death as gameplay requires.
+Keep a few close rigs for planted feet, antennal motion and smooth action transitions. Check baked playback for stepping and abrupt clip changes. Add fighting, digging, grooming, antennal contact and death as gameplay requires.
 
 ## Asset pipeline
 
 Aim for a macro nature documentary with slightly heightened color and readable shapes. Establish the visual standard with [one worker and one stretch of forest floor](graphics-milestone.md).
 
 1. **Author in Blender.** Keep editable models, materials, rigs and Python generators. Parameterize head, mandibles, segmented antennae, eyes, mesosoma, waist, gaster, legs, hairs and shell finish. Review one convincing worker before deriving minims, minors, larger cutters, soldiers, queens and winged reproductives.
-2. **Build a world kit.** Generate soil relief, stones, curved twigs, leaf veins, plants, moss and fallen litter from a small set of reusable forms. Add water shaders, fungus and excavated chambers later. Share scale, axes, pivots and attachment points across variants.
-3. **Make harvesting visible.** In the playable match, give a leaf removable sections with IDs. A cut removes one section and assigns the matching shape to the carrier. A delivery, loss or drop retires that cargo exactly once. The simulation owns the transition even when nobody is looking.
+2. **Build a world kit.** The baker seats litter, moss, mushrooms and soil clods on the bank triangles. It rounds lichen cups and folds moss blades without moving the bark underfoot. The shaders layer wet grain over the twig and use the same relief beneath rippling water. Share scale, axes, pivots and attachment points with future gardens and excavated chambers.
+3. **Make harvesting visible.** Bake the four cargo meshes and their attachment transforms from the same blade. Test the seams and positions against the source. The simulation owns the timing of pickup and delivery even when nobody is looking.
 4. **Export and optimize.** Export GLB models and named clips. Produce simplified meshes, distant cards and baked animation data offline. Use [glTF Transform](https://gltf-transform.dev/) and Meshoptimizer for geometry, KTX2/Basis Universal for appropriate material textures. Validate each extension against the Rust loader before shipping it. Keep importers and mesh generation in offline tools. Preserve numerical precision in animation data. Check the optimized output against the source.
 5. **Make builds reproducible.** Track generator versions, seeds, editable sources, runtime assets, licenses and attribution. Validate dimensions, triangle counts, attachment points, clip names, texture sizes and total download. Contributors should be able to run the game with published assets and rebuild them separately.
 
 ## Repository boundaries
 
-The Cargo workspace contains the simulation, protocol, two Wasm entry crates and native runner. The table includes the future benchmark package and intended renderer boundaries. Keep navigation inside the simulation and rendering inside the client until an independent crate earns its build cost.
+The Cargo workspace contains the simulation, protocol, two Wasm entry crates and native runner. Keep navigation inside the simulation and scene preparation inside the client until an independent crate earns its build cost.
 
 | Location | Responsibility |
 | --- | --- |
-| `crates/ant-protocol/` | Versioned commands, events, snapshots and later save formats. No browser or graphics dependencies. |
-| `crates/ant-sim/` | Fixed clock, authoritative systems, world, navigation, rival policy and the seeded traffic scenario |
+| `crates/ant-protocol/` | Commands, events, trip timing, cut selection and versioned snapshot layout |
+| `crates/ant-sim/` | Fixed clock, authoritative colony systems, trips, world and rival policy |
 | `crates/ant-worker/` | Wasm entry for the simulation. Clock adapter and messages. Depends on simulation and protocol. |
-| `crates/ant-client/` | Wasm entry for the browser. Rust HUD, input, camera, wgpu, WGSL and picking. Depends on protocol. |
-| `web/` | HTML, CSS and minimal JavaScript for bootstrapping both modules and transferring buffers |
-| `tools/simulator/`, `tools/benchmark/` | Native colony runner, balance sweeps and repeatable workload drivers |
-| `tools/blender/`, `tools/assets/` | Generation, export, optimization and validation |
+| `crates/ant-client/` | Wasm entry for the browser. Camera, picking, locomotion, harvest, batching and scripted traffic. Depends on protocol. |
+| `web/` | Packaging, host UI, worker messaging, sound, GPU adapters, shaders and benchmark harness |
+| `tools/simulator/` | Native colony runner and balance sweeps |
+| `tools/blender/`, `tools/audio/` | Generation, export, optimization and validation |
 | `assets/`, `docs/` | Art sources and runtime assets, design and engineering plans |
 
 Enforce import boundaries in CI. The simulation and protocol must compile natively without wgpu, browser bindings or asset tools. The worker must never link the renderer. The client consumes published data without linking the simulation. A change to a movement rule should rebuild only the worker for the browser.
 
 ## Performance budgets and evidence
+
+The [graphics benchmark](benchmark.md) places 200 workers on each of five loops at 21.5% of live scale. It uses the same twig surface and rendering passes. It skips the simulation worker, local avoidance and individual foot corrections. A 15-second warm-up precedes three 60-second runs at 1920 × 1080. The JSON report includes animation callback intervals, CPU costs, submitted counts, estimated draw calls and upload bytes. GPU and simulation times are unavailable.
 
 Use these provisional targets at normal speed. Main-thread, worker and GPU work can overlap. Their times do not add up to the frame interval.
 

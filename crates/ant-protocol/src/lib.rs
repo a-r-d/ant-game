@@ -3,6 +3,14 @@
 use core::fmt;
 
 pub const HZ: u64 = 20;
+pub const CUTS_PER_MINUTE: u32 = 42;
+
+/// The plant offers one slot each time its cutting credit crosses a minute.
+/// Neighboring slots alternate margins. An insert gets at least five seconds
+/// to recover before another worker from the same trail can reach it.
+pub fn cut_section(depart: Seconds) -> usize {
+    ((depart % 240 * u64::from(CUTS_PER_MINUTE) / 60) % 4) as usize
+}
 pub type Seconds = u64;
 
 /// Local to a nest. Never reused within one run, even after a death.
@@ -121,7 +129,7 @@ mod tests {
 /// Browser snapshots are explicitly laid out little-endian u32 words.
 /// A trip carries its timing, so the client interpolates without per-frame IPC.
 pub mod snapshot {
-    pub const VERSION: u32 = 2;
+    pub const VERSION: u32 = 3;
     pub const NEST: usize = 10;
     pub const REPORTS: usize = 3 + 2 * NEST;
     // Per nest: preference seconds left, winged, garden queue, route changes,
@@ -132,7 +140,11 @@ pub mod snapshot {
     pub const REPORT: usize = REPORT_SUMMARY + 3 * PATCH_REPORT;
     // Bitmask of the first flight after starting a race. Zero also means free play.
     pub const RACE_WINNER: usize = REPORTS + 2 * REPORT;
-    pub const HEADER: usize = RACE_WINNER + 1;
+    // Three plants, each with canopy fullness in thousandths followed by
+    // West and East ages of their four most recent cuts (4 x u8 seconds).
+    pub const CANOPY: usize = RACE_WINNER + 1;
+    pub const PLANT: usize = 3;
+    pub const HEADER: usize = CANOPY + PLANT * 3;
     pub const TRIP: usize = 6;
     pub const MAX_TRIPS: usize = 256;
     pub const CAPACITY: usize = HEADER + TRIP * MAX_TRIPS;

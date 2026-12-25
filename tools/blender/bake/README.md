@@ -17,29 +17,43 @@ Output goes to `web/dist/art/`. Regenerate it after changing the [worker](../../
 | ---: | --- |
 | 0 | Position, XYZ in worker body lengths, Y up, Z forward |
 | 12 | Unit normal, XYZ |
-| 24 | Linear RGB tint |
+| 24 | Linear RGB tint, or position on a leaf for a cut or its cargo |
 | 36 | Texture UV in glTF orientation, or worker surface data |
 | 44 | Joint or material marker |
 
-Markers 0 through 26 select a worker joint. The worker uses its two UV components for groove weight and surface class (0 for cuticle, 1 for eyes, 2 for hairs). [Cuticle shading](cuticle.py) adds soft occlusion at the sockets, mandibles and joints before both meshes are built. Cargo uses joint 27. The client packs the sine and cosine of the load's tilt into the free components of its instance matrix. Both vertex passes pivot the fragment about its bite corner before applying the grip.
+Markers 0 through 26 select a worker joint. The worker uses its two UV components for groove weight and surface class (0 for cuticle, 1 for eyes, 2 for hairs). [Cuticle shading](cuticle.py) adds soft occlusion at the sockets, mandibles and joints before both meshes are built. Cargo uses joint 27.
 
-The negative markers identify standing foliage (-1), vertex-colored scenery (-2), water (-3), transparent quads (-4), textured bark (-5), wing membranes (-6) and the flying body (-7). The browser creates one quad for contact shadows and drifting pollen. A negative tint on a quad encodes pollen opacity. Diffuse PNGs use sRGB. Both versions of the foliage use `leaf.png`. Sample `bark-normal.png` as linear data. The shaders reconstruct the bark tangent frame from screen-space derivatives and use the same texture at a different scale to break up the colors of the bank.
+The first seven negative markers identify background foliage (-1), vertex-colored scenery (-2), water (-3), transparent quads (-4), textured bark (-5), wing membranes (-6) and the flying body (-7). The browser creates one quad for contact shadows and drifting pollen. A negative tint on a quad encodes pollen opacity. Diffuse PNGs use sRGB. Sample `bark-normal.png` as linear data. The shaders use its relief at three scales on the log and again beneath the moving water.
 
 [Winged ants](alate.py) reuse the reduced worker's index prefix. Each wing uses a local span and chord coordinate for vein shading. Keep the membranes last in the index buffer. Both renderers submit all the bodies first and blend the membranes in a second draw, using the same instance buffer. An ordinary worker procession needs neither draw.
 
-The crowd worker uses vertices from the full mesh, with the same joints, normals and colors. The foliage for the background uses a sparse sampling of the blade and its attached fragments. The cuts in this background mesh do not detach. Keep the full model for future close shots of harvesting.
+The crowd worker uses vertices from the full mesh, with the same joints, normals and colors. Background leaves keep their fragments attached. Each live trail ends at a full blade with four removable inserts. Both resolutions use `leaf.png`.
 
 | Mesh | Full triangles | Reduced triangles |
 | --- | ---: | ---: |
 | Worker | 16,342 | 994 |
 | Leaf | 9,645 | 282 |
 
+## From blade to jaws
+
+The full blade uses -8 for the permanent portion and -9 through -12 for the inserts. Each insert vertex stores its nearest seam point along the same transverse row in the RGB channel. Four weights in the blade instance matrix collapse the inserts onto their seams or unfold them again. The [Rust client](../../../crates/ant-client/src/harvest.rs) computes these weights from cut ages, plant fullness and approaching loads in the version 3 snapshot.
+
+`cuts.bin` stores four column-major 4 × 4 transforms from cargo space to blade space. Bake the full leaf before the cargo meshes. Each cargo vertex needs the corresponding insert's original position in its RGB channel to keep dew in place through the cut. The tests check every position and all four seams.
+
+During pickup a negative cargo phase tells both vertex passes to use the client's world transform. Once the fragment has lifted, the shaders pivot it about the bite corner using the tilt sine and cosine in the instance matrix, then apply the animated grip.
+
+## Forest floor
+
 [The terrain generator](banks.py) creates both banks, the creek and the forest floor in one mesh. For |X| ≤ 2 the path rises from Y = -0.15 at |Z| = 11.5 to Y = 0 at |Z| = 13. The near path descends into the entrance at (0, -0.51, -15.4). Water lies at Y = -2.95. Coordinate changes to the trail and waterline rocks with the client and the ripple origins in both shaders.
 
-[The food plants](harvest.py) encode each crown's root as (X, -Z) in its UVs above the fixed stem base. Sun and color passes use the same breeze. [Leaf litter, moss, mushrooms and clods](litter.py) sample the actual soil triangles. The bank tests check the terrain interpolation, clear walking lanes, the full sway envelope and the 50,000-triangle limit.
+[The food plants](harvest.py) store a crown leaf's attachment point as UV = (X, Z) and marker = -13 − Y. Its veins retract with the blade toward that point as the canopy thins. Flexible stems use marker -2 with the root (X, -Z) in their UVs. Sun and color passes use the same breeze.
+
+[Leaf litter, moss, mushrooms and clods](litter.py) sample the soil triangles. Dry leaves use U along the midrib and V strictly between zero and one across the blade. This keeps the fine veins and decaying edges aligned with each curl. The [twig detail pass](epiphytes.py) rounds the larger lichen cups and folds the moss blades on the log without moving bark vertices. The tests check the walking lanes, winding and triangle budgets of 50,000 for the banks and 80,000 for the twig.
 
 ## Walk poses
 
-`poses.bin` is a 112 × 48 RGBA32F texture. Each row holds 28 column-major 4 × 4 matrices. The first 27 are posed joint transforms multiplied by their inverse bind transforms. The last matrix is the posed LeafGrip transform because each fragment already places its origin at the jaws.
+`poses.bin` holds 48 rows of 28 column-major 4 × 4 matrices. WebGL 2 reads it as a 112 × 48 RGBA32F texture and WebGPU uses a storage buffer. The first 27 matrices in a row are posed joint transforms multiplied by their inverse bind transforms. The last is the posed LeafGrip transform because each fragment already places its origin at the jaws.
 
 Rows 0 through 23 contain Walk, rows 24 through 47 LoadedWalk. Each clip omits its duplicate final key. Wrap interpolation within a clip. The tests reconstruct the full hierarchy independently using the original quaternion evaluator and verify every matrix, both reduced meshes, the path and all four cut seams.
+
+[Packaging](../../../web/build.py) builds `lanes.bin` from two 185-point paths, their arc lengths and a [37 × 209 height field](../../../web/footing.py) sampled from the bark. [Live workers](../../../crates/ant-client/src/locomotion.rs) pack six foot corrections into two floats, three bytes per side. The shaders taper each offset toward the knee, preserving the lift in the walk cycle. The [1,000-worker benchmark](../../../docs/benchmark.md) samples the same surface for body placement and skips the per-foot corrections.

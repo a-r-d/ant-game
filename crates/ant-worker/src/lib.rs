@@ -95,6 +95,9 @@ impl Driver {
         words[SECONDS] = w.seconds() as u32;
         words[RACE_WINNER] = self.race.unwrap_or_default();
         let mut n = HEADER;
+        // A reservation is still physically attached until the midpoint.
+        // Keep this observation separate from potentially stale scout reports.
+        let mut attached = Patch::ALL.map(|patch| w.plant(patch).leaves());
         for side in Side::ALL {
             let c = w.census(side);
             let start = 3 + side.index() * NEST;
@@ -127,6 +130,9 @@ impl Driver {
                 let Some(patch) = trip.patch else { continue };
                 if !trip.scout {
                     haulers[patch.index()] += 1;
+                    if !trip.carrying(w.seconds() * HZ) {
+                        attached[patch.index()] += 1;
+                    }
                 }
                 if n + TRIP > CAPACITY {
                     return 0;
@@ -144,6 +150,14 @@ impl Driver {
             for patch in Patch::ALL {
                 let i = patch.index();
                 let at = report + REPORT_SUMMARY + i * PATCH_REPORT;
+                let ages = c.cut_at[i].map(|t| {
+                    if t == 0 {
+                        u8::MAX
+                    } else {
+                        (w.seconds() - t).min(255) as u8
+                    }
+                });
+                words[CANOPY + i * PLANT + 1 + side.index()] = u32::from_le_bytes(ages);
                 let age = c.known_stock[i].map_or(0, |_| (w.seconds() - c.reported_at[i]) as u32);
                 words[at..at + PATCH_REPORT].copy_from_slice(&[
                     c.known_stock[i].unwrap_or(u32::MAX),
@@ -153,6 +167,11 @@ impl Driver {
                     w.trip_seconds(side, patch) as u32,
                 ]);
             }
+        }
+        for patch in Patch::ALL {
+            let i = patch.index();
+            let capacity = w.plant(patch).capacity;
+            words[CANOPY + i * PLANT] = attached[i].min(capacity) * 1000 / capacity;
         }
         words[LENGTH] = n as u32;
         n
@@ -204,6 +223,29 @@ pub extern "C" fn buffer() -> *const u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn canopy_remembers_real_cuts_across_batched_advances() {
+        let mut d = Driver::new(2027, 0);
+        let ages = |d: &Driver| d.words[CANOPY + PLANT * 2 + 1].to_le_bytes();
+        // The first scout has sampled Vine by second 24. No claim yet.
+        d.advance(24);
+        d.snapshot();
+        assert_eq!(ages(&d), [255; 4]);
+        d.advance(1043);
+        d.snapshot();
+        let slot = cut_section(1028);
+        assert!(ages(&d)[slot] >= 4);
+        d.advance(1);
+        d.snapshot();
+        assert_eq!(ages(&d)[slot], 0);
+        d.advance(3);
+        d.snapshot();
+        assert_eq!(ages(&d)[slot], 3);
+        let mut loaded = Driver::new(2027, 1071);
+        loaded.snapshot();
+        assert_eq!(d.words[CANOPY..HEADER], loaded.words[CANOPY..HEADER]);
+    }
 
     #[test]
     fn an_order_lasts_exactly_sixty_planning_steps_then_releases_the_trail() {

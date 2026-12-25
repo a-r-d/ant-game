@@ -63,7 +63,9 @@ def ground(x, side, i):
     if side > 0 and x < 0:
         # Guava turns back close to the creek. Flatten the last cells extending
         # under the left footpath, keeping the rest of the bank irregular.
-        outside *= clamp(max(abs(x) - 3.5, 13 - z, z - 17.5))
+        outside *= clamp(max(abs(x) - 6.0, 12 - z, z - 19))
+    if side > 0 and 18 < z < 29:
+        outside *= clamp(abs(x) - 3.5)
     y += outside * h
     return (x, y, side * z)
 
@@ -86,8 +88,8 @@ class Banks:
         self.indices = []
         self.soil = Soil()
 
-    def vertex(self, p, n, c, tag=-2):
-        self.vertices.append((*p, *n, *c, 0, 0, tag))
+    def vertex(self, p, n, c, tag=-2, uv=(0, 0)):
+        self.vertices.append((*p, *n, *c, *uv, tag))
         return len(self.vertices) - 1
 
     def triangle(self, a, b, c):

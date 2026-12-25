@@ -11,7 +11,6 @@ pub use workers::Task;
 pub const FOOD: u32 = 300;
 pub const FLIGHT_SIZE: u32 = 16;
 pub const HOME_TRIP: u64 = 30;
-const CUTS_PER_MINUTE: u32 = 42;
 
 /// The two policies receive identical rules. Mirroring exchanges their starting
 /// conditions, including the order in which they win the first disputed claim.
@@ -238,6 +237,25 @@ impl World {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn actual_grants_leave_time_to_reuse_each_cut() {
+        let mut plant = Plant::new(1, LEAF, Side::West);
+        let mut last = [None; 4];
+        let mut count = [0; 4];
+        // Include the wrap of the four-minute section clock.
+        for t in 1..=480 {
+            plant.grow();
+            if plant.grant([true, false]).is_some() {
+                let slot = cut_section(t);
+                if let Some(previous) = last[slot].replace(t) {
+                    assert!(t - previous >= 5);
+                }
+                count[slot] += 1;
+            }
+        }
+        assert_eq!(count, [2 * CUTS_PER_MINUTE; 4]);
+    }
+
     #[test]
     fn simultaneous_last_claim_alternates_and_never_overdraws() {
         let mut plant = Plant::new(1, LEAF, Side::West);

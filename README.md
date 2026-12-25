@@ -2,6 +2,7 @@
 <p align="center">Two colonies, a fallen twig, and a creek in the Belizean rainforest.</p>
 <p align="center">
   <strong><a href="https://a-r-d.github.io/ant-game/">Play in your browser</a></strong>
+  &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=harvest">Watch a cut</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?tour">Watch the forest</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?race=1">Race to the canopy</a>
   &nbsp; · &nbsp; <a href="docs/design.md">Project goals</a>
@@ -14,6 +15,14 @@
 The idea came from stopping to watch a line of leafcutters in Belize. From a few steps away, all you see is a ribbon of green. Get closer and you can spend ten minutes watching one ant wrestle a leaf over a twig.
 
 Leafcutters is an open-source strategy game you can leave running like a screensaver. Two colonies forage, tend fungus gardens and raise brood. [Follow a carrier](https://a-r-d.github.io/ant-game/?view=carrier) over the creek or let the [camera tour](https://a-r-d.github.io/ant-game/?tour) find a worker, visit the harvest and catch the next mating flight. Press **M** for creek and leaf sounds.
+
+## From leaf to trail
+
+[Meet worker 54 at Vine](https://a-r-d.github.io/ant-game/?view=harvest). Watch her brace against the leaf edge. Two quick bites, then she levers a piece upright and turns for home. Look for the droplets on the fragment and the notch she leaves behind.
+
+[![Worker 54 lifting a fragment from the edge of a leaf at Vine in Firefox](assets/scene/harvest.jpg)](https://a-r-d.github.io/ant-game/?view=harvest)
+
+Press **K** to catch another cut or **3** to stay with Vine. As both colonies harvest the same plant, gaps open in the crown. When traffic moves elsewhere the plant can recover.
 
 ## Race to the canopy
 
@@ -31,6 +40,7 @@ Replay it and use **? → Foraging preference** to favor Cecropia before she ret
 
 | At the crossing | Controls |
 | --- | --- |
+| Watch the next cut | **K** or **Watch the next cut** in the field guide |
 | Follow a worker | Click an ant or her leaf, or press **A** to find a carrier |
 | Explore the twig | Drag to pan, right-drag to orbit, scroll or pinch to zoom |
 | Look down from above / reset the view | **O** / **Home** |
@@ -49,6 +59,7 @@ Replay it and use **? → Foraging preference** to favor Cecropia before she ret
 | [First graphics milestone](docs/graphics-milestone.md) | What a trail should look like from overhead and at ant height |
 | [Architecture and performance goals](docs/architecture.md) | The path toward 100,000 simulated ants and 50,000 visible at 60 fps |
 | [Browser scene](docs/browser.md) | Camera controls, the renderer and how the game gets to GitHub Pages |
+| [Graphics benchmark](docs/benchmark.md) | [Run 1,000 scripted miniature workers](https://a-r-d.github.io/ant-game/?benchmark) at 1080p and save a JSON report |
 | [Colony dynamics](docs/dynamics.md) · [Early experiments](docs/simulation.md) | When to abandon a tree and what makes a detour stick |
 | [The Twig](docs/prototype.md) · [Playtests](docs/playtests.md) | A proposed competitive match and ways to test it |
 | [Headless simulation](docs/headless.md) · [Rust guide](docs/rust.md) | Replays, experiments, tests and fast local builds |

@@ -1,7 +1,7 @@
 const $=id=>document.getElementById(id);
 const fail=e=>{ $('message').hidden=false; $('message').textContent=e.message||String(e);console.error(e.stack||e); };
 const decode=s=>Uint8Array.from(atob(s), c=>c.charCodeAt(0));
-const names=['twig','banks','leaf-low','worker','worker-low','cargo1','cargo2','cargo3','cargo4','alate'];
+const names=['twig','banks','leaf-low','worker','worker-low','cargo1','cargo2','cargo3','cargo4','leaf','alate'];
 const paths=['Searching','Guava','Cecropia','Vine'];
 async function loadMeshes() {
   const bitmap = img => createImageBitmap(new Blob([decode(img)],{type:'image/png'}),{colorSpaceConversion:'none'});
@@ -28,8 +28,10 @@ async function boot(){
   const [client,meshes]=await Promise.all([WebAssembly.instantiate(decode(files['ant_client.wasm'])),loadMeshes()]);
   const api=client.instance.exports;
   const poses=new Float32Array(decode(files['poses.bin']).buffer);
+  const cuts=api.cuts();
+  new Uint8Array(api.memory.buffer,cuts,256).set(decode(files['cuts.bin']));
   const lanes=api.lanes();
-  new Float32Array(api.memory.buffer,lanes,185*2*6).set(new Float32Array(decode(files['lanes.bin']).buffer));
+  new Float32Array(api.memory.buffer,lanes,api.lane_words()).set(new Float32Array(decode(files['lanes.bin']).buffer));
   let draw,backend='WebGPU';
   if(navigator.gpu && params.get('gpu')!=='gl'){
     try{draw=await webgpu(canvas,meshes,poses,shaders.wgsl)}
@@ -42,6 +44,17 @@ async function boot(){
     backend='WebGL 2';draw=webgl(canvas,meshes,poses,shaders.vert,shaders.frag);
   }
   for(const mesh of meshes){mesh.texture?.close();mesh.relief?.close()}
+  function submit(ptr){
+    const memory=api.memory.buffer;
+    const counts=new Uint32Array(memory,api.counts(),meshes.length);
+    const camera=new Float32Array(memory,api.camera(),16);
+    draw(camera,new Float32Array(memory,ptr,counts.reduce((a,b)=>a+16*b,0)),counts);
+    return counts;
+  }
+  if(params.has('benchmark')){
+    for(const key of Object.keys(files)) delete files[key];
+    return runBenchmark({api,canvas,backend,submit,params});
+  }
   let side=0,speed=1,paused=false,frame=null,previous=0,elapsed=0,pending=true,rate=0,frames=0,stamp=0;
   let selected=0,dirty=true,touring=false;
   const source=URL.createObjectURL(new Blob([workerSource],{type:'text/javascript'}));
@@ -62,7 +75,7 @@ async function boot(){
   worker.onerror=e=>fail(e.message);
   worker.onmessage=({data})=>{
     if(data.error){fail(data.error);return;}
-    if(data[0]!==api.version() || data.length>66+6*256)throw Error('Bad simulation packet');
+    if(data[0]!==api.version() || data.length>75+6*256)throw Error('Bad simulation packet');
     new Uint32Array(api.memory.buffer,api.input(),data.length).set(data);
     if(!api.accept(data.length))throw Error('Rejected simulation packet');
     if(!frame){
@@ -70,6 +83,7 @@ async function boot(){
       else if(challenge)book.open(innerWidth>760);
       else if(params.has('tour')){control(10,1);document.body.classList.add('bare')}
       else if(params.get('view')==='carrier')control(6);
+      else if(params.get('view')==='harvest')control(12);
       else if(params.has('view')&&/^[0-4]$/.test(params.get('view')))visit(+params.get('view'));
     }
     if(challenge&&data[65]&&!frame?.[65]){
@@ -83,7 +97,7 @@ async function boot(){
   worker.postMessage({wasm:wasm.buffer,version:api.version(),seed,start,fork,race:!!challenge},[wasm.buffer]);
   const control=(action,x=0,y=0)=>{
     dirty=true;api.control(action,x,y);
-    const location=action===11?sites[x]:action===10&&x?'Camera tour':action===6?'On the trail':
+    const location=action===11?sites[x]:action===10&&x?'Camera tour':action===6?'On the trail':action===12?'Harvest':
       action===0||action===7||action===8?'Creek crossing':'Forest floor';
     set('place','BELIZE  /  '+location.toUpperCase());
   };
@@ -162,6 +176,7 @@ async function boot(){
     changeSpeed(Number(b.dataset.speed));
     if(paused)$('pause').click();
   });
+  $('harvest').onclick=()=>{guide.close();book.open(false);control(12)};
   $('home').onclick=()=>control(0);
   $('overhead').onclick=()=>control(8);
   $('colony').onclick=switchSide;
@@ -174,7 +189,7 @@ async function boot(){
     if(guide.open||$('raceMenu').open||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
     if(e.key==='Escape'&&!$('routes').hidden){book.open(false);return}
     if(/^[0-3]$/.test(e.key)){book.open(false);visit(+e.key);return}
-    const action={' ':'pause',home:'home',a:'follow',c:'colony',o:'overhead',h:'hide',f:'screen','?':'help',v:'tour',r:'races',t:'trails',m:'sound'}[e.key.toLowerCase()];
+    const action={' ':'pause',home:'home',a:'follow',k:'harvest',c:'colony',o:'overhead',h:'hide',f:'screen','?':'help',v:'tour',r:'races',t:'trails',m:'sound'}[e.key.toLowerCase()];
     if(action){e.preventDefault();$(action).click()}
     if(e.key==='Escape')control(5);
     if(e.key.toLowerCase()==='d'){dirty=true;$('debug').hidden=!$('debug').hidden}
@@ -220,14 +235,11 @@ async function boot(){
       const w=Math.max(1,Math.round(innerWidth*scale)),h=Math.max(1,Math.round(innerHeight*scale));
       if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
       const ptr=api.render(pending ? .999 : elapsed,dt,w/h);
-      const memory=api.memory.buffer;
-      const counts=new Uint32Array(memory,api.counts(),11);
-      const camera=new Float32Array(memory,api.camera(),16);
-      draw(camera,new Float32Array(memory,ptr,counts.reduce((a,b)=>a+16*b,0)),counts);
+      const counts=submit(ptr);
       frames++;
       if(now-stamp>=1000){rate=Math.round(frames*1000/(now-stamp));frames=0;stamp=now}
-      update(new Uint32Array(memory,api.status(),7),counts);
-      forest.update(frame,side,selected,camera,paused);
+      update(new Uint32Array(api.memory.buffer,api.status(),7),counts);
+      forest.update(frame,side,selected,new Float32Array(api.memory.buffer,api.camera(),16),paused);
       $('message').hidden=true;
     }
     requestAnimationFrame(paint);

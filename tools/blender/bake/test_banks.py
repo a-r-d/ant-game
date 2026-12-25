@@ -33,6 +33,39 @@ def sway_limits(vertex):
     return [(x + 6 * s, y, z + 2.5 * s) for s in (-reach, reach)]
 
 
+class TestEpiphytes(unittest.TestCase):
+    def test_macro_refinement_keeps_the_crossing_intact(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        import bake
+        from epiphytes import refine
+        from harvest import cross
+
+        glb = bake.Glb(bake.ROOT / "assets/crossing/crossing.glb")
+        with TemporaryDirectory() as folder:
+            packed, faces = bake.bake_mesh("twig", glb, Path(folder))
+        original = list(bake.VERTEX.iter_unpack(packed))
+        vertices = original.copy()
+        refined = refine(vertices, faces)
+        self.assertGreater(len(vertices), len(original))
+        self.assertLess(len(refined) // 3, 80000)
+        for i, v in enumerate(original):
+            if v[-1] == -5:
+                self.assertEqual(vertices[i], v)
+        # No folded or degenerate triangles on a reprofiled blade or cup.
+        for i in range(0, len(refined), 3):
+            triangle = refined[i : i + 3]
+            if max(triangle) < len(original):
+                continue
+            a, b, c = (vertices[j] for j in triangle)
+            ab = tuple(x - y for x, y in zip(b[:3], a[:3]))
+            ac = tuple(x - y for x, y in zip(c[:3], a[:3]))
+            face = cross(ab, ac)
+            summed = [sum(axis) for axis in zip(a[3:6], b[3:6], c[3:6])]
+            self.assertGreater(sum(x * y for x, y in zip(face, summed)), 0)
+
+
 class TestBanks(unittest.TestCase):
     @classmethod
     def setUpClass(cls):

@@ -141,11 +141,10 @@ async function webgpu(canvas, meshes, poses, source) {
     }));
     queue.submit([uploads.finish()]);
 
-    // Up to 256 workers, each with at most one fragment and one contact
-    // shadow, plus the banks, twig, 222 foliage instances and 16 alates.
-    // Pollen fills at most 60 unused slots in the 256-quad shadow buffer.
+    // Up to 1,000 benchmark workers with cargo and contact shadows,
+    // plus foliage, scenery, alates and pollen, at 64 bytes per instance.
     const instances = device.createBuffer({
-      size:1024 * 64, usage:GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
+      size:3584 * 64, usage:GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
     });
     const context = canvas.getContext('webgpu');
     if (!context) throw Error('WebGPU canvas unavailable');

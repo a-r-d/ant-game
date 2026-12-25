@@ -17,11 +17,16 @@ python3 -B web/build.py
 
 The single HTML file embeds both Wasm modules, a dedicated worker, meshes, animations, shaders and textures. It can be opened from disk or served from a static host. No development server, Blender install, npm install, external font or CDN is required. Use a browser with WebGPU or WebGL 2 enabled. The scene first requests WebGPU and switches to WebGL 2 if initialization fails. For a repeatable WebGL run, append `?gpu=gl` to the local file URL. A restrictive file viewer may prevent scripts or blob workers from starting. Open the file directly in the browser in that case.
 
+**Watch a cut.** [Start beside worker 54](https://a-r-d.github.io/ant-game/?view=harvest) at 17:46. Her mandibles close on Vine at 17:48. The piece starts flat in its original position, then tips upright. Press **K** again to find another approaching cutter. The camera waits if there are no outbound foragers. Use **1**, **2** or **3** for a wider view of a plant.
+
+[![A fresh cut at Vine](../assets/scene/harvest.jpg)](https://a-r-d.github.io/ant-game/?view=harvest)
+
 **Try the scout's return.** Choose **?** and **Restart at the scout’s return**. West has just spent a minute favoring a crowded Cecropia. The order has expired. Follow scout 64 back from Guava. When she reaches the nest at 32:11, watch the target next to the colony name. The first new Guava carrier gets home 14 seconds before the final Cecropia load. Try a standing preference for Cecropia before the scout arrives and watch again. [Why this happens](dynamics.md#the-fork-at-3211).
 
 | Action | Control |
 | --- | --- |
 | Follow a particular worker | Click her body or leaf |
+| Watch a live pickup | K or **Watch the next cut** in the field guide |
 | Find a carrier and move in close | A or the follow button |
 | Release | Escape |
 | Move, rotate, zoom | Drag, right-drag or Shift-drag, wheel or pinch |
@@ -81,10 +86,12 @@ The original native policy remains the default without `--scout-detours`. In the
 
 ## From a trip to a draw
 
-1. The [worker](../crates/ant-worker/src/lib.rs) owns an `ant-sim` world in its own Wasm memory. It advances whole simulated seconds and sends a versioned array of 32-bit words. Two nest summaries, two scouting reports and the first race result precede the active shared trips. Each trip contains colony, stable local worker ID, patch, scout flag, departure and return times. This small prototype reserves 256 records and fails explicitly if that capacity is exceeded.
-2. The [Rust client](../crates/ant-client/src/scene.rs) validates the packet, interpolates within a second, samples the twig surface and builds batches of transforms. Worker position, direction and gait derive from elapsed trip time. A returning forager gains her fragment at the midpoint. Scouts never carry. Picking uses the owning worker ID across detail changes. The camera has no access to game state beyond the snapshots.
-3. The [asset baker](../tools/blender/bake/README.md) reads the exported models and writes the two mesh resolutions, bank geometry and joint transforms. Vertex shaders blend adjacent poses from each walk cycle. Cargo uses the same grip transform as the worker. Repeated workers and leaves share buffers. The two lanes follow the bark, while the off-trunk routes are illustrative curves. Nearby workers can intersect. The source model has four matching cutouts, but the background plants do not yet lose individual pieces.
+1. The [worker](../crates/ant-worker/src/lib.rs) owns an `ant-sim` world and advances whole simulated seconds. The [version 3 snapshot](architecture.md#moving-data-to-the-screen) includes both nest summaries, scout reports, the first race result, three plants and up to 256 shared trips. A claim reserves food at dispatch. The visible plant keeps that food until pickup.
+2. The [Rust client](../crates/ant-client/src/scene.rs) derives gait, direction and pose from the trip clock. [Passing workers](../crates/ant-client/src/locomotion.rs) make room for each other on the twig. The client samples bark height under each foot and sends six bounded offsets for the leg joints. Deep creases and crowded legs can still clip. Picking keeps the same worker ID across mesh detail changes.
+3. The [asset baker](../tools/blender/bake/README.md) stores the four removable pieces and their original transforms. [Foragers](../crates/ant-client/src/harvest.rs) approach one of the two margins, brace and snip. At the trip midpoint a matching fragment takes the place of the missing section. Its vein texture and dew coordinates stay fixed through the lift. Scouts check the tip and return empty.
 4. The [WebGPU](../web/src/webgpu.js) and [WebGL 2](../web/src/webgl.js) adapters submit the same Rust batches. Each renders sunlight and shadows, the instanced scene and a depth-of-field pass. JavaScript also supplies the DOM controls, clock, worker messages and resource uploads. The target architecture still calls for the Rust wgpu crate. The current build uses direct browser GPU calls, which kept it buildable with the locally available offline toolchain.
+
+Each low blade represents a whole patch. A fresh cut stays open for at least two simulated seconds. In a depleted patch the notch can persist until a new reservation approaches. The four positions are reused, so the accelerated refill represents access to fresh foliage. Individual leaves higher on the plant retract toward their own stems with falling stock. Both colonies affect this silhouette. A colony's scout report only changes when a scout returns.
 
 The two views reuse the same stretch of forest. Guava is closer for West, Vine for East, so the crossing speed differs. The [launch animation](../crates/ant-client/src/flight.rs) starts when the flight counter increases. The economic event is simulated. The 12-second flight paths, loose leaf litter, pollen and moving tree crowns are visual details. A launch does not found a new colony yet.
 
@@ -92,13 +99,13 @@ The two views reuse the same stretch of forest. Guava is closer for West, Vine f
 
 - Run `cargo test --locked --workspace` for the clock, model, adapter, picking data and playback rules.
 - Run `python3 -B -m unittest discover -s tools/blender/bake` for the geometry and pose checks.
-- After building, run `node web/check.mjs` with a recent Node.js. This checks the **packaged** Wasm against a fresh native reference for 30 minutes, including every shared departure, route, identity and scheduled return. It also samples cargo counts and transform validity on both sides.
-- For an optional WebGPU smoke test with Deno and FFmpeg, see [check-gpu.mjs](../web/check-gpu.mjs). It uses offscreen targets and replaces the browser's image upload with decoded RGBA. It exercises shader compilation, the actual two Wasm modules, a resize and a winning flight with translucent wings. Validate browser presentation separately.
+- After building, run `node web/check.mjs` with a recent Node.js. This checks the **packaged** Wasm against a fresh native reference for 30 minutes, including every shared departure, route, identity and scheduled return. It also checks all 43,224 cut ages across 1,801 snapshots, compares plant fullness with native stock at each minute, and tests all four insert transforms at pickup. The same command runs the [footing check](../web/check-footing.mjs), which measures vertical stance error against bark triangles and counts close body pairs. The count measures crowding. It cannot detect individual leg intersections.
+- For an optional WebGPU smoke test with Deno and FFmpeg, see [check-gpu.mjs](../web/check-gpu.mjs). It uses offscreen targets and replaces the browser's image upload with decoded RGBA. It exercises shader compilation, the actual two Wasm modules, a resize, a Vine pickup, two crowd views and a winning flight with translucent wings. Validate browser presentation separately.
 - For shader, browser glue and CSS edits, run `python3 -B web/build.py --pack-only` after one full build. For Rust iteration, rebuild the changed release Wasm module with Cargo and then repack. Set `ANT_TOOLCHAIN` to explicitly choose a toolchain for the full build. The script reports if it uses an already installed stable Wasm target when the pinned one is missing.
 
 ## What is still unmeasured
 
-The first live shot uses the current economic population instead of filling a synthetic crowd. It has been exercised through Firefox with software WebGL 2 and separately through an offscreen WebGPU software adapter. This does not establish WebGPU presentation or frame rates on a hardware GPU. The [1,000-worker stress test](graphics-milestone.md) and a continuous run on target hardware remain separate acceptance checks.
+The first live shot uses the current economic population instead of filling a synthetic crowd. It has been exercised through Firefox with software WebGL 2 and separately through an offscreen WebGPU software adapter. This does not establish WebGPU presentation or frame rates on a hardware GPU. The [graphics benchmark](benchmark.md) runs a separate crowd of 1,000 scripted miniature workers, with frame intervals and CPU timings available as JSON. A continuous run on target hardware and [visual acceptance checks](graphics-milestone.md#acceptance-run) remain open.
 
 ## Publishing on GitHub Pages
 

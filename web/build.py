@@ -1,11 +1,14 @@
 """Build a standalone HTML file with no CDN, server, fetch or package manager."""
 import base64
+import hashlib
 import json
 import os
 from pathlib import Path
 import struct
 import subprocess
 import sys
+
+from footing import crossing
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "web/src"
@@ -43,16 +46,19 @@ def package():
 
     info = json.loads((ART / "index.json").read_text())
     files = {}
-    for name in ("twig", "banks", "worker", "worker-low", "alate", "leaf-low",
-                 "cargo1", "cargo2", "cargo3", "cargo4", "poses"):
+    for name in ("twig", "banks", "worker", "worker-low", "alate", "leaf-low", "leaf",
+                 "cargo1", "cargo2", "cargo3", "cargo4", "cuts", "poses"):
         files[name + ".bin"] = enc((ART / (name + ".bin")).read_bytes())
     for name in ("twig", "bark-normal", "leaf", "cargo1", "cargo2", "cargo3", "cargo4"):
         files[name + ".png"] = enc((ART / (name + ".png")).read_bytes())
     lanes = json.loads((ROOT / "assets/crossing/crossing.route.json").read_text())["lanes"]
     for key in ("left", "right"):
         assert len(lanes[key]) == 185
-    files["lanes.bin"] = enc(b"".join(struct.pack("<6f", *row["p"], *row["n"])
-                                      for key in ("left", "right") for row in lanes[key]))
+    points = [row for key in ("left", "right") for row in lanes[key]]
+    files["lanes.bin"] = enc(
+        b"".join(struct.pack("<6f", *row["p"], *row["n"]) for row in points)
+        + b"".join(struct.pack("<f", row["s"]) for row in points)
+        + crossing((ART / "twig.bin").read_bytes(), info["twig"]))
     target = ROOT / os.environ.get("CARGO_TARGET_DIR", "target") / TARGET / "release"
     for name in ("ant_client.wasm", "ant_worker.wasm"):
         files[name] = enc((target / name).read_bytes())
@@ -63,8 +69,11 @@ def package():
         "const info=" + json.dumps(info) + ";",
         "const shaders=" + json.dumps(shaders) + ";",
         "const workerSource=" + json.dumps(load("worker.js")) + ";",
-        load("webgpu.js"), load("webgl.js"), load("trails.js"), load("forest.js"), load("main.js")])
+        load("webgpu.js"), load("webgl.js"), load("trails.js"), load("forest.js"),
+        load("benchmark.js"), load("main.js")])
     html = load("index.html").replace("/*STYLE*/", load("style.css")).replace("/*BUNDLE*/", script)
+    # Fingerprint the standalone build, including shaders, art and both Wasm modules.
+    html = html.replace("/*BENCHMARK_BUILD*/", hashlib.sha256(html.encode("utf-8")).hexdigest())
     (DIST / "index.html").write_text(html, encoding="utf-8")
     print(f"Open {DIST / 'index.html'} ({len(html) / 1e6:.1f} MB)")
 

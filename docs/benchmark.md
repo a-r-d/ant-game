@@ -1,0 +1,47 @@
+# A thousand workers at the creek
+
+[Run the graphics benchmark](https://a-r-d.github.io/ant-game/?benchmark) · [Inspect frame 30](https://a-r-d.github.io/ant-game/?benchmark=frame&time=30) · [Graphics milestone](graphics-milestone.md#acceptance-run)
+
+Watch the whole procession, then ride with worker 1 from one bank to the other. She rounds the entrance, leaves her fragment and starts back up the twig. Her position and the camera are functions of time, so a dropped frame changes neither her trip nor the next camera position.
+
+## Reproduce a run
+
+Build with `python3 -B web/build.py` and append a query to `web/dist/index.html`, or use the public links below. No server or packages are required to run the built page.
+
+| Link | Workload |
+| --- | --- |
+| [Full run](https://a-r-d.github.io/ant-game/?benchmark) | 1920 × 1080. A 15-second accelerated warm-up, then three 60-second passes at normal speed. |
+| [Force WebGL 2](https://a-r-d.github.io/ant-game/?benchmark&gpu=gl) | The same run with the fallback renderer. Check the reported backend before comparing. |
+| [Quick check](https://a-r-d.github.io/ant-game/?benchmark=smoke) | 960 × 540. A 1.5-second warm-up and one six-second pass at 10×. Use this to check the page and JSON export. |
+| [Fixed frame](https://a-r-d.github.io/ant-game/?benchmark=frame&time=36) | Render once at 1920 × 1080. Set `time` between 0 and 60 seconds. Press H to hide or restore the panel for screenshots. |
+
+Keep the tab visible. Hiding it interrupts the measurement. The canvas keeps a fixed render size even when the window scales the image down. After the final pass choose **Save JSON**. Record the device, GPU, power mode, refresh rate and browser settings alongside the file. Use **Exit test** to return to the normal crossing.
+
+## What runs
+
+The [Rust traffic script](../crates/ant-client/src/benchmark.rs) places 200 workers on each of five nested loops from the entrance to Cecropia. They are about 21.5% of live worker size so ten lanes can fit on one twig. The loops have different speeds. Space within a lane, gait, size, color and cargo vary by stable ID. The fixed seed is 2027. Both close and distant views use the game's meshes, poses, twig height field, batched renderer, sun and lens passes.
+
+The [browser harness](../web/src/benchmark.js) starts the Rust client directly. There is no simulation worker, economy, ordering, picking or free camera in the timed route. Pickup and drop are scripted. The full-sized harvest animation and local traffic interactions belong to [live play](browser.md).
+
+| Time | What to inspect |
+| --- | --- |
+| 0 to 10 s | All 1,000 bodies should be in frame. Green fragments travel toward the nest. |
+| 10 to 20 s | The lens moves in toward the outside loaded lane. |
+| 20 to 40 s | Worker 1 crosses the twig. The lens rises to clear moss near the second bank. |
+| 40 to 50 s | The camera orbits as she drops the load and turns back. |
+| 50 to 60 s | A return to the overview and a second close-up of the same worker. |
+
+## Reading the JSON
+
+Each pass reports frame count, elapsed time, average fps, intervals over 16.7 ms and the minimum submitted worker count during the first ten seconds. For each series the report gives the minimum, mean, median, p95, p99 and maximum. Percentiles use nearest rank. The build identifier hashes the standalone HTML before the identifier itself is inserted.
+
+| Field | Interpretation |
+| --- | --- |
+| `intervalMs` | Wall time between animation callbacks, including the callback after the last submission. Includes browser scheduling and stalls. |
+| `rustMs`, `submitMs`, `mainMs` | CPU time for the Rust scene update, host draw submission and the two together. Browser timer precision can round short samples to zero. |
+| `drawn`, `detailed`, `low` | Submitted worker instances after culling. These counts include bodies hidden behind other objects. |
+| `drawCalls`, `uploadBytes` | Draws inferred from nonempty batches across sun, scene and lens passes, plus the size of the per-frame instance upload. Excludes startup mesh uploads, the camera uniform and driver-internal operations. |
+| `firstSubmitMs`, `firstFrameCpuMs` | Time from navigation to the first submission and the CPU cost of that first warm-up frame. Cache state can affect both. |
+| `gpuMs`, `simulationMs`, `snapshotAgeMs` | Null. GPU timestamps are unavailable here and there is no simulation data transfer in this test. |
+
+Run `cargo test --locked -p ant-client` for framing, route continuity and repeatable transforms. After a full build, `node web/check.mjs` checks the packed Wasm workload against both graphics buffer budgets. Check the [hardware goals](architecture.md#performance-budgets-and-evidence) separately on a named device. Software rendering is useful for inspecting frames and testing the report.

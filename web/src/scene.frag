@@ -10,12 +10,12 @@ in vec2 uv;
 in float depth;
 flat in int material;
 out vec4 pixel;
-float shade(vec3 pos,float ndl) {
+float shade(vec3 pos,float ndl,float spread) {
     vec2 center=camera[0].xz+camera[3].xz*camera[3].w;
     vec2 st=(pos.xz+pos.y*vec2(.52,-.68)-floor(center*51.2+.5)/51.2)/40.+.5;
     if(any(greaterThan(abs(st-.5),vec2(.493))))return 1.;
     float z=.5-pos.y/32.-.00045-.001*(1.-ndl);
-    vec2 d=vec2(.00032,.00014);
+    vec2 d=vec2(.00032,.00014)*spread;
     float occlusion=.25*(texture(shadowMap,vec3(st+d,z))+texture(shadowMap,vec3(st-d,z))+
                 texture(shadowMap,vec3(st+vec2(d.y,-d.x),z))+texture(shadowMap,vec3(st-vec2(d.y,-d.x),z)));
     vec2 edge=abs(st-.5);
@@ -24,9 +24,49 @@ float shade(vec3 pos,float ndl) {
 float clouds(vec2 p){
     return .5+.17*sin(p.x*.92+p.y*.3)+.15*sin(p.y*1.67+sin(p.x*1.36))+.12*cos(2.45*p.x-1.18*p.y)+.06*sin(p.x*3.71+p.y*2.89);
 }
+vec3 hash3(vec2 x){
+    vec3 p=fract(x.xyx*vec3(.1031,.11369,.13787));
+    p+=dot(p,p.yzx+19.19);
+    return fract((p.xxy+p.yzz)*p.zyx);
+}
+vec2 noise2(vec2 x){
+    vec2 p=floor(x);
+    vec2 t=smoothstep(vec2(0.),vec2(1.),fract(x));
+    return mix(mix(hash3(p).xy,hash3(p+vec2(1.,0.)).xy,t.x),
+               mix(hash3(p+vec2(0.,1.)).xy,hash3(p+1.).xy,t.x),t.y)-.5;
+}
+// Return coordinates measured in radii and fade beads smaller than a pixel.
+// Centers and radii stay inside their cells, including the soft edge.
+vec3 bead(vec2 coord,float pixelWidth) {
+    vec3 seed=hash3(floor(coord));
+    float radius=.008+.203*seed.z*seed.z*seed.z;
+    vec2 p=(fract(coord)-.5-(seed.xy-.5)*(.96-radius*2.4))/radius;
+    return vec3(p,smoothstep(.4,1.35,radius/max(pixelWidth,.0001)));
+}
+// Convert local slopes into a surface gradient, also on moving leaf pieces.
+vec3 dewdrop(vec3 base,vec3 face,vec3 view,vec3 halfDir,float sun,
+             vec2 coord,vec2 ux,vec2 uy,vec3 dx,vec3 dy,float freq){
+    vec3 b=bead(coord*freq,freq*max(length(ux),length(uy)));
+    float r2=dot(b.xy,b.xy);
+    if(r2>1.22||b.z==0.)return base;
+    vec3 rx=cross(dy,face),ry=cross(face,dx);
+    float det=dot(dx,rx);
+    vec3 grad=rx*dot(b.xy,ux)+ry*dot(b.xy,uy);
+    vec3 normal=normalize(face*sqrt(max(.03,1.-r2))+grad*sign(det)/max(abs(det),1e-15));
+    vec3 reflected=reflect(-view,normal);
+    float gleam=pow(max(0.,dot(normal,halfDir)),90.);
+    float window=smoothstep(.25,.85,reflected.y);
+    float flash=pow(max(0.,dot(reflected,normalize(vec3(.54,.78,-.27)))),32.);
+    float lip=smoothstep(.43,1.1,r2);
+    float caustic=pow(max(0.,dot(normal,-halfDir+face*(2.*dot(halfDir,face)))),11.);
+    vec3 drop=base*(.63-.25*lip+.84*caustic)+vec3(.6,.84,1.)*(.24*window+1.8*flash+.085*lip);
+    drop+=vec3(1.,.93,.75)*gleam*(.52+2.6*sun);
+    return mix(base,drop,b.z*(1.-smoothstep(.76,1.22,r2)));
+}
 void main(){
     vec2 du=dFdx(uv),dv=dFdy(uv);
     vec3 dx=dFdx(P),dy=dFdy(P),footprint=fwidth(rest);
+    vec3 restDx=dFdx(rest),restDy=dFdy(rest);
     if(material==-4){
         float r=length((uv-.5)*2.);
         if(tint.r<0.){
@@ -52,13 +92,42 @@ void main(){
         c*=texel*texel;
     }
     float wet=0.;
+    float greens=material==-2?smoothstep(.025,.17,(c.g-c.r)/(.1+c.g)):0.;
+    vec3 face=n;
+    float grainScale=max(footprint.x,max(footprint.y,footprint.z));
     if(material==-2){
-        vec2 axis=vec2(.67,-.52);
-        vec2 atlas=(P.xz+axis*P.y)/52.+.5;
-        vec2 grit=textureGrad(barkNormal,1.-abs(2.*fract(atlas*.5)-1.),
-            (dx.xz+axis*dx.y)/52.,(dy.xz+axis*dy.y)/52.).rg-.5;
-        c*=clamp(1.+dot(grit,vec2(2.2,1.8)),.54,1.5);
-        n=normalize(n+vec3(grit.x,0.,grit.y)*.72);
+        // Silt clumps and individual grains, locked to the rest pose.
+        vec2 atlas=rest.xz+vec2(.67,-.52)*rest.y;
+        float fine=1.-smoothstep(.008,.049,grainScale);
+        vec2 coarse=noise2(atlas*5.);
+        vec2 rough=noise2((rest.xz+vec2(-.91,-.5)*rest.y)*17.+coarse*.68)
+            *(1.-smoothstep(.025,.105,grainScale));
+        vec2 speck=fine*noise2((rest.xz+vec2(-.21,1.03)*rest.y)*47.+rough);
+        vec2 grit=(.54*coarse+rough+speck)*(1.-.55*greens);
+        // Split the finest grains at ant height. Fade before the pattern
+        // drops below pixel size, especially along the grazed horizon.
+        float macro=1.-smoothstep(.003,.012,grainScale);
+        if(macro>0.)grit+=macro*.77*noise2(atlas*133.+speck);
+        if(uv.y>0.&&uv.y<1.){
+            // Curled litter has its own vein network, dark decomposing
+            // edges and pale fibers across each oblique fold.
+            float side=(uv.y-.5)/.49;
+            float edge=abs(side);
+            float row=uv.x*7.+edge*(.15-.25*edge)+.045*rough.x;
+            float band=abs(fract(row+.04)-.5);
+            float rib=1.-smoothstep(.006,.046,edge);
+            float branch=(1.-smoothstep(.004,.043,band))*(1.-edge);
+            float vein=abs(fract(side*13.+row*2.+coarse.x*.6)-.5);
+            float lace=fine*(1.-smoothstep(.01,.13,vein))*(1.-edge);
+            float decay=smoothstep(.55,.94,edge+.35*rough.y+.16*speck.x);
+            c*=vec3(.76,.66,.64)*(1.-.56*decay);
+            c+=vec3(.47,.24,.068)*(rib*.83+branch*.7+lace*.23);
+            grit*=.49;
+        }
+        float bumpy=dot(grit,vec2(.58,.59));
+        c*=clamp(.90+bumpy,.38,1.47);
+        n=normalize(n+vec3(grit.x,0.,grit.y)*.58);
+        wet=smoothstep(.04,.55,bumpy)*smoothstep(.014,.12,c.r+c.g);
     }else if(bark){
         // The normal image is baked with a Blender +V normal. glTF's
         // image coordinates point the other way along the branch.
@@ -67,16 +136,21 @@ void main(){
         float signUV=sign(du.x*dv.y-du.y*dv.x);
         tangent*=signUV*inversesqrt(max(dot(tangent,tangent),1e-22));
         bitangent*=-signUV*inversesqrt(max(dot(bitangent,bitangent),1e-22));
-        // A second scale of bark fibres, mip filtered at grazing angles.
+        // Finer layers of bark fibres, mip filtered at grazing angles.
         vec2 grain=uv*vec2(7.,4.)+vec2(.32,.14);
         vec2 tile=2.*fract(.5*grain)-1.;
         vec2 fibre=textureGrad(barkNormal,1.-abs(tile),du*vec2(7.,4.),dv*vec2(7.,4.)).rg*2.-1.;
         fibre*=-sign(tile);
         float exposed=smoothstep(.024,.118,c.r);
         float pores=dot(fibre,vec2(.45,.38));
-        wet=exposed*clamp(.53+pores+slope.y*.67,.1,1.);
-        c*=clamp(.71+.23*exposed+pores,.52,1.35);
-        slope=slope*1.42+fibre*.84;
+        wet=exposed*clamp(.57+pores+slope.y*.87,.1,1.);
+        vec2 micro=grain*3.1;
+        vec2 detailTile=2.*fract(.5*micro)-1.;
+        vec2 fine=textureGrad(barkNormal,1.-abs(detailTile),
+            du*vec2(21.7,12.4),dv*vec2(21.7,12.4)).rg*2.-1.;
+        fine*=-sign(detailTile);
+        c*=clamp(.57+.37*exposed+1.6*pores+dot(fine,vec2(.49,.46)),.35,1.57);
+        slope=slope*1.5+fibre*1.12+fine*.52;
         n=normalize(n+tangent*slope.x+bitangent*slope.y);
     }
     bool water=material==-3;
@@ -112,6 +186,9 @@ void main(){
         vec2 normalXZ=vec2(.083*swell+.052*crest,.085*eddy+.044*fine*ripple);
         normalXZ+=fine*(wake*sin(18.*r1-3.7*time+.6*eddy)/(1.+r1*r1*r1)
                          +island*sin(16.*r2-3.1*time+.8*crest)/(1.+r2*r2*r2))*.21;
+        // A sharper ripple train driven downstream under the slower swells.
+        vec2 capillary=sin(p*vec2(19.,26.)+vec2(eddy*2.3,swell*3.7)-time*vec2(5.8,2.7));
+        normalXZ+=.023*fine*capillary;
         n=normalize(vec3(normalXZ.x,1.,normalXZ.y));
         // A ragged mirror of the canopy and the dark underside of the twig.
         vec3 reflection=reflect(-v,n);
@@ -120,28 +197,36 @@ void main(){
         float reflectedX=p.x+1.37*reflection.x/max(reflection.y,.12);
         float visibleSky=smoothstep(1.33,2.15,abs(reflectedX));
         vec3 skyColor=mix(vec3(.028,.088,.042),vec3(.62,.9,1.),clearSky);
-        float fresnel=.05+.69*pow(1.-clamp(dot(n,v),0.,1.),4.);
+        float fresnel=.057+.69*pow(1.-clamp(dot(n,v),0.,1.),4.);
         mirror=skyColor*fresnel*visibleSky;
         // Break the bright sky reflection into a few soft pin glints.
         float glint=max(0.,dot(n,normalize(v+vec3(.08,1.,.22))));
-        mirror+=vec3(.68,.88,1.)*visibleSky*pow(glint,211.)*(.035+.2*clearSky);
+        mirror+=vec3(.68,.88,1.)*visibleSky*pow(glint,211.)*(.042+.29*clearSky);
         // The apparent river bed shifts with the surface and viewing angle.
         vec2 bed=p+normalXZ*1.31-v.xz*.48;
         float caustic=sin(dot(bed,vec2(3.6,-2.4))+.85*eddy)+cos(5.1*bed.y+.7*swell)
             +.72*sin(4.2*bed.x+3.1*bed.y+.85*crest);
         float lightNet=1.-smoothstep(.02,.32,abs(caustic));
-        c*=vec3(.83,.90,1.02)*(1.-fresnel)*(.79+.47*clouds(bed*2.1));
-        sunlight=c*(lightNet*(.45+.32*swell))+visibleSky*skyColor*smoothstep(.73,.93,opening)*.26;
+        float shallows=smoothstep(1.8,7.8,abs(p.y)+.69*eddy);
+        vec2 strata=textureGrad(barkNormal,abs(fract(bed*.027)*2.-1.),dx.xz*.054,dy.xz*.054).rg-.5;
+        float silt=clamp(dot(strata,vec2(2.8,3.4)),-.52,.54);
+        c*=mix(vec3(.47,.74,.91),vec3(1.43,1.15,.84),shallows)*(1.-fresnel)
+            *(.68+.61*clouds(bed*2.1)+silt*shallows);
+        sunlight=c*(lightNet*(1.08+.58*swell))+visibleSky*skyColor*smoothstep(.71,.93,opening)*.34;
     }
     float diffuseLight=max(0.,dot(n,light));
-    float sh=shade(P,diffuseLight);
+    float spread=material==-2?1.8:1.;
+    float sh=shade(P,diffuseLight,spread);
     vec2 canopyUV=P.xz+vec2(.52,-.68)*P.y+.13*vec2(sin(time*.28),cos(time*.25));
-    float canopy=smoothstep(.19,.68,clouds(canopyUV)+.075*sin(5.9*canopyUV.x+4.5*canopyUV.y+sin(time*.4)));
-    float direct=sh*(.16+1.02*canopy);
+    float canopy=smoothstep(.26,.69,clouds(canopyUV)+.075*sin(5.9*canopyUV.x+4.5*canopyUV.y+sin(time*.4)));
+    float direct=sh*(.09+1.18*canopy);
+    // Large foliage filters stray sunlight through the canopy, lifting
+    // shadows without losing the contact silhouette of a passing worker.
+    if(material==-2)direct+=.079*canopy;
     float sky=.35+.65*max(n.y,0.);
-    vec3 ambient=mix(vec3(.124,.076,.045),vec3(.26,.36,.407),sky);
+    vec3 ambient=mix(vec3(.124,.076,.045),vec3(.216,.314,.36),sky);
     vec3 key=vec3(1.61,1.33,.85);
-    float back=leaf?max(0.,dot(-n,light)):0.;
+    float back=max(0.,dot(-n,light))*(leaf?1.:greens*.79);
     vec3 result=c*(ambient+direct*(key*diffuseLight+back*vec3(1.58,1.55,.69)))+direct*sunlight;
     float ndh=max(dot(n,h),0.);
     float rim=pow(1.-clamp(dot(n,v),0.,1.),3.);
@@ -154,6 +239,10 @@ void main(){
         // Broad cool sheen from a gap in the canopy, broken by wet fibres.
         float reflected=max(0.,dot(n,normalize(v+vec3(.15,1.,.66))));
         result+=vec3(.084,.11,.12)*wet*pow(reflected,20.)*(.45+.55*direct);
+    }else if(material==-2){
+        gloss=vec3(56.+64.*wet,.024+.089*wet,.015+.058*greens);
+        result+=c*vec3(.11,.23,.03)*greens;
+        result+=vec3(.021,.025,.029)*wet*pow(max(0.,dot(n,normalize(v+vec3(.23,1.,.3)))),20.);
     }else if(material==-6){
         // The costa and two branching veins thicken the amber membrane.
         float u=uv.x,w=uv.y;
@@ -195,14 +284,28 @@ void main(){
     }
     result+=direct*pow(ndh,gloss.x)*gloss.y*vec3(1.,.9,.75);
     result+=rim*sky*gloss.z*vec3(.82,1.,.84);
+    // More dew remains on the shoulders of the log than on the trail.
+    bool crown=material==-2&&uv.y>1.&&greens>.7;
+    if((bark||leaf||crown)&&grainScale<.033){
+        vec2 coords=rest.xz,ux=restDx.xz,uy=restDy.xz;
+        float frequency=3.9;
+        if(bark){
+            vec2 span=vec2(13.,24.);
+            coords=uv*span;ux=du*span;uy=dv*span;
+            frequency=4.6;
+        }
+        float density=1.-smoothstep(.009,.033,grainScale);
+        if(bark)density*=.25+.56*smoothstep(.68,1.4,abs(P.x));
+        result=mix(result,dewdrop(result,face,v,h,direct,coords,ux,uy,dx,dy,frequency),density);
+    }
     // Project gaps in the canopy onto two layers of humid air. A small
     // forward-scattering term comes into view as the lens faces the sun.
     vec2 ray=(v.xz+vec2(.52,-.68)*v.y)*depth;
     float gap=sin(dot(canopyUV+.22*ray,vec2(.56,.31)))
              +sin(dot(canopyUV+.46*ray,vec2(-.43,.74))+.42);
     float shaft=smoothstep(.68,1.92,gap)*smoothstep(4.,27.,depth);
-    float glow=.022+.079*pow(max(dot(-v,light),0.),3.);
-    float haze=smoothstep(7.,54.,depth)*.61;
+    float glow=.032+.13*pow(max(dot(-v,light),0.),3.);
+    float haze=smoothstep(4.,46.,depth-.73*camera[3].w)*.71;
     result=mix(result,vec3(.037,.122,.101),haze)+vec3(1.,.86,.49)*shaft*glow;
     // Soft shoulder, approximate display transform and lens falloff.
     vec2 pos=gl_FragCoord.xy/screen-.5;

@@ -22,11 +22,22 @@ float bend(vec2 origin){
     float phase=camera[2].w*.72-dot(origin,vec2(.37,.19));
     return .0031*sin(phase)+.0011*sin(phase*2.7+origin.y);
 }
+// Six leg chains start at joint 9, in femur/tibia/tarsus order.
+// Adapt the lower links to the ground, keeping each foot's baked lift.
+float footLift(int j){
+    if(j<10||j>=27||model[1].w<1.||(j-9)%3==0)return 0.;
+    int leg=(j-9)/3;
+    int packedHeights=int(leg%2==0?model[1].w:model[2].w);
+    int q=(packedHeights>>(8*(leg/2)))&255;
+    return (float(q)-128.)/1024.*(1.-smoothstep(.021,.245,aPos.y));
+}
 void main(){
     material=int(joint);
     rest=aPos;
     vec3 position=aPos, normal=aN;
-    if(material>=0){
+    if(material>=0&&model[3].w>=0.){
+        // A negative cargo phase is the peel from the parent leaf, already
+        // posed in world space. Ordinary loads use the animated jaw.
         float time=model[3].w;
         int base=time>=24.?24:0;
         int i=int(floor(time))%24;
@@ -38,8 +49,33 @@ void main(){
             position.xy=balance*position.xy;
             normal.xy=balance*normal.xy;
         }
+        if(model[1].w<0.&&(material==3||material==6)){
+            float side=material==3?-1.:1.;
+            float angle=-side*model[1].w;
+            float c=cos(angle),s=sin(angle);
+            vec2 hinge=vec2(side*.065,.353);
+            mat2 jaw=mat2(c,-s,s,c);
+            position.xz=hinge+jaw*(position.xz-hinge);
+            normal.xz=jaw*normal.xz;
+        }
         position=(skin*vec4(position,1.)).xyz;
         normal=mat3(skin)*normal;
+    }else if(joint<=-13.){
+        // Tree leaves retract to their own petioles in staggered order.
+        vec3 base=vec3(aUv.x,-joint-13.,aUv.y);
+        int tree=base.z<22.?1:(base.z<32.?2:3);
+        float threshold=fract(dot(base,vec3(13.41,17.7,4.8)));
+        float stock=model[tree].w;
+        float fullness=.12+.88*smoothstep(threshold-.31,threshold+.05,stock);
+        position=mix(base,position,fullness);
+        vec2 root=tree==1?vec2(-5.7,18.53):(tree==2?vec2(2.8,27.7):vec2(19.1,37.75));
+        vec2 slope=vec2(6.,2.5)*bend(mix(root,position.xz,.18));
+        position.xz+=slope*max(position.y-.8,0.);
+        normal.y-=dot(slope,normal.xz);
+        material=-2;
+    }else if(joint<=-8.){
+        if(material<-8)position=mix(aColor,position,model[-material-9].w);
+        material=-1;
     }else if(material==-6){
         float angle=model[1].w*sign(aPos.x);
         vec2 hinge=vec2(.035*sign(aPos.x),.242);
@@ -58,8 +94,16 @@ void main(){
         normal.y-=dot(slope,normal.xz);
     }
     P=mat3(model)*position+model[3].xyz;
-    N=normalize(mat3(model)*normal);
-    tint=aColor*model[0].w;
+    P.y+=footLift(material);
+    // The flattened blade and lifting insert use nonuniform scales.
+    // Transform their normals by the cofactor matrix through the peel.
+    if((joint<=-8.&&joint>-13.)||(material==27&&model[3].w<0.)){
+        vec3 x=model[0].xyz,y=model[1].xyz,z=model[2].xyz;
+        N=normalize(mat3(cross(y,z),cross(z,x),cross(x,y))*normal);
+    }else N=normalize(mat3(model)*normal);
+    tint=joint<=-8.&&joint>-13.?vec3(1.):aColor*model[0].w;
+    // Cargo carries the source leaf position for continuous dew.
+    if(material==27){rest=aColor;tint=vec3(model[0].w);}
     uv=aUv;
     vec3 q=P-camera[0].xyz;
     depth=dot(q,camera[3].xyz);

@@ -8,6 +8,7 @@ import struct
 from alate import alate
 from banks import Banks
 from cuticle import shade_cuticle
+from epiphytes import refine
 from lod import simplify, simplify_leaf
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -227,6 +228,47 @@ def bake_mesh(name, glb, out):
     return vertices, indices
 
 
+def harvest_blade(glb, vertices, out):
+    """Give each removable insert the position of its seam in the color channel.
+
+    The high-detail blade is textured, so this channel is free. Vertices at
+    the same U follow one transverse row. Collapse each row onto its innermost
+    point and both color and shadow triangles vanish into the cut edge.
+    """
+    result = bytearray()
+    cuts = bytearray()
+    anchors = {}
+    start = 0
+    for i, matrix in world_matrices(glb.doc).items():
+        node = glb.doc["nodes"][i]
+        prim, = glb.doc["meshes"][node["mesh"]]["primitives"]
+        count = glb.doc["accessors"][prim["attributes"]["POSITION"]]["count"]
+        end = start + count * VERTEX.size
+        rows = list(VERTEX.iter_unpack(vertices[start:end]))
+        start = end
+        name = node["name"]
+        if not name.startswith("Cut"):
+            for v in rows:
+                result.extend(VERTEX.pack(*v[:11], -8))
+            continue
+        section = int(name[3:])
+        if section != len(cuts) // MATRIX.size + 1:
+            raise ValueError("Unexpected section order")
+        cuts.extend(MATRIX.pack(*matrix))
+        anchors[f"cargo{section}"] = [v[:3] for v in rows]
+        seams = {}
+        for v in rows:
+            u = v[9]
+            if u not in seams or abs(v[10] - 0.5) < abs(seams[u][10] - 0.5):
+                seams[u] = v
+        for v in rows:
+            result.extend(VERTEX.pack(*v[:6], *seams[v[9]][:3], *v[9:11], -8 - section))
+    if len(cuts) != MATRIX.size * 4 or len(result) != len(vertices):
+        raise ValueError("Expected one blade and four removable cuts")
+    (out / "cuts.bin").write_bytes(cuts)
+    return result, anchors
+
+
 def save_mesh(out, name, vertices, indices):
     with (out / f"{name}.bin").open("wb") as f:
         f.write(vertices)
@@ -237,10 +279,25 @@ def save_mesh(out, name, vertices, indices):
 def bake(out):
     out.mkdir(parents=True, exist_ok=True)
     index = {}
+    anchors = {}
     for name, source in SOURCES.items():
         glb = Glb(ROOT / "assets" / source)
         vertices, indices = bake_mesh(name, glb, out)
-        index[name] = save_mesh(out, name, vertices, indices)
+        if name == "twig":
+            detail = list(VERTEX.iter_unpack(vertices))
+            indices = refine(detail, indices)
+            vertices = b"".join(VERTEX.pack(*v) for v in detail)
+        runtime = vertices
+        if name == "leaf":
+            runtime, anchors = harvest_blade(glb, vertices, out)
+        elif name.startswith("cargo"):
+            # Keep each dewdrop fixed on the blade across detachment.
+            # Cargo color is unused, so store its parent position there.
+            runtime = b"".join(
+                VERTEX.pack(*v[:6], *p, *v[9:])
+                for v, p in zip(VERTEX.iter_unpack(vertices), anchors[name], strict=True)
+            )
+        index[name] = save_mesh(out, name, runtime, indices)
         if name == "worker":
             (out / "poses.bin").write_bytes(bake_poses(glb))
             names = [glb.doc["nodes"][j]["name"] for j in glb.doc["skins"][0]["joints"]]

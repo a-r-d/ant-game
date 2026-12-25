@@ -88,6 +88,7 @@
   <button id="close" aria-label="Close">×</button><div class="label">FIELD GUIDE</div>
   <h2>At the crossing</h2>
   <p>Watch the loaded workers return to the nest. Scouts check three plants beyond the twig. The private shrub is on the nest bank, outside this view.</p>
+  <button class="textAction" id="harvest">Watch the next cut · K</button>
   <dl>
     <dt>Follow a worker</dt><dd>Click an ant or leaf</dd>
     <dt>Pan · Orbit</dt><dd>Drag · Right-drag</dd>
@@ -106,6 +107,12 @@
   <a id="story" href="?case=fork">Restart at the scout’s return <span>↗</span></a>
   <small id="storyline">Follow scout 64 home. At 32:11 her report gives West a reason to leave a crowded tree.</small>
 </dialog>
+<aside id="benchmark" hidden>
+  <div class="label">1,000 WORKERS / GRAPHICS TEST</div>
+  <div id="benchStatus" role="status"></div>
+  <a class="textAction" id="benchSave" hidden download="leafcutters-benchmark.json">Save JSON</a>
+  <a class="textAction" href="?">Exit test</a>
+</aside>
 <div id="message" role="status">Waking the forest…</div>
 <div id="soundError" role="status" hidden>Forest sounds are unavailable in this browser.</div>
 <pre id="debug" hidden></pre>

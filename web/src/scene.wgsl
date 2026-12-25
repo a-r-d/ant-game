@@ -55,6 +55,29 @@ fn balance(v: Vertex, p: vec3f) -> vec3f {
     return vec3f(p.xy * c + vec2f(-p.y, p.x) * s, p.z);
 }
 
+// Two opposing mandibles hinge just behind the teeth. Pass zero for
+// normals so that only the rotation is applied.
+fn snip(v: Vertex, p: vec3f, point: f32) -> vec3f {
+    let side = select(1.0, -1.0, v.joint == 3.0);
+    let angle = -side * v.up.w;
+    let hinge = vec2f(side * 0.065, 0.353) * point;
+    let d = p.xz - hinge;
+    let xz = hinge + d * cos(angle) + vec2f(d.y, -d.x) * sin(angle);
+    return vec3f(xz.x, p.y, xz.y);
+}
+
+// See locomotion::plant_feet. Six femur/tibia/tarsus chains from joint
+// 9. Fade the terrain offset from the foot to the knee in both passes.
+fn footLift(v: Vertex) -> f32 {
+    if (v.joint < 10.0 || v.joint >= 27.0 || v.up.w < 1.0) { return 0.0; }
+    let j = u32(v.joint) - 9u;
+    if (j % 3u == 0u) { return 0.0; }
+    let leg = j / 3u;
+    let packedHeights = u32(select(v.up.w, v.forward.w, leg % 2u == 1u));
+    let q = (packedHeights >> (8u * (leg / 2u))) & 255u;
+    return (f32(q) - 128.0) / 1024.0 * (1.0 - smoothstep(0.021, 0.245, v.position.y));
+}
+
 fn sunPlane(p: vec3f) -> vec2f {
     return p.xz + vec2f(0.52, -0.68) * p.y;
 }
@@ -79,6 +102,28 @@ fn crownSlope(v: Vertex) -> vec2f {
     return vec2f(6.0, 2.5) * bend(mix(root, v.position, 0.18));
 }
 
+// The full leaf has one fixed blade (-8) and four removable inserts.
+// Each colored seam position is shared by all vertices on a transverse row.
+fn insertPosition(v: Vertex) -> vec3f {
+    if (v.joint == -8.0) { return v.position; }
+    let growth = vec4f(v.right.w, v.up.w, v.forward.w, v.origin.w);
+    return mix(v.color, v.position, growth[i32(-v.joint) - 9]);
+}
+
+fn canopy(v: Vertex) -> vec3f {
+    let base = vec3f(v.uv.x, -v.joint - 13.0, v.uv.y);
+    let stock = select(v.up.w, select(v.forward.w, v.origin.w, base.z >= 32.0), base.z >= 22.0);
+    let threshold = fract(dot(base, vec3f(13.41, 17.7, 4.8)));
+    let fullness = 0.12 + 0.88 * smoothstep(threshold - 0.31, threshold + 0.05, stock);
+    return mix(base, v.position, fullness);
+}
+
+fn canopyWind(p: vec3f, z: f32) -> vec2f {
+    let root = select(vec2f(-5.7, 18.53), select(vec2f(2.8, 27.7), vec2f(19.1, 37.75), z >= 32.0), z >= 22.0);
+    let origin = mix(root, p.xz, 0.18);
+    return vec2f(6.0, 2.5) * bend(vec3f(origin.x, 0.0, origin.y));
+}
+
 fn wing(v: Vertex) -> vec3f {
     let angle = v.up.w * sign(v.position.x);
     let hinge = vec2f(0.035 * sign(v.position.x), 0.242);
@@ -90,9 +135,18 @@ fn wing(v: Vertex) -> vec3f {
 @vertex
 fn sunVertex(v: Vertex) -> @builtin(position) vec4f {
     var p = v.position;
-    if (v.joint >= 0.0) {
+    if (v.joint >= 0.0 && v.origin.w >= 0.0) {
         if (v.joint == 27.0) { p = balance(v, p); }
+        if (v.up.w < 0.0 && (v.joint == 3.0 || v.joint == 6.0)) {
+            p = snip(v, p, 1.0);
+        }
         p = (animated(v) * vec4f(p, 1.0)).xyz;
+    } else if (v.joint <= -13.0) {
+        p = canopy(v);
+        let slope = canopyWind(p, v.uv.y);
+        p += vec3f(slope.x, 0.0, slope.y) * max(p.y - 0.8, 0.0);
+    } else if (v.joint <= -8.0) {
+        p = insertPosition(v);
     } else if (v.joint == -6.0) {
         p = wing(v);
     } else if (v.joint == -1.0) {
@@ -102,6 +156,7 @@ fn sunVertex(v: Vertex) -> @builtin(position) vec4f {
         p += vec3f(slope.x, 0.0, slope.y) * (p.y - 0.8);
     }
     p = basis(v) * p + v.origin.xyz;
+    p.y += footLift(v);
     return vec4f(shadowPlane(p) / 20.0, 0.5 - p.y / 32.0, 1.0);
 }
 
@@ -109,14 +164,25 @@ fn sunVertex(v: Vertex) -> @builtin(position) vec4f {
 fn sceneVertex(v: Vertex) -> Surface {
     var p = v.position;
     var n = v.normal;
-    if (v.joint >= 0.0) {
+    if (v.joint >= 0.0 && v.origin.w >= 0.0) {
         let skin = animated(v);
         if (v.joint == 27.0) {
             p = balance(v, p);
             n = balance(v, n);
         }
+        if (v.up.w < 0.0 && (v.joint == 3.0 || v.joint == 6.0)) {
+            p = snip(v, p, 1.0);
+            n = snip(v, n, 0.0);
+        }
         p = (skin * vec4f(p, 1.0)).xyz;
         n = (skin * vec4f(n, 0.0)).xyz;
+    } else if (v.joint <= -13.0) {
+        p = canopy(v);
+        let slope = canopyWind(p, v.uv.y);
+        p += vec3f(slope.x, 0.0, slope.y) * max(p.y - 0.8, 0.0);
+        n.y -= dot(slope, n.xz);
+    } else if (v.joint <= -8.0) {
+        p = insertPosition(v);
     } else if (v.joint == -6.0) {
         p = wing(v);
         let angle = v.up.w * sign(p.x);
@@ -132,11 +198,30 @@ fn sceneVertex(v: Vertex) -> Surface {
     }
     var out: Surface;
     out.world = basis(v) * p + v.origin.xyz;
-    out.normal = normalize(basis(v) * n);
+    out.world.y += footLift(v);
+    if ((v.joint <= -8.0 && v.joint > -13.0) || (v.joint == 27.0 && v.origin.w < 0.0)) {
+        let x = v.right.xyz;
+        let y = v.up.xyz;
+        let z = v.forward.xyz;
+        out.normal = normalize(mat3x3f(cross(y,z),cross(z,x),cross(x,y)) * n);
+    } else {
+        out.normal = normalize(basis(v) * n);
+    }
     out.tint = v.color * v.right.w;
     out.uv = v.uv;
     out.material = i32(v.joint);
+    if (v.joint <= -13.0) {
+        out.material = -2;
+    } else if (v.joint <= -8.0) {
+        out.material = -1;
+        out.tint = vec3f(1.0);
+    }
     out.rest = v.position;
+    // Cargo carries the source leaf position for continuous dew.
+    if (v.joint == 27.0) {
+        out.rest = v.color;
+        out.tint = vec3f(v.right.w);
+    }
     let q = out.world - camera[0].xyz;
     let z = dot(q, camera[3].xyz);
     let xy = vec2f(dot(q, camera[1].xyz) / camera[1].w, dot(q, camera[2].xyz));
@@ -146,12 +231,12 @@ fn sceneVertex(v: Vertex) -> Surface {
     return out;
 }
 
-fn shade(p: vec3f, ndl: f32) -> f32 {
+fn shade(p: vec3f, ndl: f32, spread: f32) -> f32 {
     // WebGPU textures have their origin at the upper left.
     let st = shadowPlane(p) * vec2f(0.025, -0.025) + vec2f(0.5);
     if (any(abs(st - vec2f(0.5)) > vec2f(0.493))) { return 1.0; }
     let z = 0.5 - p.y / 32.0 - 0.00045 - 0.001 * (1.0 - ndl);
-    let d = vec2f(0.00032, 0.00014);
+    let d = vec2f(0.00032, 0.00014) * spread;
     let e = vec2f(d.y, -d.x);
     let occlusion = 0.25 * (
         textureSampleCompareLevel(shadowMap, shadowSampler, st + d, z) +
@@ -169,6 +254,51 @@ fn clouds(p: vec2f) -> f32 {
         + 0.06 * sin(3.71 * p.x + 2.89 * p.y);
 }
 
+fn hash3(x: vec2f) -> vec3f {
+    var p = fract(x.xyx * vec3f(0.1031, 0.11369, 0.13787));
+    p += vec3f(dot(p, p.yzx + 19.19));
+    return fract((p.xxy + p.yzz) * p.zyx);
+}
+
+fn noise2(x: vec2f) -> vec2f {
+    let p = floor(x);
+    let t = smoothstep(vec2f(0.0), vec2f(1.0), fract(x));
+    return mix(mix(hash3(p).xy, hash3(p + vec2f(1.0, 0.0)).xy, t.x),
+               mix(hash3(p + vec2f(0.0, 1.0)).xy, hash3(p + 1.0).xy, t.x), t.y) - 0.5;
+}
+
+// Return coordinates measured in radii and fade beads smaller than a pixel.
+// Centers and radii stay inside their cells, including the soft edge.
+fn bead(coord: vec2f, pixelWidth: f32) -> vec3f {
+    let seed = hash3(floor(coord));
+    let radius = 0.008 + 0.203 * seed.z * seed.z * seed.z;
+    let p = (fract(coord) - 0.5 - (seed.xy - 0.5) * (0.96 - radius * 2.4)) / radius;
+    return vec3f(p, smoothstep(0.4, 1.35, radius / max(pixelWidth, 0.0001)));
+}
+
+// Convert local slopes into a surface gradient, also on moving leaf pieces.
+fn dewdrop(base: vec3f, face: vec3f, view: vec3f, halfDir: vec3f, sun: f32,
+           coord: vec2f, ux: vec2f, uy: vec2f, dx: vec3f, dy: vec3f, freq: f32) -> vec3f {
+    let b = bead(coord * freq, freq * max(length(ux), length(uy)));
+    let r2 = dot(b.xy, b.xy);
+    if (r2 > 1.22 || b.z == 0.0) { return base; }
+    let rx = cross(dy, face);
+    let ry = cross(face, dx);
+    let det = dot(dx, rx);
+    let grad = rx * dot(b.xy, ux) + ry * dot(b.xy, uy);
+    let n = normalize(face * sqrt(max(0.03, 1.0 - r2)) + grad * sign(det) / max(abs(det), 1e-15));
+    let reflected = reflect(-view, n);
+    let gleam = pow(max(0.0, dot(n, halfDir)), 90.0);
+    let window = smoothstep(0.25, 0.85, reflected.y);
+    let flash = pow(max(0.0, dot(reflected, normalize(vec3f(0.54, 0.78, -0.27)))), 32.0);
+    let lip = smoothstep(0.43, 1.1, r2);
+    let caustic = pow(max(0.0, dot(n, -halfDir + face * (2.0 * dot(halfDir, face)))), 11.0);
+    let drop = base * (0.63 - 0.25 * lip + 0.84 * caustic)
+        + vec3f(0.6, 0.84, 1.0) * (0.24 * window + 1.8 * flash + 0.085 * lip)
+        + vec3f(1.0, 0.93, 0.75) * gleam * (0.52 + 2.6 * sun);
+    return mix(base, drop, b.z * (1.0 - smoothstep(0.76, 1.22, r2)));
+}
+
 @fragment
 fn sceneFragment(s: Surface) -> @location(0) vec4f {
     // Compute derivatives before any material-dependent control flow.
@@ -177,6 +307,8 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
     let dx = dpdx(s.world);
     let dy = dpdy(s.world);
     let footprint = fwidth(s.rest);
+    let restDx = dpdx(s.rest);
+    let restDy = dpdy(s.rest);
     if (s.material == -4) {
         let r = length((s.uv - vec2f(0.5)) * 2.0);
         if (s.tint.r < 0.0) {
@@ -201,16 +333,39 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
         c *= texel * texel;
     }
     var wet = 0.0;
+    let greens = select(0.0, smoothstep(0.025, 0.17, (c.g - c.r) / (0.1 + c.g)), s.material == -2);
+    let face = n;
+    let grainScale = max(footprint.x, max(footprint.y, footprint.z));
     if (s.material == -2) {
-        // Reuse the fine relief at a different scale for silt, mottled stone
-        // and lichen. The projected coordinates stay fixed as the camera orbits.
-        let axis = vec2f(0.67, -0.52);
-        let atlas = (s.world.xz + axis * s.world.y) / 52.0 + vec2f(0.5);
-        let grit = textureSampleGrad(barkNormal, linearSampler,
-            vec2f(1.0) - abs(2.0 * fract(atlas * 0.5) - vec2f(1.0)),
-            (dx.xz + axis * dx.y) / 52.0, (dy.xz + axis * dy.y) / 52.0).rg - vec2f(0.5);
-        c *= clamp(1.0 + dot(grit, vec2f(2.2, 1.8)), 0.54, 1.5);
-        n = normalize(n + vec3f(grit.x, 0.0, grit.y) * 0.72);
+        // Silt clumps and individual grains, locked to the rest pose.
+        let atlas = s.rest.xz + vec2f(0.67, -0.52) * s.rest.y;
+        let fine = 1.0 - smoothstep(0.008, 0.049, grainScale);
+        let coarse = noise2(atlas * 5.0);
+        let rough = noise2((s.rest.xz + vec2f(-0.91, -0.5) * s.rest.y) * 17.0 + coarse * 0.68)
+            * (1.0 - smoothstep(0.025, 0.105, grainScale));
+        let speck = fine * noise2((s.rest.xz + vec2f(-0.21, 1.03) * s.rest.y) * 47.0 + rough);
+        var grit = (0.54 * coarse + rough + speck) * (1.0 - 0.55 * greens);
+        let close = 1.0 - smoothstep(0.003, 0.012, grainScale);
+        if (close > 0.0) { grit += close * 0.77 * noise2(atlas * 133.0 + speck); }
+        if (s.uv.y > 0.0 && s.uv.y < 1.0) {
+            // Dry litter. The midrib and veins follow the curl of the mesh.
+            let side = (s.uv.y - 0.5) / 0.49;
+            let edge = abs(side);
+            let row = s.uv.x * 7.0 + edge * (0.15 - 0.25 * edge) + 0.045 * rough.x;
+            let band = abs(fract(row + 0.04) - 0.5);
+            let rib = 1.0 - smoothstep(0.006, 0.046, edge);
+            let branch = (1.0 - smoothstep(0.004, 0.043, band)) * (1.0 - edge);
+            let vein = abs(fract(side * 13.0 + row * 2.0 + coarse.x * 0.6) - 0.5);
+            let lace = fine * (1.0 - smoothstep(0.01, 0.13, vein)) * (1.0 - edge);
+            let decay = smoothstep(0.55, 0.94, edge + 0.35 * rough.y + 0.16 * speck.x);
+            c *= vec3f(0.76, 0.66, 0.64) * (1.0 - 0.56 * decay);
+            c += vec3f(0.47, 0.24, 0.068) * (rib * 0.83 + branch * 0.7 + lace * 0.23);
+            grit *= 0.49;
+        }
+        let bumpy = dot(grit, vec2f(0.58, 0.59));
+        c *= clamp(0.90 + bumpy, 0.38, 1.47);
+        n = normalize(n + vec3f(grit.x, 0.0, grit.y) * 0.58);
+        wet = smoothstep(0.04, 0.55, bumpy) * smoothstep(0.014, 0.12, c.r + c.g);
     } else if (bark) {
         // The normal image is baked with a Blender +V normal. glTF's
         // image coordinates point the other way along the branch.
@@ -220,7 +375,7 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
         let signUV = sign(du.x * dv.y - du.y * dv.x);
         tangent *= signUV * inverseSqrt(max(dot(tangent, tangent), 1e-22));
         bitangent *= -signUV * inverseSqrt(max(dot(bitangent, bitangent), 1e-22));
-        // A second scale of bark fibres, mip filtered at grazing angles.
+        // Finer layers of bark fibres, mip filtered at grazing angles.
         let grain = s.uv * vec2f(7.0, 4.0) + vec2f(0.32, 0.14);
         let tile = 2.0 * fract(0.5 * grain) - 1.0;
         var fibre = textureSampleGrad(barkNormal, linearSampler, 1.0 - abs(tile),
@@ -228,9 +383,14 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
         fibre *= -sign(tile);
         let exposed = smoothstep(0.024, 0.118, c.r);
         let pores = dot(fibre, vec2f(0.45, 0.38));
-        wet = exposed * clamp(0.53 + pores + slope.y * 0.67, 0.1, 1.0);
-        c *= clamp(0.71 + 0.23 * exposed + pores, 0.52, 1.35);
-        slope = slope * 1.42 + fibre * 0.84;
+        wet = exposed * clamp(0.57 + pores + slope.y * 0.87, 0.1, 1.0);
+        let micro = grain * 3.1;
+        let detailTile = 2.0 * fract(0.5 * micro) - 1.0;
+        var fine = textureSampleGrad(barkNormal, linearSampler, 1.0 - abs(detailTile),
+            du * vec2f(21.7, 12.4), dv * vec2f(21.7, 12.4)).rg * 2.0 - 1.0;
+        fine *= -sign(detailTile);
+        c *= clamp(0.57 + 0.37 * exposed + 1.6 * pores + dot(fine, vec2f(0.49, 0.46)), 0.35, 1.57);
+        slope = slope * 1.5 + fibre * 1.12 + fine * 0.52;
         n = normalize(n + tangent * slope.x + bitangent * slope.y);
     }
     let water = s.material == -3;
@@ -270,6 +430,9 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
         var normalXZ = vec2f(0.083 * swell + 0.052 * crest, 0.085 * eddy + 0.044 * fine * ripple);
         normalXZ += fine * (wake * sin(18.0 * r1 - 3.7 * t + 0.6 * eddy) / (1.0 + r1 * r1 * r1)
             + island * sin(16.0 * r2 - 3.1 * t + 0.8 * crest) / (1.0 + r2 * r2 * r2)) * 0.21;
+        // A sharper ripple train driven downstream under the slower swells.
+        let capillary = sin(p * vec2f(19.0, 26.0) + vec2f(eddy * 2.3, swell * 3.7) - t * vec2f(5.8, 2.7));
+        normalXZ += 0.023 * fine * capillary;
         n = normalize(vec3f(normalXZ.x, 1.0, normalXZ.y));
         // A ragged mirror of the canopy and the dark underside of the twig.
         let reflection = reflect(-view, n);
@@ -278,29 +441,38 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
         let reflectedX = p.x + 1.37 * reflection.x / max(reflection.y, 0.12);
         let visibleSky = smoothstep(1.33, 2.15, abs(reflectedX));
         let skyColor = mix(vec3f(0.028, 0.088, 0.042), vec3f(0.62, 0.9, 1.0), clearSky);
-        let fresnel = 0.05 + 0.69 * pow(1.0 - clamp(dot(n, view), 0.0, 1.0), 4.0);
+        let fresnel = 0.057 + 0.69 * pow(1.0 - clamp(dot(n, view), 0.0, 1.0), 4.0);
         mirror = skyColor * fresnel * visibleSky;
         // Break the bright sky reflection into a few soft pin glints.
         let glint = max(0.0, dot(n, normalize(view + vec3f(0.08, 1.0, 0.22))));
-        mirror += vec3f(0.68, 0.88, 1.0) * visibleSky * pow(glint, 211.0) * (0.035 + 0.2 * clearSky);
+        mirror += vec3f(0.68, 0.88, 1.0) * visibleSky * pow(glint, 211.0) * (0.042 + 0.29 * clearSky);
         // The apparent river bed shifts with the surface and viewing angle.
         let bed = p + normalXZ * 1.31 - view.xz * 0.48;
         let caustic = sin(dot(bed, vec2f(3.6, -2.4)) + 0.85 * eddy) + cos(5.1 * bed.y + 0.7 * swell)
             + 0.72 * sin(4.2 * bed.x + 3.1 * bed.y + 0.85 * crest);
         let lightNet = 1.0 - smoothstep(0.02, 0.32, abs(caustic));
-        c *= vec3f(0.83, 0.90, 1.02) * (1.0 - fresnel) * (0.79 + 0.47 * clouds(bed * 2.1));
-        sunlight = c * (lightNet * (0.45 + 0.32 * swell))
-            + visibleSky * skyColor * smoothstep(0.73, 0.93, opening) * 0.26;
+        let shallows = smoothstep(1.8, 7.8, abs(p.y) + 0.69 * eddy);
+        let strata = textureSampleGrad(barkNormal, linearSampler, abs(fract(bed * 0.027) * 2.0 - 1.0),
+            dx.xz * 0.054, dy.xz * 0.054).rg - 0.5;
+        let silt = clamp(dot(strata, vec2f(2.8, 3.4)), -0.52, 0.54);
+        c *= mix(vec3f(0.47, 0.74, 0.91), vec3f(1.43, 1.15, 0.84), shallows) * (1.0 - fresnel)
+            * (0.68 + 0.61 * clouds(bed * 2.1) + silt * shallows);
+        sunlight = c * (lightNet * (1.08 + 0.58 * swell))
+            + visibleSky * skyColor * smoothstep(0.71, 0.93, opening) * 0.34;
     }
     let ndl = max(0.0, dot(n, light));
     let sway = 0.13 * vec2f(sin(t * 0.28), cos(t * 0.25));
     let canopyUV = sunPlane(s.world) + sway;
-    let canopy = smoothstep(0.19, 0.68, clouds(canopyUV) + 0.075 * sin(5.9 * canopyUV.x + 4.5 * canopyUV.y + sin(t * 0.4)));
-    let direct = shade(s.world, ndl) * (0.16 + 1.02 * canopy);
+    let canopy = smoothstep(0.26, 0.69, clouds(canopyUV) + 0.075 * sin(5.9 * canopyUV.x + 4.5 * canopyUV.y + sin(t * 0.4)));
+    let spread = select(1.0, 1.8, s.material == -2);
+    var direct = shade(s.world, ndl, spread) * (0.09 + 1.18 * canopy);
+    // Large foliage filters stray sunlight through the canopy, lifting
+    // shadows without losing the contact silhouette of a passing worker.
+    if (s.material == -2) { direct += 0.079 * canopy; }
     let sky = 0.35 + 0.65 * max(n.y, 0.0);
-    let ambient = mix(vec3f(0.124, 0.076, 0.045), vec3f(0.26, 0.36, 0.407), sky);
+    let ambient = mix(vec3f(0.124, 0.076, 0.045), vec3f(0.216, 0.314, 0.36), sky);
     let key = vec3f(1.61, 1.33, 0.85);
-    let back = select(0.0, max(0.0, dot(-n, light)), leaf);
+    let back = max(0.0, dot(-n, light)) * select(greens * 0.79, 1.0, leaf);
     var result = c * (ambient + direct * (key * ndl + back * vec3f(1.58, 1.55, 0.69))) + direct * sunlight;
     let ndh = max(dot(n, halfVector), 0.0);
     let rim = pow(1.0 - clamp(dot(n, view), 0.0, 1.0), 3.0);
@@ -314,6 +486,11 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
         // Broad cool sheen from a gap in the canopy, broken by wet fibres.
         let reflected = max(0.0, dot(n, normalize(view + vec3f(0.15, 1.0, 0.66))));
         result += vec3f(0.084, 0.11, 0.12) * wet * pow(reflected, 20.0) * (0.45 + 0.55 * direct);
+    } else if (s.material == -2) {
+        gloss = vec3f(56.0 + 64.0 * wet, 0.024 + 0.089 * wet, 0.015 + 0.058 * greens);
+        result += c * vec3f(0.11, 0.23, 0.03) * greens;
+        let glint = max(0.0, dot(n, normalize(view + vec3f(0.23, 1.0, 0.3))));
+        result += vec3f(0.021, 0.025, 0.029) * wet * pow(glint, 20.0);
     } else if (s.material == -6) {
         // The costa and two branching veins thicken the amber membrane.
         let u = s.uv.x;
@@ -357,14 +534,33 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
     }
     result += direct * pow(ndh, gloss.x) * gloss.y * vec3f(1.0, 0.9, 0.75);
     result += rim * sky * gloss.z * vec3f(0.82, 1.0, 0.84);
+    // More dew remains on the shoulders of the log than on the trail.
+    let crown = s.material == -2 && s.uv.y > 1.0 && greens > 0.7;
+    if ((bark || leaf || crown) && grainScale < 0.033) {
+        var coords = s.rest.xz;
+        var ux = restDx.xz;
+        var uy = restDy.xz;
+        var frequency = 3.9;
+        if (bark) {
+            let span = vec2f(13.0, 24.0);
+            coords = s.uv * span;
+            ux = du * span;
+            uy = dv * span;
+            frequency = 4.6;
+        }
+        var density = 1.0 - smoothstep(0.009, 0.033, grainScale);
+        if (bark) { density *= 0.25 + 0.56 * smoothstep(0.68, 1.4, abs(s.world.x)); }
+        let moist = dewdrop(result, face, view, halfVector, direct, coords, ux, uy, dx, dy, frequency);
+        result = mix(result, moist, density);
+    }
     // Sample broad openings over two distances along the eye ray. This
     // keeps the warm shafts in the world as the camera follows a worker.
     let ray = sunPlane(view) * s.depth;
     let gap = sin(dot(canopyUV + 0.22 * ray, vec2f(0.56, 0.31)))
             + sin(dot(canopyUV + 0.46 * ray, vec2f(-0.43, 0.74)) + 0.42);
     let shaft = smoothstep(0.68, 1.92, gap) * smoothstep(4.0, 27.0, s.depth);
-    let glow = 0.022 + 0.079 * pow(max(dot(-view, light), 0.0), 3.0);
-    let haze = smoothstep(7.0, 54.0, s.depth) * 0.61;
+    let glow = 0.032 + 0.13 * pow(max(dot(-view, light), 0.0), 3.0);
+    let haze = smoothstep(4.0, 46.0, s.depth - 0.73 * camera[3].w) * 0.71;
     result = mix(result, vec3f(0.037, 0.122, 0.101), haze) + vec3f(1.0, 0.86, 0.49) * shaft * glow;
     let q = s.world - camera[0].xyz;
     let pos = vec2f(dot(q, camera[1].xyz) / camera[1].w, dot(q, camera[2].xyz))

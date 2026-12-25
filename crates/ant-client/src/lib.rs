@@ -18,10 +18,13 @@ macro_rules! export {
 }
 export! {
     fn version()->u32{ant_protocol::snapshot::VERSION}
+    fn lane_words()->usize{scene::LANES}
     fn lanes()->*mut f32{SCENE.with_borrow_mut(|s|s.lanes.as_mut_ptr())}
+    fn cuts()->*mut f32{SCENE.with_borrow_mut(|s|s.cuts.as_mut_ptr().cast())}
     fn input()->*mut u32{SCENE.with_borrow_mut(|s|s.input.as_mut_ptr())}
     fn accept(n:usize)->bool{SCENE.with_borrow_mut(|s|s.accept(n))}
     fn render(time:f32,dt:f32,aspect:f32)->*const f32{SCENE.with_borrow_mut(|s|{s.frame(time,dt,aspect);s.models.as_ptr().cast()})}
+    fn benchmark(time:f32)->*const f32{SCENE.with_borrow_mut(|s|{s.benchmark(time);s.models.as_ptr().cast()})}
     fn camera()->*const f32{SCENE.with_borrow(|s|s.view.as_ptr().cast())}
     fn counts()->*const u32{SCENE.with_borrow(|s|s.counts.as_ptr())}
     fn status()->*const u32{SCENE.with_borrow(|s|s.status.as_ptr())}

@@ -43,8 +43,10 @@ const factory = new Function('createImageBitmap', '"use strict";\n' + bundle.sli
 const {webgpu,loadMeshes,asset,source} = factory(decodePng);
 const wasm = async name => (await WebAssembly.instantiate(asset('ant_'+name+'.wasm'))).instance.exports;
 const sim = await wasm('worker'), client = await wasm('client');
+const cuts=client.cuts();
+new Uint8Array(client.memory.buffer,cuts,256).set(asset('cuts.bin'));
 const lanes = client.lanes();
-new Uint8Array(client.memory.buffer, lanes, 185*12*4).set(asset('lanes.bin'));
+new Uint8Array(client.memory.buffer, lanes, client.lane_words()*4).set(asset('lanes.bin'));
 
 let output, device, format;
 const canvas = {
@@ -83,14 +85,23 @@ function sample(seconds) {
   if(!client.accept(n))throw Error('Malformed flight snapshot');
 }
 
-async function render(width, height) {
+async function render(width, height, {cut=false, benchmark=null}={}) {
   canvas.width = width;
   canvas.height = height;
-  const ptr = client.render(0.44, 0.016, width/height);
+  const ptr = benchmark===null
+    ? client.render(cut ? 0.21 : 0.44, 0.016, width/height)
+    : client.benchmark(benchmark);
   const memory = client.memory.buffer;
-  const counts = new Uint32Array(memory, client.counts(), 11);
+  const counts = new Uint32Array(memory, client.counts(), 12);
   const camera = new Float32Array(memory, client.camera(), 16);
   const models = new Float32Array(memory, ptr, counts.reduce((a,b)=>a+b*16,0));
+  if(cut){
+    // A negative phase marks a fragment between the plant and mandibles.
+    const cargo = models.subarray(16*counts.slice(0,5).reduce((a,b)=>a+b,0),
+      16*counts.slice(0,9).reduce((a,b)=>a+b,0));
+    if(counts[9]!==3 || !cargo.some((v,i)=>i%16===15 && v<0))throw Error('No active cut on Vine');
+  }
+  if(benchmark===0 && counts[3]+counts[4]!==1000)throw Error('Incomplete wide shot');
   device.pushErrorScope('validation');
   draw(camera, models, counts);
   const data = device.createBuffer({
@@ -119,6 +130,14 @@ try {
       ['-c:v','png','-f','image2pipe']);
     await Deno.writeFile(Deno.args[0], png, {createNew:true});
   }
+  // Inspect an insert partway through the lift at Vine.
+  sim.begin(2027,1063);
+  sample(0);
+  client.control(11,3,0);
+  await render(640,400,{cut:true});
+  // The full crowd and a close approach exercise the expanded instance buffer.
+  await render(640,360,{benchmark:0});
+  await render(640,360,{benchmark:30});
   // Exercise the transparent wing draw and a second camera independently of
   // the requested still. The first timed race order launches West at 20:36.
   sim.begin(29,1066);
@@ -131,8 +150,8 @@ try {
   sample(3);
   client.control(11,0,0);
   await render(640,400);
-  const counts = new Uint32Array(client.memory.buffer,client.counts(),11);
-  if(counts[9]!==16)throw Error('Expected all 16 winged ants at the entrance');
+  const counts = new Uint32Array(client.memory.buffer,client.counts(),12);
+  if(counts[10]!==16)throw Error('Expected all 16 winged ants at the entrance');
 } finally {
   device.destroy();
 }

@@ -14,8 +14,8 @@ const csv = file => readFileSync(join(dir,'trace',file+'.csv'),'utf8').trim().sp
 const bundle=readFileSync(join(dist,'index.html'),'utf8');
 const files=JSON.parse(bundle.match(/^const files=(.+);$/m)[1]);
 const asset = name => Buffer.from(files[name],'base64');
-// Protocol v2. Colony summaries precede the two reports and the race result.
-const REPORTS=23, REPORT=21, PATCH_REPORT=5, WINNER=65, HEADER=66;
+// Protocol v3. Colony summaries precede the two reports and the race result.
+const REPORTS=23, REPORT=21, PATCH_REPORT=5, WINNER=65, CANOPY=66, HEADER=75;
 function load(name) {
   return new WebAssembly.Instance(new WebAssembly.Module(asset('ant_'+name+'.wasm'))).exports;
 }
@@ -24,13 +24,51 @@ try {
     '--minutes','30','--seed','2027','--scout-detours','--trips','--out',join(dir,'trace')],{cwd:root,stdio:'inherit'});
   const trips = csv('trips').filter(row=>row[2]!=='Home');
   const colonies = csv('colonies');
+  const plants = csv('plants');
   const flights=csv('events').filter(row=>row[2]==='flight');
   const sim=load('worker'),client=load('client');
-  assert.equal(client.version(),2);
+  assert.equal(client.version(),3);
   assert.equal(sim.begin(2027,0),client.version());
+  const cuts=client.cuts();
+  new Uint8Array(client.memory.buffer,cuts,256).set(asset('cuts.bin'));
   const lane=client.lanes();
-  new Uint8Array(client.memory.buffer,lane,185*12*4).set(asset('lanes.bin'));
+  new Uint8Array(client.memory.buffer,lane,client.lane_words()*4).set(asset('lanes.bin'));
   const routes=['Home','Guava','Cecropia','Vine'];
+  // Reconstruct each margin from native trip times, independent of Wasm's
+  // active trips. A scout never cuts. Each 42/min slot advances the section.
+  const harvests=trips.filter(row=>row[3]==='0').map(([side,,route,,start,end])=>({
+    side:side==='West'?0:1, patch:routes.indexOf(route)-1, start:+start,
+    cut:(Number(start)+Number(end))/2, section:Math.floor(start*42/60)%4,
+  })).sort((a,b)=>a.cut-b.cut);
+  const lastCut=Array.from({length:6},()=>Array(4).fill(-Infinity));
+  let nextCut=0;
+  function checkCanopy(frame,t){
+    while(nextCut<harvests.length && harvests[nextCut].cut<=t){
+      const {patch,side,section,cut}=harvests[nextCut++];
+      lastCut[2*patch+side][section]=cut;
+    }
+    for(let p=0;p<3;p++){
+      const offset=CANOPY+3*p, name=routes[p+1];
+      for(const side of [0,1]){
+        const packed=frame[offset+1+side];
+        for(let section=0;section<4;section++){
+          const age=Math.min(255,t-lastCut[2*p+side][section]);
+          assert.equal((packed>>>(8*section))&255,age,
+            `${name} ${side?'East':'West'} section ${section} at ${t}s`);
+        }
+      }
+      if(t%60===0){
+        const [minute,plant,stock,capacity]=plants[3*(t/60)+p];
+        assert.equal(+minute*60,t);
+        assert.equal(plant,name);
+        // Stock excludes both nests' reservations while the pieces stay
+        // attached to the plant until the workers reach them.
+        const outbound=harvests.filter(h=>h.patch===p && h.start<=t && t<h.cut).length;
+        const fullness=Math.min(1000,Math.floor(1000*(+stock+outbound)/capacity));
+        assert.equal(frame[offset],fullness,`${name} fullness at ${t}s`);
+      }
+    }
+  }
   function advance(seconds){
     const n=sim.advance(seconds);
     const frame=new Uint32Array(sim.memory.buffer,sim.buffer(),n);
@@ -39,17 +77,35 @@ try {
     assert(client.accept(n));
     return frame;
   }
-  const batches=()=>new Uint32Array(client.memory.buffer,client.counts(),11);
+  const batches=()=>new Uint32Array(client.memory.buffer,client.counts(),12);
   function firstFlightAfter(start) {
     const first=flights.find(row=>Number(row[0])>start);
     assert(first);
     const winners=flights.filter(row=>row[0]===first[0]);
     return [Number(first[0]),winners.reduce((mask,row)=>mask|(row[1]==='West'?1:2),0)];
   }
+  // Scripted crowd uses the packed client and terrain without a simulation
+  // snapshot. Check instance budgets against both graphics adapters.
+  for(const time of [0,9,20,30,40,45,55,60]){
+    const ptr=client.benchmark(time);
+    const counts=batches(),drawn=counts[3]+counts[4],instances=counts.reduce((a,b)=>a+b,0);
+    const status=new Uint32Array(client.memory.buffer,client.status(),7);
+    assert.equal(status[0],1);
+    assert.equal(status[4],1000);
+    assert(drawn>0 && drawn<=1000);
+    if(time<10)assert.equal(drawn,1000);
+    if(time>=20&&time<=40)assert.equal(status[2],1);
+    if(time===60)assert.equal(status[2],0);
+    assert(instances<=3584 && Math.max(...counts)<=1152);
+    assert(new Float32Array(client.memory.buffer,ptr,instances*16).every(Number.isFinite));
+  }
+  client.control(0,0,0);
   let cursor=0;
+  checkCanopy(advance(0),0);
   for(let t=1;t<=1800;t++){
     const frame=advance(1);
     assert.equal(frame[1],t);
+    checkCanopy(frame,t);
     assert.equal(frame[WINNER],0);
     for(let i=HEADER;i<frame.length;i+=6) {
       const [s,id,route,scout,start,end]=frame.subarray(i,i+6);
@@ -85,7 +141,7 @@ try {
         assert.equal(status[4],active.length);
         assert.equal(status[5],active.filter(([,,,scout,start,end])=>scout==='0' && 2*(t+f)>=Number(start)+Number(end)).length);
         // One contact shadow per drawn worker, then up to 60 pollen sprites.
-        const shadows=counts[3]+counts[4], sprites=counts[10];
+        const shadows=counts[3]+counts[4], sprites=counts[11];
         assert(sprites>=shadows && sprites<=Math.min(256,shadows+60));
         const last=values.length-16*sprites;
         for(let i=0;i<sprites;i++)assert.equal(values[last+16*i+3]<0,i>=shadows);
@@ -95,6 +151,49 @@ try {
   assert.equal(cursor,trips.length);
   sim.prefer(1,2);
   assert.equal(advance(0)[21],2);
+  // At pickup the insert vanishes from the blade and reappears as a load
+  // with exactly the same world transform. Check all four mesh origins
+  // and bases, including the close-up link's worker at Vine.
+  const anchors=new Float32Array(client.memory.buffer,client.cuts(),64).slice();
+  function harvestFrame(fraction,patch,section){
+    const models=client.render(fraction,.016,1.6);
+    const counts=batches();
+    assert.equal(counts[9],3);
+    const matrix=(batch,index)=>{
+      const first=counts.subarray(0,batch).reduce((a,b)=>a+b,0);
+      return new Float32Array(client.memory.buffer,models+64*(first+index),16);
+    };
+    const leaf=matrix(9,patch);
+    const status=new Uint32Array(client.memory.buffer,client.status(),7);
+    const loads=Array.from({length:counts[5+section]},(_,i)=>matrix(5+section,i));
+    return {leaf,weight:leaf[section*4+3],status,lift:loads.find(m=>m[15]<0)};
+  }
+  client.control(7,0,0);
+  for(const [second,id] of [[55,21],[59,24],[62,12],[63,13],[1068,54]]){
+    const {patch,section}=harvests.find(h=>!h.side && h.cut===second);
+    sim.begin(2027,second-1);
+    advance(0);
+    client.control(12,0,0);
+    const before=harvestFrame(0,patch,section);
+    assert.deepEqual([...before.status.slice(0,4)],[id,patch+1,0,0]);
+    assert.equal(before.weight,1);
+    advance(1);
+    const {leaf,weight,status,lift}=harvestFrame(0,patch,section);
+    assert.deepEqual([...status.slice(0,4)],[id,patch+1,1,0]);
+    assert.equal(weight,0);
+    assert(lift);
+    for(let col=0;col<4;col++)for(let row=0;row<3;row++){
+      let world=0;
+      for(let i=0;i<4;i++)world+=leaf[4*i+row]*anchors[16*section+4*col+i];
+      assert(Math.abs(lift[col*4+row]-world)<1e-5);
+    }
+    assert(!harvestFrame(.5,patch,section).lift);
+    advance(1);
+    assert.equal(harvestFrame(.9,patch,section).weight,0);
+    advance(3);
+    if(patch===0)assert.equal(harvestFrame(0,patch,section).weight,1);
+  }
+  client.control(5,0,0);
   // Race scoring follows event order even when several seconds are batched.
   // The first launch is simultaneous, the next belongs to just one colony.
   for(const start of [840,1200]){
@@ -109,7 +208,7 @@ try {
     for(const side of [0,1]){
       client.control(7,side,0);
       client.render(0,.016,1.6);
-      assert.equal(batches()[9],winner & (1<<side) ? 16 : 0);
+      assert.equal(batches()[10],winner & (1<<side) ? 16 : 0);
     }
     assert.equal(advance(60)[WINNER],winner);
   }
@@ -134,3 +233,6 @@ try {
 } finally {
   rmSync(dir,{recursive:true,force:true});
 }
+
+// Keep the planted-foot and crowding thresholds on the same CI entry point.
+await import('./check-footing.mjs');

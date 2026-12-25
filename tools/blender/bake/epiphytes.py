@@ -1,0 +1,75 @@
+"""Refine the lichen cups and moss blades in crossing/generate.py for close-ups."""
+
+from math import dist
+
+from terrain import mix, mul, normal, shift
+
+
+def cup(start, vertices, indices):
+    """Insert cubic samples around all four whorls without moving the anchor."""
+    previous = []
+    for row in range(4):
+        first = start + 1 + 14 * row
+        ring = vertices[first : first + 14]
+        current = []
+
+        def sample(v):
+            tint = mul(v[6:9], (0.44, 0.59, 0.8, 0.72)[row])
+            return (*v[:3], *normal(*v[3:6]), *tint, 0, 0, -2)
+
+        for j, point in enumerate(ring):
+            # Relax the angular tips a little, then place a Catmull-Rom
+            # midpoint on the rolled edge. Preserve the source normals.
+            a, b, c = ring[j - 1], ring[(j + 1) % 14], ring[(j + 2) % 14]
+            even = mix(point, mix(a, b, 0.5), 0.16)
+            odd = mix(mix(point, b, 0.5), mix(a, c, 0.5), -0.125)
+
+            current.extend((first + j, len(vertices)))
+            vertices[first + j] = sample(even)
+            vertices.append(sample(odd))
+        for i, p in enumerate(current):
+            if not previous:
+                indices.extend((start, current[i - 1], p))
+            else:
+                a, b = previous[i - 1], current[i - 1]
+                indices.extend((a, b, p, a, p, previous[i]))
+        previous = current
+
+
+def lance(start, vertices, indices):
+    """Fold the upper blade toward the original tip, leaving the foot on the log."""
+    _, left, tip, right = vertices[start : start + 4]
+    a = len(vertices)
+    for side in (left, right):
+        v = mix(side, tip, 0.59)
+        p = shift(v[:3], v[3:6], min(0.011, dist(side[:3], tip[:3]) * 0.1))
+        vertices.append((*p, *normal(*v[3:6]), *v[6:]))
+    b, c, d = start + 1, start + 2, start + 3
+    indices.extend((start, b, d, b, a, d, a, a + 1, d, a, c, a + 1))
+
+
+def refine(vertices, faces):
+    """Only edit the small, disjoint vertex-colored plants. Keep bark UVs intact."""
+    result = []
+    i = 0
+    while i < len(faces):
+        # The generator appends each plant as a disconnected component.
+        # Follow its triangle run before deciding which profile to apply.
+        first = faces[i]
+        last = first
+        end = i
+        while end < len(faces) and faces[end] <= last:
+            last = max(last, *faces[end : end + 3])
+            end += 3
+        root = vertices[first]
+        green = root[-1] == -2 and root[7] > root[6]
+        size = last + 1 - first, end - i
+        if green and size == (4, 6):
+            lance(first, vertices, result)
+        elif green and size == (57, 294) and dist(root[:3], vertices[first + 43][:3]) > 0.105:
+            # One pole and four 14-point rings. Skip the tiniest cups.
+            cup(first, vertices, result)
+        else:
+            result.extend(faces[i:end])
+        i = end
+    return result

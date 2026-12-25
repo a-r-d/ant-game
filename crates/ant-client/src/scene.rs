@@ -2,20 +2,27 @@ use crate::camera::{Camera, Shot, Tour};
 use crate::math::*;
 use ant_protocol::snapshot::*;
 use std::f32::consts::PI;
+#[path = "benchmark.rs"]
+mod benchmark;
 #[path = "flight.rs"]
 mod flight;
+#[path = "harvest.rs"]
+mod harvest;
 
 const SAMPLES: usize = 185;
-pub const LANES: usize = 2 * SAMPLES * 6;
-pub const MESHES: usize = 11;
+#[path = "locomotion.rs"]
+mod locomotion;
+pub const LANES: usize = locomotion::WORDS;
+pub const MESHES: usize = 12;
 const TWIG: usize = 0;
 const BANKS: usize = 1;
 const LEAF: usize = 2;
 const WORKER: usize = 3;
 const LOW: usize = 4;
 const CARGO: usize = 5;
-const ALATES: usize = 9;
-const SPRITES: usize = 10;
+const BLADE: usize = 9;
+const ALATES: usize = 10;
+const SPRITES: usize = 11;
 
 #[derive(Clone, Copy)]
 struct Walker {
@@ -46,6 +53,7 @@ fn fragment(mut worker: Matrix, w: &Walker, now: f32) -> Matrix {
 
 pub struct Scene {
     pub lanes: [f32; LANES],
+    pub cuts: [Matrix; 4],
     pub input: [u32; CAPACITY],
     len: usize,
     pub view: Matrix,
@@ -57,6 +65,7 @@ pub struct Scene {
     pub side: u32,
     pub selected: u32,
     auto: bool,
+    seek_cut: bool,
     tour: Option<Tour>,
     flights: flight::Flights,
     pub status: [u32; 7],
@@ -65,6 +74,7 @@ impl Default for Scene {
     fn default() -> Self {
         Self {
             lanes: [0.; LANES],
+            cuts: [[[0.; 4]; 4]; 4],
             input: [0; CAPACITY],
             len: 0,
             view: Camera::default().frame(0.),
@@ -76,6 +86,7 @@ impl Default for Scene {
             side: 0,
             selected: 0,
             auto: false,
+            seek_cut: false,
             tour: None,
             flights: flight::Flights::default(),
             status: [0; 7],
@@ -107,7 +118,7 @@ fn walker(lanes: &[f32], r: &[u32], now: f32) -> Walker {
     let scout = r[3] != 0;
     let duration = (r[5] - r[4]) as f32;
     let progress = ((now - r[4] as f32) / duration).clamp(0., 1.);
-    let homeward = progress >= 0.5;
+    let homeward = now >= r[4] as f32 + duration * 0.5;
     let loaded = homeward && !scout;
     let lane = usize::from(!homeward);
     // This diorama has one location per plant. East's Guava and Vine
@@ -119,19 +130,34 @@ fn walker(lanes: &[f32], r: &[u32], now: f32) -> Walker {
         _ => 52.,
     };
     let dist = length * (1. - (2. * progress - 1.).abs());
+    // A worker varies her pace a little between the two fixed endpoints.
+    // Derive it from distance so pausing or skipping frames never drifts.
+    let rhythm = noise(id) * (2. * PI);
+    let pace = 0.067 * (dist * 1.53 + rhythm).sin() + 0.028 * (dist * 3.1 - rhythm).sin();
+    let dist = dist + pace * locomotion::ease((dist.min(length - dist) - 1.5) * 0.6);
     let z = dist - 15.4;
-    let (mut pos, up) = path(lanes, lane, z);
+    let (mut pos, _) = path(lanes, lane, z);
+    let mut up = Y;
     let tangent = path(lanes, lane, z + 0.22).0 - path(lanes, lane, z - 0.22).0;
     let mut forward = tangent.unit() * (if homeward { -1. } else { 1. });
     // Bend beyond the trunk and round the plant in a half circle.
     // At pickup the two lanes meet with the same heading.
     let branch = (r[2] as f32 - 2.) * 0.64;
-    if z > 12. {
-        pos.0 += branch * (z - 12.);
-        forward.0 += branch * forward.2;
+    let left = length - dist;
+    if z > 11.5 {
+        // Round both bends in the fork instead of snapping the heading.
+        let entry = (z - 11.5).min(1.);
+        let exit = ((left - 0.95) * 2.).clamp(0., 1.);
+        let bend = if z < 12.5 {
+            0.5 * entry * entry
+        } else {
+            z - 12.
+        };
+        pos.0 += branch * bend;
+        pos.0 += branch * (left - 0.95) * (1. - exit).powi(2);
+        forward.0 += branch * entry * exit * (4. - 3. * exit) * forward.2;
         forward = forward.unit();
     }
-    let left = length - dist;
     if left < 0.95 {
         let a = (if homeward {
             1. + left / 0.95
@@ -144,15 +170,20 @@ fn walker(lanes: &[f32], r: &[u32], now: f32) -> Walker {
         pos.2 = length - 15.4 - 0.95 + 0.62 * sin;
         forward = V(-sin, 0., cos);
     }
-    if dist < 1.5 {
-        pos.0 *= dist / 1.5;
-        pos.1 -= 0.48 * (1. - dist / 1.5);
+    if dist < 1.8 {
+        let t = dist / 1.8;
+        forward.0 += pos.0 * t * (1. - t) * (6. / 1.8) * forward.2;
+        forward = forward.unit();
+        pos.0 *= locomotion::ease(t);
+        pos.1 = -0.32 * (1.5 - dist).max(0.);
+        up = V(0., 1., -0.32 * locomotion::ease((1.8 - dist) / 0.6)).unit();
     }
     let dx = (noise(id + 321) - 0.5) * 0.115;
     pos = pos + up.cross(forward).unit() * dx;
     let size = (0.92 + noise(id) * 0.14) * if scout { 0.81 } else { 1. };
     let stride = if loaded { 0.165 } else { 0.22 };
-    let phase = (dist / (size * stride) + noise(id + 71)).fract() * 24.;
+    let walked = dist - locomotion::remaining(lanes, lane, z, left, branch);
+    let phase = (walked / (size * stride) + noise(id + 71)).rem_euclid(1.) * 24.;
     let phase = if loaded {
         24. + (24. - phase) % 24.
     } else if homeward {
@@ -358,22 +389,43 @@ impl Scene {
             return;
         }
         let dt = dt.clamp(0., 0.75);
-        let now = self.input[SECONDS] as f32 + fraction.clamp(0., 0.99999);
+        // Even after hours, a pending snapshot must never round up to the
+        // next pickup while the previous snapshot still owns the insert.
+        let second = self.input[SECONDS] as f32;
+        let now = (second + fraction.max(0.)).min((second + 1.).next_down());
         self.camera.aspect = aspect.clamp(0.2, 6.);
 
         self.walkers.clear();
         for r in self.input[HEADER..self.len].as_chunks::<TRIP>().0.iter() {
             if r[0] == self.side {
-                self.walkers.push(walker(&self.lanes, r, now));
+                let mut w = walker(&self.lanes, r, now);
+                harvest::visit(&mut w, &self.cuts, &self.lanes, r);
+                self.walkers.push(w);
             }
         }
+        locomotion::weave(&mut self.walkers, &self.lanes);
         if let Some(tour) = &mut self.tour {
             tour.advance(dt, now);
             tour.observe_launch(self.flights.last_launch(self.side), self.camera);
             self.selected = frame_tour(tour, &self.walkers, &mut self.camera);
         } else {
+            if self.seek_cut
+                && let Some(w) = self
+                    .walkers
+                    .iter()
+                    .filter(|w| !w.scout && w.until_cut >= 0.85)
+                    .min_by(|a, b| a.until_cut.total_cmp(&b.until_cut))
+            {
+                self.selected = w.id;
+                harvest::focus(&mut self.camera, w, &self.cuts);
+                self.seek_cut = false;
+            }
             self.track(dt);
         }
+        self.draw(now, 1.);
+    }
+
+    fn draw(&mut self, now: f32, body: f32) {
         self.view = self.camera.frame(now);
         self.status = [
             self.selected,
@@ -390,6 +442,20 @@ impl Scene {
         if self.batches[TWIG].is_empty() {
             self.decoration();
         }
+        let live = body == 1.;
+        if live {
+            harvest::decorate(
+                &mut self.batches,
+                &self.input,
+                self.side,
+                now.fract(),
+                &self.walkers,
+            );
+        } else {
+            self.batches[BANKS][0]
+                .iter_mut()
+                .for_each(|column| column[3] = 1.);
+        }
         let mut carrying = 0;
         for w in &self.walkers {
             if w.loaded {
@@ -403,21 +469,35 @@ impl Scene {
             let d = w.pos - V::from(&self.view[0]);
             let depth = d.dot(V::from(&self.view[3]));
             let side = d.dot(V::from(&self.view[1])).abs();
-            if depth < -2. || side > 2.2 + depth * self.camera.aspect / 2.65 {
+            if depth < -2. * body || side > 2.2 * body + depth * self.camera.aspect / 2.65 {
                 continue;
             }
             let scale = V(w.size, w.size, w.size);
             let m = model(w.pos, w.forward, w.up, scale, w.phase, w.tone);
-            let low = depth > 14. && w.id != self.selected;
-            self.batches[if low { LOW } else { WORKER }].push(m);
+            let low = depth > 14. * body && w.id != self.selected;
+            self.batches[if low { LOW } else { WORKER }].push(if live {
+                harvest::snip(locomotion::plant_feet(m, w, &self.lanes), w)
+            } else {
+                m
+            });
             if w.loaded {
-                self.batches[CARGO + (w.id + w.patch) as usize % 4].push(fragment(m, w, now));
+                let section = if live {
+                    ant_protocol::cut_section(u64::from(w.depart))
+                } else {
+                    (w.id % 4) as usize
+                };
+                let load = fragment(m, w, now);
+                self.batches[CARGO + section].push(if live {
+                    harvest::lift(w, &self.cuts[section], load)
+                } else {
+                    load
+                });
             }
             self.batches[SPRITES].push(model(
-                w.pos + w.up * 0.027,
+                w.pos + w.up * (0.027 * body),
                 w.forward,
                 w.up,
-                V(0.43, 1., 0.68),
+                V(0.43 * body, 1., 0.68 * body),
                 0.,
                 1.,
             ));
@@ -463,6 +543,7 @@ impl Scene {
             return;
         }
         self.auto = false;
+        self.seek_cut = false;
         if self.tour.take().is_some() {
             self.selected = 0;
         }
@@ -549,6 +630,10 @@ impl Scene {
                 self.selected = 0;
                 self.camera = Camera::destination(x as u32);
             }
+            12 => {
+                self.selected = 0;
+                self.seek_cut = true;
+            }
             _ => {}
         }
     }
@@ -559,13 +644,34 @@ mod tests {
     use super::*;
     fn crossing() -> Scene {
         let mut s = Scene::default();
-        for (i, p) in s.lanes.as_chunks_mut::<6>().0.iter_mut().enumerate() {
+        for (i, p) in s.lanes[..2 * SAMPLES * 6]
+            .as_chunks_mut::<6>()
+            .0
+            .iter_mut()
+            .enumerate()
+        {
             p[0] = if i < SAMPLES { -0.6 } else { 0.6 };
             p[2] = (i % SAMPLES) as f32 / 8. - 11.5;
             p[4] = 1.;
         }
         s
     }
+    #[test]
+    fn pending_frame_after_nine_hours_does_not_anticipate_a_cut() {
+        let mut s = crossing();
+        let t = 32_768;
+        let mut r = [0, 99, 1, 0, t - 22, t + 24];
+        observe(&mut s, t * 10, Some(r));
+        s.frame(0.999, 0.1, 1.6);
+        assert!(!s.walkers[0].loaded);
+        assert!(s.walkers[0].until_cut > 0.);
+        observe(&mut s, (t + 1) * 10, Some(r));
+        assert!(s.walkers[0].loaded);
+        r[3] = 1;
+        observe(&mut s, (t + 1) * 10, Some(r));
+        assert!(!s.walkers[0].loaded);
+    }
+
     #[test]
     fn cargo_changes_at_the_cut_without_a_jump() {
         let s = crossing();
@@ -690,7 +796,7 @@ mod tests {
         s.control(6, 0., 0.);
         s.frame(0.1, 0.1, 1.6);
         assert_eq!(s.status, [52, 1, 1, 0, 1, 1, 0]);
-        assert_eq!(s.counts[CARGO..ALATES].iter().sum::<u32>(), 1);
+        assert_eq!(s.counts[CARGO..BLADE].iter().sum::<u32>(), 1);
         s.control(7, 1., 0.);
         s.frame(0.1, 0.1, 1.6);
         assert_eq!(s.status, [0; 7]);

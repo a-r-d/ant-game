@@ -1,0 +1,220 @@
+//! Presentation-only gait, shared-trail passing and contact with the twig.
+//! The simulation owns departure, pickup and return times.
+use super::*;
+
+// web/build.py packs the two paths, both arc-length tables, then the
+// heightfield from web/footing.py spanning X = ±1.8 and Z = ±13.
+const ARC: usize = 2 * SAMPLES * 6;
+const FIELD: usize = ARC + 2 * SAMPLES;
+const WIDTH: usize = 37;
+pub(super) const WORDS: usize = FIELD + 209 * WIDTH;
+
+fn height(lanes: &[f32], x: f32, z: f32) -> f32 {
+    let u = (x * 10. + 18.).clamp(0., 36.);
+    let v = (z * 8. + 104.).clamp(0., 208.);
+    let i = (u as usize).min(WIDTH - 2);
+    let j = (v as usize).min(207);
+    let row = |r| {
+        let k: usize = FIELD + r * WIDTH + i;
+        lanes[k] + (lanes[k + 1] - lanes[k]) * (u - i as f32)
+    };
+    let a = row(j);
+    a + (row(j + 1) - a) * (v - j as f32)
+}
+
+// Average the slope under the span of a stance, so a crease in the bark
+// rolls the feet over it without jolting the worker's head and cargo.
+pub(super) fn surface(lanes: &[f32], x: f32, z: f32, scale: f32) -> (V, V) {
+    let left = height(lanes, x - 0.36 * scale, z);
+    let right = height(lanes, x + 0.36 * scale, z);
+    let back = height(lanes, x, z - 0.42 * scale);
+    let front = height(lanes, x, z + 0.42 * scale);
+    let up = V((left - right) / 0.72, scale, (back - front) / 0.84).unit();
+    let y = ((left + right + back + front) * 0.25).max(height(lanes, x, z) - 0.072 * scale);
+    (V(x, y, z), up)
+}
+
+pub(super) fn ease(t: f32) -> f32 {
+    let t = t.clamp(0., 1.);
+    t * t * (3. - 2. * t)
+}
+
+// Anchor phase at the cut. The distance still to walk includes the bark
+// arc and the diagonal leg of the Guava / Vine fork.
+pub(super) fn remaining(lanes: &[f32], lane: usize, z: f32, left: f32, branch: f32) -> f32 {
+    let u = ((z + 11.5) * 8.).clamp(0., 184.);
+    let i = (u as usize).min(SAMPLES - 2);
+    let arc = &lanes[ARC + lane * SAMPLES..][..SAMPLES];
+    let along = arc[i] + (arc[i + 1] - arc[i]) * (u - i as f32);
+    let bark = (arc[SAMPLES - 1] - along - (184. - u) / 8.).max(0.);
+    let diagonal = (left - 0.95 - (12. - z).max(0.)).max(0.);
+    bark + diagonal * ((1. + branch * branch).sqrt() - 1.)
+}
+
+// Stagger consecutive haulers on a packed trail. Keep the same ordering
+// through an overtake, including when two workers exchange places.
+fn rank(w: &Walker) -> (bool, u32, u32, u32) {
+    (w.scout, w.depart % 2, w.depart, w.id)
+}
+
+// Compare original positions before moving anybody. The snapshot caps
+// this live set at 256. No persistent steering state or frame history.
+pub(super) fn weave(walkers: &mut [Walker], lanes: &[f32]) {
+    let mut shifts = [(0., 0.); MAX_TRIPS];
+    for (i, w) in walkers.iter().enumerate() {
+        let reach = ease((13.4 - w.pos.2.abs()) / 1.5)
+            * ease(w.until_cut.abs() - if w.scout { 0.9 } else { 1.8 });
+        if reach == 0. {
+            continue;
+        }
+        let mut yaw = 0.0_f32;
+        let mut inside = 0.0_f32;
+        let mut outside = 0.0_f32;
+        for other in walkers.iter() {
+            let dz = other.pos.2 - w.pos.2;
+            let gap = dz.abs();
+            if gap >= 2. || w.id == other.id {
+                continue;
+            }
+            // Fade out encounters as the three trails fork on the bank.
+            let across = ease((2. - (other.pos.0 - w.pos.0).abs()) / 0.6);
+            if (w.until_cut > 0.) != (other.until_cut > 0.) {
+                // Empty workers make a little more room for a laden return.
+                let yield_to = across * if other.loaded { 0.069 } else { 0.024 };
+                outside = outside.max(yield_to * ease(1. - gap * 0.5));
+                yaw += yield_to * dz * (2. - gap);
+            } else {
+                let dodge = across * 0.34 * ease((1.48 - gap) / 0.91);
+                // A faster scout slips inside. Turn both bodies slightly as
+                // she approaches, then unwind the turn when she's past.
+                if w.scout != other.scout {
+                    yaw -= across * 0.22 * dz * ease((1.8 - gap) / 0.95);
+                }
+                if rank(w) < rank(other) {
+                    outside = outside.max(dodge);
+                } else {
+                    inside = inside.max(dodge);
+                }
+            }
+        }
+        shifts[i] = (reach * (outside - inside), reach * yaw.clamp(-0.24, 0.24));
+    }
+    for (w, (shift, yaw)) in walkers.iter_mut().zip(shifts) {
+        if w.pos.2.abs() < 13.4 {
+            let x = w.pos.0 + shift * w.until_cut.signum();
+            (w.pos, w.up) = surface(lanes, x, w.pos.2, w.size);
+            w.forward.0 += yaw;
+            w.forward = w.forward.unit();
+        }
+    }
+}
+
+// Toe centers from tools/blender/worker/generate.py. Each tripod follows
+// the same horizontal stance and swing as the baked clip. Leave the lift
+// in the animation and sample the bark beneath that moving foot.
+const TOES: [(f32, f32); 3] = [(0.34485, 0.45572), (0.49722, -0.11775), (0.34533, -0.59320)];
+
+fn travel(t: f32) -> f32 {
+    if t <= 0.5 {
+        0.25 - t
+    } else {
+        let swing = (t - 0.5) * 2.;
+        -0.25 + 0.5 * swing - (2. * PI * swing).sin() / (2. * PI)
+    }
+}
+
+pub(super) fn plant_feet(mut m: Matrix, w: &Walker, lanes: &[f32]) -> Matrix {
+    if w.pos.2.abs() > 13.6 {
+        return m;
+    }
+    let x = V::from(&m[0]);
+    let z = V::from(&m[2]);
+    let f = (w.phase / 24.).fract();
+    let stride = if w.loaded { 0.165 } else { 0.22 };
+    let step = [travel(f) * stride, travel((f + 0.5).fract()) * stride];
+    // One byte per leg, three legs per side. Every 24-bit integer fits
+    // exactly in f32. Only worker instances use these two spare components.
+    for side in 0..2 {
+        let mut packed = 0u32;
+        for (pair, (width, reach)) in TOES.into_iter().enumerate() {
+            let dx = if side == 0 { -width } else { width };
+            let toe = w.pos + x * dx + z * (reach + step[(pair + side) % 2]);
+            let dy = height(lanes, toe.0, toe.2) - toe.1;
+            let byte = (128. + 1024. * dy).round().clamp(1., 255.) as u32;
+            packed |= byte << (8 * pair);
+        }
+        m[1 + side][3] = packed as f32;
+    }
+    m
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scout_passes_on_the_inside_without_swapping_places_or_loads() {
+        let lanes = [0.; WORDS];
+        let mut worker = walker(&lanes, &[0, 8, 2, 0, 0, 62], 15.);
+        let mut scout = walker(&lanes, &[0, 9, 2, 1, 8, 39], 15.);
+        worker.pos = V(0.61, 0., 0.);
+        for z in [-0.35, 0., 0.35] {
+            scout.pos = V(0.61, 0., z);
+            let mut a = [worker, scout];
+            let mut b = [scout, worker];
+            weave(&mut a, &lanes);
+            weave(&mut b, &lanes);
+            assert!(a[0].pos.0 - a[1].pos.0 > 0.6);
+            assert_eq!(a[0].pos.0, b[1].pos.0);
+            assert_eq!(a[1].pos.0, b[0].pos.0);
+            assert_eq!(a[1].pos.2, z);
+            assert!(!a[0].loaded && !a[1].loaded);
+        }
+    }
+
+    #[test]
+    fn head_on_traffic_yields_more_to_a_carrier_and_leaves_the_cut_alone() {
+        let lanes = [0.; WORDS];
+        let mut a = walker(&lanes, &[0, 4, 2, 0, 20, 82], 34.);
+        let mut b = walker(&lanes, &[0, 2, 2, 0, 1, 63], 48.);
+        a.pos = V(0.61, 0., 0.);
+        b.pos = V(-0.61, 0., 0.);
+        let mut pair = [a, b];
+        weave(&mut pair, &lanes);
+        assert!(pair[0].pos.0 > -pair[1].pos.0 && pair[1].pos.0 < -0.61);
+        assert!(pair[1].loaded);
+        a.pos.2 = 15.;
+        b.pos.2 = 15.;
+        let mut at_plant = [a, b];
+        weave(&mut at_plant, &lanes);
+        assert_eq!(at_plant[0].pos.0, a.pos.0);
+        assert_eq!(at_plant[1].pos.0, b.pos.0);
+    }
+
+    #[test]
+    fn terrain_offsets_put_both_tripods_on_a_curved_surface() {
+        let mut lanes = [0.; WORDS];
+        for (k, value) in lanes[FIELD..].iter_mut().enumerate() {
+            let x = ((k % WIDTH) as f32 - 18.) / 10.;
+            let z = ((k / WIDTH) as f32 - 104.) / 8.;
+            *value = 0.12 * x - 0.17 * x * x + 0.07 * z;
+        }
+        let mut w = walker(&lanes, &[0, 2, 2, 0, 0, 62], 16.);
+        w.size = 1.;
+        (w.pos, w.up) = surface(&lanes, 0., 0., w.size);
+        assert!(w.up.0 < -0.1 && w.up.2 < -0.05);
+        for tripod in 0..2 {
+            w.phase = 6. + 12. * tripod as f32;
+            let m = model(w.pos, Z, w.up, V(1., 1., 1.), w.phase, 1.);
+            let planted = plant_feet(m, &w, &lanes);
+            for (pair, (width, reach)) in TOES.into_iter().enumerate() {
+                let side = (pair + tripod) % 2;
+                let dx = if side == 0 { -width } else { width };
+                let toe = w.pos + V::from(&m[0]) * dx + V::from(&m[2]) * reach;
+                let q = (planted[1 + side][3] as u32 >> (8 * pair)) & 255;
+                let dy = (q as f32 - 128.) / 1024.;
+                assert!((toe.1 + dy - height(&lanes, toe.0, toe.2)).abs() < 0.0005);
+            }
+        }
+    }
+}

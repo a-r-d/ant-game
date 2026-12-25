@@ -106,7 +106,7 @@ function webgl(canvas, meshes, poses, vertex, fragment) {
     [3,3,3,2,1].forEach((n,i)=>attr(i,n,48,12*i-(i===4?4:0)));
     const instances=gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER,instances);
-    gl.bufferData(gl.ARRAY_BUFFER,256*64,gl.DYNAMIC_DRAW);
+    gl.bufferData(gl.ARRAY_BUFFER,1152*64,gl.DYNAMIC_DRAW);
     for(let i=0;i<4;i++){attr(i+5,4,64,16*i);gl.vertexAttribDivisor(i+5,1)}
     return {vao,tex,instances,size:mesh.indices.length,solid:mesh.solid};
   });
