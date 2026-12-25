@@ -1,0 +1,125 @@
+// Display only what the two nests have learned. Unreported stock is not zero.
+// The worker owns all orders, their duration and the outcome of a race.
+const races = [
+  {name:'The crowded tree', seed:29, start:1066},
+  {name:'Across the creek', seed:24, start:540},
+  {name:'A dwindling harvest', seed:43, start:540},
+];
+const sites = ['Nest entrance', 'Guava', 'Cecropia', 'Vine', 'Creek crossing'];
+const plants = [
+  '<path fill="#85b568" d="M7 32Q-3 13 29 3Q37 31 7 32Z"/><path d="M3 37 26 8M10 29l1-12m5 6 10-4m-6-1v-7M9 30l10-2"/>',
+  '<path fill="#83af75" d="M17 32 1 26 11 23 0 12 13 17 17 1 21 17 34 10 24 23 34 26Z"/><path d="M17 39V10m0 18 12-14M17 28 5 16m12 12 11-2M17 28l-11-2"/>',
+  '<path fill="#b0bf58" d="M10 30Q-7 16 9 13Q12 1 31 4Q32 23 10 30Z"/><path d="M4 38q8-3 7-11L28 7M13 25l-4-8m7 5 9-4m-6 0-2-8"/>'
+];
+
+function trailBook({race,order,visit,switchSide}){
+  const drawer=$('routes');
+  const scenario=races[race-1];
+  const choices=[0,0];
+  let previous,side=0;
+  const set=(id,value)=>{if($(id).textContent!==String(value))$(id).textContent=value};
+  const age=s=>s<60?s+'s':Math.floor(s/60)+'m';
+  const name=()=>side?'East':'West';
+  function open(show){
+    drawer.hidden=!show;
+    document.body.classList.toggle('trailOpen',show);
+    $('trails').setAttribute('aria-expanded',String(show));
+    if(show&&previous)showReport(previous);
+  }
+  $('trails').onclick=()=>open(drawer.hidden);
+  $('dismiss').onclick=()=>{open(false);$('trails').focus()};
+  $('directive').onclick=()=>open(true);
+  $('switchNest').onclick=switchSide;
+  $('races').onclick=()=>$('raceMenu').showModal();
+  $('exitRace').onclick=()=>$('raceMenu').close();
+  $('leaveRace').hidden=!scenario;
+  if(scenario){
+    $('score').hidden=false;
+    set('season','0'+race+'  /  '+scenario.name.toUpperCase());
+    $('again').href='?race='+race;
+    $('next').href='?race='+(race%races.length+1);
+  }
+  // Only static, authored botanical illustrations go into this template.
+  $('plants').innerHTML=plants.map((art,i)=>{
+    const id=i+1;
+    return `<div class="plant" id="plant${id}">
+      <button class="pick" data-pick="${id}" aria-pressed="false">
+        <svg aria-hidden="true" viewBox="0 0 36 40" stroke="#e4edab">${art}</svg>
+        <span><b>${sites[id]}</b><i id="who${id}"></i><small id="summary${id}"></small></span>
+      </button>
+      <button class="visit" data-visit="${id}" title="Visit ${sites[id]}" aria-label="Visit ${sites[id]}">
+        <svg viewBox="0 0 24 24"><path d="M2 12Q12-2 22 12Q12 26 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
+      </button>
+    </div>`;
+  }).join('');
+  drawer.querySelectorAll('[data-visit]').forEach(b=>b.onclick=()=>{
+    visit(+b.dataset.visit);open(false);
+  });
+  drawer.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>{
+    choices[side]=+b.dataset.pick;
+    if(previous)showReport(previous);
+  });
+  function send(patch,seconds){
+    if(!previous||(scenario&&side))return;
+    if(patch)choices[side]=patch;
+    order(patch,seconds);
+  }
+  $('minute').onclick=()=>send(choices[side],60);
+  $('hold').onclick=()=>send(choices[side],0);
+  $('release').onclick=()=>send(0,0);
+  $('prefer').onchange=e=>send(+e.target.value,0);
+  function showReport(frame){
+    const n=3+side*10, b=23+side*21;
+    const target=frame[n+7],other=frame[3+(1-side)*10+7],pref=frame[n+8];
+    const chosen=choices[side]||pref||target||1;
+    choices[side]=chosen;
+    set('nestName',name()+' colony');
+    set('food',(frame[n+4]/300).toFixed(1));
+    set('brood',frame[n+9]);
+    set('winged',frame[b+1]+'/16');
+    set('flights',frame[n+6]);
+    for(let i=1;i<=3;i++){
+      const p=b+6+5*(i-1);
+      const row=$('plant'+i),shared=i===target&&i===other;
+      row.classList.toggle('chosen',i===chosen);
+      row.querySelector('.pick').setAttribute('aria-pressed',String(i===chosen));
+      $('who'+i).classList.toggle('shared',shared);
+      set('who'+i,shared?'Both colonies':i===target?'Active':i===other?(side?'West':'East'):'');
+      set('summary'+i,frame[p+4]+'s trip · '+frame[p+2]+' hauling · '+frame[p+3]+' delivered');
+    }
+    const p=b+6+5*(chosen-1);
+    let description=frame[p]===0xffffffff?'Waiting for the first scout.':
+      frame[p]+' fragments reported '+age(frame[p+1])+' ago.';
+    if(chosen===target&&frame[b+4])description+=' Lost '+frame[b+4]+' cuts to the rival.';
+    else if(chosen===pref&&pref!==target)description+=' Next dispatch depends on available leaves.';
+    else if(chosen===other)description+=' Both nests can compete for the same leaves.';
+    set('report',sites[chosen]+' · '+description);
+    $('actions').hidden=$('prefer').disabled;
+    $('rival').hidden=!$('actions').hidden;
+    $('release').hidden=!pref;
+    set('mode',pref?sites[pref]+' · '+(frame[b]?frame[b]+'s left':'Standing order'):'Automatic · Scouts choose the trail');
+  }
+  function update(frame,currentSide){
+    if(frame===previous&&currentSide===side)return;
+    previous=frame;side=currentSide;
+    const n=3+side*10,b=23+side*21,pref=frame[n+8];
+    $('prefer').disabled=!!(scenario&&side);
+    $('prefer').value=String(pref);
+    $('directive').hidden=!pref;
+    set('directive',pref?'Favoring '+sites[pref]+' · '+(frame[b]?frame[b]+'s':'Hold'):'');
+    if(!drawer.hidden)showReport(frame);
+    if(!scenario||frame[65])return;
+    for(const [id,base] of [['west',23],['east',44]]){
+      $(id).value=frame[base+1];
+      set(id+'Count',frame[base+1]+' / 16');
+    }
+  }
+  function finish(winner){
+    open(false);
+    $('standings').hidden=true;$('replay').hidden=false;
+    set('outcome',['','West wins!','East wins','A tie!'][winner]);
+    set('objective',winner===3?'Both colonies launched together.':
+      (winner===1?'Your colony':'The rival colony')+' launched 16 winged ants first.');
+  }
+  return {update,open,finish};
+}

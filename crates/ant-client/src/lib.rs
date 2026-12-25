@@ -1,5 +1,7 @@
 //! Rust camera, picking, trail sampling, gait and instance preparation.
 //! The host only copies contiguous typed arrays and binds browser GPU resources.
+mod air;
+mod camera;
 mod math;
 mod scene;
 use scene::Scene;

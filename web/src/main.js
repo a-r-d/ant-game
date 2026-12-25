@@ -1,7 +1,7 @@
 const $=id=>document.getElementById(id);
 const fail=e=>{ $('message').hidden=false; $('message').textContent=e.message||String(e);console.error(e.stack||e); };
 const decode=s=>Uint8Array.from(atob(s), c=>c.charCodeAt(0));
-const names=['twig','banks','leaf-low','worker','worker-low','cargo1','cargo2','cargo3','cargo4'];
+const names=['twig','banks','leaf-low','worker','worker-low','cargo1','cargo2','cargo3','cargo4','alate'];
 const paths=['Searching','Guava','Cecropia','Vine'];
 async function loadMeshes() {
   const bitmap = img => createImageBitmap(new Blob([decode(img)],{type:'image/png'}),{colorSpaceConversion:'none'});
@@ -12,11 +12,14 @@ async function loadMeshes() {
     const indices=new Uint32Array(bytes.buffer,length*4);
     const img=files[(name==='leaf-low'?'leaf':name)+'.png'];
     const [texture,relief]=await Promise.all([img?bitmap(img):null,name==='twig'?bitmap(files['bark-normal.png']):null]);
-    return {name,vertices,indices,texture,relief};
+    // The flying ant reuses the low worker's index prefix. Draw its
+    // transparent membranes only once all the opaque bodies have depth.
+    const solid=name==='alate'?info['worker-low'].indices:indices.length;
+    return {name,vertices,indices,solid,texture,relief};
   }));
   const shadow=[];
   for (const [x,z] of [[-1,-1],[1,-1],[1,1],[-1,1]])shadow.push(x,0,z,0,1,0,1,1,1,(x+1)/2,(z+1)/2,-4);
-  meshes.push({name:'shadow',vertices:new Float32Array(shadow),indices:new Uint32Array([0,1,2,2,3,0]),texture:null});
+  meshes.push({name:'sprites',vertices:new Float32Array(shadow),indices:new Uint32Array([0,1,2,2,3,0]),solid:6,texture:null});
   return meshes;
 }
 async function boot(){
@@ -40,35 +43,66 @@ async function boot(){
   }
   for(const mesh of meshes){mesh.texture?.close();mesh.relief?.close()}
   let side=0,speed=1,paused=false,frame=null,previous=0,elapsed=0,pending=true,rate=0,frames=0,stamp=0;
-  let selected=0,dirty=true;
+  let selected=0,dirty=true,touring=false;
   const source=URL.createObjectURL(new Blob([workerSource],{type:'text/javascript'}));
   const worker=new Worker(source);URL.revokeObjectURL(source);
-  const fork=params.get('case')==='fork';
+  const race=Number(params.get('race'));
+  const challenge=Number.isInteger(race)?races[race-1]:undefined;
+  let planning=!!challenge;
+  const fork=!challenge&&params.get('case')==='fork';
   if(fork){
     $('story').href='?';$('story').textContent='Restart the ordinary crossing';
     $('storyline').textContent='The default view opens on both colonies after 17 minutes of foraging.';
   }
-  const seed=fork?15:Number(params.get('seed')??2027)>>>0;
-  const start=fork?1922:Math.max(0,Math.min(3600,Number(params.get('start')??1066)))|0;
+  const seed=challenge?challenge.seed:fork?15:Number(params.get('seed')??2027)>>>0;
+  const start=challenge?challenge.start:fork?1922:Math.max(0,Math.min(3600,Number(params.get('start')??1066)))|0;
   const wasm=decode(files['ant_worker.wasm']);
   // Do not retain duplicate base64 payloads after the GPU uploads.
   for(const key of Object.keys(files)) delete files[key];
   worker.onerror=e=>fail(e.message);
   worker.onmessage=({data})=>{
     if(data.error){fail(data.error);return;}
-    if(data[0]!==api.version() || data.length>23+6*256)throw Error('Bad simulation packet');
+    if(data[0]!==api.version() || data.length>66+6*256)throw Error('Bad simulation packet');
     new Uint32Array(api.memory.buffer,api.input(),data.length).set(data);
     if(!api.accept(data.length))throw Error('Rejected simulation packet');
-    if(!frame&&fork)api.control(9,64,0);
+    if(!frame){
+      if(fork)control(9,64);
+      else if(challenge)book.open(innerWidth>760);
+      else if(params.has('tour')){control(10,1);document.body.classList.add('bare')}
+      else if(params.get('view')==='carrier')control(6);
+      else if(params.has('view')&&/^[0-4]$/.test(params.get('view')))visit(+params.get('view'));
+    }
+    if(challenge&&data[65]&&!frame?.[65]){
+      book.finish(data[65]);
+      // Let the winning flight play at normal speed even after fast-forward.
+      changeSpeed(1);elapsed=0;
+      changeSide(data[65]===2?1:0);visit(0);
+    }
     frame=data;pending=false;dirty=true;
   };
-  worker.postMessage({wasm:wasm.buffer,version:api.version(),seed,start,fork},[wasm.buffer]);
-  const control=(action,x=0,y=0)=>{dirty=true;api.control(action,x,y)};
+  worker.postMessage({wasm:wasm.buffer,version:api.version(),seed,start,fork,race:!!challenge},[wasm.buffer]);
+  const control=(action,x=0,y=0)=>{
+    dirty=true;api.control(action,x,y);
+    const location=action===11?sites[x]:action===10&&x?'Camera tour':action===6?'On the trail':
+      action===0||action===7||action===8?'Creek crossing':'Forest floor';
+    set('place','BELIZE  /  '+location.toUpperCase());
+  };
+  const visit=id=>control(11,id);
+  const changeSide=value=>{side=value;control(7,side);if(frame)book.update(frame,side)};
+  const switchSide=()=>changeSide(1-side);
+  const book=trailBook({race,visit,switchSide,order:(patch,seconds)=>{
+    worker.postMessage({order:[side,patch,seconds]});
+    if(planning)setPaused(false);
+  }});
   addEventListener('resize',()=>{dirty=true});
   const set=(id,text)=>{if($(id).textContent!==text)$(id).textContent=text};
   function update(status,counts) {
     const sec=frame[1],n=3+side*10;
     selected=status[0];
+    if(touring!==!!status[6]){
+      touring=!!status[6];
+      $('tour').setAttribute('aria-pressed',String(touring));
+    }
     set('clock',[Math.floor(sec/3600),Math.floor(sec/60)%60,sec%60].map(x=>String(x).padStart(2,'0')).slice(sec<3600?1:0).join(':'));
     set('colony',side?'East colony':'West colony');
     set('adults',frame[n]+' adults');
@@ -80,7 +114,7 @@ async function boot(){
     const follow=$('follow').querySelector('span');
     if(follow.textContent!==label)follow.textContent=label;
     $('follow').setAttribute('aria-label',selected?'Release worker':'Follow a carrier');
-    if(!guide.open)$('prefer').value=frame[n+8];
+    book.update(frame,side);
     if(!$('debug').hidden)$('debug').textContent=backend+'   '+rate+' fps   '+canvas.width+' × '+canvas.height+
       '\nseed '+seed+'   second '+sec+'   '+status[4]+' on shared trails'+
       '\n'+(counts[3]+counts[4])+' drawn   '+counts[3]+' detailed   '+counts[4]+' low'+
@@ -89,25 +123,58 @@ async function boot(){
   const guide=$('guide');
   const help=()=>guide.open?guide.close():guide.showModal();
   $('help').onclick=help;$('close').onclick=help;
-  $('prefer').onchange=e=>worker.postMessage({order:[side,Number(e.target.value)]});
-  $('pause').onclick=()=>{
-    dirty=true;paused=!paused;$('pause').setAttribute('aria-label',paused?'Resume':'Pause');
-    $('symbol').setAttribute('d',paused?'M7 5L18 12L7 19Z':'M8 5V19M16 5V19');
+  const forest=forestAudio(),sound=$('sound');
+  sound.onclick=async()=>{
+    const enable=sound.getAttribute('aria-pressed')==='false';
+    sound.disabled=true;
+    try{
+      if(enable)await forest.enable();
+      else forest.disable();
+      sound.setAttribute('aria-pressed',String(enable));
+      dirty=true;
+    }catch(error){
+      console.warn('Forest sounds unavailable.',error);
+      $('soundError').hidden=false;
+      setTimeout(()=>$('soundError').hidden=true,3500);
+    }finally{sound.disabled=false}
   };
+  function setPaused(value){
+    dirty=true;paused=value;$('pause').setAttribute('aria-label',paused?'Resume':'Pause');
+    if(planning&&!paused){
+      planning=false;
+      $('startRace').hidden=true;
+      set('objective','Use Trails to guide West. Raise 16 winged ants before East.');
+    }
+    $('symbol').setAttribute('d',paused?'M7 5L18 12L7 19Z':'M8 5V19M16 5V19');
+  }
+  $('pause').onclick=()=>setPaused(!paused);
+  if(planning){
+    setPaused(true);
+    set('objective','Lead West to 16 winged ants before East. Give your first order to start the clock.');
+    $('plan').onclick=()=>{if(side)changeSide(0);book.open(true)};
+    $('auto').onclick=()=>setPaused(false);
+  }
+  function changeSpeed(multiplier){
+    speed=multiplier;
+    document.querySelectorAll('.speed').forEach(b=>b.classList.toggle('active',Number(b.dataset.speed)===speed));
+  }
   document.querySelectorAll('.speed').forEach(b=>b.onclick=()=>{
-    speed=Number(b.dataset.speed);document.querySelector('.speed.active').classList.remove('active');b.classList.add('active');
+    changeSpeed(Number(b.dataset.speed));
     if(paused)$('pause').click();
   });
   $('home').onclick=()=>control(0);
   $('overhead').onclick=()=>control(8);
-  $('colony').onclick=()=>{side=1-side;control(7,side)};
-  document.querySelector('.swap').onclick=$('colony').onclick;
+  $('colony').onclick=switchSide;
+  document.querySelector('.swap').onclick=switchSide;
+  $('tour').onclick=()=>{book.open(false);control(10,touring?0:1)};
   $('follow').onclick=()=>control(selected?5:6);
   $('hide').onclick=$('show').onclick=()=>document.body.classList.toggle('bare');
   $('screen').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
   addEventListener('keydown',e=>{
-    if(guide.open||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
-    const action={' ':'pause',home:'home',a:'follow',c:'colony',o:'overhead',h:'hide',f:'screen','?':'help'}[e.key.toLowerCase()];
+    if(guide.open||$('raceMenu').open||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
+    if(e.key==='Escape'&&!$('routes').hidden){book.open(false);return}
+    if(/^[0-3]$/.test(e.key)){book.open(false);visit(+e.key);return}
+    const action={' ':'pause',home:'home',a:'follow',c:'colony',o:'overhead',h:'hide',f:'screen','?':'help',v:'tour',r:'races',t:'trails',m:'sound'}[e.key.toLowerCase()];
     if(action){e.preventDefault();$(action).click()}
     if(e.key==='Escape')control(5);
     if(e.key.toLowerCase()==='d'){dirty=true;$('debug').hidden=!$('debug').hidden}
@@ -154,11 +221,13 @@ async function boot(){
       if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h}
       const ptr=api.render(pending ? .999 : elapsed,dt,w/h);
       const memory=api.memory.buffer;
-      const counts=new Uint32Array(memory,api.counts(),10);
-      draw(new Float32Array(memory,api.camera(),16),new Float32Array(memory,ptr,counts.reduce((a,b)=>a+16*b,0)),counts);
+      const counts=new Uint32Array(memory,api.counts(),11);
+      const camera=new Float32Array(memory,api.camera(),16);
+      draw(camera,new Float32Array(memory,ptr,counts.reduce((a,b)=>a+16*b,0)),counts);
       frames++;
       if(now-stamp>=1000){rate=Math.round(frames*1000/(now-stamp));frames=0;stamp=now}
-      update(new Uint32Array(memory,api.status(),6),counts);
+      update(new Uint32Array(memory,api.status(),7),counts);
+      forest.update(frame,side,selected,camera,paused);
       $('message').hidden=true;
     }
     requestAnimationFrame(paint);

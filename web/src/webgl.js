@@ -108,7 +108,7 @@ function webgl(canvas, meshes, poses, vertex, fragment) {
     gl.bindBuffer(gl.ARRAY_BUFFER,instances);
     gl.bufferData(gl.ARRAY_BUFFER,256*64,gl.DYNAMIC_DRAW);
     for(let i=0;i<4;i++){attr(i+5,4,64,16*i);gl.vertexAttribDivisor(i+5,1)}
-    return {vao,tex,instances,size:mesh.indices.length};
+    return {vao,tex,instances,size:mesh.indices.length,solid:mesh.solid};
   });
   gl.enable(gl.DEPTH_TEST);
   gl.clearColor(.078,.194,.127,1);
@@ -122,12 +122,16 @@ function webgl(canvas, meshes, poses, vertex, fragment) {
     gl.viewport(0,0,isShadow?dim:canvas.width,isShadow?dim:canvas.height);
     gl.clear(gl.DEPTH_BUFFER_BIT|gl.COLOR_BUFFER_BIT);
     for(let i=0;i<batches.length;i++){
-      if(!counts[i] || (isShadow&&i===9))continue;
+      if(!counts[i] || (isShadow&&i===batches.length-1))continue;
       const b=batches[i];
-      if(i===9){gl.enable(gl.BLEND);gl.depthMask(false)}
+      if(i===batches.length-1){gl.enable(gl.BLEND);gl.depthMask(false)}
       gl.bindTexture(gl.TEXTURE_2D,b.tex);
       gl.bindVertexArray(b.vao);
-      gl.drawElementsInstanced(gl.TRIANGLES,b.size,gl.UNSIGNED_INT,0,counts[i]);
+      gl.drawElementsInstanced(gl.TRIANGLES,b.solid,gl.UNSIGNED_INT,0,counts[i]);
+      if(!isShadow&&b.size>b.solid){
+        gl.enable(gl.BLEND);gl.depthMask(false);
+        gl.drawElementsInstanced(gl.TRIANGLES,b.size-b.solid,gl.UNSIGNED_INT,b.solid*4,counts[i]);
+      }
     }
     gl.disable(gl.BLEND);gl.depthMask(true);
   }

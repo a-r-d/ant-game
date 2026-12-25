@@ -2,7 +2,7 @@
 
 [Colony experiments](simulation.md) · [Architecture and targets](architecture.md) · [Rust engineering guide](rust.md) · [Project goals](design.md)
 
-**Current build.** The [browser crossing](browser.md) now shows real traffic from either colony, with animated workers, camera controls and a live scout experiment. This milestone also covers the separate crowd benchmark and frame budget, which remain open.
+**Current build.** The [browser crossing](browser.md) now follows live workers between the nest and three plants. A camera tour, guided scout experiment and optional flight races share the same scene. The fixed crowd benchmark and hardware frame budget remain open.
 
 **Build one standalone browser scene.** A thousand leafcutters stream across a fallen twig on the Belizean forest floor. Empty workers head toward fresh foliage. Loaded workers carry irregular crescents of green back toward the nest. Click one and follow her all the way across.
 
@@ -10,7 +10,7 @@ The scene succeeds if the direction of the harvest is obvious from above, a sing
 
 ## First assets
 
-The [assembled Blender still](../assets/scene/preview.jpg) uses the [worker rig](../assets/worker/README.md), [four removable pieces](../assets/foliage/README.md) and [sampled crossing](../assets/crossing/README.md). Follow the [scene instructions](../tools/blender/scene/README.md) to render it again. This is a staged close-up. The browser scene still needs crowd meshes, live animation and the zoom test. Use the [overlapping returns at minute 19](headless.md#other-scenes-worth-watching) for a first shot driven by real trips.
+The [assembled Blender still](../assets/scene/preview.jpg) uses the [worker rig](../assets/worker/README.md), [four removable pieces](../assets/foliage/README.md) and [sampled crossing](../assets/crossing/README.md). Follow the [scene instructions](../tools/blender/scene/README.md) to render it again. Compare that staged close-up with the [live browser shot](../assets/scene/carrier.jpg) and the [overlapping returns at minute 19](headless.md#other-scenes-worth-watching).
 
 ## The scene
 

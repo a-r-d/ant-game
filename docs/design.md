@@ -19,6 +19,8 @@ When these aims compete, protect the first two. A fight over a crossing can be f
 
 ## Watching and taking over
 
+**Playable today.** [Watch the creek](https://a-r-d.github.io/ant-game/?tour) with the controls hidden. Press H, then T to favor a plant for a minute and see which workers turn up there. The [three flight races](browser.md#race-to-the-canopy) use the same economy with a finish line. Territorial combat, construction and new colonies founded after a flight are still design ideas.
+
 **Automatic** is the proposed default. Open on a living colony, with no paused tutorial or required first click. Every colony can forage, adjust brood production, reroute and defend itself. Let a viewer hide the interface, go full screen, leave the camera fixed or ask it to follow events. Keep sound optional. This is a browser experience that can be left on a visible display.
 
 **Take control** at any point. The player might give a single instruction to favor a shady route, then follow a carrier for five minutes. Leave unrelated work on automatic. Mark a player's standing orders distinctly, explain a temporary retreat and let the player release the order. The colony should never silently undo it on the next planning tick.

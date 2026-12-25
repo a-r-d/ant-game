@@ -1,14 +1,14 @@
 # Listening to a trail
 
-This directory describes the intended mix. The [offline planner](../../tools/audio/plan_cues.py) turns recorded trips into a cue sheet. No audio files or playback code are included.
+The [browser scene](../../docs/browser.md) starts silent. Enable sound to hear the creek under the twig. Move toward a tree and the water recedes behind the leaves. Follow a forager in close and listen for two quick bites when she cuts a fragment, then a softer brush when she reaches the nest.
 
-## Three independently optional layers
+## Browser sound
 
-- **Forest.** A quiet bed of flowing water and canopy movement, with distant calls far apart. Let it continue through camera moves. For a long watch, check that a distinctive call or splash never gives away a loop.
-- **Music.** Slow instrumental phrases with space for the forest to come through. Leave stretches of silence. A different colony taking the lead should never restart a phrase.
-- **Close-up effects.** A few individual leaf sounds when the camera is close enough to see a cut or a delivery. Fade these away as the camera rises. The cues exaggerate the sound of a tiny piece of foliage to make the action readable.
+The [Web Audio mixer](../../web/src/forest.js) filters one generated stereo noise buffer into a creek, little groups of ripples, fluttering foliage and brief close-up effects. Weather runs in real time, even at 8× or on pause. Hiding the tab suspends audio. Muting fades out and suspends the same context so repeated toggles reuse it. Everything runs offline.
 
-Start silent until the viewer enables sound. Keep each layer independently adjustable. For the first listening test, follow a worker, pull up to the wide view, then leave the camera alone for ten minutes. Listen for repeated accents and check how the unmixed forest feels by itself.
+The camera's focus point sets the creek level. The active worker's trip in the [simulation snapshot](../../crates/ant-protocol/src/lib.rs) determines cut and delivery times. Scouts never carry fragments. Picking a worker already on the way home skips her cut. Pausing, releasing the worker or zooming out stops tracking close-up effects. These sounds are deliberately exaggerated to make individual actions easier to notice.
+
+This first mix has a single switch. Separate controls for the forest and close-up effects, distant calls and sparse instrumental music remain future listening experiments. The [offline planner](../../tools/audio/plan_cues.py) below is for auditioning recorded trips separately.
 
 ## Plan a close-up from real trips
 

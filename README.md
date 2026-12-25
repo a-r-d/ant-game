@@ -2,17 +2,26 @@
 <p align="center">Two colonies, a fallen twig, and a creek in the Belizean rainforest.</p>
 <p align="center">
   <strong><a href="https://a-r-d.github.io/ant-game/">Play in your browser</a></strong>
-  &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?case=fork">Follow scout 64</a>
+  &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?tour">Watch the forest</a>
+  &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?race=1">Race to the canopy</a>
   &nbsp; · &nbsp; <a href="docs/design.md">Project goals</a>
   &nbsp; · &nbsp; <a href="docs/graphics-milestone.md">Art direction</a>
   &nbsp; · &nbsp; <a href="docs/architecture.md">Architecture</a>
 </p>
 
-[![Two leafcutters returning home over the creek, following worker 31 in the browser](assets/scene/carrier.jpg)](https://a-r-d.github.io/ant-game/)
+[![Following a leafcutter home over the creek in the running game](assets/scene/carrier.jpg)](https://a-r-d.github.io/ant-game/?view=carrier)
 
 The idea came from stopping to watch a line of leafcutters in Belize. From a few steps away, all you see is a ribbon of green. Get closer and you can spend ten minutes watching one ant wrestle a leaf over a twig.
 
-We want to build an open-source strategy game that’s just as satisfying to leave running as a screensaver. **The creek crossing is the first playable scene.** Two colonies forage, raise brood and compete for the same trees. Follow a worker home, steer the colony toward a different plant, or let the ants decide. The full competitive game is still [on the drawing board](docs/prototype.md).
+Leafcutters is an open-source strategy game you can leave running like a screensaver. Two colonies forage, tend fungus gardens and raise brood. [Follow a carrier](https://a-r-d.github.io/ant-game/?view=carrier) over the creek or let the [camera tour](https://a-r-d.github.io/ant-game/?tour) find a worker, visit the harvest and catch the next mating flight. Press **M** for creek and leaf sounds.
+
+## Race to the canopy
+
+[The crowded tree](https://a-r-d.github.io/ant-game/?race=1) starts with both colonies at Cecropia. West is one winged ant behind. Do you stay there and fight for each cut, or send the next workers to another plant?
+
+[![Opening positions and scout reports for the first race](assets/scene/race.jpg)](https://a-r-d.github.io/ant-game/?race=1)
+
+Open **Trails** to compare travel times and scout reports. Choose a plant and favor it for a minute or keep the order in place. The first colony to raise and launch **16 winged ants** wins. Try [Across the creek](https://a-r-d.github.io/ant-game/?race=2) and [A dwindling harvest](https://a-r-d.github.io/ant-game/?race=3) next. A detour that works for a minute can cost you the race if you keep it too long.
 
 ## Nine seconds with a scout
 
@@ -26,6 +35,9 @@ Replay it and use **? → Foraging preference** to favor Cecropia before she ret
 | Explore the twig | Drag to pan, right-drag to orbit, scroll or pinch to zoom |
 | Look down from above / reset the view | **O** / **Home** |
 | Switch colonies / open the field guide | **C** / **?** |
+| Inspect trails / choose a race | **T** / **R** |
+| Visit the nest, Guava, Cecropia or Vine | **0**, **1**, **2**, **3** |
+| Start or stop the camera tour / toggle sound | **V** / **M** |
 | Pause / resume | **Space** |
 | Leave the forest on screen | **F** for full screen, **H** to hide the controls |
 
@@ -52,7 +64,7 @@ python3 -B web/build.py
 
 Open `web/dist/index.html` in a browser with WebGPU or WebGL 2. The file works offline. It includes both Rust WebAssembly modules, the [workers](assets/worker/README.md), [leaf fragments](assets/foliage/README.md) and [twig](assets/crossing/README.md). Compare the screenshot above with the [Blender still](assets/scene/preview.jpg).
 
-A Web Worker runs the simulation. A second Rust module builds the scene and controls the camera. JavaScript currently submits GPU commands and handles the interface. Moving GPU submission to wgpu is a longer-term goal. The [sound cue planner](assets/audio/README.md) is ready for experiments, but the scene is still silent.
+A Web Worker runs the simulation. A second Rust module builds the scene and controls the camera. JavaScript currently submits GPU commands, handles the interface and mixes [forest sounds](assets/audio/README.md). Moving GPU submission to wgpu is a longer-term goal.
 
 ## Run a day in the forest
 

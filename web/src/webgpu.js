@@ -43,11 +43,11 @@ async function webgpu(canvas, meshes, poses, source) {
     const samples = 4;
     const blend = {
       color:{srcFactor:'src-alpha', dstFactor:'one-minus-src-alpha'},
-      // Contact shadows darken the color while preserving the surface's blur.
+      // Contact shadows and drifting pollen preserve the surface's blur.
       alpha:{srcFactor:'zero', dstFactor:'one'},
     };
     const scenePipeline = contact => device.createRenderPipelineAsync({
-      layout, label:contact ? 'Contact shadows' : 'Forest',
+      layout, label:contact ? 'Contact shadows and pollen' : 'Forest',
       vertex:{module, entryPoint:'sceneVertex', buffers},
       fragment:{module, entryPoint:'sceneFragment', targets:[contact ? {format, blend} : {format}]},
       depthStencil:{...depth, depthWriteEnabled:!contact},
@@ -130,7 +130,7 @@ async function webgpu(canvas, meshes, poses, source) {
     const batches = meshes.map(mesh => ({
       vertices:upload(mesh.vertices, GPUBufferUsage.VERTEX),
       indices:upload(mesh.indices, GPUBufferUsage.INDEX),
-      count:mesh.indices.length,
+      count:mesh.indices.length,solid:mesh.solid,
       material:device.createBindGroup({layout:materials, entries:[
         {binding:0, resource:mesh.texture ? texture(mesh.texture) : white},
         {binding:1, resource:sampler},
@@ -142,7 +142,8 @@ async function webgpu(canvas, meshes, poses, source) {
     queue.submit([uploads.finish()]);
 
     // Up to 256 workers, each with at most one fragment and one contact
-    // shadow, plus the static bank, twig and foliage instances.
+    // shadow, plus the banks, twig, 222 foliage instances and 16 alates.
+    // Pollen fills at most 60 unused slots in the 256-quad shadow buffer.
     const instances = device.createBuffer({
       size:1024 * 64, usage:GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
     });
@@ -181,7 +182,7 @@ async function webgpu(canvas, meshes, poses, source) {
       for (let i = 0; i < batches.length; i++) {
         const n = counts[i];
         if (!n) continue;
-        if (i === 9) {
+        if (i === batches.length - 1) {
           if (shadows) break;
           pass.setPipeline(contact);
         }
@@ -189,7 +190,11 @@ async function webgpu(canvas, meshes, poses, source) {
         if (!shadows) pass.setBindGroup(1, b.material);
         pass.setVertexBuffer(0, b.vertices);
         pass.setIndexBuffer(b.indices, 'uint32');
-        pass.drawIndexed(b.count, n, 0, 0, base);
+        pass.drawIndexed(b.solid, n, 0, 0, base);
+        if (!shadows && b.count > b.solid) {
+          pass.setPipeline(contact);
+          pass.drawIndexed(b.count - b.solid, n, b.solid, 0, base);
+        }
         base += n;
       }
       pass.end();

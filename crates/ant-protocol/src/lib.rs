@@ -121,9 +121,18 @@ mod tests {
 /// Browser snapshots are explicitly laid out little-endian u32 words.
 /// A trip carries its timing, so the client interpolates without per-frame IPC.
 pub mod snapshot {
-    pub const VERSION: u32 = 1;
+    pub const VERSION: u32 = 2;
     pub const NEST: usize = 10;
-    pub const HEADER: usize = 3 + 2 * NEST;
+    pub const REPORTS: usize = 3 + 2 * NEST;
+    // Per nest: preference seconds left, winged, garden queue, route changes,
+    // consecutive lost cuts, patience. Three patch rows follow in index order.
+    pub const REPORT_SUMMARY: usize = 6;
+    // Last known leaves (MAX if unknown), report age, haulers, deliveries, round trip.
+    pub const PATCH_REPORT: usize = 5;
+    pub const REPORT: usize = REPORT_SUMMARY + 3 * PATCH_REPORT;
+    // Bitmask of the first flight after starting a race. Zero also means free play.
+    pub const RACE_WINNER: usize = REPORTS + 2 * REPORT;
+    pub const HEADER: usize = RACE_WINNER + 1;
     pub const TRIP: usize = 6;
     pub const MAX_TRIPS: usize = 256;
     pub const CAPACITY: usize = HEADER + TRIP * MAX_TRIPS;
@@ -134,6 +143,7 @@ pub mod snapshot {
     pub fn valid(data: &[u32]) -> bool {
         if data.len() < HEADER
             || data[VERSION_INDEX] != VERSION
+            || data[RACE_WINNER] > 3
             || data[LENGTH] as usize != data.len()
             || data.len() > CAPACITY
             || !(data.len() - HEADER).is_multiple_of(TRIP)

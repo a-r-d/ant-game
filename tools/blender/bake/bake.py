@@ -5,7 +5,9 @@ from math import fsum
 from pathlib import Path
 import struct
 
+from alate import alate
 from banks import Banks
+from cuticle import shade_cuticle
 from lod import simplify, simplify_leaf
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -179,6 +181,8 @@ def append_vertices(vertices, glb, attrs, matrix, tag):
         color = arrays["COLOR_0"][i][:3] if "COLOR_0" in arrays else (1, 1, 1)
         uv = arrays["TEXCOORD_0"][i] if "TEXCOORD_0" in arrays else (0, 0)
         joint = arrays["JOINTS_0"][i][0] if "JOINTS_0" in arrays else tag
+        if "JOINTS_0" in arrays and uv[1] == 0:
+            color = shade_cuticle(p, n, color)
         vertices.extend(VERTEX.pack(*p, *n, *color, *uv, joint))
     return count
 
@@ -249,6 +253,9 @@ def bake(out):
             low, faces = simplify(list(VERTEX.iter_unpack(vertices)), groups, names)
             packed = b"".join(VERTEX.pack(*v) for v in low)
             index["worker-low"] = save_mesh(out, "worker-low", packed, faces)
+            winged, wing_faces = alate(low, faces)
+            packed = b"".join(VERTEX.pack(*v) for v in winged)
+            index["alate"] = save_mesh(out, "alate", packed, wing_faces)
         if name == "leaf":
             petiole = glb.doc["meshes"][-1]["primitives"][0]
             count = glb.doc["accessors"][petiole["attributes"]["POSITION"]]["count"]

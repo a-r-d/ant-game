@@ -1,11 +1,19 @@
-let sim;
+let ready;
+async function initialize(data) {
+  const sim=(await WebAssembly.instantiate(data.wasm)).instance.exports;
+  if((data.fork?sim.begin_fork():sim.begin(data.seed,data.start))!==data.version)throw Error('Incompatible Wasm versions');
+  if(data.race)sim.start_race();
+  return sim;
+}
 onmessage = async ({data})=>{
   try {
-    if(data.wasm) {
-      sim=(await WebAssembly.instantiate(data.wasm)).instance.exports;
-      if((data.fork?sim.begin_fork():sim.begin(data.seed,data.start))!==data.version)throw Error('Incompatible Wasm versions');
+    // Preserve orders issued while the Wasm module is still loading.
+    if(data.wasm) ready=initialize(data);
+    const sim=await ready;
+    if(data.order) {
+      const [side,patch,seconds=0]=data.order;
+      sim.prefer(side,patch,seconds);
     }
-    if(data.order)sim.prefer(...data.order);
     const n=sim.advance(data.seconds||0);
     if(!n)throw Error('Simulation snapshot too large');
     const words=new Uint32Array(sim.memory.buffer,sim.buffer(),n).slice();

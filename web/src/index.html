@@ -11,8 +11,12 @@
 <div id="shade"></div>
 <header class="hud">
   <div class="brand"><svg viewBox="0 0 40 44" class="sprig" aria-hidden="true"><path d="M8 34Q-2 15 35 4Q39 30 18 35L13 34Q18 23 29 12Q13 23 8 34Z" fill="currentColor" stroke="none"/><path d="M4 41Q10 31 19 23"/></svg>
-  <div><h1>Leafcutters</h1><div class="label">BELIZE &nbsp; / &nbsp; CREEK CROSSING</div></div></div>
+  <div><h1>Leafcutters</h1><div class="label" id="place">BELIZE &nbsp; / &nbsp; CREEK CROSSING</div></div></div>
   <nav>
+    <button id="trails" class="pill" title="Foraging trails (T)" aria-controls="routes" aria-expanded="false" aria-label="Foraging trails"><svg viewBox="0 0 24 24"><circle cx="12" cy="19" r="2"/><circle cx="5" cy="5" r="2"/><circle cx="19" cy="5" r="2"/><path d="M12 17V5M5 7v2c0 4 7 1 7 7m7-9v2c0 4-7 1-7 7"/></svg><span>Trails</span></button>
+    <button id="tour" class="pill" title="Camera tour (V)" aria-pressed="false" aria-label="Camera tour"><svg viewBox="0 0 24 24"><rect x="2" y="6" width="13" height="12" rx="3"/><path d="m15 10 7-4v12l-7-4z"/></svg><span>Tour</span></button>
+    <button id="races" class="pill" title="Flight races (R)" aria-label="Flight races"><svg viewBox="0 0 24 24"><path d="M5 21V4c6-5 8 4 15-1v10c-7 5-9-4-15 1"/></svg><span>Race</span></button>
+    <button id="sound" title="Forest sounds (M)" aria-label="Forest sounds" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M2 9h4l6-5v16l-6-5H2z"/><path class="mute" d="M16 10l5 5m0-5-5 5"/><path class="waves" d="M16 8q3 4 0 8m3-11q6 7 0 14"/></svg></button>
     <button id="home" title="Reset view (Home)" aria-label="Reset view"><svg viewBox="0 0 24 24"><path d="M3 11 12 3 21 11M5 10V21H10V14H14V21H19V10"/></svg></button>
     <button id="overhead" title="Overhead view (O)" aria-label="Overhead view"><svg viewBox="0 0 24 24"><path d="m2 9 10-6 10 6-10 6zM2 14l10 6 10-6"/></svg></button>
     <button id="help" title="Controls (?)" aria-label="Controls"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4.3 1.8L12 12.5V14M12 17v.1"/></svg></button>
@@ -20,9 +24,51 @@
     <button id="hide" title="Hide controls (H)" aria-label="Hide controls"><svg viewBox="0 0 24 24"><path d="M3 3L21 21M10 5Q17 4 22 12L19 16M15 18Q7 21 2 12L5 8M10 10A3 3 0 0 0 14 14"/></svg></button>
   </nav>
 </header>
+<section id="score" class="hud" hidden>
+  <div class="label" id="season"></div>
+  <h2 id="outcome" role="status">First to launch</h2>
+  <p id="objective">Use Trails to guide West. Raise 16 winged ants before East.</p>
+  <div id="standings">
+    <label>West <progress id="west" value="0" max="16"></progress><span id="westCount"></span></label>
+    <label>East <progress id="east" value="0" max="16"></progress><span id="eastCount"></span></label>
+  </div>
+  <div id="startRace"><button class="textAction" id="plan">Choose a trail</button><button class="textAction" id="auto">Start on auto ▸</button></div>
+  <div id="replay" hidden><a id="again">Replay</a><a id="next">Next race ↗</a><a href="?">Free play</a></div>
+</section>
+<aside id="routes" class="hud" hidden aria-label="Trail management">
+  <div class="flex spread"><div class="label">FORAGING TRAILS</div><button id="dismiss" aria-label="Close trails">×</button></div>
+  <div class="flex spread"><h2 id="nestName">West colony</h2><button class="textAction" id="switchNest">Switch ⇄</button></div>
+  <div id="census">
+    <div><b id="food"></b>Food</div><div><b id="brood"></b>Brood</div><div><b id="winged"></b>Winged</div><div><b id="flights"></b>Flights</div>
+  </div>
+  <div class="flex spread spots">
+    <button data-visit="0"><svg viewBox="0 0 24 24"><path d="m2 19 4-9 5-5 5 2 6 12H2Z"/><path d="M9 19v-3a3 3 0 0 1 6 0v3"/></svg>Nest</button>
+    <button data-visit="4"><svg viewBox="0 0 24 24"><path d="M2 15q3-5 5 0t5 0 5 0 5 0M4 10V5m16 5V5M2 8h20"/></svg>Crossing</button>
+  </div>
+  <div id="plants" role="group" aria-label="Choose a plant"></div>
+  <p id="report"></p>
+  <div id="actions">
+    <div id="orders"><button id="minute">Favor for 1 min</button><button id="hold">Keep favoring</button></div>
+    <div class="flex spread" id="policy"><span id="mode"></span><button class="textAction" id="release">Return to auto</button></div>
+  </div>
+  <p id="rival" hidden>East is autonomous. Switch to West to give an order.</p>
+</aside>
+<dialog id="raceMenu">
+  <button id="exitRace" aria-label="Close races">×</button>
+  <div class="label">FIELD CHALLENGES</div>
+  <h2>Race to the canopy</h2>
+  <p>Lead West to the next mating flight. Bring leaves home to feed your garden. The first colony to raise 16 winged ants takes off and wins.</p>
+  <p>Choose a plant in <strong>Trails</strong>. Favor it for a minute, hold your preference, or let the scouts decide. Watch East’s workers compete for the same leaves.</p>
+  <a href="?race=1"><em>01</em><span>The crowded tree<small>Both colonies want Cecropia.</small></span>↗</a>
+  <a href="?race=2"><em>02</em><span>Across the creek<small>Can a short detour slow East down?</small></span>↗</a>
+  <a href="?race=3"><em>03</em><span>A dwindling harvest<small>The colonies are tied at Guava.</small></span>↗</a>
+  <small>Each race starts a new run. Speed up with 3× or 8×.</small>
+  <a id="leaveRace" href="?">Return to free play ↗</a>
+</dialog>
 <button id="show" title="Show controls (H)" aria-label="Show controls"><svg viewBox="0 0 24 24"><path d="M2 12Q12-2 22 12Q12 26 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
 <footer class="hud">
   <section id="readout">
+    <button id="directive" hidden></button>
     <div id="focus" hidden></div>
     <div class="flex"><span id="dot"></span><button id="colony" title="Switch colony (C)">West colony</button>
     <svg viewBox="0 0 24 24" class="swap"><path d="M3 8H20L16 4M21 16H4L8 20"/></svg></div>
@@ -50,14 +96,18 @@
     <dt>Overhead · Follow</dt><dd>O · A</dd>
     <dt>Pause · Full screen</dt><dd>Space · F</dd>
     <dt>Hide controls · Diagnostics</dt><dd>H · D</dd>
+    <dt>Trails · Tour · Race</dt><dd>T · V · R</dd>
+    <dt>Forest sounds · Switch colony</dt><dd>M · C</dd>
+    <dt>Nest · Guava · Cecropia · Vine</dt><dd>0 · 1 · 2 · 3</dd>
   </dl>
   <label for="prefer">Foraging preference</label>
   <select id="prefer"><option value="0">Automatic</option><option value="1">Guava</option><option value="2">Cecropia</option><option value="3">Vine</option></select>
-  <small>Applies to the current colony. Workers finish their trips before taking new orders.</small>
+  <small id="orderHelp">Choose Trails for scout reports and one-minute orders. Workers finish their trips before taking new orders.</small>
   <a id="story" href="?case=fork">Restart at the scout’s return <span>↗</span></a>
   <small id="storyline">Follow scout 64 home. At 32:11 her report gives West a reason to leave a crowded tree.</small>
 </dialog>
 <div id="message" role="status">Waking the forest…</div>
+<div id="soundError" role="status" hidden>Forest sounds are unavailable in this browser.</div>
 <pre id="debug" hidden></pre>
 <script>/*BUNDLE*/</script>
 </body></html>

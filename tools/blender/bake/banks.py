@@ -3,37 +3,9 @@
 from math import cos, sin, tau, hypot
 from random import Random
 
-UP = (0, 1, 0)
-WATER = -2.95
-
-
-def mul(v, k):
-    return tuple(x * k for x in v)
-
-
-def shift(p, v, k, rise=0):
-    return (p[0] + k * v[0], p[1] + k * v[1] + rise, p[2] + k * v[2])
-
-
-def mix(a, b, t):
-    return tuple(x + (y - x) * t for x, y in zip(a, b))
-
-
-def normal(x, y, z):
-    return mul((x, y, z), 1 / hypot(x, y, z))
-
-
-def clamp(x):
-    return min(1, max(0, x))
-
-
-def angle(a):
-    return (cos(a), 0, sin(a))
-
-
-def color(hexcode):
-    return tuple((v / 255) ** 2.2 for v in bytes.fromhex(hexcode))
-
+from terrain import UP, WATER, angle, clamp, color, mix, mul, normal, shift
+from harvest import ROOTS, planting
+from litter import Soil, dress
 
 # Cross section from submerged silt to the clear trail, then up to the forest.
 PROFILE = [
@@ -74,9 +46,7 @@ def ground(x, side, i):
     outside = clamp((abs(x) - 2) / 1.7)
     # Drift the shoreline without moving the walkable strip under the log ends.
     shore = (
-        sin(0.41 * x + side)
-        + 0.47 * cos(0.83 * x - 0.32 * z)
-        + 0.28 * sin(1.7 * x + side * z)
+        sin(0.41 * x + side) + 0.47 * cos(0.83 * x - 0.32 * z) + 0.28 * sin(1.7 * x + side * z)
     )
     z += outside * clamp((18 - z) / 7) * shore
     # Workers leave the flat trail for the right-hand fork at Z = 12.
@@ -90,6 +60,10 @@ def ground(x, side, i):
         + 0.1 * sin(x * 4.1 + z * 3.2)
         + 0.06 * cos(x * 5.8 - side * z * 2.6)
     )
+    if side > 0 and x < 0:
+        # Guava turns back close to the creek. Flatten the last cells extending
+        # under the left footpath, keeping the rest of the bank irregular.
+        outside *= clamp(max(abs(x) - 3.5, 13 - z, z - 17.5))
     y += outside * h
     return (x, y, side * z)
 
@@ -110,6 +84,7 @@ class Banks:
         self.rng = Random(8801)
         self.vertices = []
         self.indices = []
+        self.soil = Soil()
 
     def vertex(self, p, n, c, tag=-2):
         self.vertices.append((*p, *n, *c, 0, 0, tag))
@@ -148,9 +123,80 @@ class Banks:
             if i:
                 self.surface(row - len(xs), len(xs))
 
+    def nest(self, boundary):
+        """Join the trail grid to a shaded gallery with a low ramp on the creek side."""
+        start = len(self.indices)
+        r = Random(402)
+        rings = [boundary]
+        count = len(boundary)
+        wobble = [r.uniform(0.94, 1.05) for _ in boundary]
+        # The approach descends 0.48 lengths over its last 1.5 (ant-client::walker).
+        # The excavation rises behind the opening and subsides on the path.
+        for radius, height, tint, slope in (
+            (1.62, 0.20, "80442b", -0.4),
+            (1.28, 0.54, "bd6c36", 0.1),
+            (1.00, 0.39, "6f321c", 1.0),
+            (0.76, -0.04, "2d140e", 2.2),
+            (0.59, -0.37, "130b08", 1.3),
+            (0.42, -0.70, "050303", 0.0),
+        ):
+            ring = []
+            for j, idx in enumerate(boundary):
+                x, _, z = self.vertices[idx][:3]
+                d = normal(x, 0, z + 15.4)
+                v = shift((0, 0, -15.4), d, radius * wobble[j])
+                bank = clamp((0.85 - d[2]) * 2.9)
+                ramp = -0.32 * max(0, -13.9 - v[2])
+                h = height * (0.84 + 0.26 * r.random())
+                y = bank * h + (1 - bank) * ramp
+                face = normal(-slope * d[0] * bank, 1, -slope * d[2] * bank - 0.32 * (1 - bank))
+                c = mix(mul(color("633019"), clamp((v[2] + 15.45) * 0.73)), color(tint), bank)
+                ring.append(self.vertex((v[0], y, v[2]), face, mul(c, r.uniform(0.67, 1.21))))
+            rings.append(ring)
+        middle = self.vertex((0, -0.51, -15.4), UP, color("030201"))
+        for j in range(count):
+            for a, b in zip(rings, rings[1:]):
+                self.triangle(a[j - 1], b[j - 1], a[j])
+                self.triangle(a[j], b[j - 1], b[j])
+            self.triangle(rings[-1][j - 1], middle, rings[-1][j])
+
+        self.soil.capture(self, start)
+
+        # Excavate little clods onto the berm. Interpolate the real rim so
+        # the dark side of each clod is buried even along the ragged lip.
+        for _ in range(135):
+            j = r.randrange(count)
+            a, b = r.choice(((0, 1), (0, 1), (1, 2), (2, 3)))
+            u = r.random()
+
+            def edge(i):
+                row = rings[i]
+                return mix(self.vertices[row[j - 1]][:3], self.vertices[row[j]][:3], u)
+
+            p = mix(edge(a), edge(b), r.random())
+            if abs(p[0]) < 1.07 and p[2] > -15.6:
+                continue
+            size = r.uniform(0.037, 0.195)
+            c = mix(color("592a16"), color("d68144"), r.random())
+            self.rock(p, size, size * r.uniform(0.5, 1.2), c, 5)
+        for _ in range(37):
+            t = r.uniform(2.3, 7.05)
+            d = angle(t)
+            p = shift((0, -0.012, -15.4), d, r.uniform(1.75, 1.98))
+            self.blade(
+                p,
+                shift(p, angle(t + r.uniform(-1.7, 1.7)), r.uniform(0.17, 0.42), 0.09),
+                r.uniform(0.03, 0.11),
+                mix(color("65872a"), color("eca342"), r.random()),
+            )
+
     def terrain(self, xs, side):
         r = self.rng
+        index_start = len(self.indices)
         surface = []
+        first = len(self.vertices)
+        start, end = xs.index(-2), xs.index(2)
+        near, far = PROFILE.index((13, 0)), PROFILE.index((17.5, 0))
         for i, (z, _) in enumerate(PROFILE):
             edge = []
             row = len(self.vertices)
@@ -169,10 +215,48 @@ class Banks:
                 soil = mix(color("40281a"), color("724929"), r.random())
                 c = mix(soil, color("475719"), moss)
                 damp = 0.43 + 0.57 * clamp((p[1] - WATER) * 0.49)
+                # The distant trees lie outside the twig's shadow map. Ground
+                # the lower stems with a broad patch of occlusion in the soil.
+                if side > 0:
+                    for ox, oz in ROOTS:
+                        damp *= 0.18 + 0.82 * clamp(hypot(x - ox, z - oz) * 0.37)
                 self.vertex(p, n, mul(c, damp * r.uniform(0.7, 1.2)))
             surface.append(edge)
-            if i:
+            if side < 0 and near < i <= far:
+                for j in (*range(start), *range(end, len(xs) - 1)):
+                    a = row - len(xs) + j
+                    self.triangle(a, a + 1, row + j)
+                    self.triangle(row + j, a + 1, row + j + 1)
+            elif i:
                 self.surface(row - len(xs), len(xs), side < 0)
+
+        # Continue beyond the final hairpin into the wooded slopes, without
+        # changing any sampled point on the approach or the shoreline.
+        for distance, rise, tint in (
+            (41, 0.16, "4d4121"),
+            (46, 1.4, "274128"),
+            (54, 6, "183421"),
+            (72, 13, "0c2218"),
+        ):
+            row = len(self.vertices)
+            for x in xs:
+                h = rise * (1 + 0.23 * cos(x * 1.54) + 0.24 * sin(x * 0.67))
+                self.vertex((x, h, distance * side), UP, mul(color(tint), 1 + 0.3 * cos(x)))
+            self.surface(row - len(xs), len(xs), side < 0)
+
+        self.soil.capture(self, index_start)
+        if side < 0:
+            corners = (
+                [(i, end) for i in range(far, near, -1)]
+                + [(near, j) for j in range(end, start, -1)]
+                + [(i, start) for i in range(near, far)]
+                + [(far, j) for j in range(start, end)]
+            )
+            # Rock variation also consumes the layout RNG. Preserve downstream
+            # creek details if the number of excavated pellets changes.
+            state = r.getstate()
+            self.nest([first + i * len(xs) + j for i, j in corners])
+            r.setstate(state)
 
         def sample(near=False, shoulder=False):
             # Place roots on a real triangle, including the ragged shoreline.
@@ -496,4 +580,6 @@ class Banks:
                 self.rosette(shift(p, UP, -0.075), size * r.uniform(0.8, 1.15), flower)
         self.islands()
         self.waterline(xs)
+        planting(self)
+        dress(self)
         return self.vertices, self.indices

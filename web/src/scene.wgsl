@@ -48,8 +48,21 @@ fn basis(v: Vertex) -> mat3x3f {
     return mat3x3f(v.right.xyz, v.up.xyz, v.forward.xyz);
 }
 
+// Rotate about the bite corner before applying the animated grip.
+fn balance(v: Vertex, p: vec3f) -> vec3f {
+    let s = v.up.w;
+    let c = v.forward.w;
+    return vec3f(p.xy * c + vec2f(-p.y, p.x) * s, p.z);
+}
+
 fn sunPlane(p: vec3f) -> vec2f {
     return p.xz + vec2f(0.52, -0.68) * p.y;
+}
+
+// Follow the focal point out to the far trees in whole shadow texels.
+fn shadowPlane(p: vec3f) -> vec2f {
+    let center = camera[0].xz + camera[3].xz * camera[3].w;
+    return sunPlane(p) - floor(center * 51.2 + vec2f(0.5)) / 51.2;
 }
 
 // Bend the standing leaves from the stalk. Both passes sample the same gust
@@ -59,16 +72,37 @@ fn bend(origin: vec3f) -> f32 {
     return 0.0031 * sin(phase) + 0.0011 * sin(phase * 2.7 + origin.z);
 }
 
+// harvest.py packs (root X, -root Z) in the spare bank UVs above the
+// root flare. Share the gust with a slight delay across the crown.
+fn crownSlope(v: Vertex) -> vec2f {
+    let root = vec3f(v.uv.x, 0.0, -v.uv.y);
+    return vec2f(6.0, 2.5) * bend(mix(root, v.position, 0.18));
+}
+
+fn wing(v: Vertex) -> vec3f {
+    let angle = v.up.w * sign(v.position.x);
+    let hinge = vec2f(0.035 * sign(v.position.x), 0.242);
+    let d = v.position.xy - hinge;
+    let xy = hinge + d * cos(angle) + vec2f(-d.y, d.x) * sin(angle);
+    return vec3f(xy, v.position.z);
+}
+
 @vertex
 fn sunVertex(v: Vertex) -> @builtin(position) vec4f {
     var p = v.position;
     if (v.joint >= 0.0) {
+        if (v.joint == 27.0) { p = balance(v, p); }
         p = (animated(v) * vec4f(p, 1.0)).xyz;
+    } else if (v.joint == -6.0) {
+        p = wing(v);
     } else if (v.joint == -1.0) {
         p.y += bend(v.origin.xyz) * p.z * p.z;
+    } else if (v.joint == -2.0 && v.uv.y < 0.0) {
+        let slope = crownSlope(v);
+        p += vec3f(slope.x, 0.0, slope.y) * (p.y - 0.8);
     }
     p = basis(v) * p + v.origin.xyz;
-    return vec4f(sunPlane(p) / 20.0, 0.5 - p.y / 32.0, 1.0);
+    return vec4f(shadowPlane(p) / 20.0, 0.5 - p.y / 32.0, 1.0);
 }
 
 @vertex
@@ -77,12 +111,24 @@ fn sceneVertex(v: Vertex) -> Surface {
     var n = v.normal;
     if (v.joint >= 0.0) {
         let skin = animated(v);
+        if (v.joint == 27.0) {
+            p = balance(v, p);
+            n = balance(v, n);
+        }
         p = (skin * vec4f(p, 1.0)).xyz;
         n = (skin * vec4f(n, 0.0)).xyz;
+    } else if (v.joint == -6.0) {
+        p = wing(v);
+        let angle = v.up.w * sign(p.x);
+        n = vec3f(-sin(angle), cos(angle), 0.0);
     } else if (v.joint == -1.0) {
         let slope = bend(v.origin.xyz) * p.z;
         p.y += slope * p.z;
         n.z -= 2.0 * slope * n.y;
+    } else if (v.joint == -2.0 && v.uv.y < 0.0) {
+        let slope = crownSlope(v);
+        p += vec3f(slope.x, 0.0, slope.y) * (p.y - 0.8);
+        n.y -= dot(slope, n.xz);
     }
     var out: Surface;
     out.world = basis(v) * p + v.origin.xyz;
@@ -102,16 +148,18 @@ fn sceneVertex(v: Vertex) -> Surface {
 
 fn shade(p: vec3f, ndl: f32) -> f32 {
     // WebGPU textures have their origin at the upper left.
-    let st = sunPlane(p) * vec2f(0.025, -0.025) + vec2f(0.5);
+    let st = shadowPlane(p) * vec2f(0.025, -0.025) + vec2f(0.5);
     if (any(abs(st - vec2f(0.5)) > vec2f(0.493))) { return 1.0; }
     let z = 0.5 - p.y / 32.0 - 0.00045 - 0.001 * (1.0 - ndl);
     let d = vec2f(0.00032, 0.00014);
     let e = vec2f(d.y, -d.x);
-    return 0.25 * (
+    let occlusion = 0.25 * (
         textureSampleCompareLevel(shadowMap, shadowSampler, st + d, z) +
         textureSampleCompareLevel(shadowMap, shadowSampler, st - d, z) +
         textureSampleCompareLevel(shadowMap, shadowSampler, st + e, z) +
         textureSampleCompareLevel(shadowMap, shadowSampler, st - e, z));
+    let edge = abs(st - vec2f(0.5));
+    return mix(occlusion, 1.0, smoothstep(0.40, 0.493, max(edge.x, edge.y)));
 }
 
 fn clouds(p: vec2f) -> f32 {
@@ -131,6 +179,12 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
     let footprint = fwidth(s.rest);
     if (s.material == -4) {
         let r = length((s.uv - vec2f(0.5)) * 2.0);
+        if (s.tint.r < 0.0) {
+            let sun = smoothstep(0.31, 0.73, clouds(sunPlane(s.world)));
+            let mote = 0.74 * (1.0 - smoothstep(0.09, 0.43, r))
+                     + 0.26 * (1.0 - smoothstep(0.12, 1.0, r));
+            return vec4f(1.0, 0.91, 0.60, -s.tint.r * mote * (0.13 + 0.87 * sun));
+        }
         return vec4f(0.043, 0.025, 0.005, 0.74 * (1.0 - smoothstep(0.1, 1.0, r)));
     }
     let view = normalize(camera[0].xyz - s.world);
@@ -146,62 +200,106 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
         let texel = textureSampleGrad(diffuse, linearSampler, s.uv, du, dv).rgb;
         c *= texel * texel;
     }
+    var wet = 0.0;
     if (s.material == -2) {
         // Reuse the fine relief at a different scale for silt, mottled stone
         // and lichen. The projected coordinates stay fixed as the camera orbits.
         let axis = vec2f(0.67, -0.52);
+        let atlas = (s.world.xz + axis * s.world.y) / 52.0 + vec2f(0.5);
         let grit = textureSampleGrad(barkNormal, linearSampler,
-            (s.world.xz + axis * s.world.y) / 52.0 + vec2f(0.5),
+            vec2f(1.0) - abs(2.0 * fract(atlas * 0.5) - vec2f(1.0)),
             (dx.xz + axis * dx.y) / 52.0, (dy.xz + axis * dy.y) / 52.0).rg - vec2f(0.5);
         c *= clamp(1.0 + dot(grit, vec2f(2.2, 1.8)), 0.54, 1.5);
         n = normalize(n + vec3f(grit.x, 0.0, grit.y) * 0.72);
     } else if (bark) {
-        // Reconstruct the tangents from the atlas in screen space. This keeps
-        // the original 48-byte vertex layout even on the broken side branch.
-        let slope = textureSampleGrad(barkNormal, linearSampler, s.uv, du, dv).rg * 2.0 - 1.0;
-        let u = dx * dv.y - dy * du.y;
-        let v = dy * du.x - dx * dv.x;
-        let scale = sign(du.x * dv.y - du.y * dv.x) * inverseSqrt(max(max(dot(u,u), dot(v,v)), 1e-22));
-        n = normalize(n + (u * slope.x + v * slope.y) * scale * 0.92);
+        // The normal image is baked with a Blender +V normal. glTF's
+        // image coordinates point the other way along the branch.
+        var slope = textureSampleGrad(barkNormal, linearSampler, s.uv, du, dv).rg * 2.0 - 1.0;
+        var tangent = dx * dv.y - dy * du.y;
+        var bitangent = dy * du.x - dx * dv.x;
+        let signUV = sign(du.x * dv.y - du.y * dv.x);
+        tangent *= signUV * inverseSqrt(max(dot(tangent, tangent), 1e-22));
+        bitangent *= -signUV * inverseSqrt(max(dot(bitangent, bitangent), 1e-22));
+        // A second scale of bark fibres, mip filtered at grazing angles.
+        let grain = s.uv * vec2f(7.0, 4.0) + vec2f(0.32, 0.14);
+        let tile = 2.0 * fract(0.5 * grain) - 1.0;
+        var fibre = textureSampleGrad(barkNormal, linearSampler, 1.0 - abs(tile),
+            du * vec2f(7.0, 4.0), dv * vec2f(7.0, 4.0)).rg * 2.0 - 1.0;
+        fibre *= -sign(tile);
+        let exposed = smoothstep(0.024, 0.118, c.r);
+        let pores = dot(fibre, vec2f(0.45, 0.38));
+        wet = exposed * clamp(0.53 + pores + slope.y * 0.67, 0.1, 1.0);
+        c *= clamp(0.71 + 0.23 * exposed + pores, 0.52, 1.35);
+        slope = slope * 1.42 + fibre * 0.84;
+        n = normalize(n + tangent * slope.x + bitangent * slope.y);
     }
     let water = s.material == -3;
-    let shell = s.material >= 0 && !leaf;
+    let shell = (s.material >= 0 && !leaf) || s.material == -7;
     let eye = shell && s.uv.y > 0.5 && s.uv.y < 1.5;
     let hair = shell && s.uv.y > 1.5;
+    var grain = 0.0;
     if (shell && !eye && !hair) {
-        // The grooves move with the head. Fade them out below two pixels.
-        let detail = s.uv.x * (1.0 - smoothstep(0.003, 0.009, footprint.x));
-        let phase = s.rest.x * (398.0 + 60.0 * sin(14.0 * s.rest.z))
-            + 1.7 * sin(s.rest.z * 44.0 + s.rest.x * 39.0) + s.rest.y * 22.0;
-        c *= 1.0 - detail * (0.095 + 0.13 * sin(phase));
+        // Tie the grain to the resting cuticle, then fade it out at a distance.
+        let closeUp = 1.0 - smoothstep(0.003, 0.010, max(footprint.x, footprint.z * 0.5));
+        if (closeUp > 0.0) {
+            let phase = s.rest.x * (642.0 + 88.0 * sin(17.0 * s.rest.z))
+                + 1.9 * sin(61.0 * s.rest.z + s.rest.x * 73.0) + s.rest.y * 66.0;
+            let wrinkle = sin(dot(s.rest, vec3f(197.0, 261.0, -288.0)));
+            let furrow = 1.0 - smoothstep(-1.0, 0.08, sin(phase + 0.48 * wrinkle));
+            let cell = s.rest * vec3f(639.0, 737.0, 804.0);
+            let pores = sin(cell.x + cell.z + wrinkle) * cos(cell.y - cell.z * 0.7);
+            grain = closeUp * (s.uv.x * furrow * (0.42 + 0.32 * wrinkle) + 0.40 * pores);
+            c *= 1.0 - 0.05 * closeUp - 0.19 * grain;
+        }
     }
     var sunlight = vec3f(0.0);
+    var mirror = vec3f(0.0);
     if (water) {
+        // Two wave trains advect along the creek (+X). Ripples shed by
+        // the two outcrops interrupt the flow near the crossing.
         let p = s.world.xz;
-        n = normalize(vec3f(
-            0.07 * sin(2.8 * p.x - t + 2.0 * sin(p.y * 1.2)) +
-            0.045 * sin(8.0 * p.x + t * 0.9 + p.y * 6.0),
-            1.0,
-            0.14 * sin(4.2 * p.y - t * 1.8 + sin(p.x * 2.0)) +
-            0.06 * cos(p.x * 7.6 + p.y * 13.0 + t * 1.4)));
-        let fresnel = 0.075 + 0.5 * pow(1.0 - clamp(dot(n, view), 0.0, 1.0), 4.0);
-        // A broken reflection of openings in the canopy, stretched downstream.
+        let fine = 1.0 - smoothstep(0.045, 0.14, max(footprint.x, footprint.z));
+        let wake = p - vec2f(-5.3, 1.26);
+        let island = p - vec2f(5.7, 5.4);
+        let r1 = length(wake);
+        let r2 = length(island);
+        let swell = sin(1.9 * p.x + 0.72 * p.y - 0.85 * t);
+        let eddy = sin(2.4 * p.y + 0.68 * p.x + 1.36 * swell - 0.66 * t);
+        let crest = sin(6.7 * p.x + 2.4 * p.y + 1.76 * eddy - 2.12 * t);
+        let ripple = sin(11.2 * p.y - 3.6 * p.x + 1.55 * crest + 0.95 * t);
+        var normalXZ = vec2f(0.083 * swell + 0.052 * crest, 0.085 * eddy + 0.044 * fine * ripple);
+        normalXZ += fine * (wake * sin(18.0 * r1 - 3.7 * t + 0.6 * eddy) / (1.0 + r1 * r1 * r1)
+            + island * sin(16.0 * r2 - 3.1 * t + 0.8 * crest) / (1.0 + r2 * r2 * r2)) * 0.21;
+        n = normalize(vec3f(normalXZ.x, 1.0, normalXZ.y));
+        // A ragged mirror of the canopy and the dark underside of the twig.
         let reflection = reflect(-view, n);
-        let opening = clouds(p * 0.58 + reflection.xz * 4.8 + vec2f(-0.09 * t, 0.0));
-        let skyColor = mix(vec3f(0.075, 0.18, 0.10), vec3f(0.71, 0.95, 1.0), smoothstep(0.44, 0.88, opening));
-        c = mix(c, skyColor, fresnel);
-        let bend = sin(p.x * 4.8 + n.z * 4.0 - t * 1.6) + cos(p.y * 7.1 + n.x * 6.0);
-        let caustic = 1.0 - smoothstep(0.0, 0.34, abs(bend));
-        sunlight = skyColor * smoothstep(0.79, 0.98, opening) * 0.32 + c * caustic * 0.32;
+        let opening = clouds(p * 0.52 + reflection.xz * 4.9);
+        let clearSky = smoothstep(0.5, 0.83, opening);
+        let reflectedX = p.x + 1.37 * reflection.x / max(reflection.y, 0.12);
+        let visibleSky = smoothstep(1.33, 2.15, abs(reflectedX));
+        let skyColor = mix(vec3f(0.028, 0.088, 0.042), vec3f(0.62, 0.9, 1.0), clearSky);
+        let fresnel = 0.05 + 0.69 * pow(1.0 - clamp(dot(n, view), 0.0, 1.0), 4.0);
+        mirror = skyColor * fresnel * visibleSky;
+        // Break the bright sky reflection into a few soft pin glints.
+        let glint = max(0.0, dot(n, normalize(view + vec3f(0.08, 1.0, 0.22))));
+        mirror += vec3f(0.68, 0.88, 1.0) * visibleSky * pow(glint, 211.0) * (0.035 + 0.2 * clearSky);
+        // The apparent river bed shifts with the surface and viewing angle.
+        let bed = p + normalXZ * 1.31 - view.xz * 0.48;
+        let caustic = sin(dot(bed, vec2f(3.6, -2.4)) + 0.85 * eddy) + cos(5.1 * bed.y + 0.7 * swell)
+            + 0.72 * sin(4.2 * bed.x + 3.1 * bed.y + 0.85 * crest);
+        let lightNet = 1.0 - smoothstep(0.02, 0.32, abs(caustic));
+        c *= vec3f(0.83, 0.90, 1.02) * (1.0 - fresnel) * (0.79 + 0.47 * clouds(bed * 2.1));
+        sunlight = c * (lightNet * (0.45 + 0.32 * swell))
+            + visibleSky * skyColor * smoothstep(0.73, 0.93, opening) * 0.26;
     }
     let ndl = max(0.0, dot(n, light));
     let sway = 0.13 * vec2f(sin(t * 0.28), cos(t * 0.25));
     let canopyUV = sunPlane(s.world) + sway;
     let canopy = smoothstep(0.19, 0.68, clouds(canopyUV) + 0.075 * sin(5.9 * canopyUV.x + 4.5 * canopyUV.y + sin(t * 0.4)));
-    let direct = shade(s.world, ndl) * (0.23 + 0.81 * canopy);
+    let direct = shade(s.world, ndl) * (0.16 + 1.02 * canopy);
     let sky = 0.35 + 0.65 * max(n.y, 0.0);
-    let ambient = mix(vec3f(0.12, 0.065, 0.032), vec3f(0.32, 0.39, 0.38), sky);
-    let key = vec3f(1.54, 1.29, 0.85);
+    let ambient = mix(vec3f(0.124, 0.076, 0.045), vec3f(0.26, 0.36, 0.407), sky);
+    let key = vec3f(1.61, 1.33, 0.85);
     let back = select(0.0, max(0.0, dot(-n, light)), leaf);
     var result = c * (ambient + direct * (key * ndl + back * vec3f(1.58, 1.55, 0.69))) + direct * sunlight;
     let ndh = max(dot(n, halfVector), 0.0);
@@ -209,19 +307,49 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
     // Specular exponent, strength and grazing reflection.
     var gloss = vec3f(23.0, 0.065, 0.033);
     if (water) {
-        gloss = vec3f(330.0, 3.2, 0.033);
+        gloss = vec3f(280.0, 2.4, 0.012);
+        result += mirror;
+    } else if (bark) {
+        gloss = vec3f(64.0 + wet * 55.0, 0.045 + wet * 0.26, 0.018 + 0.048 * wet);
+        // Broad cool sheen from a gap in the canopy, broken by wet fibres.
+        let reflected = max(0.0, dot(n, normalize(view + vec3f(0.15, 1.0, 0.66))));
+        result += vec3f(0.084, 0.11, 0.12) * wet * pow(reflected, 20.0) * (0.45 + 0.55 * direct);
+    } else if (s.material == -6) {
+        // The costa and two branching veins thicken the amber membrane.
+        let u = s.uv.x;
+        let w = s.uv.y;
+        var fine = min(min(w, 1.0 - w), abs(w - 0.71 + 0.16 * u));
+        fine = min(fine, abs(w - 0.25 - 0.3 * u));
+        fine = min(fine, max(abs(w - 0.85 + 1.08 * u), abs(u - 0.36) - 0.12));
+        let aa = 0.5 * (length(du) + length(dv));
+        let vein = 1.0 - smoothstep(0.004, 0.022 + aa, fine);
+        let flash = direct * pow(ndh, 48.0);
+        let film = mix(vec3f(0.67, 0.76, 0.81), vec3f(0.97, 0.83, 0.53), rim) + vec3f(flash * 0.6);
+        return vec4f(mix(film, vec3f(0.26, 0.15, 0.072), vein),
+            min(0.88, 0.28 + 0.23 * rim + 0.48 * vein + 0.37 * flash));
     } else if (eye) {
-        gloss = vec3f(120.0, 1.7, 0.10);
+        // Staggered rows of lenslets break up a single highlight in a compound eye.
+        let spacing = vec2f(1.0, 1.73205);
+        let p = s.rest.yz * vec2f(230.0, 211.0) / spacing;
+        let lens = min(length((fract(p) - 0.5) * spacing), length((fract(p + 0.5) - 0.5) * spacing));
+        let facets = (1.0 - smoothstep(0.002, 0.005, max(footprint.y, footprint.z))) * smoothstep(0.18, 0.53, lens);
+        gloss = vec3f(144.0, 1.7, 0.11);
         let glint = max(0.0, dot(n, normalize(view + vec3f(0.4, 0.8, -0.6))));
-        result += vec3f(0.52, 0.70, 0.79) * pow(glint, 52.0);
+        result += vec3f(0.54, 0.73, 0.81) * pow(glint, 52.0) + vec3f(0.012, 0.027, 0.032) * sky * sky;
+        result *= 1.0 - 0.55 * facets;
+        gloss = vec3f(gloss.x, gloss.yz * (1.0 - 0.55 * facets));
     } else if (hair) {
         gloss = vec3f(25.0, 0.11, 0.08);
         result += vec3f(0.28, 0.13, 0.038) * (0.22 + direct);
     } else if (shell) {
-        gloss = vec3f(92.0, 0.46, 0.15);
-        let fill = max(dot(n, normalize(vec3f(0.4, 0.8, -0.6))), 0.0);
-        result += vec3f(0.13, 0.055, 0.018) * pow(fill, 10.0);
-        result += vec3f(0.19, 0.065, 0.018) * rim * (0.4 + direct);
+        let polish = clamp(1.0 - 0.4 * s.uv.x - 0.48 * grain, 0.1, 1.0);
+        gloss = vec3f(54.0 + 82.0 * polish, 0.23 + 0.45 * polish, 0.078);
+        let reflected = reflect(-view, n);
+        let canopyLight = smoothstep(0.14, 0.94, reflected.y);
+        let opening = smoothstep(0.45, 0.73, clouds(reflected.xz * 2.8));
+        result += vec3f(0.12, 0.174, 0.194) * canopyLight * polish * (0.19 + opening) * (0.44 + 0.56 * direct);
+        result += vec3f(0.30, 0.090, 0.013) * rim * (0.46 + direct);
+        result += c * vec3f(0.26, 0.075, 0.018) * max(0.0, -n.y);
     } else if (leaf) {
         gloss = vec3f(46.0, 0.14, 0.10);
         result += c * vec3f(0.22, 0.33, 0.07);
@@ -229,8 +357,15 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
     }
     result += direct * pow(ndh, gloss.x) * gloss.y * vec3f(1.0, 0.9, 0.75);
     result += rim * sky * gloss.z * vec3f(0.82, 1.0, 0.84);
-    let haze = smoothstep(9.0, 55.0, s.depth) * 0.56;
-    result = mix(result, vec3f(0.046, 0.127, 0.09), haze);
+    // Sample broad openings over two distances along the eye ray. This
+    // keeps the warm shafts in the world as the camera follows a worker.
+    let ray = sunPlane(view) * s.depth;
+    let gap = sin(dot(canopyUV + 0.22 * ray, vec2f(0.56, 0.31)))
+            + sin(dot(canopyUV + 0.46 * ray, vec2f(-0.43, 0.74)) + 0.42);
+    let shaft = smoothstep(0.68, 1.92, gap) * smoothstep(4.0, 27.0, s.depth);
+    let glow = 0.022 + 0.079 * pow(max(dot(-view, light), 0.0), 3.0);
+    let haze = smoothstep(7.0, 54.0, s.depth) * 0.61;
+    result = mix(result, vec3f(0.037, 0.122, 0.101), haze) + vec3f(1.0, 0.86, 0.49) * shaft * glow;
     let q = s.world - camera[0].xyz;
     let pos = vec2f(dot(q, camera[1].xyz) / camera[1].w, dot(q, camera[2].xyz))
         * (camera[0].w * 0.5 / s.depth);

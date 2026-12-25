@@ -1,22 +1,28 @@
+use crate::camera::{Camera, Shot, Tour};
 use crate::math::*;
 use ant_protocol::snapshot::*;
 use std::f32::consts::PI;
+#[path = "flight.rs"]
+mod flight;
 
 const SAMPLES: usize = 185;
 pub const LANES: usize = 2 * SAMPLES * 6;
-pub const MESHES: usize = 10;
+pub const MESHES: usize = 11;
 const TWIG: usize = 0;
 const BANKS: usize = 1;
 const LEAF: usize = 2;
 const WORKER: usize = 3;
 const LOW: usize = 4;
 const CARGO: usize = 5;
-const SHADOW: usize = 9;
+const ALATES: usize = 9;
+const SPRITES: usize = 10;
 
 #[derive(Clone, Copy)]
 struct Walker {
     id: u32,
     patch: u32,
+    depart: u32,
+    until_cut: f32,
     loaded: bool,
     scout: bool,
     pos: V,
@@ -27,39 +33,15 @@ struct Walker {
     tone: f32,
 }
 
-#[derive(Clone, Copy)]
-struct Camera {
-    center: V,
-    yaw: f32,
-    pitch: f32,
-    distance: f32,
-    aspect: f32,
-}
-impl Default for Camera {
-    fn default() -> Self {
-        Self {
-            center: V(0., 0.48, 0.),
-            yaw: -2.55,
-            pitch: 0.43,
-            distance: 10.5,
-            aspect: 1.6,
-        }
-    }
-}
-impl Camera {
-    fn frame(self, time: f32) -> Matrix {
-        let (s, c) = self.yaw.sin_cos();
-        let (b, a) = self.pitch.sin_cos();
-        let front = V(-c * a, -b, -s * a);
-        let right = front.cross(Y).unit();
-        let eye = self.center - front * self.distance;
-        [
-            eye.col(2.65),
-            right.col(self.aspect),
-            right.cross(front).col(time),
-            front.col(self.distance),
-        ]
-    }
+fn fragment(mut worker: Matrix, w: &Walker, now: f32) -> Matrix {
+    // The grip is at the fragment's local origin. Each cut balances at a
+    // different angle. A small, delayed sway follows the worker's stride.
+    let seed = w.id.wrapping_mul(23).wrapping_add(w.depart);
+    let bias = (noise(seed) - 0.5) * 0.43;
+    let gust = 0.042 * (now * 1.67 + w.pos.2 * 0.6).sin();
+    let gait = 0.018 * (w.phase * PI / 12. - 0.64).sin();
+    (worker[1][3], worker[2][3]) = (bias + gust + gait).sin_cos();
+    worker
 }
 
 pub struct Scene {
@@ -75,7 +57,9 @@ pub struct Scene {
     pub side: u32,
     pub selected: u32,
     auto: bool,
-    pub status: [u32; 6],
+    tour: Option<Tour>,
+    flights: flight::Flights,
+    pub status: [u32; 7],
 }
 impl Default for Scene {
     fn default() -> Self {
@@ -92,7 +76,9 @@ impl Default for Scene {
             side: 0,
             selected: 0,
             auto: false,
-            status: [0; 6],
+            tour: None,
+            flights: flight::Flights::default(),
+            status: [0; 7],
         }
     }
 }
@@ -124,9 +110,12 @@ fn walker(lanes: &[f32], r: &[u32], now: f32) -> Walker {
     let homeward = progress >= 0.5;
     let loaded = homeward && !scout;
     let lane = usize::from(!homeward);
-    let length = match duration * (if scout { 2. } else { 1. }) {
-        n if n < 54. => 30.8,
-        n if n < 72. => 40.,
+    // This diorama has one location per plant. East's Guava and Vine
+    // travel times are reversed, so the same path takes a different pace.
+    // Keep the simulation's real midpoint and arrival in either colony.
+    let length = match r[2] {
+        1 => 30.8,
+        2 => 40.,
         _ => 52.,
     };
     let dist = length * (1. - (2. * progress - 1.).abs());
@@ -174,6 +163,8 @@ fn walker(lanes: &[f32], r: &[u32], now: f32) -> Walker {
     Walker {
         id,
         patch: r[2],
+        depart: r[4],
+        until_cut: r[4] as f32 + duration * 0.5 - now,
         scout,
         loaded,
         pos,
@@ -185,6 +176,62 @@ fn walker(lanes: &[f32], r: &[u32], now: f32) -> Walker {
     }
 }
 
+// Choose subjects once per shot. Stable IDs are local to a colony. Matching
+// the departure as well prevents a new trip from pulling the lens back.
+fn frame_tour(tour: &mut Tour, walkers: &[Walker], camera: &mut Camera) -> u32 {
+    let mut subject = None;
+    let mut selected = 0;
+    let next = match tour.shot {
+        Shot::Crossing if tour.elapsed >= 9. => walkers
+            .iter()
+            .filter(|w| !w.scout && w.pos.2.abs() < 11.)
+            .min_by_key(|w| {
+                let aim = if w.loaded { 7. } else { -5. };
+                (!w.loaded, ((w.pos.2 - aim).abs() * 100.) as u32)
+            })
+            .map(|w| Shot::Ride {
+                worker: w.id,
+                depart: w.depart,
+            })
+            .or_else(|| (!walkers.is_empty()).then_some(Shot::Overview)),
+        Shot::Ride { worker, depart } => {
+            let target = walkers
+                .iter()
+                .find(|w| w.id == worker && w.depart == depart);
+            match target {
+                Some(w) if w.pos.2 > 13. => Some(Shot::Plant(w.patch)),
+                Some(w) if w.pos.2 > -10. && tour.elapsed < 26. => {
+                    selected = w.id;
+                    subject = Some(w.pos + Y * if w.loaded { 0.48 } else { 0.24 });
+                    None
+                }
+                _ => Some(Shot::Nest),
+            }
+        }
+        Shot::Nest if tour.elapsed > 9. => Some(Shot::Overview),
+        Shot::Launch if tour.elapsed > 10. => Some(Shot::Overview),
+        Shot::Overview if tour.elapsed > 9. => {
+            // Aim for a real pickup near the end of the camera move.
+            let next_cut = walkers
+                .iter()
+                .filter(|w| !w.scout && (5.0..=16.0).contains(&w.until_cut))
+                .min_by(|a, b| {
+                    (a.until_cut - 11.)
+                        .abs()
+                        .total_cmp(&(b.until_cut - 11.).abs())
+                });
+            Some(next_cut.map_or(Shot::Crossing, |w| Shot::Plant(w.patch)))
+        }
+        Shot::Plant(_) if tour.elapsed > 14. => Some(Shot::Crossing),
+        _ => None,
+    };
+    if let Some(shot) = next {
+        tour.transition(shot, *camera);
+    }
+    tour.compose(camera, subject);
+    selected
+}
+
 impl Scene {
     pub fn accept(&mut self, len: usize) -> bool {
         if len > CAPACITY || !valid(&self.input[..len]) {
@@ -192,6 +239,7 @@ impl Scene {
             return false;
         }
         self.len = len;
+        self.flights.observe(&self.input[..len]);
         true
     }
     fn decoration(&mut self) {
@@ -264,11 +312,52 @@ impl Scene {
                 0.34 + 0.76 * noise(i + 128),
             ));
         }
+        // Close the sightline along the distant creek with overlapping
+        // foliage at both bends. The water would otherwise end in midair.
+        for i in 0..48 {
+            let bank = if i % 2 == 0 { 1. } else { -1. };
+            let x = bank * (25. + 11. * noise(2324 + i));
+            let pos = V(x, -3.8, 22. * noise(1867 + i) - 11.);
+            let front = V(
+                -bank * 0.41,
+                0.62 + 0.45 * noise(1487 + i),
+                noise(228 + i) - 0.5,
+            )
+            .unit();
+            let up = front.cross(Y).cross(front).unit();
+            let k = 0.9 + 1.3 * noise(1637 + i);
+            self.batches[LEAF].push(model(
+                pos,
+                front,
+                up,
+                V(k, k, k),
+                0.,
+                0.24 + noise(1368 + i) * 0.55,
+            ));
+        }
+        // Sample each blade from stalk to tip. A stem well off the path
+        // can still arch directly over a trail and obscure the carriers.
+        self.batches[LEAF].retain(|leaf| {
+            let origin = V::from(&leaf[3]);
+            let axis = V::from(&leaf[2]);
+            let scale = axis.dot(axis).sqrt();
+            (0..=4).all(|i| {
+                let V(x, y, z) = origin + axis * (2.1 * i as f32);
+                if y > 5. {
+                    return true;
+                }
+                let r = 2.1 + 1.7 * scale;
+                !((z > -18. - r && z < 25. + r && x.abs() < r)
+                    || (z > 12. - r && z < 17. + r && (x + 1.6).abs() < r)
+                    || (z > 12. - r && z < 37. + r && (x - 0.64 * (z - 12.)).abs() < r))
+            })
+        });
     }
     pub fn frame(&mut self, fraction: f32, dt: f32, aspect: f32) {
-        if self.len == 0 {
+        if self.len == 0 || !fraction.is_finite() || !dt.is_finite() || !aspect.is_finite() {
             return;
         }
+        let dt = dt.clamp(0., 0.75);
         let now = self.input[SECONDS] as f32 + fraction.clamp(0., 0.99999);
         self.camera.aspect = aspect.clamp(0.2, 6.);
 
@@ -278,21 +367,23 @@ impl Scene {
                 self.walkers.push(walker(&self.lanes, r, now));
             }
         }
-        let target = self.walkers.iter().find(|w| w.id == self.selected);
-        if let Some(w) = target {
-            let dest = w.pos + Y * if w.loaded { 0.48 } else { 0.2 };
-            self.camera.center = self.camera.center.lerp(dest, 1. - (-dt * 8.).exp());
-            if self.auto {
-                self.camera.distance += (4.9 - self.camera.distance) * (1. - (-dt * 1.8).exp());
-            }
-        } else if self.selected != 0 {
-            self.selected = 0;
-        }
-        if self.auto && self.selected == 0 {
-            self.follow();
+        if let Some(tour) = &mut self.tour {
+            tour.advance(dt, now);
+            tour.observe_launch(self.flights.last_launch(self.side), self.camera);
+            self.selected = frame_tour(tour, &self.walkers, &mut self.camera);
+        } else {
+            self.track(dt);
         }
         self.view = self.camera.frame(now);
-        self.status = [self.selected, 0, 0, 0, self.walkers.len() as u32, 0];
+        self.status = [
+            self.selected,
+            0,
+            0,
+            0,
+            self.walkers.len() as u32,
+            0,
+            u32::from(self.tour.is_some()),
+        ];
         for b in &mut self.batches[WORKER..] {
             b.clear();
         }
@@ -320,9 +411,9 @@ impl Scene {
             let low = depth > 14. && w.id != self.selected;
             self.batches[if low { LOW } else { WORKER }].push(m);
             if w.loaded {
-                self.batches[CARGO + (w.id + w.patch) as usize % 4].push(m);
+                self.batches[CARGO + (w.id + w.patch) as usize % 4].push(fragment(m, w, now));
             }
-            self.batches[SHADOW].push(model(
+            self.batches[SPRITES].push(model(
                 w.pos + w.up * 0.027,
                 w.forward,
                 w.up,
@@ -331,11 +422,29 @@ impl Scene {
                 1.,
             ));
         }
+        crate::air::pollen(self.view, &mut self.batches[SPRITES]);
+        self.flights.draw(self.side, now, &mut self.batches[ALATES]);
         self.status[5] = carrying;
         self.models.clear();
         for (count, batch) in self.counts.iter_mut().zip(&self.batches) {
             *count = batch.len() as u32;
             self.models.extend(batch);
+        }
+    }
+    fn track(&mut self, dt: f32) {
+        let target = self.walkers.iter().find(|w| w.id == self.selected);
+
+        if let Some(w) = target {
+            let dest = w.pos + Y * if w.loaded { 0.48 } else { 0.2 };
+            self.camera.center = self.camera.center.lerp(dest, 1. - (-dt * 8.).exp());
+            if self.auto {
+                self.camera.distance += (4.9 - self.camera.distance) * (1. - (-dt * 1.8).exp());
+            }
+        } else if self.selected != 0 {
+            self.selected = 0;
+        }
+        if self.auto && self.selected == 0 {
+            self.follow();
         }
     }
     fn follow(&mut self) {
@@ -354,6 +463,9 @@ impl Scene {
             return;
         }
         self.auto = false;
+        if self.tour.take().is_some() {
+            self.selected = 0;
+        }
         match action {
             0 => {
                 self.camera = Camera::default();
@@ -371,7 +483,7 @@ impl Scene {
                 let right = V::from(&self.view[1]);
                 let amount = self.camera.distance * 2. / 2.65;
                 let v = self.camera.center + right * (-x * amount) + Y.cross(right) * (y * amount);
-                self.camera.center = V(v.0.clamp(-8., 8.), 0.48, v.2.clamp(-16., 20.));
+                self.camera.center = V(v.0.clamp(-15., 20.), 0.48, v.2.clamp(-20., 38.));
             }
             4 => {
                 let mut best = 0.16;
@@ -427,6 +539,16 @@ impl Scene {
                 self.selected = x as u32;
                 self.camera.distance = 5.4;
             }
+            10 => {
+                self.selected = 0;
+                if x > 0. {
+                    self.tour = Some(Tour::new(self.camera, self.view[2][3]));
+                }
+            }
+            11 => {
+                self.selected = 0;
+                self.camera = Camera::destination(x as u32);
+            }
             _ => {}
         }
     }
@@ -462,6 +584,101 @@ mod tests {
     }
 
     #[test]
+    fn both_colonies_cut_at_the_named_viewpoints() {
+        let mut s = crossing();
+        for (route, west, east) in [(1, 46, 80), (2, 62, 62), (3, 80, 46)] {
+            for (side, duration) in [(0, west), (1, east)] {
+                s.control(7, side as f32, 0.);
+                s.control(11, route as f32, 0.);
+                let r = [side, 46, route, 0, 0, duration];
+                let worker = walker(&s.lanes, &r, duration as f32 / 2.);
+                let delta = worker.pos - s.camera.center;
+                assert!(delta.0.abs() < 0.5 && delta.2.abs() < 0.5);
+                assert!(worker.loaded);
+            }
+        }
+        s.control(11, 0., 0.);
+        assert!(s.camera.center.2 < -14.);
+        s.control(11, 4., 0.);
+        assert_eq!(s.camera.frame(0.), Camera::default().frame(0.));
+    }
+
+    fn observe(s: &mut Scene, tenth: u32, trip: Option<[u32; TRIP]>) {
+        let n = HEADER + if trip.is_some() { TRIP } else { 0 };
+        s.input[..3].copy_from_slice(&[VERSION, tenth / 10, n as u32]);
+        if let Some(row) = trip {
+            s.input[HEADER..n].copy_from_slice(&row);
+        }
+        assert!(s.accept(n));
+        s.frame((tenth % 10) as f32 / 10., 0.1, 1.6);
+        assert!(s.view.iter().flatten().all(|f| f.is_finite()));
+        assert!(s.view[0][1] >= 0.54);
+    }
+
+    #[test]
+    fn tour_reaches_a_live_carrier_then_entrance_and_next_cut() {
+        let mut s = crossing();
+        let first = Some([0, 51, 1, 0, 0, 46]);
+        observe(&mut s, 200, first);
+        s.control(10, 1., 0.);
+        for t in 201..=760 {
+            let trip = match t {
+                ..460 => first,
+                500.. => Some([0, 89, 1, 0, 50, 96]),
+                _ => None,
+            };
+            let previous = V::from(&s.view[0]);
+            observe(&mut s, t, trip);
+            let motion = V::from(&s.view[0]) - previous;
+            assert!(motion.dot(motion) < 4., "camera jumped at {t}");
+            assert_eq!(s.status[6], 1);
+            match t {
+                350 => {
+                    assert_eq!(s.selected, 51);
+                    let paused = s.view;
+                    for _ in 0..20 {
+                        observe(&mut s, t, trip);
+                        assert_eq!(s.view, paused);
+                    }
+                }
+                490 => assert!((s.camera.center.2 + 14.7).abs() < 0.05),
+                730 => assert!((s.camera.center.2 - 14.9).abs() < 0.05),
+                _ => {}
+            }
+        }
+        let view = s.view;
+        s.control(10, 0., 0.);
+        observe(&mut s, 760, Some([0, 89, 1, 0, 50, 96]));
+        assert_eq!(s.view, view);
+        assert_eq!(s.status[6], 0);
+    }
+
+    #[test]
+    fn tour_only_visits_a_new_flight_and_releases_on_input() {
+        let mut s = crossing();
+        s.input[9] = 4;
+        observe(&mut s, 200, None);
+        s.control(10, 1., 0.);
+        for t in 201..=250 {
+            observe(&mut s, t, None);
+        }
+        assert_eq!(s.camera.center.2, 0.);
+        s.input[9] += 1;
+        for t in 251..=295 {
+            observe(&mut s, t, None);
+        }
+        assert!((s.camera.center.2 + 15.4).abs() < 0.01);
+        assert_eq!(s.counts[ALATES], 16);
+        s.control(2, 0.1, 0.);
+        observe(&mut s, 296, None);
+        assert_eq!(s.status[6], 0);
+        assert_eq!(s.camera.distance, 2.6);
+        let before = s.view;
+        s.frame(f32::NAN, 0.1, 1.6);
+        assert_eq!(s.view, before);
+    }
+
+    #[test]
     fn follow_keeps_identity_and_rejects_stale_packets() {
         let mut s = crossing();
         let n = HEADER + TRIP;
@@ -472,11 +689,11 @@ mod tests {
         s.frame(0., 0.1, 1.6);
         s.control(6, 0., 0.);
         s.frame(0.1, 0.1, 1.6);
-        assert_eq!(s.status, [52, 1, 1, 0, 1, 1]);
-        assert_eq!(s.counts[CARGO..SHADOW].iter().sum::<u32>(), 1);
+        assert_eq!(s.status, [52, 1, 1, 0, 1, 1, 0]);
+        assert_eq!(s.counts[CARGO..ALATES].iter().sum::<u32>(), 1);
         s.control(7, 1., 0.);
         s.frame(0.1, 0.1, 1.6);
-        assert_eq!(s.status, [0; 6]);
+        assert_eq!(s.status, [0; 7]);
         s.input[SECONDS] = 46;
         assert!(!s.accept(n));
     }

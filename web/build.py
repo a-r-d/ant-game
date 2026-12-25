@@ -43,7 +43,7 @@ def package():
 
     info = json.loads((ART / "index.json").read_text())
     files = {}
-    for name in ("twig", "banks", "worker", "worker-low", "leaf-low",
+    for name in ("twig", "banks", "worker", "worker-low", "alate", "leaf-low",
                  "cargo1", "cargo2", "cargo3", "cargo4", "poses"):
         files[name + ".bin"] = enc((ART / (name + ".bin")).read_bytes())
     for name in ("twig", "bark-normal", "leaf", "cargo1", "cargo2", "cargo3", "cargo4"):
@@ -63,7 +63,7 @@ def package():
         "const info=" + json.dumps(info) + ";",
         "const shaders=" + json.dumps(shaders) + ";",
         "const workerSource=" + json.dumps(load("worker.js")) + ";",
-        load("webgpu.js"), load("webgl.js"), load("main.js")])
+        load("webgpu.js"), load("webgl.js"), load("trails.js"), load("forest.js"), load("main.js")])
     html = load("index.html").replace("/*STYLE*/", load("style.css")).replace("/*BUNDLE*/", script)
     (DIST / "index.html").write_text(html, encoding="utf-8")
     print(f"Open {DIST / 'index.html'} ({len(html) / 1e6:.1f} MB)")

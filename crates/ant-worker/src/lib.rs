@@ -6,8 +6,19 @@ use std::cell::RefCell;
 struct Driver {
     world: World,
     words: [u32; CAPACITY],
+    expires: [Option<Seconds>; 2],
+    race: Option<u32>,
 }
 impl Driver {
+    fn from_world(world: World) -> Self {
+        Self {
+            world,
+            words: [0; CAPACITY],
+            expires: [None; 2],
+            race: None,
+        }
+    }
+
     fn new(seed: u32, start: u32) -> Self {
         let mut world = World::new(Settings {
             seed: u64::from(seed),
@@ -17,10 +28,7 @@ impl Driver {
         for _ in 0..start.min(3600) {
             world.advance_second();
         }
-        Self {
-            world,
-            words: [0; CAPACITY],
-        }
+        Self::from_world(world)
     }
     // Same history as the handoff experiment. No scheduled orders after
     // second 1860. The next scout report and route choice are live.
@@ -39,9 +47,44 @@ impl Driver {
             }
             world.advance_second();
         }
-        Self {
-            world,
-            words: [0; CAPACITY],
+        Self::from_world(world)
+    }
+
+    fn prefer(&mut self, side: Side, patch: Option<Patch>, seconds: u32) {
+        if side == Side::East && self.race.is_some() {
+            return;
+        }
+        self.world.order(Order::Prefer(side, patch));
+        self.expires[side.index()] =
+            (seconds != 0 && patch.is_some()).then(|| self.world.seconds() + u64::from(seconds));
+    }
+
+    fn start_race(&mut self) {
+        if self.race.is_none() {
+            self.prefer(Side::East, None, 0);
+            self.race = Some(0);
+        }
+    }
+
+    fn advance(&mut self, seconds: u32) {
+        for _ in 0..seconds {
+            let events = self.world.advance_second();
+            if let Some(winner @ 0) = &mut self.race {
+                // Both economies settle together. Keep ties and never overwrite
+                // a result with a later flight, even within a single fast-forward.
+                for event in events {
+                    if let Event::Flight(side, _) = event {
+                        *winner |= 1 << side.index();
+                    }
+                }
+            }
+            for side in Side::ALL {
+                // Hand control back after exactly N planning steps. Workers
+                // who departed during that interval keep their original trips.
+                if self.expires[side.index()] == Some(self.world.seconds()) {
+                    self.prefer(side, None, 0);
+                }
+            }
         }
     }
 
@@ -50,6 +93,7 @@ impl Driver {
         let words = &mut self.words;
         words[VERSION_INDEX] = VERSION;
         words[SECONDS] = w.seconds() as u32;
+        words[RACE_WINNER] = self.race.unwrap_or_default();
         let mut n = HEADER;
         for side in Side::ALL {
             let c = w.census(side);
@@ -67,8 +111,23 @@ impl Driver {
                 id(c.preference),
                 c.brood,
             ]);
+            let report = REPORTS + REPORT * side.index();
+            let remaining = self.expires[side.index()].map_or(0, |end| (end - w.seconds()) as u32);
+            words[report..report + REPORT_SUMMARY].copy_from_slice(&[
+                remaining,
+                c.winged,
+                c.queue,
+                c.totals.changes as u32,
+                c.missed_cuts,
+                c.patience,
+            ]);
+            let mut haulers = [0; 3];
             // The private shrub is on the nest bank, off the crossing.
-            for trip in w.trips(side).filter(|t| t.patch.is_some()) {
+            for trip in w.trips(side) {
+                let Some(patch) = trip.patch else { continue };
+                if !trip.scout {
+                    haulers[patch.index()] += 1;
+                }
                 if n + TRIP > CAPACITY {
                     return 0;
                 }
@@ -81,6 +140,18 @@ impl Driver {
                     trip.arrive as u32,
                 ]);
                 n += TRIP;
+            }
+            for patch in Patch::ALL {
+                let i = patch.index();
+                let at = report + REPORT_SUMMARY + i * PATCH_REPORT;
+                let age = c.known_stock[i].map_or(0, |_| (w.seconds() - c.reported_at[i]) as u32);
+                words[at..at + PATCH_REPORT].copy_from_slice(&[
+                    c.known_stock[i].unwrap_or(u32::MAX),
+                    age,
+                    haulers[i],
+                    c.totals.delivered[i + 1] as u32,
+                    w.trip_seconds(side, patch) as u32,
+                ]);
             }
         }
         words[LENGTH] = n as u32;
@@ -102,23 +173,26 @@ pub extern "C" fn begin_fork() -> u32 {
     VERSION
 }
 #[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
-pub extern "C" fn prefer(side: u32, patch: u32) {
+pub extern "C" fn start_race() {
+    DRIVER.with_borrow_mut(Driver::start_race);
+}
+#[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
+pub extern "C" fn prefer(side: u32, patch: u32, seconds: u32) {
     if side > 1 || patch > 3 {
         return;
     }
     DRIVER.with_borrow_mut(|d| {
-        d.world.order(Order::Prefer(
+        d.prefer(
             Side::ALL[side as usize],
             patch.checked_sub(1).map(|i| Patch::ALL[i as usize]),
-        ))
+            seconds,
+        )
     });
 }
 #[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
 pub extern "C" fn advance(seconds: u32) -> usize {
     DRIVER.with_borrow_mut(|d| {
-        for _ in 0..seconds.min(60) {
-            d.world.advance_second();
-        }
+        d.advance(seconds.min(60));
         d.snapshot()
     })
 }
@@ -130,6 +204,130 @@ pub extern "C" fn buffer() -> *const u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_order_lasts_exactly_sixty_planning_steps_then_releases_the_trail() {
+        let mut d = Driver::new(29, 1066);
+        let mut manual = d.world.clone();
+        manual.order(Order::Prefer(Side::West, Some(Patch::Guava)));
+        d.prefer(Side::West, Some(Patch::Guava), 60);
+        d.advance(0);
+        d.snapshot();
+        assert_eq!(d.words[REPORTS], 60);
+        for _ in 0..59 {
+            manual.advance_second();
+        }
+        d.advance(59);
+        d.snapshot();
+        assert_eq!(d.words[REPORTS], 1);
+        assert_eq!(manual, d.world);
+        manual.advance_second();
+        manual.order(Order::Prefer(Side::West, None));
+        d.advance(1);
+        d.snapshot();
+        assert_eq!(d.words[REPORTS], 0);
+        assert_eq!(manual, d.world);
+    }
+
+    #[test]
+    fn new_orders_supersede_their_own_deadlines_only() {
+        let mut d = Driver::new(29, 1066);
+        d.prefer(Side::West, Some(Patch::Guava), 60);
+        d.prefer(Side::East, Some(Patch::Vine), 60);
+        d.advance(20);
+        d.prefer(Side::West, Some(Patch::Cecropia), 60);
+        d.advance(40);
+        d.snapshot();
+        assert_eq!(d.words[REPORTS], 20);
+        assert_eq!(d.words[REPORTS + REPORT], 0);
+        assert_eq!(d.world.census(Side::East).preference, None);
+        assert_eq!(d.world.census(Side::West).preference, Some(Patch::Cecropia));
+        d.prefer(Side::West, Some(Patch::Guava), 0);
+        d.advance(20);
+        assert_eq!(d.world.census(Side::West).preference, Some(Patch::Guava));
+        d.prefer(Side::West, Some(Patch::Vine), 60);
+        d.prefer(Side::West, None, 60);
+        d.snapshot();
+        assert_eq!(d.words[REPORTS], 0);
+        assert_eq!(d.world.census(Side::West).preference, None);
+    }
+
+    #[test]
+    fn reports_require_a_returning_scout_and_do_not_track_unseen_cuts() {
+        let mut d = Driver::new(2027, 0);
+        let first = REPORTS + REPORT_SUMMARY;
+        let initial = d.world.plant(Patch::Guava).leaves();
+        d.snapshot();
+        assert_eq!(d.words[first], u32::MAX);
+        for _ in 0..60 {
+            d.advance(1);
+            d.snapshot();
+            if d.words[first] != u32::MAX {
+                break;
+            }
+        }
+        assert_eq!(d.words[first], initial);
+        assert_eq!(d.words[first + 1], 0);
+        d.prefer(Side::West, Some(Patch::Guava), 60);
+        d.advance(30);
+        d.snapshot();
+        assert_eq!(d.words[first], initial);
+        assert_eq!(d.words[first + 1], 30);
+        assert!(d.world.plant(Patch::Guava).leaves() < initial);
+        assert_eq!(
+            d.words[first + 2],
+            d.world.plant(Patch::Guava).claims[0] as u32
+        );
+        assert_eq!(d.words[first + 4], 46);
+        assert_eq!(d.words[first + REPORT + 4], 80);
+    }
+
+    #[test]
+    fn each_race_can_be_won_with_a_single_timed_order() {
+        // Seed 24 also distinguishes a temporary order from a standing one.
+        for (seed, start, patch, duration, time, mask) in [
+            (29, 1066, None, 0, 1272, 2),
+            (29, 1066, Some(Patch::Guava), 60, 1236, 1),
+            (24, 540, None, 0, 846, 2),
+            (24, 540, Some(Patch::Vine), 60, 936, 1),
+            (24, 540, Some(Patch::Vine), 0, 1026, 2),
+            (43, 540, None, 0, 1224, 2),
+            (43, 540, Some(Patch::Cecropia), 60, 1098, 1),
+        ] {
+            let mut d = Driver::new(seed, start);
+            d.start_race();
+            d.prefer(Side::East, Some(Patch::Vine), 60);
+            assert_eq!(d.world.census(Side::East).preference, None);
+            d.prefer(Side::West, patch, duration);
+            d.advance(time - start - 1);
+            d.snapshot();
+            assert_eq!(d.words[RACE_WINNER], 0);
+            d.advance(1);
+            d.snapshot();
+            assert_eq!(d.words[RACE_WINNER], mask);
+            d.advance(600);
+            d.snapshot();
+            assert_eq!(d.words[RACE_WINNER], mask);
+        }
+    }
+
+    #[test]
+    fn fast_forward_keeps_both_flights_on_a_tied_second() {
+        let mut d = Driver::new(2027, 840);
+        d.start_race();
+        d.advance(60);
+        d.snapshot();
+        assert_eq!(d.words[RACE_WINNER], 3);
+        // A fresh race ignores earlier launches and removes any East override.
+        let mut d = Driver::new(2027, 900);
+        d.prefer(Side::East, Some(Patch::Guava), 60);
+        d.start_race();
+        d.snapshot();
+        assert_eq!(d.world.census(Side::East).preference, None);
+        assert_eq!(d.words[REPORTS + REPORT], 0);
+        assert_eq!(d.words[RACE_WINNER], 0);
+    }
+
     #[test]
     fn fork_scout_arrives_before_the_new_carriers_leave() {
         let mut d = Driver::fork();

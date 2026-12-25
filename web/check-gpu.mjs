@@ -76,12 +76,19 @@ const input = client.input();
 new Uint32Array(client.memory.buffer, input, n).set(words);
 if (!client.accept(n)) throw Error('Malformed simulation snapshot');
 
+function sample(seconds) {
+  const n=sim.advance(seconds);
+  new Uint32Array(client.memory.buffer,client.input(),n).set(
+    new Uint32Array(sim.memory.buffer,sim.buffer(),n));
+  if(!client.accept(n))throw Error('Malformed flight snapshot');
+}
+
 async function render(width, height) {
   canvas.width = width;
   canvas.height = height;
   const ptr = client.render(0.44, 0.016, width/height);
   const memory = client.memory.buffer;
-  const counts = new Uint32Array(memory, client.counts(), 10);
+  const counts = new Uint32Array(memory, client.counts(), 11);
   const camera = new Float32Array(memory, client.camera(), 16);
   const models = new Float32Array(memory, ptr, counts.reduce((a,b)=>a+b*16,0));
   device.pushErrorScope('validation');
@@ -112,6 +119,20 @@ try {
       ['-c:v','png','-f','image2pipe']);
     await Deno.writeFile(Deno.args[0], png, {createNew:true});
   }
+  // Exercise the transparent wing draw and a second camera independently of
+  // the requested still. The first timed race order launches West at 20:36.
+  sim.begin(29,1066);
+  sim.start_race();
+  sim.prefer(0,1,60);
+  sample(0);
+  sample(60);
+  sample(60);
+  sample(50);
+  sample(3);
+  client.control(11,0,0);
+  await render(640,400);
+  const counts = new Uint32Array(client.memory.buffer,client.counts(),11);
+  if(counts[9]!==16)throw Error('Expected all 16 winged ants at the entrance');
 } finally {
   device.destroy();
 }

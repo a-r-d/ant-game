@@ -50,6 +50,7 @@ class TestBake(unittest.TestCase):
             {
                 "worker",
                 "worker-low",
+                "alate",
                 "banks",
                 "twig",
                 "leaf",
@@ -71,9 +72,19 @@ class TestBake(unittest.TestCase):
                 self.assertTrue(all(0 <= row[9] <= 1 for row in vertices))
                 classes = {row[10] for row in vertices}
                 self.assertEqual(classes, {0, 1, 2} if name == "worker" else {0, 1})
+            elif name == "alate":
+                self.assertEqual(tags, {-6, -7})
+                # Both renderers submit the opaque body before blending wings.
+                body = self.index["worker-low"]["indices"]
+                first = self.index[name]["vertices"] * 48
+                data = (self.out / "alate.bin").read_bytes()[first:]
+                for i, (index,) in enumerate(struct.iter_unpack("<I", data)):
+                    self.assertEqual(vertices[index][-1], -7 if i < body else -6)
+                self.assertLess(self.index[name]["indices"] // 3, 1600)
+                self.assertEqual(sum(v[11] == -6 for v in vertices), 4 * 13 * 6)
             elif name == "banks":
                 self.assertEqual(tags, {-2, -3})
-                self.assertLess(self.index[name]["indices"] // 3, 22000)
+                self.assertLess(self.index[name]["indices"] // 3, 50000)
             elif name == "leaf-low":
                 self.assertEqual(tags, {-1})
                 self.assertTrue(set(vertices) <= set(self.mesh("leaf")))
@@ -82,6 +93,27 @@ class TestBake(unittest.TestCase):
                 png = (self.out / f"{name}.png").read_bytes()
                 self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
                 self.assertEqual(tags, {"twig": {-2, -5}, "leaf": {-1}}.get(name, {27}))
+
+    def test_worker_contact_shading_only_darkens_cuticle(self):
+        source = bake.Glb(bake.ROOT / "assets" / "worker" / "worker.glb")
+        attrs = source.doc["meshes"][0]["primitives"][0]["attributes"]
+        colors = source.read(attrs["COLOR_0"])
+        joints = source.doc["skins"][0]["joints"]
+        vertices = self.mesh("worker")
+        self.assertEqual(len(colors), len(vertices))
+        shadowed = set()
+        for row, color in zip(vertices, colors):
+            baked = row[6:9]
+            if row[10] != 0:  # Eyes and setae have separate material responses.
+                self.assertLess(math.dist(baked, color[:3]), 1e-6)
+                continue
+            for actual, original in zip(baked, color):
+                self.assertLessEqual(actual, original + 1e-6)
+                self.assertGreaterEqual(actual, original * 0.21)
+            if baked[0] < 0.8 * color[0]:
+                node = source.doc["nodes"][joints[int(row[11])]]
+                shadowed.add(node["name"].split(".")[0])
+        self.assertTrue({"Body", "Head", "Mandible", "Scape"} <= shadowed)
 
     def test_bark_relief_matches_color_atlas(self):
         relief = (self.out / "bark-normal.png").read_bytes()
@@ -116,7 +148,11 @@ class TestBake(unittest.TestCase):
         for x, y, z, *_, tag in self.mesh("banks"):
             if tag == -3:
                 self.assertAlmostEqual(y, -2.95, places=5)
-            elif abs(x) <= 2 and abs(z) >= 11.5:
+            elif (abs(x) <= 2 and 11.5 <= abs(z) <= 13) or (
+                abs(x) <= 1.1 and 13 < z <= 24.6 and y < 2.2
+            ):
+                # The last straight route turns at Cecropia, where a high
+                # crown can overhang the trail. The nest has its own ramp.
                 self.assertAlmostEqual(y, min(0, 0.1 * (abs(z) - 13)), places=5)
 
     def test_skin_and_grip_matrices_match_worker_pose(self):

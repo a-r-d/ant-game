@@ -1,22 +1,114 @@
-"""Verify both lanes of the long foraging trail against the baked scenery."""
+"""Probe the baked terrain at the actual routes in ant-client::walker."""
 
 import unittest
 
 from banks import Banks
+from harvest import ROOTS
+
+
+def heights(triangles, x, z):
+    """Intersect a vertical ray with every triangle above or below this point."""
+    for a, b, c in triangles:
+        if not min(a[0], b[0], c[0]) <= x <= max(a[0], b[0], c[0]):
+            continue
+        ax, ay, az = a
+        bx, by, bz = b
+        cx, cy, cz = c
+        det = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz)
+        if abs(det) < 1e-10:
+            continue
+        u = ((bz - cz) * (x - cx) + (cx - bx) * (z - cz)) / det
+        v = ((cz - az) * (x - cx) + (ax - cx) * (z - cz)) / det
+        w = 1 - u - v
+        if min(u, v, w) >= -1e-8:
+            yield ay * u + by * v + cy * w
+
+
+def sway_limits(vertex):
+    """Bound the full two-sine gust in scene.vert and scene.wgsl."""
+    x, y, z = vertex[:3]
+    if vertex[10] >= 0:
+        return [(x, y, z)]
+    reach = (0.0031 + 0.0011) * (y - 0.8)
+    return [(x + 6 * s, y, z + 2.5 * s) for s in (-reach, reach)]
 
 
 class TestBanks(unittest.TestCase):
-    def test_long_fork_is_level_and_unobstructed(self):
-        vertices, indices = Banks().build()
-        touched = False
-        for i in range(0, len(indices), 3):
-            triangle = [vertices[j][:3] for j in indices[i : i + 3]]
-            # Once clear of the log the trail bends in ant-client::walker.
-            # Include the entire width of both lanes and the workers' feet.
-            if max(p[2] for p in triangle) <= 13 or min(p[2] for p in triangle) > 36.6:
+    @classmethod
+    def setUpClass(cls):
+        bank = Banks()
+        vertices, indices = bank.build()
+        cls.soil = bank.soil
+        cls.vertices = vertices
+        points = [v[:3] for v in vertices]
+        cls.triangles = [
+            tuple(points[j] for j in indices[i : i + 3]) for i in range(0, len(indices), 3)
+        ]
+        limits = [sway_limits(v) for v in vertices]
+        cls.swept = [
+            [p for j in indices[i : i + 3] for p in limits[j]] for i in range(0, len(indices), 3)
+        ]
+
+    def test_litter_uses_the_soil_beneath_the_mound_and_plants(self):
+        # The soil sampler must follow the excavation but exclude water,
+        # vegetation, rocks and the leaf litter it is used to position.
+        self.assertAlmostEqual(self.soil.at(0, -15.4)[1], -0.51)
+        self.assertGreater(self.soil.at(-1.3, -15.4)[1], 0.25)
+        for x, z in ROOTS:
+            ground = self.soil.at(x, z)[1]
+            hits = list(heights(self.triangles, x, z))
+            self.assertLess(min(abs(h - ground) for h in hits), 1e-8)
+            self.assertGreater(max(hits), ground + 0.1)
+        with self.assertRaises(ValueError):
+            self.soil.at(0, 0)
+
+    def test_breeze_only_reaches_the_three_crowns(self):
+        crowns = set()
+        for x, y, z, *_, u, v, tag in self.vertices:
+            if v >= 0:
                 continue
-            offsets = [x - 0.64 * (z - 12) for x, _, z in triangle]
-            if min(offsets) < 1 and max(offsets) > -1:
-                touched = True
-                self.assertTrue(all(y == 0 for x, y, z in triangle), triangle)
-        self.assertTrue(touched, "The bank mesh is missing the long trail")
+            self.assertEqual(tag, -2)
+            self.assertGreater(y, 0.8)
+            self.assertLess((x - u) ** 2 + (z + v) ** 2, 25)
+            if y > 2.5:
+                crowns.add((u, -v))
+        self.assertEqual(crowns, set(ROOTS))
+
+    def test_both_lanes_descend_into_the_nest(self):
+        opening = [
+            tri
+            for tri in self.triangles
+            if min(p[2] for p in tri) <= -13 and max(p[2] for p in tri) >= -16
+        ]
+        # Sample the actual surface beneath the center of each walker. Even a
+        # flat triangle accidentally covering the tunnel would be hit first.
+        for step in range(24):
+            distance = step / 10
+            t = min(1, distance / 1.5)
+            for side in (-1, 1):
+                floor = max(heights(opening, side * 0.62 * t, distance - 15.4))
+                self.assertAlmostEqual(floor, -0.48 * (1 - t), delta=0.035)
+        for side in (-1, 1):
+            self.assertGreater(max(heights(opening, side * 1.3, -15.4)), 0.25)
+
+    def test_all_forks_are_level_and_unobstructed(self):
+        # Beyond the approach ants take one of three forks, turn back under
+        # the plant, then walk home on the opposite side. Allow a high canopy
+        # above the cargo but no rocks, roots or low branches crossing a lane.
+        # The vine approach has no overhead branches at any height.
+        for slope, end, clearance in (
+            (-0.64, 15.4, 2.2),
+            (0, 24.6, 2.2),
+            (0.64, 36.6, float("inf")),
+        ):
+            touched = False
+            for triangle in self.swept:
+                if max(p[2] for p in triangle) <= 13 or min(p[2] for p in triangle) > end:
+                    continue
+                if min(p[1] for p in triangle) > clearance:
+                    continue
+                offsets = [x - slope * (z - 12) for x, _, z in triangle]
+                if min(offsets) < 1 and max(offsets) > -1:
+                    touched = True
+                    self.assertTrue(all(y == 0 for x, y, z in triangle), (slope, triangle))
+            self.assertTrue(touched, "The bank mesh is missing a trail")

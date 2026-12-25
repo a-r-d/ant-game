@@ -43,6 +43,12 @@ pub struct Census {
     pub winged: u32,
     pub target: Option<Patch>,
     pub preference: Option<Patch>,
+    /// What this colony knows, including reports of an exhausted active trail.
+    /// Unknown plants stay hidden until their first scout returns.
+    pub known_stock: [Option<u32>; 3],
+    pub reported_at: [Seconds; 3],
+    pub missed_cuts: u32,
+    pub patience: u32,
     pub totals: Totals,
 }
 impl Census {
@@ -85,6 +91,7 @@ pub(crate) struct Nest {
     pub travel: [u64; 3],
     next_scout: [Seconds; 3],
     seen: [Option<u32>; 3],
+    reported_at: [Seconds; 3],
     target: Option<Patch>,
     rejections: u32,
     last_rejection: Seconds,
@@ -128,6 +135,7 @@ impl Nest {
             travel,
             next_scout,
             seen: [None; 3],
+            reported_at: [0; 3],
             target: None,
             rejections: 0,
             last_rejection: 0,
@@ -168,6 +176,10 @@ impl Nest {
             winged: self.winged,
             target: self.target,
             preference: self.preference,
+            known_stock: self.seen,
+            reported_at: self.reported_at,
+            missed_cuts: self.rejections,
+            patience: self.patience(),
             totals: self.totals,
         };
         for job in &self.workers.task {
@@ -207,6 +219,7 @@ impl Nest {
                             events.push(Event::Discovered(self.side, p));
                         }
                         self.seen[p.index()] = Some(self.workers.sample[i]);
+                        self.reported_at[p.index()] = t;
                         reports[p.index()] = true;
                     }
                 } else {
@@ -385,6 +398,11 @@ impl Nest {
         self.rejections = self.rejections.saturating_add(1);
     }
 
+    fn patience(&self) -> u32 {
+        self.settings
+            .yield_after
+            .saturating_add(self.unopposed_returns)
+    }
     fn choose(&self, plants: &[Plant; 3], reports: [bool; 3]) -> Option<Patch> {
         let available = |p: Patch| self.seen[p.index()].is_some() && !plants[p.index()].blocked;
         if let Some(p) = self.preference.filter(|&p| {
@@ -398,10 +416,7 @@ impl Nest {
         // Keep a productive trail. Only scouts report other stocks. If no
         // credible alternative is known, keep collecting local regrowth.
         let old = self.target.filter(|&p| available(p));
-        let patience = self
-            .settings
-            .yield_after
-            .saturating_add(self.unopposed_returns);
+        let patience = self.patience();
         let crowded = patience != 0 && self.rejections >= patience;
         let productive = old.is_some_and(|p| plants[p.index()].leaves() > 0);
         if productive && !crowded {
@@ -472,6 +487,7 @@ impl Nest {
             }
             if plants[i].leaves() == 0 && self.target == Some(p) {
                 self.seen[i] = Some(0);
+                self.reported_at[i] = t;
             }
         }
         if t - self.last_rejection > 10 {

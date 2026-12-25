@@ -27,11 +27,46 @@ The single HTML file embeds both Wasm modules, a dedicated worker, meshes, anima
 | Move, rotate, zoom | Drag, right-drag or Shift-drag, wheel or pinch |
 | Overhead or opening camera | O or Home |
 | Switch between nests | C or the colony name |
-| Set or release a route preference | ? and the foraging menu |
+| Scout reports, orders and plant cameras | T or Trails |
+| Visit nest, Guava, Cecropia or Vine | 0, 1, 2, 3 |
+| Start or stop the camera tour | V |
+| Choose a flight race | R |
+| Toggle creek, foliage and close-up sounds | M |
 | Pause, resume or accelerate | Space or the bottom playback controls |
 | Hide controls, full screen, diagnostics | H, F, D |
 
-The bottom counter shows all loaded workers on that colony's shared routes, including those beyond the camera. Diagnostics show how many workers were submitted to the renderer. The clock stops when the document is hidden. Reloading restarts the world. There is no save file or sound playback in this build.
+The bottom counter shows all loaded workers on that colony's shared routes, including those beyond the camera. Diagnostics show how many workers were submitted to the renderer. The clock stops when the document is hidden. Reloading restarts the world. There is no save file.
+
+## Watch the forest
+
+[Start a tour](https://a-r-d.github.io/ant-game/?tour) with the controls hidden. The camera finds a returning worker, follows the line toward the nest and pulls back to find the next active plant. If the colony launches a mating flight, the camera turns toward the entrance. Click, drag or zoom to take over the camera. Press H to restore the controls, or tap the faint eye in the upper right.
+
+Open [a carrier close-up](https://a-r-d.github.io/ant-game/?view=carrier) or use `?view=0` through `?view=3` to start at a particular stop. Sound starts off. Press M to hear the creek recede as you leave the water. In close follow mode a forager makes two quick cuts and brushes past the nest entrance. [How the mix works](../assets/audio/README.md).
+
+## Race to the canopy
+
+Choose **Race** and start a new run. Look at the reports while the clock is stopped. Each plant shows the round trip, the number of active haulers and how many fragments have reached this nest. Select a plant to see the last stock estimate and how long ago the report came in. A scout can come home with news that is already out of date.
+
+West needs enough food to keep the nursery working and a reserve to feed its adults. Once enough workers are on the way, the nursery starts raising winged ants. East competes for the same cuts. Watch East with **C**, then switch back to direct West. In free play you can direct either nest.
+
+Give an order to start, or choose **Start on auto**. **Favor for 1 min** lasts 60 simulated seconds. **Keep favoring** stays in force until replaced or released. Neither interrupts a worker already on a trip. A depleted plant can temporarily send traffic elsewhere even under a standing order.
+
+The next launch of 16 winged ants wins. Two flights in the same simulation second tie. At the finish the camera shows the winning entrance at 1× speed and the world keeps running. Free play never stops for a result.
+
+<details>
+<summary>Solutions and reproducible timings</summary>
+
+Issue just the indicated one-minute order from the opening pause, then leave the colony alone. Times are the simulation clock at launch. The [worker tests](../crates/ant-worker/src/lib.rs) check all six results and the standing-order loss in the second race.
+
+| Race | Seed | Start | Automatic | One-minute order | Result |
+| --- | ---: | ---: | --- | --- | --- |
+| [The crowded tree](https://a-r-d.github.io/ant-game/?race=1) | 29 | 17:46 | East 21:12 | Guava | West 20:36 |
+| [Across the creek](https://a-r-d.github.io/ant-game/?race=2) | 24 | 09:00 | East 14:06 | Vine | West 15:36 |
+| [A dwindling harvest](https://a-r-d.github.io/ant-game/?race=3) | 43 | 09:00 | East 20:24 | Cecropia | West 18:18 |
+
+In the second race, keep favoring Vine instead. East wins at 17:06. The short detour wins even though the opponent would have launched earlier in an undisturbed forest. Both colonies' harvests change when you redirect workers.
+
+</details>
 
 ## Reproduce the world
 
@@ -46,17 +81,19 @@ The original native policy remains the default without `--scout-detours`. In the
 
 ## From a trip to a draw
 
-1. The [worker](../crates/ant-worker/src/lib.rs) owns an `ant-sim` world in its own Wasm memory. It advances whole simulated seconds and sends a versioned array of 32-bit words. Two nest summaries precede the active shared trips. Each record contains colony, stable local worker ID, patch, scout flag, departure and return times. This small prototype reserves 256 records and fails explicitly if that capacity is exceeded.
+1. The [worker](../crates/ant-worker/src/lib.rs) owns an `ant-sim` world in its own Wasm memory. It advances whole simulated seconds and sends a versioned array of 32-bit words. Two nest summaries, two scouting reports and the first race result precede the active shared trips. Each trip contains colony, stable local worker ID, patch, scout flag, departure and return times. This small prototype reserves 256 records and fails explicitly if that capacity is exceeded.
 2. The [Rust client](../crates/ant-client/src/scene.rs) validates the packet, interpolates within a second, samples the twig surface and builds batches of transforms. Worker position, direction and gait derive from elapsed trip time. A returning forager gains her fragment at the midpoint. Scouts never carry. Picking uses the owning worker ID across detail changes. The camera has no access to game state beyond the snapshots.
 3. The [asset baker](../tools/blender/bake/README.md) reads the exported models and writes the two mesh resolutions, bank geometry and joint transforms. Vertex shaders blend adjacent poses from each walk cycle. Cargo uses the same grip transform as the worker. Repeated workers and leaves share buffers. The two lanes follow the bark, while the off-trunk routes are illustrative curves. Nearby workers can intersect. The source model has four matching cutouts, but the background plants do not yet lose individual pieces.
 4. The [WebGPU](../web/src/webgpu.js) and [WebGL 2](../web/src/webgl.js) adapters submit the same Rust batches. Each renders sunlight and shadows, the instanced scene and a depth-of-field pass. JavaScript also supplies the DOM controls, clock, worker messages and resource uploads. The target architecture still calls for the Rust wgpu crate. The current build uses direct browser GPU calls, which kept it buildable with the locally available offline toolchain.
+
+The two views reuse the same stretch of forest. Guava is closer for West, Vine for East, so the crossing speed differs. The [launch animation](../crates/ant-client/src/flight.rs) starts when the flight counter increases. The economic event is simulated. The 12-second flight paths, loose leaf litter, pollen and moving tree crowns are visual details. A launch does not found a new colony yet.
 
 ## Check the build
 
 - Run `cargo test --locked --workspace` for the clock, model, adapter, picking data and playback rules.
 - Run `python3 -B -m unittest discover -s tools/blender/bake` for the geometry and pose checks.
 - After building, run `node web/check.mjs` with a recent Node.js. This checks the **packaged** Wasm against a fresh native reference for 30 minutes, including every shared departure, route, identity and scheduled return. It also samples cargo counts and transform validity on both sides.
-- For an optional WebGPU smoke test with Deno and FFmpeg, see [check-gpu.mjs](../web/check-gpu.mjs). It uses offscreen targets and replaces the browser's image upload with decoded RGBA. It exercises shader compilation, the actual two Wasm modules and a resize. Validate browser presentation separately.
+- For an optional WebGPU smoke test with Deno and FFmpeg, see [check-gpu.mjs](../web/check-gpu.mjs). It uses offscreen targets and replaces the browser's image upload with decoded RGBA. It exercises shader compilation, the actual two Wasm modules, a resize and a winning flight with translucent wings. Validate browser presentation separately.
 - For shader, browser glue and CSS edits, run `python3 -B web/build.py --pack-only` after one full build. For Rust iteration, rebuild the changed release Wasm module with Cargo and then repack. Set `ANT_TOOLCHAIN` to explicitly choose a toolchain for the full build. The script reports if it uses an already installed stable Wasm target when the pinned one is missing.
 
 ## What is still unmeasured
