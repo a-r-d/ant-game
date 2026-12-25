@@ -48,7 +48,7 @@ During pickup a negative cargo phase tells both vertex passes to use the client'
 
 [The food plants](harvest.py) store a crown leaf's attachment point as UV = (X, Z) and marker = -13 − Y. Its veins retract with the blade toward that point as the canopy thins. Flexible stems use marker -2 with the root (X, -Z) in their UVs. Sun and color passes use the same breeze.
 
-[Leaf litter, moss, mushrooms and clods](litter.py) sample the soil triangles. Dry leaves use U along the midrib and V strictly between zero and one across the blade. This keeps the fine veins and decaying edges aligned with each curl. The [twig detail pass](epiphytes.py) rounds the larger lichen cups and folds the moss blades on the log without moving bark vertices. The tests check the walking lanes, winding and triangle budgets of 50,000 for the banks and 80,000 for the twig.
+[Leaf litter, moss, mushrooms and clods](litter.py) sample the soil triangles. Dry leaves use U along the midrib and V strictly between zero and one across the blade. This keeps the fine veins and decaying edges aligned with each curl. The [twig detail pass](epiphytes.py) rounds the larger lichen cups and folds the moss blades on the log without moving bark vertices. Neighboring tufts share patches of cool green. Pale flecks follow the rolled rims of the cups. These colors are baked into the existing vertices. The tests check the walking lanes, winding and triangle budgets of 50,000 for the banks and 80,000 for the twig.
 
 ## Underground
 

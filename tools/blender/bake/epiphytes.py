@@ -1,8 +1,18 @@
 """Refine the lichen cups and moss blades in crossing/generate.py for close-ups."""
 
-from math import dist
+from math import cos, dist, sin
 
-from terrain import mix, mul, normal, shift
+from terrain import clamp, color, mix, mul, normal, shift
+
+POWDER = color("d7dfb0")
+
+
+def damp_tint(v, tint):
+    """Give neighboring lichen and moss the same irregular pockets of cool green."""
+    x, y, z = v[:3]
+    damp = 0.5 + 0.25 * sin(13 * x + 16 * z) + 0.25 * cos(21 * y - 9 * z)
+    r, g, b = tint
+    return mix(tint, (0.45 * r, 0.88 * g, b + 0.42 * g), damp)
 
 
 def cup(start, vertices, indices):
@@ -14,7 +24,12 @@ def cup(start, vertices, indices):
         current = []
 
         def sample(v):
-            tint = mul(v[6:9], (0.44, 0.59, 0.8, 0.72)[row])
+            tint = damp_tint(v, mul(v[6:9], (0.44, 0.59, 0.8, 0.72)[row]))
+            if row >= 2:
+                # Broken patches of pale growth trace the exposed rolled lip.
+                x, y, z = v[:3]
+                dust = clamp(0.35 + 0.44 * sin(73 * x + 51 * y) + 0.37 * cos(69 * z - 43 * y))
+                tint = mix(tint, POWDER, dust * dust * (0.18 if row == 2 else 0.48))
             return (*v[:3], *normal(*v[3:6]), *tint, 0, 0, -2)
 
         for j, point in enumerate(ring):
@@ -38,6 +53,11 @@ def cup(start, vertices, indices):
 
 def lance(start, vertices, indices):
     """Fold the upper blade toward the original tip, leaving the foot on the log."""
+    # Sample at the foot so all five blades of a tuft share a hue.
+    root = vertices[start]
+    for i in range(start, start + 4):
+        v = vertices[i]
+        vertices[i] = (*v[:6], *damp_tint(root, v[6:9]), *v[9:])
     _, left, tip, right = vertices[start : start + 4]
     a = len(vertices)
     for side in (left, right):

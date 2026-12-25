@@ -3,6 +3,8 @@
 // deno run --unstable-webgpu --allow-read=web/dist --allow-run=ffmpeg web/check-gpu.mjs
 // Add --allow-write=frame.png before the script and frame.png after it to save a still.
 // A second positional argument selects the starting game second, default 1066.
+// To save all three URL views, pass --allow-write=shots and use the arguments
+// shots/run views. This creates run-{carrier,harvest,nest}.png in an existing shots directory.
 
 import { adapters } from './check-bundle.mjs';
 async function convert(bytes, input, output) {
@@ -63,33 +65,76 @@ const canvas = {
 };
 const meshes = await loadMeshes();
 const draw = await webgpu(canvas, meshes, poses, source);
-const start = Number(Deno.args[1] ?? 1066);
+const saveViews = Deno.args[1] === 'views';
+const start = saveViews ? 1066 : Number(Deno.args[1] ?? 1066);
 if (!Number.isInteger(start) || start < 0 || start > 3600) throw Error('Expected a second from 0 to 3600');
 if (sim.begin(2027,start) !== client.version()) throw Error('Wasm versions do not match');
-const n = sim.advance(0);
-const words = new Uint32Array(sim.memory.buffer, sim.buffer(), n);
-const input = client.input();
-new Uint32Array(client.memory.buffer, input, n).set(words);
-if (!client.accept(n)) throw Error('Malformed simulation snapshot');
+sample(0);
 
-function sample(seconds) {
+function sample(seconds, scene=client) {
   const n=sim.advance(seconds);
-  new Uint32Array(client.memory.buffer,client.input(),n).set(
+  new Uint32Array(scene.memory.buffer,scene.input(),n).set(
     new Uint32Array(sim.memory.buffer,sim.buffer(),n));
-  if(!client.accept(n))throw Error('Malformed flight snapshot');
+  if(!scene.accept(n))throw Error('Malformed simulation snapshot');
 }
 
-async function render(width, height, {cut=false, benchmark=null}={}) {
+// Use a fresh client per link. The follow command can otherwise choose an ant
+// from the previous shot before the new snapshot has built its first poses.
+const views = {
+  carrier: {start:1066, action:6, worker:30, distance:4.9072},
+  harvest: {start:1066, action:12, worker:54, distance:3.7},
+  nest: {start:1100, action:13},
+};
+function prepareView(scene, view, aspect) {
+  const shot = views[view];
+  loadRig(scene);
+  sim.begin(2027,shot.start);
+  sample(0,scene);
+  scene.control(shot.action,0,0);
+  let ptr = scene.render(0,0,aspect);
+  if (view === 'carrier') {
+    // Pause simulation after selection. Only the follow camera eases in.
+    for (let i=0; i<5; i++) ptr = scene.render(0,0.74,aspect);
+  } else if (view === 'harvest') {
+    // Match the browser's clock steps and its .999 pose while the next
+    // whole-second snapshot is pending. Stop 254 ms into the lift at Vine.
+    scene.render(0.71,0.71,aspect);
+    for (const fraction of [0.42,0.13]) {
+      scene.render(0.999,0.71,aspect);
+      sample(1,scene);
+      scene.render(fraction,0,aspect);
+    }
+    ptr = scene.render(0.254,0.124,aspect);
+  }
+  const memory = scene.memory.buffer;
+  const status = new Uint32Array(memory,scene.status(),7);
+  const counts = new Uint32Array(memory,scene.counts(),meshes.length);
+  const camera = new Float32Array(memory,scene.camera(),16);
+  if (!camera.every(Number.isFinite) || !counts[3]) throw Error('Invalid camera or missing detailed workers');
+  if (view === 'nest') {
+    if (status[6]!==2 || camera[7]>=0 || counts[0] || !counts.slice(11,15).every(n=>n===1))
+      throw Error('Expected the chamber, cuttings, garden and nursery');
+  } else if (status[0]!==shot.worker || status[1]!==3 || !status[2] || status[3] ||
+             camera[7]<=0 || Math.abs(camera[15]-shot.distance)>0.001) {
+    throw Error('Wrong worker or camera for '+view);
+  }
+  console.log('?view='+view, 'second', camera[11], 'worker', status[0], 'distance', camera[15]);
+  return ptr;
+}
+
+async function render(width, height, {cut=false, benchmark=null, view=null}={}) {
   canvas.width = width;
   canvas.height = height;
-  const ptr = benchmark===null
-    ? client.render(cut ? 0.21 : 0.44, 0.016, width/height)
-    : client.benchmark(benchmark);
-  const memory = client.memory.buffer;
-  const counts = new Uint32Array(memory, client.counts(), meshes.length);
-  const camera = new Float32Array(memory, client.camera(), 16);
+  const scene = view ? await wasm('client') : client;
+  let ptr;
+  if (view) ptr = prepareView(scene,view,width/height);
+  else if (benchmark!==null) ptr = scene.benchmark(benchmark);
+  else ptr = scene.render(cut ? 0.21 : 0.44, 0.016, width/height);
+  const memory = scene.memory.buffer;
+  const counts = new Uint32Array(memory, scene.counts(), meshes.length);
+  const camera = new Float32Array(memory, scene.camera(), 16);
   const models = new Float32Array(memory, ptr, counts.reduce((a,b)=>a+b*16,0));
-  if(cut){
+  if(cut || view==='harvest'){
     // A negative phase marks a fragment between the plant and mandibles.
     const cargo = models.subarray(16*counts.slice(0,5).reduce((a,b)=>a+b,0),
       16*counts.slice(0,9).reduce((a,b)=>a+b,0));
@@ -115,15 +160,17 @@ async function render(width, height, {cut=false, benchmark=null}={}) {
   return bytes;
 }
 
+async function save(path, bytes) {
+  const order = format.startsWith('bgra') ? 'bgra' : 'rgba';
+  const png = await convert(bytes, ['-f','rawvideo','-pix_fmt',order,'-s','1280x800'],
+    ['-c:v','png','-f','image2pipe']);
+  await Deno.writeFile(path, png, {createNew:true});
+}
+
 try {
   await render(640,400);
   const bytes = await render(1280,800);
-  if (Deno.args[0]) {
-    const order = format.startsWith('bgra') ? 'bgra' : 'rgba';
-    const png = await convert(bytes, ['-f','rawvideo','-pix_fmt',order,'-s','1280x800'],
-      ['-c:v','png','-f','image2pipe']);
-    await Deno.writeFile(Deno.args[0], png, {createNew:true});
-  }
+  if (Deno.args[0] && !saveViews) await save(Deno.args[0],bytes);
   client.control(13,0,0);
   await render(768,480);
   if (new Uint32Array(client.memory.buffer,client.counts(),meshes.length)[11]!==1)
@@ -151,6 +198,10 @@ try {
   await render(640,400);
   const counts = new Uint32Array(client.memory.buffer,client.counts(),meshes.length);
   if(counts[10]!==16)throw Error('Expected all 16 winged ants at the entrance');
+  for (const view of Object.keys(views)) {
+    const shot = await render(1280,800,{view});
+    if (saveViews) await save(Deno.args[0]+'-'+view+'.png',shot);
+  }
 } finally {
   device.destroy();
 }

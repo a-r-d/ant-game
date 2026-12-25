@@ -20,7 +20,13 @@ function webgl(canvas, meshes, poses, vertex, fragment) {
     return {id:result,sun:location('sun'),camera:location('camera'),screen:location('screen')};
   }
   const shadow=program(vertex,'#version 300 es\n precision highp float;void main(){}');
+  // Specialize the two lighting rigs at link time. In particular, the
+  // outdoor fragment program can drop all three layers of chamber noise.
+  // GLSL requires the version directive to remain on the first line.
   const scene=program(vertex,fragment);
+  const variant=flag=>program(vertex,fragment.replace('\n','\n#define '+flag+'\n'));
+  const cutaway=variant('CUTAWAY');
+  const worker=variant('WORKER');
   function texture(unit,filter) {
     const t=gl.createTexture();
     gl.activeTexture(gl.TEXTURE0+unit);
@@ -58,6 +64,11 @@ function webgl(canvas, meshes, poses, vertex, fragment) {
     void main(){
       vec4 s=textureLod(diffuse,uv,0.);
       float r=s.a*screen.y*.009;
+      // The blur blend below is zero throughout the plane of focus.
+      if(r<=.1){
+        result=vec4(clamp((s.rgb-.24)*1.12+.25,0.,1.),1.);
+        return;
+      }
       float lod=log2(max(1.,r));
       vec2 d=.55*r/screen;
       vec3 c=textureLod(diffuse,uv+d,lod).rgb;
@@ -109,16 +120,14 @@ function webgl(canvas, meshes, poses, vertex, fragment) {
     gl.bindBuffer(gl.ARRAY_BUFFER,instances);
     gl.bufferData(gl.ARRAY_BUFFER,1152*64,gl.DYNAMIC_DRAW);
     for(let i=0;i<4;i++){attr(i+5,4,64,16*i);gl.vertexAttribDivisor(i+5,1)}
-    return {vao,tex,instances,size:mesh.indices.length,solid:mesh.solid};
+    const body=mesh.name==='worker'||mesh.name==='worker-low';
+    return {vao,tex,instances,size:mesh.indices.length,solid:mesh.solid,body};
   });
   gl.enable(gl.DEPTH_TEST);
   gl.clearColor(.078,.194,.127,1);
   gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);
-  function pass(p,camera,counts,isShadow) {
-    gl.useProgram(p.id);
-    gl.uniformMatrix4fv(p.camera,false,camera);
-    gl.uniform1i(p.sun,isShadow);
-    gl.uniform2f(p.screen,canvas.width,canvas.height);
+  function pass(base,camera,counts,isShadow) {
+    let active;
     gl.bindFramebuffer(gl.FRAMEBUFFER,isShadow?framebuffer:sceneTarget);
     gl.viewport(0,0,isShadow?dim:canvas.width,isShadow?dim:canvas.height);
     gl.clear(gl.DEPTH_BUFFER_BIT|gl.COLOR_BUFFER_BIT);
@@ -127,6 +136,16 @@ function webgl(canvas, meshes, poses, vertex, fragment) {
       // from the shadow pass so beds and ants can cast onto the floor.
       if(!counts[i] || (isShadow&&(i===batches.length-1||i===chamber)))continue;
       const b=batches[i];
+      // Only the two adjacent outdoor worker batches use the shell variant.
+      // Cargo, alates and contact shadows retain the full scene materials.
+      const p=base===scene && b.body ? worker : base;
+      if(p!==active){
+        active=p;
+        gl.useProgram(p.id);
+        gl.uniformMatrix4fv(p.camera,false,camera);
+        gl.uniform1i(p.sun,isShadow);
+        gl.uniform2f(p.screen,canvas.width,canvas.height);
+      }
       if(i===batches.length-1){gl.enable(gl.BLEND);gl.depthMask(false)}
       gl.bindTexture(gl.TEXTURE_2D,b.tex);
       gl.bindVertexArray(b.vao);
@@ -146,7 +165,7 @@ function webgl(canvas, meshes, poses, vertex, fragment) {
       gl.bufferSubData(gl.ARRAY_BUFFER,0,models,offset,n*16);offset+=n*16;
     }
     pass(shadow,camera,counts,true);
-    pass(scene,camera,counts,false);
+    pass(camera[7]<0?cutaway:scene,camera,counts,false);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,resolve);
     gl.blitFramebuffer(0,0,width,height,0,0,width,height,gl.COLOR_BUFFER_BIT,gl.NEAREST);
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);

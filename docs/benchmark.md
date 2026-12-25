@@ -45,3 +45,18 @@ Each pass reports frame count, elapsed time, average fps, intervals over 16.7 ms
 | `gpuMs`, `simulationMs`, `snapshotAgeMs` | Null. GPU timestamps are unavailable here and there is no simulation data transfer in this test. |
 
 Run `cargo test --locked -p ant-client` for framing, route continuity and repeatable transforms. After a full build, `node web/check.mjs` checks the packed Wasm workload against both graphics buffer budgets. Check the [hardware goals](architecture.md#performance-budgets-and-evidence) separately on a named device. Software rendering is useful for inspecting frames and testing the report.
+
+## Compare two builds at the same camera position
+
+[compare-gl.mjs](../web/compare-gl.mjs) measures the live WebGL 2 scene in Firefox. Save two standalone HTML builds. The optional tool needs Node, `playwright-core` on the Node module path and its matching Firefox. Set `FIREFOX_BIN` if the Playwright Firefox executable is outside the default cache. The game and the CI build have no Playwright dependency.
+
+```sh
+node web/compare-gl.mjs before.html after.html carrier > carrier.json
+node web/compare-gl.mjs before.html after.html opening > opening.json
+```
+
+Both runs start with worker 30 carrying a piece of Vine at 17:46 on seed 2027. The opening camera is 10.5 body lengths away. The carrier test pauses the simulation and advances the camera five times by 740 ms to reach a distance of 4.907 body lengths. Freezing time on the first frame would leave the camera at the crossing even though the worker is selected.
+
+Each command loads A, B, B, A at 820 × 520. Each load gets five warm-up frames and twelve timed frames. The script checks the renderer, drawing buffer, worker, clock and all 16 camera values. It also checks that each frame submitted a camera. The JSON includes the two build hashes, individual samples and pooled medians. Swap the file arguments and repeat if the machine is warming up.
+
+Timing includes a synchronous one-pixel readback on each frame. This makes the browser wait for rendering to finish. It also adds synchronization cost. Use these numbers to compare builds in the same environment. Use the moving crowd test above for frame pacing.

@@ -1,5 +1,10 @@
 #version 300 es
 precision highp float;
+#ifdef CUTAWAY
+const bool inside = true;
+#else
+const bool inside = false;
+#endif
 uniform sampler2D diffuse;
 uniform sampler2D barkNormal;
 uniform highp sampler2DShadow shadowMap;
@@ -75,7 +80,14 @@ void main(){
     vec2 du=dFdx(uv),dv=dFdy(uv);
     vec3 dx=dFdx(P),dy=dFdy(P),footprint=fwidth(rest);
     vec3 restDx=dFdx(rest),restDy=dFdy(rest);
-    if(material==-4){
+    // Both worker meshes contain only joints 0..26. Collapse their surface
+    // classification at compile time but keep the joint ID for head ridges.
+#ifdef WORKER
+    const int kind=0;
+#else
+    int kind=material;
+#endif
+    if(kind==-4){
         float r=length((uv-.5)*2.);
         if(tint.r<0.){
             float sun=smoothstep(.31,.73,clouds(P.xz+vec2(.52,-.68)*P.y));
@@ -93,17 +105,17 @@ void main(){
     vec3 h=normalize(v+light);
     float time=camera[2].w;
     vec3 c=tint;
-    bool bark=material==-5;
-    bool leaf=material==27||material==-1;
+    bool bark=kind==-5;
+    bool leaf=kind==27||kind==-1;
     if(bark||leaf){
         vec3 texel=textureGrad(diffuse,uv,du,dv).rgb;
         c*=texel*texel;
     }
     float wet=0.;
-    float greens=material==-2?smoothstep(.025,.17,(c.g-c.r)/(.1+c.g)):0.;
+    float greens=kind==-2?smoothstep(.025,.17,(c.g-c.r)/(.1+c.g)):0.;
     vec3 face=n;
     float grainScale=max(footprint.x,max(footprint.y,footprint.z));
-    if(material==-2){
+    if(kind==-2){
         // Silt clumps and individual grains, locked to the rest pose.
         vec2 atlas=rest.xz+vec2(.67,-.52)*rest.y;
         float fine=1.-smoothstep(.008,.049,grainScale);
@@ -170,8 +182,7 @@ void main(){
         slope=slope*1.5+fibre*1.12+fine*.52;
         n=normalize(n+tangent*slope.x+bitangent*slope.y);
     }
-    bool inside = camera[1].w < 0.0;
-    if (material <= -101) {
+    if (inside && kind <= -101) {
         // Inclined coordinates avoid flattening the texture on the
         // walls and floor at their join. Keep the pores in object space.
         vec2 soilUV = rest.xy + rest.z * vec2(-0.39, 0.84);
@@ -180,21 +191,21 @@ void main(){
         float resolve = 1.0 - smoothstep(0.004, 0.024, grainScale);
         vec2 pore = noise2(soilUV * 76.0 + grit) * resolve;
         vec2 relief = grit + pore * 0.89;
-        if (material == -101) {
+        if (kind == -101) {
             float layer = sin(rest.y * 26.0 + clump.x * 1.8 + sin(rest.x * 2.2));
             float grain = dot(relief, vec2(0.74, 0.55)) + clump.y * 0.6;
             c *= clamp(0.88 + grain + 0.08 * layer, 0.23, 1.74);
-        } else if (material == -102) {
+        } else if (kind == -102) {
             c *= 0.87 + 0.58 * grit.x + 0.87 * pore.y;
-        } else if (material == -103) {
+        } else if (kind == -103) {
             float rib = 1.0 - smoothstep(0.0, 0.045, abs(uv.y - 0.5));
             c *= 1.0 + 0.23 * rib + 0.38 * grit.x;
         }
-        float roughness = 0.045 + 0.46 * smoothstep(-103.0, -101.0, float(material));
+        float roughness = 0.045 + 0.46 * smoothstep(-103.0, -101.0, float(kind));
         n = sculpt(n, dx, dy, restDx, restDy, vec3(relief, -grit.y) * roughness);
     }
-    bool water=material==-3;
-    bool shell=(material>=0&&!leaf)||material==-7;
+    bool water=kind==-3;
+    bool shell=(kind>=0&&!leaf)||kind==-7;
     bool eye=shell&&uv.y>.5&&uv.y<1.5;
     bool hair=shell&&uv.y>1.5;
     float grain=0.,facet=0.;
@@ -269,14 +280,14 @@ void main(){
         sunlight=c*(lightNet*(1.08+.58*swell))+visibleSky*skyColor*smoothstep(.71,.93,opening)*.34;
     }
     float diffuseLight=max(0.,dot(n,light));
-    float spread=material==-2?1.8:1.;
+    float spread=kind==-2?1.8:1.;
     float sh=shade(P,diffuseLight,spread);
     vec2 canopyUV=P.xz+vec2(.52,-.68)*P.y+.13*vec2(sin(time*.28),cos(time*.25));
     float canopy=smoothstep(.26,.69,clouds(canopyUV)+.075*sin(5.9*canopyUV.x+4.5*canopyUV.y+sin(time*.4)));
     float direct=sh*(.09+1.18*canopy);
     // Large foliage filters stray sunlight through the canopy, lifting
     // shadows without losing the contact silhouette of a passing worker.
-    if(material==-2)direct+=.079*canopy;
+    if(kind==-2)direct+=.079*canopy;
     float sky=.35+.65*max(n.y,0.);
     vec3 ambient=mix(vec3(.124,.076,.045),vec3(.216,.314,.36),sky);
     vec3 key=vec3(1.61,1.33,.85);
@@ -299,15 +310,15 @@ void main(){
     float ndh=max(dot(n,h),0.);
     float rim=pow(1.-clamp(dot(n,v),0.,1.),3.);
     vec3 gloss=vec3(23.,.065,.033);
-    if (material <= -101) {
+    if (inside && kind <= -101) {
         gloss = vec3(58.0, 0.009, 0.0);
-        if (material == -102) {
+        if (kind == -102) {
             float glint = smoothstep(2.0, 3.0, uv.y);
             gloss = vec3(88.0, 0.022 + glint * 0.61, 0.008);
             result += c * vec3(0.14, 0.16, 0.14) * (rim + 0.3);
-        } else if (material == -103) {
+        } else if (kind == -103) {
             result += c * vec3(0.39, 0.45, 0.05);
-        } else if (material == -104) {
+        } else if (kind == -104) {
             gloss = vec3(76.0, 0.19, 0.022);
             result += c * vec3(0.31, 0.22, 0.16) * (0.6 + rim);
         }
@@ -318,11 +329,11 @@ void main(){
         gloss = vec3(98.0 + 90.0 * wet, 0.009 + 0.14 * wet, 0.004 + 0.012 * wet);
         float reflected = max(0.0, dot(n, normalize(v + vec3(0.15, 1.0, 0.66))));
         result += vec3(0.039, 0.052, 0.065) * wet * pow(reflected, 68.0) * (0.4 + 0.6 * direct);
-    }else if(material==-2){
+    }else if(kind==-2){
         gloss=vec3(56.+64.*wet,.024+.089*wet,.015+.058*greens);
         result+=c*vec3(.11,.23,.03)*greens;
         result+=vec3(.021,.025,.029)*wet*pow(max(0.,dot(n,normalize(v+vec3(.23,1.,.3)))),20.);
-    }else if(material==-6){
+    }else if(kind==-6){
         // The costa and two branching veins thicken the amber membrane.
         float u=uv.x,w=uv.y;
         float fine=min(min(w,1.-w),abs(w-.71+.16*u));
@@ -363,12 +374,12 @@ void main(){
     }else if(leaf){
         gloss=vec3(46.,.14,.10);
         result+=c*vec3(.22,.33,.07);
-        if(material==27)result+=c*vec3(.46,.61,.14);
+        if(kind==27)result+=c*vec3(.46,.61,.14);
     }
     result+=direct*pow(ndh,gloss.x)*gloss.y*vec3(1.,.9,.75);
     result+=rim*sky*gloss.z*vec3(.82,1.,.84);
     // More dew remains on the shoulders of the log than on the trail.
-    bool crown=material==-2&&uv.y>1.&&greens>.7;
+    bool crown=kind==-2&&uv.y>1.&&greens>.7;
     if((bark||leaf||crown)&&grainScale<.033){
         vec2 coords=rest.xz,ux=restDx.xz,uy=restDy.xz;
         float frequency=3.9;
