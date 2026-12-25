@@ -1,5 +1,6 @@
 // End-to-end protocol test without a browser or npm dependencies.
 // Uses a fresh native trace as the reference for the compiled Wasm worker.
+import { checkQueen } from './check-queen.mjs';
 import { adapters } from './check-bundle.mjs';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
@@ -76,7 +77,8 @@ try {
     assert(scene.accept(n));
     return frame;
   }
-  const batches=()=>new Uint32Array(client.memory.buffer,client.counts(),16);
+  const meshCount=19;
+  const batches=()=>new Uint32Array(client.memory.buffer,client.counts(),meshCount);
   function firstFlightAfter(start) {
     const first=flights.find(row=>Number(row[0])>start);
     assert(first);
@@ -140,7 +142,7 @@ try {
         assert.equal(status[4],active.length);
         assert.equal(status[5],active.filter(([,,,scout,start,end])=>scout==='0' && 2*(t+f)>=Number(start)+Number(end)).length);
         // One contact shadow per drawn worker, then up to 60 pollen sprites.
-        const shadows=counts[3]+counts[4], sprites=counts[15];
+        const shadows=counts[3]+counts[4], sprites=counts[meshCount-1];
         assert(sprites>=shadows && sprites<=Math.min(256,shadows+60));
         const last=values.length-16*sprites;
         for(let i=0;i<sprites;i++)assert.equal(values[last+16*i+3]<0,i>=shadows);
@@ -269,8 +271,8 @@ try {
         const counts=batches(),n=3+side*10;
         assert.deepEqual([...counts.slice(0,3)],[0,0,0]);
         assert.deepEqual([...counts.slice(9,15)],[0,0,1,1,1,1]);
-        assert.equal(counts[15],counts[3]+counts[4]);
-        assert(counts[15]>0 && counts[15]<=packet[n+1]-packet[n+2]-packet[n+3]);
+        assert.equal(counts[meshCount-1],counts[3]+counts[4]);
+        assert(counts[meshCount-1]>0 && counts[meshCount-1]<=packet[n+1]-packet[n+2]-packet[n+3]);
         assert(camera()[7]<0);
         const models=new Float32Array(client.memory.buffer,ptr,counts.reduce((a,b)=>a+16*b,0));
         assert(models.every(Number.isFinite));
@@ -299,7 +301,7 @@ try {
       if(tick && tick%10===0)advance(1,scene);
       const render=()=>scene.render(tick%10/10,.1,1.6);
       const ptr=render(),camera=view(),status=state();
-      const counts=new Uint32Array(scene.memory.buffer,scene.counts(),16);
+      const counts=new Uint32Array(scene.memory.buffer,scene.counts(),meshCount);
       const models=new Float32Array(scene.memory.buffer,ptr,counts.reduce((n,c)=>n+16*c,0));
       assert(camera.every(Number.isFinite) && models.every(Number.isFinite));
       assert(Math.abs(camera[11]-(1066+tick/10))<.001,'Tour lost the simulation clock');
@@ -374,7 +376,7 @@ try {
       if(tick && tick%10===0)frame=advance(1,scene);
       const render=()=>scene.render(tick%10/10,.1,aspect);
       const ptr=render(),camera=lens(),status=state();
-      const counts=new Uint32Array(scene.memory.buffer,scene.counts(),16);
+      const counts=new Uint32Array(scene.memory.buffer,scene.counts(),meshCount);
       const models=new Float32Array(scene.memory.buffer,ptr,counts.reduce((sum,c)=>sum+16*c,0));
       if(!tick){
         worker=status[0];
@@ -440,6 +442,7 @@ try {
   }
   checkDelivery(0,390/844,false,14);
   checkDelivery(1,1.6,true,5);
+  checkQueen(load,loadRig,sim,advance);
   // Race scoring follows event order even when several seconds are batched.
   // The first launch is simultaneous, the next belongs to just one colony.
   for(const start of [840,1200]){

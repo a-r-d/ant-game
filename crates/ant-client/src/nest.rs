@@ -217,7 +217,7 @@ fn shuttle(points: [V; 6], now: f32, period: f32, size: f32, scrap: f32) -> (Mat
     (m, scrap * grip)
 }
 
-fn tend(pos: V, facing: V, size: f32, time: f32, weight: f32) -> Matrix {
+pub(super) fn tend(pos: V, facing: V, size: f32, time: f32, weight: f32) -> Matrix {
     // Reuse the braced harvesting pose to work the mandibles, dip the
     // head and probe with both antennae while keeping the feet planted.
     let dip = 0.5 + 0.5 * (3.7 * time + (time * 1.1).sin()).sin();

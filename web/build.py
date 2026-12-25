@@ -47,7 +47,8 @@ def package():
     info = json.loads((ART / "index.json").read_text())
     files = {}
     for name in ("twig", "banks", "worker", "worker-low", "alate", "leaf-low", "leaf",
-                 "cargo1", "cargo2", "cargo3", "cargo4", "chamber", "garden", "cache", "brood", "cuts", "poses"):
+                 "cargo1", "cargo2", "cargo3", "cargo4", "chamber", "garden", "cache", "brood",
+                 "queen", "alcove", "egg", "cuts", "poses"):
         files[name + ".bin"] = enc((ART / (name + ".bin")).read_bytes())
     for name in ("twig", "bark-normal", "leaf", "cargo1", "cargo2", "cargo3", "cargo4"):
         files[name + ".png"] = enc((ART / (name + ".png")).read_bytes())

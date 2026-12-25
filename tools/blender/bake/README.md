@@ -60,6 +60,10 @@ A [fan maidenhair](maidenhair.py) grows from the moss on the rock below the cros
 
 [The garden](garden.py) builds three separate meshes. A surface net traces the porous comb (-102), with filaments and small clusters on its ridges. A heap of cut fragments (-103) and a cluster of eggs and curled larvae (-104) sit on either side. Each bed scales about its base in Rust. A negative tint on joint 27 gives the size of an indoor scrap relative to the worker's grip. Both shaders scale the fragment about the bite before animating the jaw.
 
+[The queen](queen.py) has a separate rest mesh. Marker -120 fixes her legs and thorax. Marker -121 rocks the gaster, -122 pitches the head, and -123 and -124 sweep the antennae before the head moves. Keep the neck, waist and antennal pivots in both versions of `queenPose` aligned with the model. The shaders use the worker’s shell, eye and hair materials.
+
+[The adjacent alcove and egg](royal.py) reuse the soil and brood markers. The egg is centered on the bite, with its long axis across the jaws. Align the arch on the left and the two egg groups with the [nurse’s route](../../../crates/ant-client/src/retinue.rs).
+
 ## Walk poses
 
 `poses.bin` holds 48 rows of 28 column-major 4 × 4 matrices. WebGL 2 reads it as a 112 × 48 RGBA32F texture and WebGPU uses a storage buffer. The first 27 matrices in a row are posed joint transforms multiplied by their inverse bind transforms. The last is the posed LeafGrip transform before cargo tilt and the local fold.

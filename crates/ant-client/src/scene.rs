@@ -17,7 +17,9 @@ pub const LANES: usize = locomotion::WORDS;
 mod nest;
 #[path = "passage.rs"]
 mod passage;
-pub const MESHES: usize = 16;
+#[path = "retinue.rs"]
+mod retinue;
+pub const MESHES: usize = 19;
 const TWIG: usize = 0;
 const BANKS: usize = 1;
 const LEAF: usize = 2;
@@ -30,7 +32,10 @@ const CHAMBER: usize = 11;
 const GARDEN: usize = 12;
 const CACHE: usize = 13;
 const BROOD: usize = 14;
-const SPRITES: usize = 15;
+const QUEEN: usize = 15;
+const ALCOVE: usize = 16;
+const EGG: usize = 17;
+const SPRITES: usize = 18;
 
 #[derive(Clone, Copy)]
 struct Walker {
@@ -80,6 +85,7 @@ pub struct Scene {
     // Keep the outdoor composition while inspecting the two nests.
     surface: Option<Camera>,
     fit_chamber: bool,
+    queen_room: bool,
     approach: Option<passage::Approach>,
     delivery: Option<passage::Delivery>,
     pub models: Vec<Matrix>,
@@ -107,6 +113,7 @@ impl Default for Scene {
             camera: Camera::default(),
             surface: None,
             fit_chamber: false,
+            queen_room: false,
             approach: None,
             delivery: None,
             models: Vec::with_capacity(900),
@@ -443,6 +450,7 @@ impl Scene {
             return;
         }
         self.delivery = None;
+        self.queen_room = false;
         for r in self.input[HEADER..self.len].as_chunks::<TRIP>().0.iter() {
             if r[0] == self.side {
                 let mut w = walker(&self.lanes, r, now);
@@ -625,12 +633,16 @@ impl Scene {
         if self.tour.take().is_some() || self.surface.is_some() {
             self.selected = 0;
         }
-        // 13 opens a room or one of the three beds. 14 returns to the
+        // 13 opens the main chamber, a bed or the adjacent queen room. 14 returns to the
         // previous outdoor camera. Surface shortcuts work from either view.
         if action == 13 {
             self.surface.get_or_insert(self.camera);
             self.selected = 0;
-            self.fit_chamber = x == 0.;
+            self.queen_room = x == 4.;
+            if self.queen_room {
+                self.delivery = None;
+            }
+            self.fit_chamber = x == 0. || self.queen_room;
             self.camera = Camera::chamber(x as u32, self.camera.aspect);
             return;
         }
@@ -638,7 +650,7 @@ impl Scene {
             match action {
                 1..=3 => {
                     self.fit_chamber = false;
-                    self.camera.inspect(action, x, y);
+                    self.camera.inspect(action, x, y, self.queen_room);
                     return;
                 }
                 10 => {
@@ -646,12 +658,14 @@ impl Scene {
                     self.fit_chamber = false;
                     if x > 0. {
                         let mut tour = Tour::new(self.camera, self.view[2][3]);
-                        tour.transition(
+                        let start = if self.queen_room {
+                            Shot::Queen
+                        } else {
                             Shot::Garden {
                                 from_surface: false,
-                            },
-                            self.camera,
-                        );
+                            }
+                        };
+                        tour.transition(start, self.camera);
                         self.tour = Some(tour);
                     }
                     return;
@@ -664,6 +678,7 @@ impl Scene {
                 }
                 _ => {
                     self.delivery = None;
+                    self.queen_room = false;
                     self.surface = None;
                     self.camera = surface;
                 }
@@ -864,6 +879,41 @@ mod tests {
     }
 
     #[test]
+    fn queen_tour_respects_pause_and_leaves_under_a_closed_lens() {
+        let mut s = crossing();
+        observe(&mut s, 200, None);
+        let surface = s.view;
+        s.control(13, 4., 0.);
+        observe(&mut s, 200, None);
+        let opening = s.view;
+        s.control(10, 1., 0.);
+        observe(&mut s, 200, None);
+        assert_eq!(s.view, opening);
+        assert_eq!(s.status[6..], [3, 0]);
+        for t in 201..=360 {
+            let shade = s.status[7];
+            observe(&mut s, t, None);
+            if s.surface.is_none() {
+                assert_eq!([shade, s.status[7]], [1000, 1000]);
+                assert_eq!(s.status[6], 1);
+                assert_eq!(&s.view[0][..3], &surface[0][..3]);
+                assert!(!s.queen_room);
+                assert_eq!(s.counts[QUEEN], 0);
+                return;
+            }
+            assert_eq!(s.counts[QUEEN], 1);
+            assert_eq!(s.counts[CHAMBER], 0);
+            if t == 280 {
+                assert_ne!(s.view[0], opening[0]);
+                let mid = s.view;
+                observe(&mut s, t, None);
+                assert_eq!(s.view, mid);
+            }
+        }
+        panic!("The queen tour never returned to the surface");
+    }
+
+    #[test]
     fn tour_reaches_a_live_carrier_then_entrance_and_next_cut() {
         let mut s = crossing();
         let first = Some([0, 51, 1, 0, 0, 46]);
@@ -975,6 +1025,27 @@ mod tests {
         let before = s.view;
         s.frame(f32::NAN, 0.1, 1.6);
         assert_eq!(s.view, before);
+    }
+
+    #[test]
+    fn visiting_the_queen_releases_the_delivery_replay() {
+        let mut s = crossing();
+        let trip = Some([0, 52, 1, 0, 0, 46]);
+        observe(&mut s, 405, trip);
+        s.control(9, 52., 0.);
+        observe(&mut s, 459, trip);
+        s.input[REPORTS + REPORT_SUMMARY + 3] += 1;
+        observe(&mut s, 460, None);
+        assert!(s.delivery.is_some());
+        s.control(13, 4., 0.);
+        observe(&mut s, 460, None);
+        assert!(s.delivery.is_none());
+        assert_eq!(s.counts[QUEEN], 1);
+        assert_eq!(s.status, [0, 0, 0, 0, 0, 0, 2, 0]);
+        s.control(13, 3., 0.);
+        observe(&mut s, 460, None);
+        assert_eq!(s.counts[CHAMBER], 1);
+        assert_eq!(s.counts[QUEEN], 0);
     }
 
     #[test]

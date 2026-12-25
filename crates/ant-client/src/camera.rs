@@ -49,6 +49,13 @@ impl Camera {
             1 => (V(-3.45, 0.30, 0.), 4.25, 0.24),
             2 => (V(0., 0.91, -0.3), 5.55, 0.145),
             3 => (V(3.47, 0.30, 0.), 4.25, 0.24),
+            // Frame the queen and the nurse's path to the left arch. Leave
+            // some clear soil at the bottom for the chamber controls.
+            4 => {
+                let wide = ease((aspect - 1.8) / 0.32);
+                let center = V(-0.12, 0.42 + 0.14 * wide, 0.12);
+                (center, (6.32 / aspect).clamp(5.24, 14.2), 0.195)
+            }
             _ => (V(0., 1.10, 0.), (15.8 / aspect).clamp(7.9, 11.2), 0.16),
         };
         Self {
@@ -60,13 +67,17 @@ impl Camera {
         }
     }
 
-    pub fn inspect(&mut self, action: u32, x: f32, y: f32) {
+    pub fn inspect(&mut self, action: u32, x: f32, y: f32, queen_room: bool) {
         match action {
             1 => {
                 self.yaw = (self.yaw + x).clamp(PI * 0.5 - 0.32, PI * 0.5 + 0.32);
                 self.pitch = (self.pitch + y).clamp(0.025, 0.43);
             }
-            2 => self.distance = (self.distance * x).clamp(2.8, 11.2),
+            // Allow a portrait camera to zoom back out to its initial framing.
+            2 => {
+                let limit = if queen_room { 14.2 } else { 11.2 };
+                self.distance = (self.distance * x).clamp(2.8, limit);
+            }
             _ => {
                 let speed = self.distance * 2. / 2.65;
                 self.center.0 = (self.center.0 - x * speed).clamp(-4.65, 4.65);
@@ -101,6 +112,7 @@ pub enum Shot {
     Ride { worker: u32, depart: u32 },
     Nest,
     Delivery,
+    Queen,
     Garden { from_surface: bool },
     Return,
     Launch,
@@ -178,7 +190,7 @@ impl Tour {
                 *camera = Camera::chamber(0, camera.aspect);
                 self.transition(Shot::Garden { from_surface: true }, *camera);
             }
-            Shot::Garden { .. } if self.elapsed >= GARDEN => {
+            Shot::Garden { .. } | Shot::Queen if self.elapsed >= GARDEN => {
                 let aspect = camera.aspect;
                 *camera = surface.take().unwrap_or_else(|| Camera::destination(0));
                 camera.aspect = aspect;
@@ -196,7 +208,8 @@ impl Tour {
             Shot::Garden { from_surface: true } => self.elapsed.min(GARDEN - self.elapsed),
             Shot::Garden {
                 from_surface: false,
-            } => GARDEN - self.elapsed,
+            }
+            | Shot::Queen => GARDEN - self.elapsed,
             Shot::Return => self.elapsed,
             _ => return 0,
         };
@@ -206,7 +219,11 @@ impl Tour {
     pub fn observe_launch(&mut self, last: Option<u32>, camera: Camera) {
         // An underground view never jumps to an outdoor event. Recheck
         // its age after the entrance has become visible again.
-        if matches!(self.shot, Shot::Garden { .. } | Shot::Delivery) || self.shade() > 0 {
+        if matches!(
+            self.shot,
+            Shot::Garden { .. } | Shot::Delivery | Shot::Queen
+        ) || self.shade() > 0
+        {
             return;
         }
         if let Some(start) = last
@@ -255,6 +272,13 @@ impl Tour {
                 camera.distance = from.distance + (to.distance - from.distance) * w;
                 camera.pitch = from.pitch + (0.18 - from.pitch) * w;
                 return;
+            }
+            Shot::Queen => {
+                let mut queen = Camera::chamber(4, camera.aspect);
+                queen.yaw -= 0.21;
+                queen.pitch = 0.125;
+                queen.distance *= 1. - 0.17 * ease((camera.aspect - 0.7) / 0.8);
+                (queen, 13.)
             }
             Shot::Return | Shot::Delivery => return,
             Shot::Launch => (

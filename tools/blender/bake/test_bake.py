@@ -55,6 +55,9 @@ class TestBake(unittest.TestCase):
                 "garden",
                 "cache",
                 "brood",
+                "queen",
+                "alcove",
+                "egg",
                 "banks",
                 "twig",
                 "leaf",
@@ -76,8 +79,12 @@ class TestBake(unittest.TestCase):
                 self.assertTrue(all(0 <= row[9] <= 1 for row in vertices))
                 classes = {max(0, row[10]) for row in vertices}
                 self.assertEqual(classes, {0, 1, 2} if name == "worker" else {0, 1})
-            elif name in ("chamber", "garden", "cache", "brood"):
-                marker = {"chamber": -101, "garden": -102, "cache": -103, "brood": -104}
+            elif name == "queen":
+                self.assertEqual(tags, set(range(-124, -119)))
+                self.assertEqual({row[10] for row in vertices}, {0, 1, 2})
+            elif name in ("chamber", "garden", "cache", "brood", "alcove", "egg"):
+                marker = {"chamber": -101, "garden": -102, "cache": -103,
+                          "brood": -104, "alcove": -101, "egg": -104}
                 self.assertEqual(tags, {marker[name]})
             elif name == "alate":
                 self.assertEqual(tags, {-6, -7})

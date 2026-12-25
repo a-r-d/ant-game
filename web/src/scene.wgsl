@@ -182,6 +182,28 @@ fn wing(v: Vertex) -> vec3f {
     return vec3f(xy, v.position.z);
 }
 
+// Match queenPose in scene.vert in the shadow and color passes.
+fn queenPose(v: Vertex, p: vec3f, point: f32) -> vec3f {
+    if (v.joint == -120.0) { return p; }
+    let t = camera[2].w + v.origin.w;
+    let gaster = v.joint == -121.0;
+    var moved = p;
+    if (v.joint <= -123.0) {
+        let side = select(1.0, -1.0, v.joint == -123.0);
+        let socket = vec3f(side * 0.113, 0.54, 1.042) * point;
+        let arm = p - socket;
+        let yaw = 0.115 * sin(2.7 * t + side) + 0.054 * sin(5.1 * t + 2.0 * side);
+        let lift = 0.075 * cos(3.4 * t - side);
+        let xz = arm.xz * cos(yaw) + vec2f(arm.z, -arm.x) * sin(yaw);
+        let yz = vec2f(arm.y, xz.y) * cos(lift) + vec2f(-xz.y, arm.y) * sin(lift);
+        moved = socket + vec3f(xz.x, yz);
+    }
+    let hinge = select(vec2f(0.46, 0.64), vec2f(0.54, -0.25), gaster) * point;
+    let pitch = select(0.046 * sin(1.7 * t) + 0.019 * cos(3.9 * t), 0.022 * sin(1.56 * t), gaster);
+    let d = moved.yz - hinge;
+    return vec3f(moved.x, hinge + d * cos(pitch) + vec2f(-d.y, d.x) * sin(pitch));
+}
+
 @vertex
 fn sunVertex(v: Vertex) -> @builtin(position) vec4f {
     var p = pinched(v);
@@ -191,6 +213,8 @@ fn sunVertex(v: Vertex) -> @builtin(position) vec4f {
             p = snip(v, p, 1.0);
         }
         p = pitchHead(v, (animated(v) * vec4f(p, 1.0)).xyz, 1.0);
+    } else if (v.joint <= -120.0) {
+        p = queenPose(v, p, 1.0);
     } else if (v.joint <= -13.0 && v.joint > -100.0) {
         p = canopy(v);
         let slope = canopyWind(p, v.uv.y);
@@ -229,6 +253,9 @@ fn sceneVertex(v: Vertex) -> Surface {
         }
         p = pitchHead(v, (skin * vec4f(p, 1.0)).xyz, 1.0);
         n = pitchHead(v, (skin * vec4f(n, 0.0)).xyz, 0.0);
+    } else if (v.joint <= -120.0) {
+        p = queenPose(v, p, 1.0);
+        n = queenPose(v, n, 0.0);
     } else if (v.joint <= -13.0 && v.joint > -100.0) {
         p = canopy(v);
         let slope = canopyWind(p, v.uv.y);
@@ -263,6 +290,9 @@ fn sceneVertex(v: Vertex) -> Surface {
     out.tint = v.color * v.right.w;
     out.uv = v.uv;
     out.material = i32(v.joint);
+    if (v.joint <= -120.0) {
+        out.material = select(0, 1, v.joint == -121.0);
+    }
     if (v.joint <= -13.0 && v.joint > -100.0) {
         out.material = -2;
     } else if (v.joint <= -8.0 && v.joint > -13.0) {
@@ -270,6 +300,9 @@ fn sceneVertex(v: Vertex) -> Surface {
         out.tint = vec3f(1.0);
     }
     out.rest = v.position;
+    if (v.joint <= -120.0) {
+        out.rest *= 0.62;
+    }
     // Cargo carries the source leaf position for continuous dew.
     if (v.joint == 27.0) {
         out.rest = v.color;

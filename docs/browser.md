@@ -32,6 +32,7 @@ The single HTML file embeds both Wasm modules, a dedicated worker, meshes, anima
 | Follow a particular worker | Click her body or leaf |
 | Watch a live pickup | K or **Watch the next cut** in the field guide |
 | Find a carrier and move in close | A or the follow button |
+| Go straight to the queen chamber | Q or **Queen** next to **Nursery** |
 | Enter the nest or return to the surface | N or the **Nest** / **Surface** button |
 | Release a worker or leave the cutaway | Escape |
 | Move, rotate, zoom | Drag, right-drag or Shift-drag, wheel or pinch |
@@ -56,6 +57,11 @@ On the surface, the bottom counter shows all loaded workers on that colony's sha
 | [Cuttings](https://a-r-d.github.io/ant-game/?view=cuttings) | The counter tracks all deliveries. The pile grows with the queue awaiting processing. A layer of trimmings remains after the first delivery. |
 | [Fungus garden](https://a-r-d.github.io/ant-game/?view=garden) | The comb expands with food reserves and persists through shortages. |
 | [Nursery](https://a-r-d.github.io/ant-game/?view=nursery) | The brood count controls the size of the cluster. An empty nursery has no eggs or larvae. |
+| [Queen chamber](https://a-r-d.github.io/ant-game/?view=queen) | With brood and a worker available indoors, a nurse carries an egg to the tunnel on the left. |
+
+Press **Q** to visit the queen at the current game time. Watch her antennae sweep past a worker, then zoom in on the wing scars behind her head. Press **V** to orbit for 15 seconds before returning to the surface. **Space** freezes both the camera move and the attendants.
+
+The [queen and her attendants](../crates/ant-client/src/retinue.rs) illustrate life beside the nursery. Up to five workers appear, limited by the number indoors. When the selected colony has no brood, both egg clusters disappear. [Open at 15:42](https://a-r-d.github.io/ant-game/?view=queen&start=942) and press **C** to see the difference between West and East. The transfer repeats without changing the brood count. The simulation has no queen coordinates or individual egg records.
 
 [Follow worker 30](https://a-r-d.github.io/ant-game/?view=carrier) from the creek at 17:46. At 18:00 she reaches the West entrance. The camera swings above the mound and follows her down the left gallery. Watch her angle the blade past the wall and lower it onto the cuttings pile. Follow mode stays there until you choose another view. Press **N** or **Esc** to get back outside.
 

@@ -33,6 +33,10 @@ Watch [worker 52 cut from the opposite edge](https://a-r-d.github.io/ant-game/?v
 
 [![Cuttings, a fungus garden and a nursery in the West nest in Firefox](assets/scene/nest.jpg)](https://a-r-d.github.io/ant-game/?view=nest)
 
+[Visit the queen](https://a-r-d.github.io/ant-game/?view=queen) beside the nursery. Watch the worker in front of her lift an egg, turn around the queen’s hind legs and carry it toward the passage on the left. Press **V** for a slow look around before the camera returns to the forest.
+
+[![The West queen and an egg carrier at the nursery passage in Firefox](assets/scene/queen.jpg)](https://a-r-d.github.io/ant-game/?view=queen)
+
 [Follow worker 30 home](https://a-r-d.github.io/ant-game/?view=carrier). At 18:00 on the game clock she disappears into the mound. The cutaway replays her delivery with the same worker and leaf. The colony counts the delivery at the entrance and tracks only totals indoors.
 
 [![A returning worker bringing her blade down the left gallery in Firefox](assets/scene/delivery.jpg)](https://a-r-d.github.io/ant-game/?tour)
@@ -61,6 +65,7 @@ Replay it and use **? → Foraging preference** to favor Cecropia before she ret
 | Look down from above / reset the view | **O** / **Home** |
 | Switch colonies / open the field guide | **C** / **?** |
 | Inspect trails / choose a race | **T** / **R** |
+| Go straight to the queen chamber | **Q** |
 | Enter the nest or return to the surface | **N** |
 | Visit the entrance, Guava, Cecropia or Vine | **0**, **1**, **2**, **3** |
 | Start or stop the camera tour / toggle sound | **V** / **M** |

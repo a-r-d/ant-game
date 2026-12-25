@@ -128,6 +128,7 @@ async function webgpu(canvas, meshes, poses, source) {
     const white = texture(null);
     const relief = texture(meshes.find(m => m.name === 'twig').relief);
     const chamber = meshes.findIndex(m => m.name === 'chamber');
+    const alcove = meshes.findIndex(m => m.name === 'alcove');
     const batches = meshes.map(mesh => ({
       vertices:upload(mesh.vertices, GPUBufferUsage.VERTEX),
       indices:upload(mesh.indices, GPUBufferUsage.INDEX),
@@ -183,7 +184,7 @@ async function webgpu(canvas, meshes, poses, source) {
         const n = counts[i];
         if (!n) continue;
         // The vault receives shadows but does not block the cutaway light.
-        if (shadows && i === chamber) { base += n; continue; }
+        if (shadows && (i === chamber || i === alcove)) { base += n; continue; }
         if (i === batches.length - 1) {
           if (shadows) break;
           pass.setPipeline(contact);

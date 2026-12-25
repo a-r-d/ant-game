@@ -150,7 +150,8 @@ impl Scene {
             self.fit_chamber = false;
             tour.compose(&mut self.camera, None);
         } else if self.fit_chamber {
-            self.camera = Camera::chamber(0, self.camera.aspect);
+            let bed = if self.queen_room { 4 } else { 0 };
+            self.camera = Camera::chamber(bed, self.camera.aspect);
         }
         let delivery = self.delivery.as_mut().map(|d| {
             if now > d.clock {
@@ -181,15 +182,19 @@ impl Scene {
         for batch in &mut self.batches {
             batch.clear();
         }
-        nest::draw(
-            &mut self.batches,
-            &self.input,
-            self.side,
-            now,
-            self.view,
-            delivery,
-            &self.grips[1],
-        );
+        if self.queen_room {
+            retinue::draw(&mut self.batches, &self.input, self.side, now);
+        } else {
+            nest::draw(
+                &mut self.batches,
+                &self.input,
+                self.side,
+                now,
+                self.view,
+                delivery,
+                &self.grips[1],
+            );
+        }
         // A negative aspect selects the underground lighting rig in
         // both shaders. Projection uses its magnitude as usual.
         self.view[1][3] *= -1.;

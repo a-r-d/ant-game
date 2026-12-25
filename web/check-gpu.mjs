@@ -4,7 +4,7 @@
 // Add --allow-write=frame.png before the script and frame.png after it to save a still.
 // A second positional argument selects the starting game second, default 1066.
 // To save the URL views and tour stills, pass --allow-write=shots and use the arguments
-// shots/run views. This creates run-{carrier,harvest,nest,fern,tour-carrier,tour-ramp,tour-drop,tour-garden}.png.
+// shots/run views. This creates run-{carrier,harvest,nest,queen,fern,tour-carrier,tour-ramp,tour-drop,tour-garden}.png.
 
 import { adapters } from './check-bundle.mjs';
 async function convert(bytes, input, output) {
@@ -84,6 +84,7 @@ const views = {
   carrier: {start:1066, action:6, worker:30, distance:4.9072},
   harvest: {start:1066, action:12, worker:54, distance:3.7},
   nest: {start:1100, action:13},
+  queen: {start:1100, action:13, arg:4},
   fern: {start:1066, action:11, arg:5},
 };
 function prepareView(scene, view, aspect) {
@@ -115,6 +116,9 @@ function prepareView(scene, view, aspect) {
   if (view === 'nest') {
     if (status[6]!==2 || camera[7]>=0 || counts[0] || !counts.slice(11,15).every(n=>n===1))
       throw Error('Expected the chamber, cuttings, garden and nursery');
+  } else if (view === 'queen') {
+    if (status[6]!==2 || camera[7]>=0 || counts[0] || counts[11] || counts[15]!==1 || counts[16]!==1 || !counts[17])
+      throw Error('Expected the queen, the adjoining chamber and eggs');
   } else if (view === 'fern') {
     if (status[0] || camera[7]<=0 || Math.abs(camera[15]-4.82)>0.001 || counts[1]!==1)
       throw Error('Expected the fern beside the crossing');

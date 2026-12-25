@@ -35,6 +35,27 @@ float footLift(int j){
     dy-=min(dy,0.)*.4*min(1.,1.+aUv.y);
     return dy*(1.-smoothstep(.021,.245,aPos.y));
 }
+// The queen rests on six planted feet. Her antennae pivot in head space,
+// then move with the neck. Normals rotate about the origin (point = 0).
+vec3 queenPose(vec3 p,float point){
+    if(joint==-120.)return p;
+    float t=camera[2].w+model[3].w;
+    bool gaster=joint==-121.;
+    if(joint<=-123.){
+        float side=joint==-123.?-1.:1.;
+        vec3 socket=vec3(side*.113,.54,1.042)*point;
+        vec3 arm=p-socket;
+        float yaw=.115*sin(2.7*t+side)+.054*sin(5.1*t+2.*side);
+        float lift=.075*cos(3.4*t-side);
+        arm.xz=arm.xz*cos(yaw)+vec2(arm.z,-arm.x)*sin(yaw);
+        arm.yz=arm.yz*cos(lift)+vec2(-arm.z,arm.y)*sin(lift);
+        p=socket+arm;
+    }
+    vec2 hinge=(gaster?vec2(.54,-.25):vec2(.46,.64))*point;
+    float pitch=gaster?.022*sin(1.56*t):.046*sin(1.7*t)+.019*cos(3.9*t);
+    vec2 d=p.yz-hinge;
+    return vec3(p.x,hinge+d*cos(pitch)+vec2(-d.y,d.x)*sin(pitch));
+}
 void main(){
     material=int(joint);
     rest=aPos;
@@ -106,6 +127,12 @@ void main(){
             position.yz=neck+pitch*(position.yz-neck);
             normal.yz=pitch*normal.yz;
         }
+    }else if(joint<=-120.){
+        position=queenPose(position,1.);
+        normal=queenPose(normal,0.);
+        // Give the larger plates wider furrows, visible at chamber distance.
+        rest=aPos*.62;
+        material=joint==-121.?1:0;
     }else if(joint<=-13.&&joint>-100.){
         // Tree leaves retract to their own petioles in staggered order.
         vec3 base=vec3(aUv.x,-joint-13.,aUv.y);

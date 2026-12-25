@@ -2,7 +2,7 @@ const $=id=>document.getElementById(id);
 const fail=e=>{ $('message').hidden=false; $('message').textContent=e.message||String(e);console.error(e.stack||e); };
 const decode=s=>Uint8Array.from(atob(s), c=>c.charCodeAt(0));
 const names=['twig','banks','leaf-low','worker','worker-low','cargo1','cargo2','cargo3','cargo4','leaf','alate',
-  'chamber','garden','cache','brood'];
+  'chamber','garden','cache','brood','queen','alcove','egg'];
 const paths=['Searching','Guava','Cecropia','Vine'];
 async function loadMeshes() {
   const bitmap = img => createImageBitmap(new Blob([decode(img)],{type:'image/png'}),{colorSpaceConversion:'none'});
@@ -71,7 +71,7 @@ async function boot(){
   }
   let side=0,speed=1,paused=false,frame=null,previous=0,elapsed=0,pending=true,rate=0,frames=0,stamp=0;
   let selected=0,dirty=true,touring=false,inside=false;
-  const beds=['nest','cuttings','garden','nursery'];
+  const beds=['nest','cuttings','garden','nursery','queen'];
   const bed=beds.indexOf(params.get('view'));
   const source=URL.createObjectURL(new Blob([workerSource],{type:'text/javascript'}));
   const worker=new Worker(source);URL.revokeObjectURL(source);
@@ -114,15 +114,16 @@ async function boot(){
   };
   worker.postMessage({wasm:wasm.buffer,version:api.version(),seed,start,fork,race:!!challenge},[wasm.buffer]);
   const passage=$('passage');
-  let shade=0;
+  let shade=0,queenRoom=false;
   function room(value,bed=-1){
+    queenRoom=value&&bed===4;
     if(value!==inside){
       inside=value;
       $('beds').hidden=!inside;
       $('nest').setAttribute('aria-pressed',String(inside));
       $('nest').querySelector('span').textContent=inside?'Surface':'Nest';
       $('nest').title=inside?'Return to the surface (N)':'Inside the nest (N)';
-      canvas.setAttribute('aria-label',inside?'Underground nest. Select cuttings, fungus garden or nursery to move closer.':
+      canvas.setAttribute('aria-label',inside?'Underground nest. Select cuttings, fungus garden, nursery or queen chamber.':
         'Live leafcutter ants crossing a fallen twig. Use the follow button to track a carrier.');
     }
     if(inside)for(const b of $('beds').children)b.setAttribute('aria-pressed',String(+b.dataset.bed===bed));
@@ -131,8 +132,8 @@ async function boot(){
     dirty=true;api.control(action,x,y);
     if(action===13)room(true,x);
     else if(inside && ![1,2,3,4,7,10].includes(action))room(false);
-    else if(inside && action===10 && x)room(true);
-    const location=inside?'Inside the nest':action===11?sites[x]:action===10&&x?'Camera tour':action===6?'On the trail':action===12?'Harvest':
+    else if(inside && action===10 && x && !queenRoom)room(true);
+    const location=queenRoom?'Queen chamber':inside?'Inside the nest':action===11?sites[x]:action===10&&x?'Camera tour':action===6?'On the trail':action===12?'Harvest':
       action===0||action===7||action===8?'Creek crossing':'Forest floor';
     set('place','BELIZE  /  '+location.toUpperCase());
   };
@@ -189,7 +190,12 @@ async function boot(){
       '\n'+frame[n+5]+' delivered   '+(frame[n+4]/300).toFixed(1)+' food   '+frame[n+6]+' flights';
   }
   const guide=$('guide');
-  const help=()=>guide.open?guide.close():guide.showModal();
+  const help=()=>{
+    if(guide.open)return guide.close();
+    $('crossingGuide').hidden=queenRoom;
+    $('queenGuide').hidden=!queenRoom;
+    guide.showModal();
+  };
   $('help').onclick=help;$('close').onclick=help;
   const forest=forestAudio(),sound=$('sound');
   sound.onclick=async()=>{
@@ -245,6 +251,7 @@ async function boot(){
     if(guide.open||$('raceMenu').open||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
     if(e.key==='Escape'&&!$('routes').hidden){book.open(false);return}
     if(/^[0-3]$/.test(e.key)){book.open(false);visit(+e.key);return}
+    if(e.key.toLowerCase()==='q'){book.open(false);control(13,4);return}
     const action={' ':'pause',home:'home',a:'follow',k:'harvest',n:'nest',c:'colony',o:'overhead',h:'hide',f:'screen','?':'help',v:'tour',r:'races',t:'trails',m:'sound'}[e.key.toLowerCase()];
     if(action){e.preventDefault();$(action).click()}
     if(e.key==='Escape')control(5);

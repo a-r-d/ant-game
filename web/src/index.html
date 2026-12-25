@@ -73,6 +73,7 @@
   <button data-bed="1">Cuttings<small id="arrivals"></small></button>
   <button data-bed="2">Fungus garden<small id="reserve"></small></button>
   <button data-bed="3">Nursery<small id="young"></small></button>
+  <button data-bed="4" title="Queen chamber (Q)">Queen<small>Chamber</small></button>
 </section>
 <footer class="hud">
   <section id="readout">
@@ -94,11 +95,17 @@
 </footer>
 <dialog id="guide">
   <button id="close" aria-label="Close">×</button><div class="label">FIELD GUIDE</div>
-  <h2>At the crossing</h2>
-  <p>Watch the loaded workers return to the nest. Scouts check three plants beyond the twig. The private shrub is on the nest bank, outside this view.</p>
+  <div id="crossingGuide">
+    <h2>At the crossing</h2>
+    <p>Watch the loaded workers return to the nest. Scouts check three plants beyond the twig. The private shrub is on the nest bank, outside this view.</p>
+  </div>
+  <div id="queenGuide" hidden>
+    <h2>Beside the nursery</h2>
+    <p>Watch for a nurse carrying an egg to the left tunnel. The clusters represent groups of eggs. Check Nursery for the live brood count. Press C to compare colonies.</p>
+  </div>
   <button class="textAction" id="harvest">Watch the next cut · K</button>
   <dl>
-    <dt>Nest cutaway · Surface</dt><dd>N · Esc</dd>
+    <dt>Nest cutaway · Queen · Surface</dt><dd>N · Q · Esc</dd>
     <dt>Follow a forager</dt><dd>Click an ant or leaf</dd>
     <dt>Pan · Orbit</dt><dd>Drag · Right-drag</dd>
     <dt>Zoom</dt><dd>Scroll or pinch</dd>
