@@ -1,6 +1,6 @@
 // Run node web/check-footing.mjs after python3 -B web/build.py.
-// Seed 2027, both colonies, first 30 minutes. Sample once per second,
-// 18 ms after each whole simulated second, over the middle 21 lengths of the twig.
+// Seed 2027, both colonies, first 30 minutes. Sample the middle 21 lengths
+// of the twig 18 ms after each whole second, then one 60 Hz frame later.
 // Reconstruct the full rig's stance claws on the CPU for both LODs. This
 // tests transforms and ground data, not the GPU implementation of skinning.
 import { adapters } from './check-bundle.mjs';
@@ -53,42 +53,78 @@ function bark() {
   };
 }
 
-// The two claw tips are the only tarsal vertices at ground level at rest.
+// The first vertex of the foot sweep sits at the ankle. The two claw
+// tips are the only tarsal vertices at ground level at rest.
 const toes = Array.from({length: 6}, (_, leg) => {
   const joint = 11 + 3 * leg;
   const tips = [];
+  let heel;
   for (let k = 0; k < info.worker.vertices * 12; k += 12) {
-    if (worker[k + 11] === joint && worker[k + 1] === 0) tips.push(k);
+    if (worker[k + 11] !== joint) continue;
+    heel ??= worker.slice(k, k + 3);
+    if (worker[k + 1] === 0) tips.push(k);
   }
+  assert(heel[1] > .02 && heel[1] < .025);
   assert.equal(tips.length, 2);
   const center = axis => (worker[tips[0] + axis] + worker[tips[1] + axis]) / 2;
-  return {joint, x: center(0), z: center(2)};
+  return {joint, heel, tip: [center(0), 0, center(2)]};
 });
 
-const ground = bark();
-const errors = [];
-function stance(m) {
+function stance(m, checkAnkles = false) {
   const phase = m[15], first = Math.floor(phase), fraction = phase - first;
   const next = (first >= 24 ? 24 : 0) + (first + 1) % 24;
+  const feet = [];
   for (let leg = 0; leg < 6; leg++) {
     const pair = leg >> 1, side = leg % 2;
     if ((phase + 12 * (pair + side)) % 24 >= 12) continue; // swing
-    const {joint, x, z} = toes[leg];
+    const {joint, heel, tip} = toes[leg];
     const pose = (frame, k) => poses[16 * (frame * 28 + joint) + k];
     const bone = k => pose(first, k) * (1 - fraction) + pose(next, k) * fraction;
-    const local = k => x * bone(k) + z * bone(k + 8) + bone(k + 12);
-    const world = k => local(0) * m[k] + local(1) * m[k + 4] + local(2) * m[k + 8] + m[k + 12];
+    function point([x, y, z], dy) {
+      const local = k => x * bone(k) + y * bone(k + 4) + z * bone(k + 8) + bone(k + 12);
+      const a = local(0), b = local(1), c = local(2);
+      const world = k => a * m[k] + b * m[k + 4] + c * m[k + 8] + m[k + 12];
+      return {x:world(0), y:world(1) + dy, z:world(2)};
+    }
     const byte = (m[4 * side + 7] >> (8 * pair)) & 255;
     const correction = m[7] > 1 ? (byte - 128) / 1024 : 0;
-    errors.push(Math.abs(world(1) + correction - ground(world(0), world(2))));
+    feet.push(point(tip, correction));
+    if (checkAnkles) {
+      // Mirror footLift at the ankle end of the shaft, including the
+      // small part of the fade toward the knee above y = .021.
+      const t = Math.max(0, (heel[1] - .021) / (.245 - .021));
+      const dy = correction - .4 * Math.min(0, correction);
+      const p = point(heel, dy * (1 - t * t * (3 - 2 * t)));
+      if (p.y < ground(p.x, p.z)) buried++;
+    }
   }
+  return feet;
 }
 
 const sim = load('worker'), client = load('client');
 const poses = adapters(bundle).loadRig(client);
 assert.equal(bytes('lanes.bin').length, client.lane_words() * 4);
 
-let samples = 0, closePairs = 0;
+const ground = bark();
+const errors = [], loaded = [], empty = [];
+const frame = 1 / 60;
+let samples = 0, closePairs = 0, buried = 0;
+
+function crossing(fraction) {
+  const ptr = client.render(fraction, frame, 1.6);
+  const [twig, banks, leaves, near, far] = new Uint32Array(client.memory.buffer, client.counts(), 5);
+  const trail = new Map();
+  for (let i = 0; i < near + far; i++) {
+    const m = new Float32Array(client.memory.buffer, ptr + 64 * (twig + banks + leaves + i), 16);
+    if (Math.abs(m[14]) > 10.5) continue;
+    // The next render reuses instance memory and can change the batch
+    // ordering. The tone seeded by worker ID is unique in this fixture.
+    assert(!trail.has(m[3]), 'Ambiguous worker tone on the crossing');
+    trail.set(m[3], m.slice());
+  }
+  return trail;
+}
+
 for (const side of [0, 1]) {
   assert.equal(sim.begin(2027, 0), client.version());
   client.control(7, side, 0);
@@ -98,29 +134,45 @@ for (const side of [0, 1]) {
     const n = sim.advance(1), input = client.input();
     new Uint32Array(client.memory.buffer, input, n).set(new Uint32Array(sim.memory.buffer, sim.buffer(), n));
     assert(client.accept(n));
-    const ptr = client.render(0.018, 0.016, 1.6);
-    const [twig, banks, leaves, near, far] = new Uint32Array(client.memory.buffer, client.counts(), 5);
-    const trail = [];
-    for (let i = 0; i < near + far; i++) {
-      const m = new Float32Array(client.memory.buffer, ptr + 64 * (twig + banks + leaves + i), 16);
-      if (Math.abs(m[14]) > 10.5) continue;
+    const trail = crossing(.018), next = crossing(.018 + frame);
+    for (const [tone, m] of trail) {
       // Center proximity is a crowding indicator, not a mesh intersection test.
-      for (const p of trail) {
+      for (const p of trail.values()) {
+        if (p[3] <= tone) continue;
         if (Math.abs(m[12] - p[12]) < 0.26 && Math.abs(m[14] - p[14]) < 0.86) closePairs++;
       }
-      trail.push(m);
       samples++;
-      stance(m);
+      const feet = stance(m, true);
+      for (const {x, y, z} of feet) errors.push(Math.abs(y - ground(x, z)));
+      // Compare each claw with itself during the same 12-key support
+      // interval. Discard lift-off, touchdown and phase wrap.
+      const later = next.get(tone);
+      if (!later || later[15] < m[15] || Math.floor(later[15] / 12) !== Math.floor(m[15] / 12)) continue;
+      const after = stance(later);
+      const slip = m[15] >= 24 ? loaded : empty;
+      for (const [i, foot] of feet.entries()) {
+        slip.push(Math.hypot(foot.x - after[i].x, foot.z - after[i].z));
+      }
     }
   }
 }
 
-errors.sort((a, b) => a - b);
-const quantile = q => errors[Math.floor(errors.length * q)];
+function check(label, values, p95, p99) {
+  values.sort((a, b) => a - b);
+  const quantile = q => values[Math.floor(values.length * q)];
+  console.log(label, 'in body lengths · median', quantile(.5).toFixed(5),
+    'p95', quantile(.95).toFixed(5), 'p99', quantile(.99).toFixed(5));
+  assert(quantile(.95) < p95 && quantile(.99) < p99, 'Excessive ' + label.toLowerCase());
+}
+
 assert(samples > 5000, 'Insufficient traffic on the crossing');
 assert.equal(errors.length, 3 * samples);
+assert(loaded.length > 10000 && empty.length > 10000, 'Too few consecutive stance samples');
 console.log(samples, 'worker samples,', closePairs, 'close pairs,', errors.length, 'planted feet');
-console.log('Vertical error in body lengths · median', quantile(.5).toFixed(4),
-  'p95', quantile(.95).toFixed(4), 'p99', quantile(.99).toFixed(4));
-assert(quantile(.95) < .025 && quantile(.99) < .06, 'Excessive foot drift above or below the bark');
+console.log(buried, 'ankle samples below the bark');
+assert(buried < errors.length * .09, 'Frequent ankle clipping on the twig');
+check('Vertical error', errors, .013, .028);
+console.log(loaded.length, 'loaded and', empty.length, 'empty stance samples at 60 Hz');
+check('Loaded stance slip per frame', loaded, .004, .012);
+check('Empty stance slip per frame', empty, .006, .013);
 assert(closePairs < samples / 100, 'Frequent crowding on the twig');

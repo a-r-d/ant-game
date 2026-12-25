@@ -170,6 +170,31 @@ def bake_poses(glb):
     return poses
 
 
+def foot_weights(glb, arrays):
+    """Project each tarsus onto its ankle-to-claw axis in the rest pose."""
+    pivots = world_matrices(glb.doc)
+    joints = glb.doc["skins"][0]["joints"]
+    feet = {i: [] for i, node in enumerate(joints)
+            if glb.doc["nodes"][node]["name"].startswith("Tarsus.")}
+    points = arrays["POSITION"]
+    for i, (joint, *_) in enumerate(arrays["JOINTS_0"]):
+        if joint in feet:
+            feet[joint].append(i)
+    weights = {}
+    for joint, indices in feet.items():
+        tips = [points[i] for i in indices if points[i][1] == 0]
+        if len(tips) != 2:
+            raise ValueError("Expected two grounded claws per foot")
+        x, _, z = pivots[joints[joint]][12:15]
+        dx = (tips[0][0] + tips[1][0]) * 0.5 - x
+        dz = (tips[0][2] + tips[1][2]) * 0.5 - z
+        for i in indices:
+            a, _, b = points[i]
+            t = ((a - x) * dx + (b - z) * dz) / (dx * dx + dz * dz)
+            weights[i] = 1.0 if points[i][1] == 0 else min(1.0, max(0.0, t))
+    return weights
+
+
 def append_vertices(vertices, glb, attrs, matrix, tag):
     arrays = {name: glb.read(index) for name, index in attrs.items()}
     count = len(arrays["POSITION"])
@@ -177,6 +202,7 @@ def append_vertices(vertices, glb, attrs, matrix, tag):
         raise ValueError("Mismatched vertex counts")
     if "WEIGHTS_0" in arrays and any(w != (1, 0, 0, 0) for w in arrays["WEIGHTS_0"]):
         raise ValueError("Browser rig expects one joint per vertex")
+    feet = foot_weights(glb, arrays) if "JOINTS_0" in arrays else {}
     for i, (p, n) in enumerate(zip(arrays["POSITION"], arrays["NORMAL"])):
         if matrix != UNIT:
             p = transform(matrix, p, 1)
@@ -186,6 +212,8 @@ def append_vertices(vertices, glb, attrs, matrix, tag):
         joint = arrays["JOINTS_0"][i][0] if "JOINTS_0" in arrays else tag
         if "JOINTS_0" in arrays and uv[1] == 0:
             color = shade_cuticle(p, n, color)
+        if i in feet:
+            uv = (uv[0], -feet[i])
         vertices.extend(VERTEX.pack(*p, *n, *color, *uv, joint))
     return count
 

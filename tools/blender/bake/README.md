@@ -21,7 +21,9 @@ Output goes to `web/dist/art/`. Regenerate it after changing the [worker](../../
 | 36 | Texture UV in glTF orientation, or worker surface data |
 | 44 | Joint or material marker |
 
-Markers 0 through 26 select a worker joint. The worker uses its two UV components for groove weight and surface class (0 for cuticle, 1 for eyes, 2 for hairs). On hairs, U measures distance from root to tip for backlighting. Only the detailed worker has hairs. [Cuticle shading](cuticle.py) adds soft occlusion at the sockets, mandibles and joints before both meshes are built. Cargo uses joint 27.
+Markers 0 through 26 select a worker joint. The worker uses its two UV components for groove weight and surface class (nonpositive for cuticle, 1 for eyes, 2 for hairs). On hairs, U measures distance from root to tip for backlighting. Only the detailed worker has hairs. [Cuticle shading](cuticle.py) adds soft occlusion at the sockets, mandibles and joints before both meshes are built. Cargo uses joint 27.
+
+On each foot, V runs from 0 at the ankle to −1 at the claw tips. The baker projects vertices along the foot in the rest pose before reducing the mesh. On a downhill reach, the ankle takes 60% of the downward correction and the tips take all of it. Both the shadow and color passes read these weights.
 
 The first seven negative markers identify background foliage (-1), vertex-colored scenery (-2), water (-3), transparent quads (-4), textured bark (-5), wing membranes (-6) and the flying body (-7). The browser creates one quad for contact shadows and drifting pollen. A negative tint on a quad encodes pollen opacity. Diffuse PNGs use sRGB. Sample `bark-normal.png` as linear data. The shaders use its relief at three scales on the log and again beneath the moving water. Narrow streaks follow the grain of the wood. Exposed ridges stay matte while water glints in the furrows and on individual droplets.
 

@@ -29,7 +29,11 @@ float footLift(int j){
     int leg=(j-9)/3;
     int packedHeights=int(leg%2==0?model[1].w:model[2].w);
     int q=(packedHeights>>(8*(leg/2)))&255;
-    return (float(q)-128.)/1024.*(1.-smoothstep(.021,.245,aPos.y));
+    // When reaching downhill the ankle drops less than the claws.
+    // The baked V coordinate runs from 0 at the ankle to -1 at the tips.
+    float dy=(float(q)-128.)/1024.;
+    dy-=min(dy,0.)*.4*min(1.,1.+aUv.y);
+    return dy*(1.-smoothstep(.021,.245,aPos.y));
 }
 void main(){
     material=int(joint);

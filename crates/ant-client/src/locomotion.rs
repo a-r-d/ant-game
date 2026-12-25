@@ -82,13 +82,13 @@ pub(super) fn weave(walkers: &mut [Walker], lanes: &[f32]) {
                 // Empty workers make a little more room for a laden return.
                 let yield_to = across * if other.loaded { 0.069 } else { 0.024 };
                 outside = outside.max(yield_to * ease(1. - gap * 0.5));
-                yaw += yield_to * dz * (2. - gap);
+                yaw += 0.28 * yield_to * dz * (2. - gap);
             } else {
                 let dodge = across * 0.34 * ease((1.48 - gap) / 0.91);
                 // A faster scout slips inside. Turn both bodies slightly as
                 // she approaches, then unwind the turn when she's past.
                 if w.scout != other.scout {
-                    yaw -= across * 0.22 * dz * ease((1.8 - gap) / 0.95);
+                    yaw -= across * 0.11 * dz * ease((2. - gap) / 1.43);
                 }
                 if rank(w) < rank(other) {
                     outside = outside.max(dodge);
@@ -104,6 +104,21 @@ pub(super) fn weave(walkers: &mut [Walker], lanes: &[f32]) {
             let x = w.pos.0 + shift * w.until_cut.signum();
             (w.pos, w.up) = surface(lanes, x, w.pos.2, w.size);
             w.forward.0 += yaw;
+            // Sight along the span of the feet. A short, bumpy tangent
+            // otherwise sweeps the planted tripod sideways as the ant turns.
+            let bark = ease(11.5 - w.pos.2.abs());
+            if bark > 0. {
+                let lane = usize::from(w.until_cut > 0.);
+                let across =
+                    path(lanes, lane, w.pos.2 + 0.6).0 - path(lanes, lane, w.pos.2 - 0.6).0;
+                let axis = V((across / 1.2) * w.forward.2 + yaw, 0., w.forward.2);
+                // Keep a loaded thorax closer to upright. Fit the pitch to
+                // the support plane without changing the heading in XZ.
+                w.up =
+                    w.up.lerp(Y, bark * if w.loaded { 0.18 } else { 0.05 })
+                        .unit();
+                w.forward = w.forward.lerp(axis - Y * (axis.dot(w.up) / w.up.1), bark);
+            }
             w.forward = w.forward.unit();
         }
     }
@@ -132,15 +147,30 @@ pub(super) fn plant_feet(mut m: Matrix, w: &Walker, lanes: &[f32]) -> Matrix {
     let f = (w.phase / 24.).fract();
     let stride = if w.loaded { 0.165 } else { 0.22 };
     let step = [travel(f) * stride, travel((f + 0.5).fract()) * stride];
-    // One byte per leg, three legs per side. Every 24-bit integer fits
-    // exactly in f32. Only worker instances use these two spare components.
-    for side in 0..2 {
-        let mut packed = 0u32;
+    let mut offsets = [[0.; 3]; 2];
+    // Let the legs absorb small changes before moving the body.
+    let mut high = 0.06 * w.size;
+    let mut low = -high;
+    for (side, legs) in offsets.iter_mut().enumerate() {
         for (pair, (width, reach)) in TOES.into_iter().enumerate() {
             let dx = if side == 0 { -width } else { width };
             let toe = w.pos + x * dx + z * (reach + step[(pair + side) % 2]);
             let dy = height(lanes, toe.0, toe.2) - toe.1;
-            let byte = (128. + 1024. * dy).round().clamp(1., 255.) as u32;
+            high = high.max(dy);
+            low = low.min(dy);
+            legs[pair] = dy;
+        }
+    }
+    // Crouch to reach across hollows, rise to clear a ridge. Apply the
+    // shift to the whole rig so the jaws, grip and fragment move together.
+    let settle = (0.5 * (low + high)).clamp(-0.042 * w.size, 0.035 * w.size);
+    m[3][1] += settle;
+    // One byte per leg, three legs per side. Every 24-bit integer fits
+    // exactly in f32. Only worker instances use these two spare components.
+    for (side, legs) in offsets.into_iter().enumerate() {
+        let mut packed = 0u32;
+        for (pair, dy) in legs.into_iter().enumerate() {
+            let byte = (128. + 1024. * (dy - settle)).round().clamp(1., 255.) as u32;
             packed |= byte << (8 * pair);
         }
         m[1 + side][3] = packed as f32;
@@ -189,6 +219,27 @@ mod tests {
         weave(&mut at_plant, &lanes);
         assert_eq!(at_plant[0].pos.0, a.pos.0);
         assert_eq!(at_plant[1].pos.0, b.pos.0);
+    }
+
+    #[test]
+    fn crouching_keeps_the_downhill_claws_in_reach() {
+        let mut lanes = [0.; WORDS];
+        for row in lanes[FIELD..].as_chunks_mut::<WIDTH>().0 {
+            row[19..].fill(-0.16);
+        }
+        let mut w = walker(&lanes, &[0, 2, 2, 0, 0, 62], 48.);
+        w.pos = V::default();
+        w.size = 1.;
+        w.phase = 30.;
+        let m = model(w.pos, Z, Y, V(1., 1., 1.), w.phase, 1.);
+        let planted = plant_feet(m, &w, &lanes);
+        assert!(planted[3][1] < -0.035);
+        // Left front and right middle feet belong to the same tripod.
+        for (side, pair, y) in [(0, 0, 0.), (1, 1, -0.16)] {
+            let byte = (planted[1 + side][3] as u32 >> (8 * pair)) & 255;
+            let toe = planted[3][1] + (byte as f32 - 128.) / 1024.;
+            assert!((toe - y).abs() < 0.0005);
+        }
     }
 
     #[test]

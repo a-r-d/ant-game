@@ -121,7 +121,11 @@ fn footLift(v: Vertex) -> f32 {
     let leg = j / 3u;
     let packedHeights = u32(select(v.up.w, v.forward.w, leg % 2u == 1u));
     let q = (packedHeights >> (8u * (leg / 2u))) & 255u;
-    return (f32(q) - 128.0) / 1024.0 * (1.0 - smoothstep(0.021, 0.245, v.position.y));
+    // Bend the foot on a downhill reach. V runs from 0 at the ankle
+    // to -1 at the tips, which still get the full height correction.
+    let dy = (f32(q) - 128.0) / 1024.0;
+    let drop = dy - min(dy, 0.0) * 0.4 * min(1.0, 1.0 + v.uv.y);
+    return drop * (1.0 - smoothstep(0.021, 0.245, v.position.y));
 }
 
 fn sunPlane(p: vec3f) -> vec2f {

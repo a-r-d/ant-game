@@ -14,8 +14,8 @@ fn center(lanes: &[f32], z: f32) -> f32 {
     // Detour around the two lichen clusters on the loaded shoulder.
     let near = 1. - smooth(((z + 6.5).abs() - 1.1) / 2.4);
     let far = 1. - smooth(((z - 7.).abs() - 0.5) / 1.6);
-    let (left, _) = path(lanes, 0, z);
-    let (right, _) = path(lanes, 1, z);
+    let left = path(lanes, 0, z);
+    let right = path(lanes, 1, z);
     (left.0 + right.0) * 0.5 + 0.47 * near + 0.14 * far
 }
 

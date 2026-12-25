@@ -74,7 +74,7 @@ class TestBake(unittest.TestCase):
                 self.assertEqual(tags, set(range(27)))
                 self.assertTrue(all(0 <= x <= 1 for row in vertices for x in row[6:9]))
                 self.assertTrue(all(0 <= row[9] <= 1 for row in vertices))
-                classes = {row[10] for row in vertices}
+                classes = {max(0, row[10]) for row in vertices}
                 self.assertEqual(classes, {0, 1, 2} if name == "worker" else {0, 1})
             elif name in ("chamber", "garden", "cache", "brood"):
                 marker = {"chamber": -101, "garden": -102, "cache": -103, "brood": -104}
@@ -105,6 +105,18 @@ class TestBake(unittest.TestCase):
                 self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
                 self.assertEqual(tags, {"twig": {-2, -5}, "leaf": {-8, -9, -10, -11, -12}}.get(name, {27}))
 
+    def test_ankles_flex_and_claws_take_the_full_step_on_both_meshes(self):
+        feet = set(range(11, 27, 3))
+        for name in ("worker", "worker-low"):
+            vertices = self.mesh(name)
+            self.assertEqual({v[11] for v in vertices if v[10] < 0}, feet)
+            for joint in feet:
+                pads = [v for v in vertices if v[11] == joint]
+                self.assertEqual({v[10] for v in pads if v[1] == 0}, {-1})
+                self.assertTrue(all(-1 <= v[10] <= 0 for v in pads))
+                self.assertTrue(any(-0.9 < v[10] < -0.1 for v in pads))
+                self.assertTrue(any(v[10] > -0.05 for v in pads))
+
     def test_setae_cover_plates_and_all_six_legs_only_at_high_detail(self):
         # The shader uses U for distance along the shaft and V=2 for hair.
         hairs = [v for v in self.mesh("worker") if v[10] == 2]
@@ -128,7 +140,7 @@ class TestBake(unittest.TestCase):
         shadowed = set()
         for row, color in zip(vertices, colors):
             baked = row[6:9]
-            if row[10] != 0:  # Eyes and setae have separate material responses.
+            if row[10] > 0:  # Eyes and setae have separate material responses.
                 self.assertLess(math.dist(baked, color[:3]), 1e-6)
                 continue
             for actual, original in zip(baked, color):

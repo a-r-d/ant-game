@@ -17,6 +17,8 @@ The idea came from stopping to watch a line of leafcutters in Belize. From a few
 
 Leafcutters is an open-source strategy game you can leave running like a screensaver. Two colonies forage, tend fungus gardens and raise brood. [Follow a carrier](https://a-r-d.github.io/ant-game/?view=carrier) over the creek or [take the camera tour](https://a-r-d.github.io/ant-game/?tour). Watch a leaf disappear down the entrance, then go underground to see where the cuttings end up. Press **M** for creek and leaf sounds.
 
+On the crossing, zoom in until you can see the claws. Watch the downhill feet reach into a furrow while the worker tips her leaf back uphill. Press **Space** to freeze a step.
+
 ## From leaf to trail
 
 [Meet worker 54 at Vine](https://a-r-d.github.io/ant-game/?view=harvest). Watch her antennae sweep aside as she braces against the leaf. Two quick bites, then her hooked jaws close over a strip of leaf. Follow a droplet as she levers the piece upright and turns for home. Pause with **Space** and zoom in to see the [folded edge, fine hairs and ridges on her head](assets/scene/mandibles.jpg).

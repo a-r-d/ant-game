@@ -46,14 +46,23 @@ struct Walker {
     tone: f32,
 }
 
-fn fragment(mut worker: Matrix, w: &Walker, now: f32) -> Matrix {
+fn fragment(mut worker: Matrix, w: &Walker, now: f32, live: bool) -> Matrix {
     // The grip is at the fragment's local origin. Each cut balances at a
     // different angle. A small, delayed sway follows the worker's stride.
     let seed = w.id.wrapping_mul(23).wrapping_add(w.depart);
     let bias = (noise(seed) - 0.5) * 0.43;
     let gust = 0.042 * (now * 1.67 + w.pos.2 * 0.6).sin();
     let gait = 0.018 * (w.phase * PI / 12. - 0.64).sin();
-    (worker[1][3], worker[2][3]) = (bias + gust + gait).sin_cos();
+    // Roll the fragment uphill around the bite, leaving some of the
+    // body's tilt in the load. Stay inside the tested jaw contact arc.
+    let bank = if live {
+        locomotion::ease(11.5 - w.pos.2.abs()) * worker[0][1] / w.size
+    } else {
+        0.
+    };
+    // Reserve the final 0.060 radians for gait and wind even on a steep bank.
+    let angle = (bias - 0.48 * bank).clamp(-0.215, 0.215) + gust + gait;
+    (worker[1][3], worker[2][3]) = angle.sin_cos();
     worker
 }
 
@@ -107,21 +116,18 @@ impl Default for Scene {
     }
 }
 
-fn path(lanes: &[f32], lane: usize, z: f32) -> (V, V) {
+fn path(lanes: &[f32], lane: usize, z: f32) -> V {
     let i0 = lane * SAMPLES * 6;
     let u = ((z + 11.5) * 8.).clamp(0., 184.);
     let i = (u as usize).min(SAMPLES - 2);
     let i1 = i0 + 6 * i;
-    let sample = |k| V::from(&lanes[i1 + k..]).lerp(V::from(&lanes[i1 + k + 6..]), u - i as f32);
-    let mut p = sample(0);
-    let mut n = sample(3).unit();
+    let mut p = V::from(&lanes[i1..]).lerp(V::from(&lanes[i1 + 6..]), u - i as f32);
     if z.abs() > 11.5 {
         let f = ((z.abs() - 11.5) / 1.5).min(1.);
         p = p.lerp(V(if lane == 0 { -0.62 } else { 0.62 }, 0., z), f);
         p.2 = z;
-        n = n.lerp(Y, f).unit();
     }
-    (p, n)
+    p
 }
 
 // Both banks use the same local coordinates. All three shared routes
@@ -149,9 +155,9 @@ fn walker(lanes: &[f32], r: &[u32], now: f32) -> Walker {
     let pace = 0.067 * (dist * 1.53 + rhythm).sin() + 0.028 * (dist * 3.1 - rhythm).sin();
     let dist = dist + pace * locomotion::ease((dist.min(length - dist) - 1.5) * 0.6);
     let z = dist - 15.4;
-    let (mut pos, _) = path(lanes, lane, z);
+    let mut pos = path(lanes, lane, z);
     let mut up = Y;
-    let tangent = path(lanes, lane, z + 0.22).0 - path(lanes, lane, z - 0.22).0;
+    let tangent = path(lanes, lane, z + 0.22) - path(lanes, lane, z - 0.22);
     let mut forward = tangent.unit() * (if homeward { -1. } else { 1. });
     // Bend beyond the trunk and round the plant in a half circle.
     // At pickup the two lanes meet with the same heading.
@@ -544,7 +550,7 @@ impl Scene {
             };
             self.batches[if low { LOW } else { WORKER }].push(worker);
             if w.loaded {
-                let load = fragment(worker, w, now);
+                let load = fragment(worker, w, now, live);
                 self.batches[CARGO + section].push(if live {
                     harvest::lift(w, cut, load, &self.grips[1], worker[2][3])
                 } else {
@@ -759,6 +765,26 @@ mod tests {
         }
         s
     }
+    #[test]
+    fn load_rolls_uphill_about_the_same_bite_without_losing_its_sway() {
+        let s = crossing();
+        let mut w = walker(&s.lanes, &[0, 51, 1, 0, 0, 46], 35.);
+        w.pos = V(0., 0.2, 0.);
+        let scale = V(w.size, w.size, w.size);
+        for slope in [-0.65, 0.65] {
+            let worker = model(w.pos, Z, V(slope, 1., 0.).unit(), scale, w.phase, w.tone);
+            let level = fragment(worker, &w, 35., false);
+            let load = fragment(worker, &w, 35., true);
+            assert!((load[1][3] - level[1][3]) * worker[0][1] < 0.);
+            assert_ne!(load[1][3], fragment(worker, &w, 35.2, true)[1][3]);
+            assert!(load[1][3].abs() <= 0.275_f32.sin());
+            assert_eq!(load[3], worker[3]);
+            for i in 0..3 {
+                assert_eq!(load[i][..3], worker[i][..3]);
+            }
+        }
+    }
+
     #[test]
     fn pending_frame_after_nine_hours_does_not_anticipate_a_cut() {
         let mut s = crossing();
