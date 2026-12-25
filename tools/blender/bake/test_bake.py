@@ -1,0 +1,145 @@
+"""Exercise the actual GLB packer without a graphics context or Blender install."""
+
+import json
+import math
+from pathlib import Path
+import struct
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+import bake
+
+# The source asset validator reconstructs the same animation using quaternions.
+sys.path.insert(0, str(bake.ROOT / "tools" / "blender" / "worker"))
+import validate as reference
+from mesh import X, Y, Z
+
+
+class TestBake(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        temp = TemporaryDirectory()
+        cls.addClassCleanup(temp.cleanup)
+        cls.out = Path(temp.name)
+        bake.bake(cls.out)
+        cls.index = json.loads((cls.out / "index.json").read_text())
+
+    def mesh(self, name):
+        counts = self.index[name]
+        data = (self.out / f"{name}.bin").read_bytes()
+        split = 48 * counts["vertices"]
+        vertices = list(struct.iter_unpack("<12f", data[:split]))
+        indices = struct.unpack(f'<{counts["indices"]}I', data[split:])
+        self.assertEqual(len(vertices), counts["vertices"])
+        self.assertEqual(len(indices) % 3, 0)
+        self.assertLess(max(indices), len(vertices))
+        if name in ("worker-low", "leaf-low", "banks"):
+            # Sparse resampling must neither duplicate a point on a triangle
+            # nor reverse its winding relative to the original normals.
+            for triangle in struct.iter_unpack("<3I", data[split:]):
+                a, b, c = [vertices[i] for i in triangle]
+                n = reference.cross(reference.sub(b[:3], a[:3]), reference.sub(c[:3], a[:3]))
+                expected = reference.add(reference.add(a[3:6], b[3:6]), c[3:6])
+                self.assertGreater(reference.dot(n, expected), 0, (name, triangle))
+        return vertices
+
+    def test_gpu_contract(self):
+        self.assertEqual(
+            set(self.index),
+            {
+                "worker",
+                "worker-low",
+                "banks",
+                "twig",
+                "leaf",
+                "leaf-low",
+                "cargo1",
+                "cargo2",
+                "cargo3",
+                "cargo4",
+            },
+        )
+        for name in self.index:
+            vertices = self.mesh(name)
+            self.assertTrue(all(math.isfinite(x) for row in vertices for x in row))
+            self.assertTrue(all(abs(math.hypot(*v[3:6]) - 1) < 1e-5 for v in vertices))
+            tags = {row[-1] for row in vertices}
+            if name.startswith("worker"):
+                self.assertEqual(tags, set(range(27)))
+                self.assertTrue(all(0 <= x <= 1 for row in vertices for x in row[6:9]))
+            elif name == "banks":
+                self.assertEqual(tags, {-2, -3})
+                self.assertLess(self.index[name]["indices"] // 3, 22000)
+            elif name == "leaf-low":
+                self.assertEqual(tags, {-1})
+                self.assertTrue(set(vertices) <= set(self.mesh("leaf")))
+                self.assertLess(self.index[name]["indices"] // 3, 300)
+            else:
+                png = (self.out / f"{name}.png").read_bytes()
+                self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
+                self.assertEqual(tags, {"twig": {-2, -1}, "leaf": {-1}}.get(name, {27}))
+
+    def test_cut_fragments_are_back_in_the_flattened_leaf(self):
+        leaf = self.mesh("leaf")
+        # A cut shares 21 samples of its outline with the permanent blade.
+        source = bake.Glb(bake.ROOT / "assets" / "foliage" / "leaf.glb")
+        blade = source.doc["meshes"][0]["primitives"][0]["attributes"]["POSITION"]
+        at = source.doc["accessors"][blade]["count"]
+        spine = leaf[:at]
+        for i in range(1, 5):
+            cut = self.mesh(f"cargo{i}")
+            seam = sum(
+                any(math.dist(p[:3], q[:3]) < 1e-5 for q in spine)
+                for p in leaf[at : at + len(cut)]
+            )
+            self.assertEqual(seam, 21)
+            at += len(cut)
+
+    def test_crowd_worker_and_path(self):
+        worker = set(self.mesh("worker"))
+        low = self.mesh("worker-low")
+        self.assertTrue(set(low) <= worker)
+        self.assertEqual(min(v[1] for v in low), 0)
+        self.assertLess(
+            self.index["worker-low"]["indices"], self.index["worker"]["indices"] // 10
+        )
+        for x, y, z, *_, tag in self.mesh("banks"):
+            if tag == -3:
+                self.assertAlmostEqual(y, -2.95, places=5)
+            elif abs(x) <= 2 and abs(z) >= 11.5:
+                self.assertAlmostEqual(y, min(0, 0.1 * (abs(z) - 13)), places=5)
+
+    def test_skin_and_grip_matrices_match_worker_pose(self):
+        doc, read = reference.unpack(reference.PATH)
+        nodes = doc["nodes"]
+        (skin,) = doc["skins"]
+        inverse = read(skin["inverseBindMatrices"])
+        grip = next(i for i, n in enumerate(nodes) if n["name"] == "LeafGrip")
+        poses = (self.out / "poses.bin").read_bytes()
+        self.assertEqual(len(poses), 48 * 28 * 64)
+        for clip_no, clip in enumerate(doc["animations"][1:]):
+            tracks = {}
+            for c in clip["channels"]:
+                target = c["target"]
+                output = clip["samplers"][c["sampler"]]["output"]
+                tracks[target["node"], target["path"]] = read(output)
+            for frame in range(24):
+                pose = reference.pose(nodes, tracks, frame)
+                for j, node in enumerate([*skin["joints"], grip]):
+                    p, q = pose[node]
+                    if node != grip:
+                        p = reference.add(p, reference.rotate(q, inverse[j][12:15]))
+                    expected = (
+                        *reference.rotate(q, X),
+                        0,
+                        *reference.rotate(q, Y),
+                        0,
+                        *reference.rotate(q, Z),
+                        0,
+                        *p,
+                        1,
+                    )
+                    offset = ((clip_no * 24 + frame) * 28 + j) * 64
+                    actual = struct.unpack_from("<16f", poses, offset)
+                    self.assertLess(math.dist(actual, expected), 1e-6)

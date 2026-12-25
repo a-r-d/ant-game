@@ -1,0 +1,153 @@
+//! Types shared by the portable simulation, native recorder and future client.
+//! These are logical types, not a raw-memory wire format.
+use core::fmt;
+
+pub const HZ: u64 = 20;
+pub type Seconds = u64;
+
+/// Local to a nest. Never reused within one run, even after a death.
+pub type AntId = u64;
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Side {
+    West,
+    East,
+}
+impl Side {
+    pub const ALL: [Self; 2] = [Self::West, Self::East];
+    pub const fn index(self) -> usize {
+        self as usize
+    }
+    pub const fn other(self) -> Self {
+        match self {
+            Self::West => Self::East,
+            Self::East => Self::West,
+        }
+    }
+}
+impl fmt::Display for Side {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::West => "West",
+            Self::East => "East",
+        })
+    }
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Patch {
+    Guava,
+    Cecropia,
+    Vine,
+}
+impl Patch {
+    pub const ALL: [Self; 3] = [Self::Guava, Self::Cecropia, Self::Vine];
+    pub const fn index(self) -> usize {
+        self as usize
+    }
+}
+impl fmt::Display for Patch {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::Guava => "Guava",
+            Self::Cecropia => "Cecropia",
+            Self::Vine => "Vine",
+        })
+    }
+}
+
+/// Applied before the next simulation tick. A closure stops new departures.
+/// Existing trips may finish and a preference survives a temporary closure.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Order {
+    Prefer(Side, Option<Patch>),
+    Block(Patch, bool),
+}
+
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Event {
+    Discovered(Side, Patch),
+    Trail(Side, Option<Patch>, Option<Patch>),
+    Flight(Side, u32),
+    Shortage(Side, bool),
+    Order(Order),
+}
+
+/// A trip reserves one fragment at departure, except for scouts. The ID of a
+/// claim is (colony, worker, departure). Travel can be sampled between ticks.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub struct Trip {
+    pub ant: AntId,
+    /// None is the nest's private shrub.
+    pub patch: Option<Patch>,
+    pub scout: bool,
+    pub depart: Seconds,
+    pub arrive: Seconds,
+}
+impl Trip {
+    pub fn carrying(self, tick: u64) -> bool {
+        !self.scout && tick >= (self.depart + self.arrive) * HZ / 2 && tick < self.arrive * HZ
+    }
+    pub fn progress(self, tick: u64) -> f32 {
+        let duration = (self.arrive - self.depart) * HZ;
+        tick.saturating_sub(self.depart * HZ).min(duration) as f32 / duration as f32
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_cut_occurs_halfway_even_on_odd_duration_trips() {
+        let t = Trip {
+            ant: 8,
+            patch: Some(Patch::Guava),
+            scout: false,
+            depart: 20,
+            arrive: 43,
+        };
+        let halfway = 31 * HZ + HZ / 2;
+        assert_eq!(t.progress(0), 0.);
+        assert_eq!(t.progress(halfway), 0.5);
+        assert_eq!(t.progress(55 * HZ), 1.);
+        assert!(!t.carrying(halfway - 1));
+        assert!(t.carrying(halfway));
+        assert!(!t.carrying(t.arrive * HZ));
+        assert!(!Trip { scout: true, ..t }.carrying(halfway));
+    }
+}
+
+/// Browser snapshots are explicitly laid out little-endian u32 words.
+/// A trip carries its timing, so the client interpolates without per-frame IPC.
+pub mod snapshot {
+    pub const VERSION: u32 = 1;
+    pub const NEST: usize = 10;
+    pub const HEADER: usize = 3 + 2 * NEST;
+    pub const TRIP: usize = 6;
+    pub const MAX_TRIPS: usize = 256;
+    pub const CAPACITY: usize = HEADER + TRIP * MAX_TRIPS;
+    pub const VERSION_INDEX: usize = 0;
+    pub const SECONDS: usize = 1;
+    pub const LENGTH: usize = 2;
+
+    pub fn valid(data: &[u32]) -> bool {
+        if data.len() < HEADER
+            || data[VERSION_INDEX] != VERSION
+            || data[LENGTH] as usize != data.len()
+            || data.len() > CAPACITY
+            || !(data.len() - HEADER).is_multiple_of(TRIP)
+        {
+            return false;
+        }
+        let now = data[SECONDS];
+        data[HEADER..].as_chunks::<TRIP>().0.iter().all(|r| {
+            r[0] < 2
+                && r[1] != 0
+                && (1..=3).contains(&r[2])
+                && r[3] <= 1
+                && r[4] <= now
+                && r[5] > now
+        })
+    }
+}

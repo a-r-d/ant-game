@@ -1,0 +1,141 @@
+use ant_sim::{Order, Patch, Settings, Side};
+use std::path::PathBuf;
+
+pub const USAGE: &str = "Run two autonomous leafcutter colonies in accelerated game time.
+  cargo run --release -p simulator -- [options]
+  --tour DIR                        Compare six preset runs in one report (use alone)
+  --hours N | --minutes N           Duration (default 6 hours)
+  --seed N                          Reproducible world (default 2027)
+  --out DIR                         Create a new CSV + HTML report directory
+  --trips                           Also save individual departures (with --out)
+  --mirror                          Exchange banks and tie priority
+  --growth N                        Shared regrowth percent (0..500)
+  --scout-detours                   Match the browser scout policy
+  --yield-after N                   Seek a detour after N lost cuts (0 disables)
+  --threshold N                     Minimum alternate stock (1..1000)
+  --reserve N                       Food reserve in seconds (0..600)
+  --extra-soldier SIDE              Add one founding guard
+  --block PATCH:START:LENGTH        Close a patch for LENGTH minutes
+  --prefer SIDE:PATCH:START:LENGTH  Favor a patch, then hand back to automatic
+Sides: west, east. Patches: guava, cecropia, vine. START is in whole minutes.
+Interventions can repeat on different patches (block) or different sides (prefer).";
+
+pub struct Options {
+    pub settings: Settings,
+    pub minutes: u64,
+    pub out: Option<PathBuf>,
+    pub trips: bool,
+    pub scout_detours: bool,
+    pub commands: Vec<(u64, Order)>,
+}
+
+fn side(s: &str) -> Result<Side, String> {
+    match s {
+        "west" => Ok(Side::West),
+        "east" => Ok(Side::East),
+        _ => Err(format!("unknown colony {s}")),
+    }
+}
+fn patch(s: &str) -> Result<Patch, String> {
+    match s {
+        "guava" => Ok(Patch::Guava),
+        "cecropia" => Ok(Patch::Cecropia),
+        "vine" => Ok(Patch::Vine),
+        _ => Err(format!("unknown patch {s}")),
+    }
+}
+fn number(s: &str, min: u64, max: u64) -> Result<u64, String> {
+    s.parse::<u64>()
+        .ok()
+        .filter(|v| (min..=max).contains(v))
+        .ok_or_else(|| format!("expected {min}..{max}, got '{s}'"))
+}
+const MAX_MINUTES: u64 = 60 * 24 * 30;
+impl Options {
+    pub fn parse(mut args: impl Iterator<Item = String>) -> Result<Self, String> {
+        let mut settings = Settings::default();
+        let (mut duration, mut out, mut trips) = (None, None, false);
+        let mut commands = Vec::new();
+        let mut scout_detours = false;
+        while let Some(flag) = args.next() {
+            match flag.as_str() {
+                "--mirror" => {
+                    settings.mirror = true;
+                    continue;
+                }
+                "--scout-detours" => {
+                    scout_detours = true;
+                    continue;
+                }
+                "--trips" => {
+                    trips = true;
+                    continue;
+                }
+                _ => {}
+            }
+            let v = args
+                .next()
+                .ok_or_else(|| format!("missing argument for {flag}"))?;
+            match flag.as_str() {
+                "--minutes" | "--hours" => {
+                    if duration.is_some() {
+                        return Err("specify one duration".into());
+                    }
+                    let scale = if flag == "--hours" { 60 } else { 1 };
+                    duration = Some(number(&v, 1, MAX_MINUTES / scale)? * scale);
+                }
+                "--seed" => settings.seed = number(&v, 0, u64::MAX)?,
+                "--growth" => settings.regrowth_percent = number(&v, 0, 500)? as u32,
+                "--yield-after" => settings.yield_after = number(&v, 0, u32::MAX.into())? as u32,
+                "--threshold" => settings.switch_stock = number(&v, 1, 1000)? as u32,
+                "--reserve" => settings.reserve_seconds = number(&v, 0, 600)? as u32,
+                "--extra-soldier" => settings.extra_soldier = Some(side(&v)?),
+                "--out" if !v.is_empty() => out = Some(v.into()),
+                "--block" | "--prefer" => {
+                    let parts = v.split(':').collect::<Vec<_>>();
+                    let (start, length, begin, end) = match (flag.as_str(), parts.as_slice()) {
+                        ("--block", [p, at, len]) => (
+                            *at,
+                            *len,
+                            Order::Block(patch(p)?, true),
+                            Order::Block(patch(p)?, false),
+                        ),
+                        ("--prefer", [s, p, at, len]) => (
+                            *at,
+                            *len,
+                            Order::Prefer(side(s)?, Some(patch(p)?)),
+                            Order::Prefer(side(s)?, None),
+                        ),
+                        _ => return Err(format!("bad {flag} specification: {v}")),
+                    };
+                    if commands.iter().any(|&(_, o)| o == end) {
+                        return Err(format!("duplicate intervention: {v}"));
+                    }
+                    let minute = number(start, 0, MAX_MINUTES - 1)?;
+                    let length = number(length, 1, MAX_MINUTES - minute)?;
+                    commands.extend([(minute * 60, begin), ((minute + length) * 60, end)]);
+                }
+                _ => return Err(format!("unrecognized option {flag}")),
+            }
+        }
+        let minutes = duration.unwrap_or(360);
+        if trips && out.is_none() {
+            return Err("--trips requires --out".into());
+        }
+        commands.sort_by_key(|&(time, _)| time);
+        if commands
+            .last()
+            .is_some_and(|&(time, _)| time > minutes * 60)
+        {
+            return Err("intervention extends beyond the experiment".into());
+        }
+        Ok(Self {
+            settings,
+            minutes,
+            out,
+            trips,
+            scout_detours,
+            commands,
+        })
+    }
+}

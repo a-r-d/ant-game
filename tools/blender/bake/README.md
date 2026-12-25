@@ -1,0 +1,39 @@
+# Browser meshes
+
+Run these commands from the repository root with Python 3.10 or later. The baker reads the checked-in GLBs, so it needs only the Python standard library.
+
+```sh
+python3 -B tools/blender/bake/bake.py
+python3 -B -m unittest discover -s tools/blender/bake
+```
+
+Output goes to `web/dist/art/`. Regenerate it after changing the [worker](../../../assets/worker/README.md), [foliage](../../../assets/foliage/README.md) or [twig](../../../assets/crossing/README.md). The converter handles the rigid transforms and attributes used in these models. Changes to the topology of a sweep or the leaf stalk may also require updating [lod.py](lod.py).
+
+## Geometry
+
+`index.json` lists the vertex and index counts of each mesh. Each corresponding `.bin` contains that many 48-byte vertices, then little-endian unsigned 32-bit triangle indices. Each vertex is twelve little-endian 32-bit floats in this order.
+
+| Offset in bytes | Attribute |
+| ---: | --- |
+| 0 | Position, XYZ in worker body lengths, Y up, Z forward |
+| 12 | Unit normal, XYZ |
+| 24 | Linear RGB tint |
+| 36 | Texture UV, glTF orientation |
+| 44 | Joint or material marker |
+
+Markers 0 through 26 select a worker joint. Cargo uses 27. The negative markers identify a static textured surface (-1), a vertex-colored surface (-2) or water (-3). Diffuse PNGs use sRGB. Both versions of the foliage use `leaf.png`. The source bark normal map is omitted.
+
+The crowd worker uses vertices from the full mesh, with the same joints, normals and colors. The foliage for the background uses a sparse sampling of the blade and its attached fragments. The cuts in this background mesh do not detach. Keep the full model for future close shots of harvesting.
+
+| Mesh | Full triangles | Reduced triangles |
+| --- | ---: | ---: |
+| Worker | 15,059 | 994 |
+| Leaf | 9,645 | 282 |
+
+[The terrain generator](banks.py) creates both banks and the creek in one mesh. For |X| ≤ 2 the path rises from Y = -0.15 at |Z| = 11.5 to Y = 0 at |Z| = 13, then stays level out to |Z| = 38. The water plane lies at Y = -2.95. Coordinate any trail height changes with the client.
+
+## Walk poses
+
+`poses.bin` is a 112 × 48 RGBA32F texture. Each row holds 28 column-major 4 × 4 matrices. The first 27 are posed joint transforms multiplied by their inverse bind transforms. The last matrix is the posed LeafGrip transform because each fragment already places its origin at the jaws.
+
+Rows 0 through 23 contain Walk, rows 24 through 47 LoadedWalk. Each clip omits its duplicate final key. Wrap interpolation within a clip. The tests reconstruct the full hierarchy independently using the original quaternion evaluator and verify every matrix, both reduced meshes, the path and all four cut seams.

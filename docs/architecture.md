@@ -1,0 +1,190 @@
+# Architecture and performance goals
+
+[Project goals](design.md) · [Colony experiments](simulation.md) · [Rust engineering guide](rust.md) · [First graphics milestone](graphics-milestone.md) · [Competitive prototype](prototype.md)
+
+**Design target** · Run a local, single-player match with 100,000 individually simulated ants across up to eight colonies. Draw 50,000 moving ants in the same view at 60 fps at 1920 × 1080. Follow any worker from that view down to her feet without changing the outcome of the match.
+
+These remain hardware targets. The [first browser build](browser.md) uses a Rust worker and client with a direct JavaScript WebGPU binding, plus WebGL 2 fallback. It exercises the real foraging load. The wgpu migration, crowd test and hardware measurements below remain planned.
+
+| Stage | Question to answer |
+| --- | --- |
+| [Headless colony](headless.md) | Does the colony find work, shift trails and recover without player input? |
+| [1,000 workers on a twig](graphics-milestone.md) | Is a single journey convincing at both camera extremes? Can the renderer sustain the frame budget? |
+| Automatic viewing | Can the viewer watch a real change of trail, intervene once and return control without resetting the world? |
+| [The Twig](prototype.md) | Is directing two colonies fun? Start with 30 adults per side and test the match systems with about 400 total. |
+| Full game | Can we keep real individual identities and responsive controls with 100,000 ants while drawing half the population? |
+
+The fixed graphics benchmark deliberately has more ants than the first match. Keep its repeatable script separate from live Automatic mode. Share the renderer and the format of the data it receives.
+
+## Technology choices
+
+| Responsibility | Choice | Scope |
+| --- | --- | --- |
+| Language and builds | Rust 2024, Cargo workspace, `wasm32-unknown-unknown`, wasm-bindgen | Build the simulation worker and browser client as separate Wasm modules from the first scene. |
+| Simulation | Data-oriented Rust in a dedicated Web Worker | The same library runs natively for tests, replays and balance sweeps without a browser or GPU. |
+| Rendering | Rust, [wgpu](https://wgpu.rs/), WebGPU and WGSL | Own the camera, culling, instance buffers, animation, picking, materials and render passes. |
+| Interface | Rust with web-sys, HTML and CSS | Rust owns input interpretation and HUD state. Update DOM summaries on changes. Keep the per-frame scene on the canvas. |
+| Assets | Blender, Python, GLB, glTF Transform, Meshoptimizer, KTX2/Basis Universal | Editable sources, repeatable exports and compressed runtime assets. |
+| Testing | Cargo tests, wasm-bindgen-test, Playwright and benchmarks | Test rules natively, check native and Wasm replay agreement, then exercise the actual page on WebGPU. |
+| Storage and deployment | IndexedDB for future saves, static HTTPS hosting | No account or server required to run a match. Cloudflare Pages or equivalent is sufficient. |
+
+Target desktop browsers with WebGPU first. Check adapter and device availability at startup and explain an unsupported setup. Keep enough state on the CPU to rebuild graphics resources after device loss. Pause the match while recovering.
+
+Keep handwritten JavaScript small enough to audit at a glance. It loads generated bindings, starts the worker and relays messages with transferable buffers. Rust owns game rules, traffic, camera controls and rendering. The [Rust engineering guide](rust.md) defines the build, lint, test and release requirements.
+
+## Who controls the colony?
+
+The simulation is the only writer of gameplay state. Cameras, sound, animation and UI observe it. Following an ant, hiding a trail or dropping a rendered frame must never change a delivery, a casualty or the winner.
+
+Use the same order interface for autonomous colonies and people. Track who controls each standing order. At a tick boundary a player may take a single priority, release it or hand the whole colony back. Preserve unfinished tasks and existing claims. Temporary safety responses can suspend an order with a reason. Keep handoffs in replays. Apply victory checks only in a match.
+
+The camera can follow events without controlling the colony. Publish lightweight observations such as the first load on a new trail, a last return from a fading route or a crowd arriving at the garden. Let the client frame one subject long enough to complete an action. The camera must also work when these observations are ignored. Respect a fixed view, manual camera movement and reduced motion. Test an optional lower frame cap for prolonged viewing independently of the 60 fps target.
+
+```mermaid
+flowchart TD
+    Player["Player input"] --> Orders["Orders by tick"]
+    Rival["Automatic policies"] --> Orders
+    Replay["Recorded orders"] --> Orders
+    Orders --> Core["Simulation core"]
+    World["Map and route data"] --> Core
+    Core --> Frames["Packed snapshots"]
+    Core --> Events["Events and summaries"]
+    Core --> Checks["Headless checks"]
+    Frames --> Renderer["Rust client and wgpu"]
+    Events --> HUD["Rust HUD and audio"]
+```
+
+**Main thread · client Wasm.** Own input, camera, rendering, audio and the HUD. Respond to camera input immediately, even if the simulation is busy. Send orders using stable target IDs. Show acknowledgements or reasons for rejection. Ask for inspection details only for the selected entity.
+
+**Dedicated Web Worker · simulation Wasm.** Run movement, navigation, claims, combat, colony systems and rival decisions. Use the same command validation for human and computer players. The worker owns the clock and publishes snapshots, small summaries and ordered events. Give each Wasm instance its own linear memory. The first build needs neither shared memory nor a Rust thread pool.
+
+**Headless runner · native Rust.** Advance the same core by a requested number of ticks, with no wall-clock waits. Use it for bug reproduction, automated opponents, long matches and balance sweeps. Keep worker messaging and browser APIs in adapters outside the core.
+
+### Time, commands and replay
+
+Start at **20 fixed simulation ticks per game second**. At normal speed each tick represents 50 ms. Double speed schedules twice as many unchanged ticks. Pause freezes the simulation clock, including pheromone decay and brood timers. Queue edits while paused. Do not advance through time spent in a hidden tab.
+
+| Work | Initial cadence in game time |
+| --- | ---: |
+| Movement and progress along routes | 20 Hz |
+| Local avoidance | 10 to 20 Hz |
+| Combat contact checks | 5 to 10 Hz |
+| Individual decisions and scent updates | 2 to 5 Hz |
+| Colony planning and economy summaries | 1 to 5 Hz |
+| Rival strategy | 0.2 to 1 Hz |
+| Plant growth evaluation | 0.2 Hz |
+| Rendering, camera and visual animation | 60 Hz in real time |
+
+Stagger expensive decisions by stable ID. Schedule exact deadlines in ticks. For example, checking combat contact at 10 Hz still means one exchange per five seconds in [The Twig](prototype.md). Accrue upkeep and resolve victory conditions at the rule's specified time. A slower summary must never hide an interruption in a population countdown.
+
+At each tick, apply validated orders in a stable order, advance movement, resolve competing claims and simultaneous effects, settle colony changes, then evaluate results for all sides together. Record the accepted tick, issuer, sequence, target and payload of each command. Record the map, seed, initial settings and rules version with the log. Keep gameplay randomness separate from visual variation.
+
+Replay the accepted orders for **both** sides with live rival decisions disabled. Compare canonical state at checkpoints across native Rust and Wasm, including paused and variable-frame-rate runs. Use tick counts, integer resource units and deterministic tie-breaking for rules. Keep render-only floats out of checksums. Investigate the first divergent tick. Verify cross-browser replay separately before relying on it.
+
+### Moving data to the screen
+
+Publish a versioned binary snapshot with tick, match identity, record count and stride. Each record carries a stable ant ID, pose, body variant, animation state, stride phase and cargo appearance. Use fixed-width fields, explicit byte order and checked lengths. Keep Rust's in-memory layout private. Send a few bulk buffers per tick, never a call or JavaScript object per ant.
+
+1. Copy a packed snapshot out of worker Wasm memory into a pooled [transferable ArrayBuffer](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Transferable_objects). Transfer ownership to the main thread, copy into reusable client Wasm storage, then return the buffer. Only the transfer between threads avoids a copy. Reacquire views after Wasm memory growth. The renderer keeps two completed snapshots and interpolates matching IDs roughly one tick behind.
+2. If the renderer falls behind, skip publishing obsolete visual samples. Preserve gameplay ticks, commands and discrete events such as a delivery or death. If a new sample is late, hold the last known pose. Measure snapshot age and tick backlog.
+3. On birth, death, restart or a change of scene, reset interpolation for affected IDs. Never blend two different ants that happened to occupy the same slot. Reject late messages from an earlier match.
+4. Measure packing, each memory copy, transfer and GPU upload separately. At an illustrative 32 bytes per ant, 100,000 records at 20 Hz amount to 64 MB/s of payload per copy before any GPU expansion. Consider shared Wasm memory with atomic ownership and cross-origin isolation only if exchange costs justify the added complexity.
+
+## Population and movement
+
+Use a **structure of arrays**. Store fields in preallocated Rust vectors. Each system traverses slices of the columns it needs. Reuse scratch space for queues and paths. Keep per-ant allocation and dynamic dispatch out of the tick loop. Map stable IDs with generation counters to dense rows so deletion and compaction cannot retarget a camera or order.
+
+| Illustrative fields | Representation | Bytes per ant |
+| --- | --- | ---: |
+| Position and velocity | Six 32-bit floats | 24 |
+| Heading and trail progress | Two 32-bit floats | 8 |
+| Health, colony and cargo | Three unsigned 16-bit integers | 6 |
+| Caste and behavior | Two unsigned 8-bit integers | 2 |
+| Target, trail, next decision tick and flags | Four unsigned 32-bit integers | 16 |
+| **Example payload** | **100,000 rows use 5.6 MB** | **56** |
+
+Budget separately for identity maps, navigation, claims, snapshots, geometry, textures and GPU buffers. Keep a way to inspect an ant's job, destination, claim, last progress and reason for waiting in a live match.
+
+### Share routes, preserve individuals
+
+- **Strategic graph.** Connect entrances, crossings, junctions and resources. Cache routes by destination, colony access and graph revision. Invalidate affected routes when access, cost or topology changes. A blocked bridge should trigger shared replanning instead of thousands of independent searches.
+- **Trail geometry.** Sample each curve by distance and store height, tangent and surface normal. Each traveler advances by distance with direction, lane and speed. At a junction, reserve capacity and queue explicitly. Give the renderer the same surface data so feet and cargo follow the twig.
+- **Local movement.** Around cutting sites and fights, query nearby cells in a spatial grid. Bound work even when a single cell is packed. Use ordered lanes, explicit queues and fair rotation of neighbor samples. Protect gameplay-critical checks such as entrance occupancy from cosmetic avoidance limits.
+- **Ownership.** A task or fragment has one claimant. Release claims on reassignment, death or reset. Keep private nest coordinates scoped to a colony. Route revisions and cached claims expire with the match.
+- **Scent.** Start with traffic reinforcing trail strength. Later test coarse fields for food, home, danger, territorial presence, exploration and construction. Keep authoritative results on the CPU for replay. GPU compute is a candidate for visual diffusion, culling and other work whose output can stay on the GPU.
+
+## Rendering from canopy to ground
+
+Group workers, soldiers, carried fragments and environment props by spatial region, geometry, material and level of detail. Cull regions in Rust before filling visible batches. Keep static vertex and index buffers on the GPU. Stream compact per-instance attributes into reusable wgpu buffers and draw indexed instances per batch. Include moving legs and cargo in bounds. Aim for tens of crowd draw calls in a typical view. Count shadow passes separately.
+
+Choose detail by projected size. Use different entry and exit thresholds to prevent flicker. Preserve heading, gait phase and cargo through the transition. Promote a followed worker to the detailed rig in close view. At map scale, retain a stable selection marker and enough information to return to that exact worker.
+
+| Level | Starting triangles per ant | Example visible count | Example triangles |
+| --- | ---: | ---: | ---: |
+| Hero, articulated feet and mandibles | 15,000 to 30,000 | 5 | 100,000 |
+| Near, animated body | 2,000 to 4,000 | 100 | 300,000 |
+| Medium, simplified joints | 300 to 600 | 1,000 | 400,000 |
+| Far, moving silhouette | 40 to 100 | 8,895 | 533,700 |
+| Very far, textured cards | 2 to 8 | 40,000 | 80,000 |
+| **One possible view** | | **50,000** | **1,413,700** |
+
+This example counts ant bodies in one pass. Measure leaves, terrain, shadow casters, blending, pixel coverage and post-processing too. A density overlay can help at extreme zoom but cannot substitute for the 50,000 individually drawn ants in the benchmark.
+
+Bake crowd motion offline and sample animation textures in the WGSL vertex shader. Vary starting phase and drive stride from distance traveled. Keep a few close rigs for planted feet, antennal motion and smooth action transitions. Check baked playback for stepping and abrupt clip changes. Interpolate poses if visible. Begin with walk, loaded walk and idle. Add cutting, fighting, digging, grooming, antennal contact and death as gameplay requires.
+
+## Asset pipeline
+
+Aim for a macro nature documentary with slightly heightened color and readable shapes. Establish the visual standard with [one worker and one stretch of forest floor](graphics-milestone.md).
+
+1. **Author in Blender.** Keep editable models, materials, rigs and Python generators. Parameterize head, mandibles, segmented antennae, eyes, mesosoma, waist, gaster, legs, hairs and shell finish. Review one convincing worker before deriving minims, minors, larger cutters, soldiers, queens and winged reproductives.
+2. **Build a world kit.** Generate soil relief, stones, curved twigs, leaf veins, plants, moss and fallen litter from a small set of reusable forms. Add water shaders, fungus and excavated chambers later. Share scale, axes, pivots and attachment points across variants.
+3. **Make harvesting visible.** In the playable match, give a leaf removable sections with IDs. A cut removes one section and assigns the matching shape to the carrier. A delivery, loss or drop retires that cargo exactly once. The simulation owns the transition even when nobody is looking.
+4. **Export and optimize.** Export GLB models and named clips. Produce simplified meshes, distant cards and baked animation data offline. Use [glTF Transform](https://gltf-transform.dev/) and Meshoptimizer for geometry, KTX2/Basis Universal for appropriate material textures. Validate each extension against the Rust loader before shipping it. Keep importers and mesh generation in offline tools. Preserve numerical precision in animation data. Check the optimized output against the source.
+5. **Make builds reproducible.** Track generator versions, seeds, editable sources, runtime assets, licenses and attribution. Validate dimensions, triangle counts, attachment points, clip names, texture sizes and total download. Contributors should be able to run the game with published assets and rebuild them separately.
+
+## Repository boundaries
+
+The Cargo workspace contains the simulation, protocol, two Wasm entry crates and native runner. The table includes the future benchmark package and intended renderer boundaries. Keep navigation inside the simulation and rendering inside the client until an independent crate earns its build cost.
+
+| Location | Responsibility |
+| --- | --- |
+| `crates/ant-protocol/` | Versioned commands, events, snapshots and later save formats. No browser or graphics dependencies. |
+| `crates/ant-sim/` | Fixed clock, authoritative systems, world, navigation, rival policy and the seeded traffic scenario |
+| `crates/ant-worker/` | Wasm entry for the simulation. Clock adapter and messages. Depends on simulation and protocol. |
+| `crates/ant-client/` | Wasm entry for the browser. Rust HUD, input, camera, wgpu, WGSL and picking. Depends on protocol. |
+| `web/` | HTML, CSS and minimal JavaScript for bootstrapping both modules and transferring buffers |
+| `tools/simulator/`, `tools/benchmark/` | Native colony runner, balance sweeps and repeatable workload drivers |
+| `tools/blender/`, `tools/assets/` | Generation, export, optimization and validation |
+| `assets/`, `docs/` | Art sources and runtime assets, design and engineering plans |
+
+Enforce import boundaries in CI. The simulation and protocol must compile natively without wgpu, browser bindings or asset tools. The worker must never link the renderer. The client consumes published data without linking the simulation. A change to a movement rule should rebuild only the worker for the browser.
+
+## Performance budgets and evidence
+
+Use these provisional targets at normal speed. Main-thread, worker and GPU work can overlap. Their times do not add up to the frame interval.
+
+| Metric | Target |
+| --- | ---: |
+| Presented frame interval at 1920 × 1080, 95th percentile | About 16.7 ms or less |
+| Main-thread CPU work per frame, 95th percentile | ≤ 5 ms |
+| GPU work per frame, 95th percentile | ≤ 12 ms |
+| Simulation tick at 20 Hz, 95th percentile | ≤ 15 ms |
+| Initial steady-state game memory | < 512 MB |
+| Initial compressed download to first interaction | < 25 MB |
+
+Track CPU memory and estimated GPU allocations separately. Disclose unmeasured categories. Use GPU timestamps where supported and label missing timings unavailable. Record actual internal resolution, display refresh, quality, browser, hardware, build, seed, visible counts by detail, frame percentiles, long stalls and tick backlog. A fast renderer with a falling-behind simulation fails the combined test.
+
+Use an M1 Pro laptop and an RTX 5060 Ti desktop as reference configurations, plus a lower-powered integrated GPU laptop to guide quality settings. Report results per device. Change shadows, resolution, materials and visual detail before compromising gameplay. Do not count a reduced-resolution run toward the 1080p goal.
+
+| Repeatable workload | What to isolate |
+| --- | --- |
+| 100,000 travelers on shared routes, headless | Tick cost, allocations and navigation throughput |
+| 50,000 moving bodies in view with fixed input | Batching, crowd animation, culling and upload costs |
+| 10,000 arrivals at one junction | Queue fairness, bounded neighbor work and recovery |
+| 5,000 combatants | Contact resolution, casualties and cleanup |
+| 100,000 ants across eight colonies | Economy, rival decisions and long-lived state |
+| Repeated overhead-to-ground zoom | Frame spikes, picking, pose continuity and missing assets |
+| Two hours unattended plus repeated restarts | Memory growth, stale state and worker or GPU resource leaks |
+| **Combined match** with 100,000 simulated and 50,000 visible | **60 fps with the world, cargo, controls and simulation all active** |
+
+Run the isolated workloads as their systems appear. Keep the combined run as the final scale test. Preserve benchmark inputs and compare the same camera path and settings across changes. A passing graphics scene alone establishes neither the cost of full gameplay nor the maximum colony size.

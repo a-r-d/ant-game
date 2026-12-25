@@ -1,0 +1,89 @@
+use crate::{AntId, Seconds, Trip, draw};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Task {
+    Rest,
+    TendGarden,
+    Nurse,
+    Travel(Trip),
+}
+
+/// Dense columns with stable public identities. A moved row retains its ID.
+/// Observations travel with their scout until it gets back to the entrance.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Workers {
+    pub ids: Vec<AntId>,
+    pub task: Vec<Task>,
+    pub retire: Vec<Seconds>,
+    pub sample: Vec<u32>,
+    next: AntId,
+    cursor: usize,
+}
+impl Workers {
+    pub fn new() -> Self {
+        Self {
+            ids: Vec::with_capacity(128),
+            task: Vec::with_capacity(128),
+            retire: Vec::with_capacity(128),
+            sample: Vec::with_capacity(128),
+            next: 1,
+            cursor: 0,
+        }
+    }
+    pub fn add(&mut self, seed: u64, now: Seconds) {
+        let id = self.next;
+        self.next += 1;
+        self.ids.push(id);
+        self.retire
+            .push(now + 2100 + u64::from(draw(seed, id + 200, 1801)));
+        self.task.push(Task::Rest);
+        self.sample.push(0);
+    }
+    pub fn remove(&mut self, i: usize) -> Task {
+        self.ids.swap_remove(i);
+        self.retire.swap_remove(i);
+        self.sample.swap_remove(i);
+        self.task.swap_remove(i)
+    }
+    pub fn len(&self) -> u32 {
+        self.ids.len() as u32
+    }
+    pub fn task(&self, id: AntId) -> Option<Task> {
+        self.ids.iter().position(|&x| x == id).map(|i| self.task[i])
+    }
+    pub fn trips(&self) -> impl Iterator<Item = Trip> + '_ {
+        self.task.iter().filter_map(|job| {
+            if let Task::Travel(trip) = job {
+                Some(*trip)
+            } else {
+                None
+            }
+        })
+    }
+    pub fn dispatch(&mut self, mut trip: Trip) -> bool {
+        let n = self.ids.len();
+        for offset in 0..n {
+            let i = (self.cursor + offset) % n;
+            if self.task[i] == Task::Rest {
+                trip.ant = self.ids[i];
+                self.task[i] = Task::Travel(trip);
+                self.cursor = i + 1;
+                return true;
+            }
+        }
+        false
+    }
+    pub fn assign(&mut self, task: Task, needed: u32) -> u32 {
+        let mut count = 0;
+        for job in &mut self.task {
+            if count == needed {
+                break;
+            }
+            if *job == Task::Rest {
+                *job = task;
+                count += 1;
+            }
+        }
+        count
+    }
+}

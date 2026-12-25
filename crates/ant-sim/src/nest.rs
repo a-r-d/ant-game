@@ -1,0 +1,576 @@
+use crate::{workers::Workers, *};
+
+const CAPACITY: u32 = 60 * FOOD;
+const QUEUE: u32 = 20;
+const GARDEN_CREW: u32 = 8;
+const NURSERY: usize = 10;
+
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub struct Totals {
+    /// Private shrub first, then Guava, Cecropia and Vine.
+    pub delivered: [u64; 4],
+    pub processed: u64,
+    pub overflow: u64,
+    pub lost: u64,
+    pub worker_births: u64,
+    pub soldier_births: u64,
+    pub alates: u64,
+    pub flights: u64,
+    pub hunger_deaths: u64,
+    pub age_deaths: u64,
+    pub unpaid_seconds: u64,
+    pub changes: u64,
+    pub spent: u64,
+    pub eaten: u64,
+}
+impl Totals {
+    pub fn arrivals(self) -> u64 {
+        self.delivered.iter().sum()
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Census {
+    pub workers: u32,
+    pub soldiers: u32,
+    pub resting: u32,
+    pub gardeners: u32,
+    pub nurses: u32,
+    pub scouts: u32,
+    pub hauling: u32,
+    pub food: u32,
+    pub queue: u32,
+    pub brood: u32,
+    pub winged: u32,
+    pub target: Option<Patch>,
+    pub preference: Option<Patch>,
+    pub totals: Totals,
+}
+impl Census {
+    pub fn adults(&self) -> u32 {
+        self.workers + self.soldiers
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Kind {
+    Worker,
+    Soldier,
+    Winged,
+}
+impl Kind {
+    fn cost(self) -> u32 {
+        FOOD * match self {
+            Self::Worker => 3,
+            Self::Soldier => 5,
+            Self::Winged => 8,
+        }
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Brood {
+    kind: Kind,
+    remaining: u32,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Nest {
+    side: Side,
+    seed: u64,
+    settings: Settings,
+    scout_detours: bool,
+    unopposed_returns: u32,
+    pub workers: Workers,
+    guards: Vec<Seconds>,
+    initial_guards: u32,
+    pub travel: [u64; 3],
+    next_scout: [Seconds; 3],
+    seen: [Option<u32>; 3],
+    target: Option<Patch>,
+    rejections: u32,
+    last_rejection: Seconds,
+    pub preference: Option<Patch>,
+    home: Plant,
+    food: u32,
+    queue: u32,
+    garden_progress: u32,
+    hungry: bool,
+    missed: u32,
+    brood: Vec<Brood>,
+    winged: u32,
+    totals: Totals,
+}
+
+impl Nest {
+    pub fn new(side: Side, bank: Side, settings: Settings) -> Self {
+        let seed = settings.seed ^ [0xf11, 0x514][bank.index()];
+        let mut workers = Workers::new();
+        for _ in 0..24 {
+            workers.add(seed, 0);
+        }
+        let initial_guards = 6 + u32::from(settings.extra_soldier == Some(side));
+        let guards = (0..initial_guards)
+            .map(|j| 2400 + u64::from(draw(seed, u64::from(j) + 55, 1500)))
+            .collect();
+        let travel = match bank {
+            Side::West => [46, 62, 80],
+            Side::East => [80, 62, 46],
+        };
+        let next_scout = std::array::from_fn(|i| 2 + u64::from(draw(seed, i as u64 + 10, 22)));
+        Self {
+            side,
+            seed,
+            settings,
+            scout_detours: false,
+            unopposed_returns: 0,
+            workers,
+            guards,
+            initial_guards,
+            travel,
+            next_scout,
+            seen: [None; 3],
+            target: None,
+            rejections: 0,
+            last_rejection: 0,
+            preference: None,
+            home: Plant::new(60, 1000, side),
+            food: 24 * FOOD,
+            queue: 0,
+            garden_progress: 0,
+            hungry: false,
+            missed: 0,
+            brood: Vec::with_capacity(NURSERY),
+            winged: 0,
+            totals: Totals::default(),
+        }
+    }
+    fn adults(&self) -> u32 {
+        self.workers.len() + self.guards.len() as u32
+    }
+    fn free(&self) -> u32 {
+        self.workers
+            .task
+            .iter()
+            .filter(|&&x| x == Task::Rest)
+            .count() as u32
+    }
+    pub fn census(&self) -> Census {
+        let mut c = Census {
+            workers: self.workers.len(),
+            soldiers: self.guards.len() as u32,
+            resting: 0,
+            gardeners: 0,
+            nurses: 0,
+            scouts: 0,
+            hauling: 0,
+            food: self.food,
+            queue: self.queue,
+            brood: self.brood.len() as u32,
+            winged: self.winged,
+            target: self.target,
+            preference: self.preference,
+            totals: self.totals,
+        };
+        for job in &self.workers.task {
+            match job {
+                Task::Rest => c.resting += 1,
+                Task::TendGarden => c.gardeners += 1,
+                Task::Nurse => c.nurses += 1,
+                Task::Travel(t) if t.scout => c.scouts += 1,
+                Task::Travel(_) => c.hauling += 1,
+            }
+        }
+        c
+    }
+    pub fn enable_scout_detours(&mut self) {
+        self.scout_detours = true;
+        if self.settings.yield_after == 0 {
+            self.settings.yield_after = CUTS_PER_MINUTE;
+        }
+    }
+
+    fn returns(&mut self, t: Seconds, plants: &[Plant; 3], events: &mut Vec<Event>) -> [bool; 3] {
+        let mut reports = [false; 3];
+        for i in (0..self.workers.task.len()).rev() {
+            if let Task::Travel(trip) = self.workers.task[i] {
+                if trip.scout
+                    && t == (trip.depart + trip.arrive) / 2
+                    && let Some(p) = trip.patch
+                {
+                    self.workers.sample[i] = plants[p.index()].leaves();
+                }
+                if t < trip.arrive {
+                    continue;
+                }
+                if trip.scout {
+                    if let Some(p) = trip.patch {
+                        if self.seen[p.index()].is_none() {
+                            events.push(Event::Discovered(self.side, p));
+                        }
+                        self.seen[p.index()] = Some(self.workers.sample[i]);
+                        reports[p.index()] = true;
+                    }
+                } else {
+                    // An established route can withstand a short challenge.
+                    // Count actual shared deliveries while there are no recent
+                    // losses, including returning workers from earlier trips.
+                    if self.scout_detours
+                        && self.rejections == 0
+                        && trip.patch.is_some()
+                        && trip.patch == self.target
+                    {
+                        self.unopposed_returns = (self.unopposed_returns + 1).min(CUTS_PER_MINUTE);
+                    }
+                    self.totals.delivered[trip.patch.map_or(0, |p| p.index() + 1)] += 1;
+                    if self.queue < QUEUE {
+                        self.queue += 1;
+                    } else {
+                        self.totals.overflow += 1;
+                    }
+                }
+            }
+            self.workers.task[i] = Task::Rest;
+            // A returning worker always unloads before retirement.
+            if t >= self.workers.retire[i] {
+                self.workers.remove(i);
+                self.totals.age_deaths += 1;
+            }
+        }
+        let before = self.guards.len();
+        self.guards.retain(|&expiry| expiry > t);
+        self.totals.age_deaths += (before - self.guards.len()) as u64;
+        reports
+    }
+
+    fn feed(&mut self, events: &mut Vec<Event>) {
+        let due = self.adults() + self.winged;
+        let paid = self.food.min(due);
+        self.food -= paid;
+        self.totals.eaten += u64::from(paid);
+        let hungry = paid != due;
+        if hungry != self.hungry {
+            self.hungry = hungry;
+            events.push(Event::Shortage(self.side, hungry));
+        }
+        if !hungry {
+            return;
+        }
+        self.totals.unpaid_seconds += 1;
+        self.missed += 1;
+        if self.missed < 10 {
+            return;
+        }
+        self.missed = 0;
+        if self.guards.pop().is_none() {
+            if self.workers.len() == 0 {
+                return;
+            }
+            let i = self
+                .workers
+                .task
+                .iter()
+                .position(|job| *job == Task::Rest)
+                .unwrap_or(0);
+            if let Task::Travel(trip) = self.workers.remove(i)
+                && !trip.scout
+            {
+                self.totals.lost += 1;
+            }
+        }
+        self.totals.hunger_deaths += 1;
+    }
+
+    fn mature(&mut self, t: Seconds, events: &mut Vec<Event>) {
+        if self.hungry {
+            return;
+        }
+        let capacity = self.free().saturating_sub(1);
+        let nurses = self.workers.assign(
+            Task::Nurse,
+            capacity.min((self.brood.len() as u32).div_ceil(3)),
+        );
+        // Oldest brood has priority if there are too few carers.
+        for egg in self.brood.iter_mut().take(nurses as usize * 3) {
+            egg.remaining -= 1;
+        }
+        self.brood.retain(|egg| {
+            if egg.remaining > 0 {
+                return true;
+            }
+            match egg.kind {
+                Kind::Worker => {
+                    self.workers.add(self.seed, t);
+                    self.totals.worker_births += 1;
+                }
+                Kind::Soldier => {
+                    self.guards.push(
+                        t + 2400
+                            + u64::from(draw(self.seed, self.totals.soldier_births + 900, 1500)),
+                    );
+                    self.totals.soldier_births += 1;
+                }
+                Kind::Winged => {
+                    self.winged += 1;
+                    self.totals.alates += 1;
+                }
+            }
+            false
+        });
+        if self.winged >= FLIGHT_SIZE {
+            self.winged -= FLIGHT_SIZE;
+            self.totals.flights += 1;
+            events.push(Event::Flight(self.side, FLIGHT_SIZE));
+        }
+        if !t.is_multiple_of(6) || self.brood.len() >= NURSERY {
+            return;
+        }
+        // Plan for the longest *known* trip, 42 trips/minute plus indoor
+        // work, home foraging and relief. Count pending workers as well.
+        let longest = Patch::ALL
+            .into_iter()
+            .filter(|p| self.seen[p.index()].is_some())
+            .map(|p| self.travel[p.index()] as u32)
+            .max()
+            .unwrap_or(30);
+        let target = 28 + (CUTS_PER_MINUTE * longest).div_ceil(60);
+        let pending = |k| self.brood.iter().filter(|b| b.kind == k).count() as u32;
+        let kind = if self.workers.len() + pending(Kind::Worker) < target {
+            if (self.guards.len() as u32 + pending(Kind::Soldier)) * 4 < self.workers.len()
+                && self.workers.len() >= 20
+            {
+                Kind::Soldier
+            } else {
+                Kind::Worker
+            }
+        } else {
+            Kind::Winged
+        };
+        let reserve = (self.adults() + self.winged).saturating_mul(self.settings.reserve_seconds);
+        if self.food.saturating_sub(kind.cost()) >= reserve && self.food >= kind.cost() {
+            self.food -= kind.cost();
+            self.totals.spent += u64::from(kind.cost());
+            self.brood.push(Brood {
+                kind,
+                remaining: 60,
+            });
+        }
+    }
+
+    pub fn settle(
+        &mut self,
+        t: Seconds,
+        plants: &[Plant; 3],
+        events: &mut Vec<Event>,
+    ) -> Option<Patch> {
+        self.home.grow();
+        let reports = self.returns(t, plants, events);
+        // Each leaf needs eight worker-seconds. Even one worker can
+        // gradually process the queue after a shortage.
+        if self.queue > 0 && self.food + FOOD <= CAPACITY {
+            let n = (GARDEN_CREW - self.garden_progress).min(self.free());
+            self.garden_progress += self.workers.assign(Task::TendGarden, n);
+            if self.garden_progress >= GARDEN_CREW {
+                self.garden_progress = 0;
+                self.food += FOOD;
+                self.queue -= 1;
+                self.totals.processed += 1;
+            }
+        }
+        self.feed(events);
+        self.mature(t, events);
+        self.plan(t, plants, events, reports)
+    }
+
+    pub fn missed_cut(&mut self, t: Seconds) {
+        self.last_rejection = t;
+        self.rejections = self.rejections.saturating_add(1);
+    }
+
+    fn choose(&self, plants: &[Plant; 3], reports: [bool; 3]) -> Option<Patch> {
+        let available = |p: Patch| self.seen[p.index()].is_some() && !plants[p.index()].blocked;
+        if let Some(p) = self.preference.filter(|&p| {
+            available(p)
+                && (self.target == Some(p)
+                    || self.seen[p.index()].unwrap_or(0) >= self.settings.switch_stock.max(1))
+                && plants[p.index()].leaves() > 0
+        }) {
+            return Some(p);
+        }
+        // Keep a productive trail. Only scouts report other stocks. If no
+        // credible alternative is known, keep collecting local regrowth.
+        let old = self.target.filter(|&p| available(p));
+        let patience = self
+            .settings
+            .yield_after
+            .saturating_add(self.unopposed_returns);
+        let crowded = patience != 0 && self.rejections >= patience;
+        let productive = old.is_some_and(|p| plants[p.index()].leaves() > 0);
+        if productive && !crowded {
+            return old;
+        }
+        let threshold = if old.is_none() {
+            1
+        } else {
+            self.settings.switch_stock.max(1)
+        };
+        Patch::ALL
+            .into_iter()
+            .filter(|&p| available(p) && Some(p) != old)
+            .filter(|p| self.seen[p.index()].unwrap_or(0) >= threshold)
+            .filter(|p| {
+                // Do not abandon a working route on stale information.
+                // Use the scout's sample, never the other plant's live stock.
+                if !productive || !self.scout_detours {
+                    return true;
+                }
+                let i = p.index();
+                let load = (CUTS_PER_MINUTE * self.travel[i] as u32).div_ceil(60);
+                reports[i] && self.seen[i].unwrap_or(0) >= load
+            })
+            .max_by_key(|p| {
+                u64::from(self.seen[p.index()].unwrap_or(0)) * 100 / self.travel[p.index()]
+            })
+            .or(old)
+    }
+
+    // Keep room for the garden and nursery even between deliveries.
+    // Count workers already tending brood or leaves towards this reserve.
+    fn can_leave(&self) -> bool {
+        let indoors = (self.workers.len() / 4).min(GARDEN_CREW + 4);
+        self.free() > 0 && self.workers.len() - self.workers.trips().count() as u32 > indoors
+    }
+    fn needs_leaves(&self) -> bool {
+        // Include travelling cargo. Throttle departures before the garden
+        // fills. Leave one queue slot for arrivals before the next processing step.
+        let carrying = self.workers.trips().filter(|tr| !tr.scout).count() as u32;
+        self.food + (self.queue + carrying) * FOOD < CAPACITY + (QUEUE - 1) * FOOD
+    }
+    fn plan(
+        &mut self,
+        t: Seconds,
+        plants: &[Plant; 3],
+        events: &mut Vec<Event>,
+        reports: [bool; 3],
+    ) -> Option<Patch> {
+        for p in Patch::ALL {
+            let i = p.index();
+            if t >= self.next_scout[i]
+                && !plants[i].blocked
+                && self.workers.len() >= 10
+                && self.can_leave()
+            {
+                let arrive = t + self.travel[i] / 2;
+                if self.workers.dispatch(Trip {
+                    ant: 0,
+                    patch: Some(p),
+                    depart: t,
+                    arrive,
+                    scout: true,
+                }) {
+                    self.next_scout[i] =
+                        arrive + 15 + u64::from(draw(self.seed, t + 100 * i as u64, 25));
+                }
+            }
+            if plants[i].leaves() == 0 && self.target == Some(p) {
+                self.seen[i] = Some(0);
+            }
+        }
+        if t - self.last_rejection > 10 {
+            self.rejections = 0;
+        }
+        let next = self.choose(plants, reports);
+        if next != self.target {
+            events.push(Event::Trail(self.side, self.target, next));
+            if self.target.is_some() && next.is_some() {
+                self.totals.changes += 1;
+            }
+            self.rejections = 0;
+            self.unopposed_returns = 0;
+            self.target = next;
+        }
+        next.filter(|_| self.can_leave() && self.needs_leaves())
+    }
+    pub fn harvest(&mut self, t: Seconds, patch: Option<Patch>) {
+        let arrive = t + patch.map_or(HOME_TRIP, |p| self.travel[p.index()]);
+        let started = self.workers.dispatch(Trip {
+            ant: 0,
+            patch,
+            depart: t,
+            arrive,
+            scout: false,
+        });
+        assert!(started, "claim requires an available worker");
+    }
+    pub fn harvest_home(&mut self, t: Seconds) {
+        if self.can_leave() && self.needs_leaves() && self.home.leaves() > 0 {
+            self.home.take(self.side);
+            self.harvest(t, None);
+        }
+    }
+    pub fn balanced(&self, plants: &[Plant; 3]) -> bool {
+        let total = &self.totals;
+        let deliveries = total.arrivals();
+        let in_flight = self.workers.trips().filter(|t| !t.scout).count() as u64;
+        let claims = plants
+            .iter()
+            .chain([&self.home])
+            .map(|p| p.claims[self.side.index()])
+            .sum::<u64>();
+        self.home.valid()
+            && claims == deliveries + total.lost + in_flight
+            && deliveries == total.processed + total.overflow + u64::from(self.queue)
+            && u64::from(self.food) + total.spent + total.eaten
+                == (24 + total.processed) * u64::from(FOOD)
+            && 24 + u64::from(self.initial_guards) + total.worker_births + total.soldier_births
+                == u64::from(self.adults()) + total.hunger_deaths + total.age_deaths
+            && total.alates == u64::from(self.winged) + total.flights * u64::from(FLIGHT_SIZE)
+            && total.spent
+                == (total.worker_births * 3 + total.soldier_births * 5 + total.alates * 8)
+                    * u64::from(FOOD)
+                    + self
+                        .brood
+                        .iter()
+                        .map(|b| u64::from(b.kind.cost()))
+                        .sum::<u64>()
+            && self.brood.len() <= NURSERY
+            && self.food <= CAPACITY
+            && self.queue <= QUEUE
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn fresh_report_needs_enough_leaves_and_only_matters_on_a_working_route() {
+        let mut nest = Nest::new(Side::West, Side::West, Settings::default());
+        nest.enable_scout_detours();
+        let mut plants = Patch::ALL.map(|_| Plant::new(100, 0, Side::West));
+        let old = Some(Patch::Cecropia);
+        let new = Some(Patch::Vine);
+        let scout = [false, false, true];
+        nest.target = old;
+        nest.seen = [None, Some(40), Some(56)];
+        nest.rejections = 41;
+        assert_eq!(nest.choose(&plants, scout), old);
+
+        nest.rejections = 42;
+        assert_eq!(nest.choose(&plants, [false; 3]), old);
+        // West needs 56 fragments for one 80-second round trip at 42/min.
+        nest.seen[2] = Some(55);
+        assert_eq!(nest.choose(&plants, scout), old);
+        nest.seen[2] = Some(56);
+        assert_eq!(nest.choose(&plants, scout), new);
+
+        plants[2].blocked = true;
+        assert_eq!(nest.choose(&plants, scout), old);
+        plants[2].blocked = false;
+        nest.preference = old;
+        assert_eq!(nest.choose(&plants, scout), old);
+        // Exhaustion breaks the standing preference and allows the last
+        // credible scout report, even if no new scout returned this second.
+        plants[1].stock = 0;
+        nest.seen[2] = Some(30);
+        assert_eq!(nest.choose(&plants, [false; 3]), new);
+    }
+}

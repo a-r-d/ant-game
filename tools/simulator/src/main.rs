@@ -1,0 +1,151 @@
+//! Native driver only. Reporting, parsing and file access never enter ant-sim.
+mod options;
+mod report;
+use ant_sim::*;
+use options::{Options, USAGE};
+use report::Report;
+use std::{path::Path, process::ExitCode};
+
+fn run(options: Options, mut report: Option<Report<'_>>) -> Result<(), Box<dyn std::error::Error>> {
+    let mut world = World::new(options.settings);
+    if options.scout_detours {
+        world = world.with_scout_detours();
+        println!("Wait for a returning scout before leaving a congested trail");
+    } else if options.settings.yield_after > 0 {
+        println!(
+            "Seek a detour after {} lost cuts",
+            options.settings.yield_after
+        );
+    }
+    let mut commands = options.commands.into_iter().peekable();
+    let mut peak = Side::ALL.map(|s| world.census(s).adults());
+    let mut resting = [0u64; 2];
+    let mut labor = [0u64; 2];
+    println!(
+        "Seed {} · {} minutes · shared growth {}% · reserve {}s · switch at {} leaves",
+        options.settings.seed,
+        options.minutes,
+        options.settings.regrowth_percent,
+        options.settings.reserve_seconds,
+        options.settings.switch_stock
+    );
+    for second in 0..=options.minutes * 60 {
+        if second > 0 {
+            let events = world.advance_second();
+            if let Some(r) = &mut report {
+                for &event in events {
+                    r.event(second, event)?;
+                }
+                r.departures(&world)?;
+            }
+            if !world.balanced() {
+                return Err(format!("accounting mismatch at second {second}").into());
+            }
+            for side in Side::ALL {
+                let c = world.census(side);
+                let i = side.index();
+                peak[i] = peak[i].max(c.adults());
+                labor[i] += u64::from(c.workers);
+                resting[i] += u64::from(c.resting);
+            }
+        }
+        // Minute snapshots close the preceding interval before any new orders.
+        if second % 60 == 0
+            && let Some(r) = &mut report
+        {
+            r.sample(&world)?;
+        }
+        while let Some((_, order)) = commands.next_if(|(t, _)| *t == second) {
+            world.order(order);
+            if let Some(r) = &mut report {
+                r.event(second, Event::Order(order))?;
+            }
+        }
+    }
+    if let Some(r) = report {
+        r.finish()?;
+    }
+    for side in Side::ALL {
+        let c = world.census(side);
+        let t = c.totals;
+        let i = side.index();
+        println!(
+            "{side}: {} adults (peak {}), {} deliveries, {} overflow, {} trail changes, {} flights, {}s hungry, {} hunger deaths, {:.1}% worker time resting",
+            c.adults(),
+            peak[i],
+            t.arrivals(),
+            t.overflow,
+            t.changes,
+            t.flights,
+            t.unpaid_seconds,
+            t.hunger_deaths,
+            100.0 * resting[i] as f64 / labor[i] as f64
+        );
+    }
+    for patch in Patch::ALL {
+        let p = world.plant(patch);
+        println!(
+            "{patch}: {} / {} claims (west / east), {} disputed, {} / {} leaves left",
+            p.claims[0],
+            p.claims[1],
+            p.contested,
+            p.leaves(),
+            p.capacity
+        );
+    }
+    Ok(())
+}
+
+fn dispatch(args: impl Iterator<Item = String>) -> Result<(), Box<dyn std::error::Error>> {
+    let mut args = args.peekable();
+    if args.peek().is_some_and(|flag| flag == "--tour") {
+        args.next();
+        let dir = args.next().ok_or("missing tour directory")?;
+        if args.next().is_some() || dir.is_empty() {
+            return Err("--tour takes only a new output directory".into());
+        }
+        let cases = [
+            ("01  ·  An ordinary morning", ""),
+            (
+                "02  ·  All trails closed, minutes 40 to 55",
+                "--block guava:40:15 --block vine:40:15 --block cecropia:40:15",
+            ),
+            ("03  ·  A forest of plenty", "--seed 15 --growth 200"),
+            (
+                "04  ·  A one-minute order",
+                "--seed 15 --growth 200 --prefer west:cecropia:30:1",
+            ),
+            (
+                "05  ·  The same order with a detour",
+                "--seed 15 --growth 200 --prefer west:cecropia:30:1 --yield-after 12",
+            ),
+            ("06  ·  No shared regrowth", "--growth 0"),
+        ]
+        .into_iter()
+        .map(|(name, flags)| {
+            Options::parse(flags.split_whitespace().map(String::from)).map(|opt| (name, opt))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+        return report::render(Path::new(&dir), cases);
+    }
+    let mut options = Options::parse(args)?;
+    if let Some(path) = options.out.take() {
+        report::render(&path, vec![("Experiment", options)])
+    } else {
+        run(options, None)
+    }
+}
+fn main() -> ExitCode {
+    let mut args = std::env::args().skip(1).peekable();
+    if args.peek().is_some_and(|v| v == "-h" || v == "--help") {
+        println!("{USAGE}");
+        return ExitCode::SUCCESS;
+    }
+    match dispatch(args) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("simulator: {e}\nTry --help for usage.");
+            ExitCode::FAILURE
+        }
+    }
+}

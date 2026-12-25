@@ -1,0 +1,252 @@
+//! Continuous, headless leafcutter model. One clock, no host-provided time,
+//! I/O or entropy. All accounting uses integers. See docs/headless.md.
+mod nest;
+mod workers;
+pub use ant_protocol::*;
+use nest::Nest;
+pub use nest::{Census, Totals};
+pub use workers::Task;
+
+/// One food unit covers a single adult for five minutes.
+pub const FOOD: u32 = 300;
+pub const FLIGHT_SIZE: u32 = 16;
+pub const HOME_TRIP: u64 = 30;
+const CUTS_PER_MINUTE: u32 = 42;
+
+/// The two policies receive identical rules. Mirroring exchanges their starting
+/// conditions, including the order in which they win the first disputed claim.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Settings {
+    pub seed: u64,
+    pub mirror: bool,
+    pub reserve_seconds: u32,
+    pub switch_stock: u32,
+    /// Consider another known patch after N closely spaced lost cuts.
+    /// Zero keeps a trail until it empties, even under competition.
+    pub yield_after: u32,
+    pub extra_soldier: Option<Side>,
+    /// Percentage of normal shared regrowth. The private shrubs are unchanged.
+    pub regrowth_percent: u32,
+}
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            seed: 2027,
+            mirror: false,
+            reserve_seconds: 60,
+            switch_stock: 30,
+            yield_after: 0,
+            extra_soldier: None,
+            regrowth_percent: 100,
+        }
+    }
+}
+
+// Reproducible variation keyed to identity, independent of iteration order.
+fn draw(seed: u64, key: u64, range: u32) -> u32 {
+    let mut x = seed.wrapping_add(key.wrapping_mul(0x9e3779b97f4a7c15));
+    x = (x ^ (x >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94d049bb133111eb);
+    ((x ^ (x >> 31)) % u64::from(range)) as u32
+}
+
+/// One patch owns all claims. Stock is measured in 1/6,000 of a leaf.
+/// Growth in leaves per 100 minutes then adds this many units per second.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Plant {
+    pub capacity: u32,
+    pub growth_per_100_minutes: u32,
+    pub blocked: bool,
+    pub contested: u64,
+    pub claims: [u64; 2],
+    pub replenished: u64,
+    stock: u32,
+    credit: u32,
+    priority: Side,
+}
+const LEAF: u32 = 6000;
+impl Plant {
+    fn new(capacity: u32, growth: u32, priority: Side) -> Self {
+        Self {
+            capacity,
+            growth_per_100_minutes: growth,
+            blocked: false,
+            contested: 0,
+            claims: [0; 2],
+            replenished: 0,
+            stock: capacity * LEAF,
+            credit: 0,
+            priority,
+        }
+    }
+    pub fn leaves(&self) -> u32 {
+        self.stock / LEAF
+    }
+    fn grow(&mut self) {
+        let gain = self
+            .growth_per_100_minutes
+            .min(self.capacity * LEAF - self.stock);
+        self.stock += gain;
+        self.replenished += u64::from(gain);
+        // A cutter slot is usable this second only. Never bank a burst.
+        self.credit = (self.credit % 60) + CUTS_PER_MINUTE;
+    }
+    fn grant(&mut self, requests: [bool; 2]) -> Option<Side> {
+        if self.blocked || self.credit < 60 || self.leaves() == 0 {
+            return None;
+        }
+        let owner = match requests {
+            [false, false] => return None,
+            [true, false] => Side::West,
+            [false, true] => Side::East,
+            [true, true] => {
+                self.contested += 1;
+                let first = self.priority;
+                self.priority = first.other();
+                first
+            }
+        };
+        self.take(owner);
+        Some(owner)
+    }
+    fn take(&mut self, owner: Side) {
+        self.claims[owner.index()] += 1;
+        self.stock -= LEAF;
+    }
+    fn valid(&self) -> bool {
+        self.stock <= self.capacity * LEAF
+            && u64::from(self.capacity * LEAF) + self.replenished
+                == u64::from(self.stock) + self.claims.iter().sum::<u64>() * u64::from(LEAF)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct World {
+    tick: u64,
+
+    plants: [Plant; 3],
+    nests: [Nest; 2],
+    events: Vec<Event>,
+}
+impl World {
+    pub fn new(settings: Settings) -> Self {
+        let bank = |s: Side| if settings.mirror { s.other() } else { s };
+        let plants = std::array::from_fn(|i| {
+            let cap = 98 + draw(settings.seed, i as u64 + 1, 69);
+            let growth =
+                (15 + draw(settings.seed, i as u64 + 5, 10)) * settings.regrowth_percent.min(500);
+            let first = bank(Side::ALL[draw(settings.seed, 12 + i as u64, 2) as usize]);
+            Plant::new(cap, growth, first)
+        });
+        let nests = Side::ALL.map(|side| Nest::new(side, bank(side), settings));
+        Self {
+            tick: 0,
+            plants,
+            nests,
+            events: Vec::with_capacity(16),
+        }
+    }
+    /// Let both nests leave a productive but contested plant only when a
+    /// returning scout confirms another trail can sustain a round trip.
+    /// Uses `yield_after` losses, or a full minute of cutter capacity (42)
+    /// when that setting is zero. Up to 42 unopposed deliveries can extend
+    /// that threshold. Exhaustion and player orders take priority.
+    #[must_use]
+    pub fn with_scout_detours(mut self) -> Self {
+        for nest in &mut self.nests {
+            nest.enable_scout_detours();
+        }
+        self
+    }
+    pub fn tick(&self) -> u64 {
+        self.tick
+    }
+    pub fn seconds(&self) -> Seconds {
+        self.tick / HZ
+    }
+    pub fn plant(&self, p: Patch) -> &Plant {
+        &self.plants[p.index()]
+    }
+    pub fn census(&self, s: Side) -> Census {
+        self.nests[s.index()].census()
+    }
+    pub fn trips(&self, s: Side) -> impl Iterator<Item = Trip> + '_ {
+        self.nests[s.index()].workers.trips()
+    }
+    pub fn task(&self, s: Side, id: AntId) -> Option<Task> {
+        self.nests[s.index()].workers.task(id)
+    }
+    pub fn trip_seconds(&self, s: Side, p: Patch) -> u64 {
+        self.nests[s.index()].travel[p.index()]
+    }
+    /// Takes effect at the next planning step. Does not mutate issued claims.
+    pub fn order(&mut self, order: Order) {
+        match order {
+            Order::Block(p, b) => self.plants[p.index()].blocked = b,
+            Order::Prefer(s, p) => self.nests[s.index()].preference = p,
+        }
+    }
+    /// Advance one 50ms tick. Travel is sampled from trip endpoints, so
+    /// intervening visual ticks need no scan of the population.
+    pub fn step(&mut self) -> &[Event] {
+        self.events.clear();
+        self.tick += 1;
+        if self.tick.is_multiple_of(HZ) {
+            self.settle();
+        }
+        &self.events
+    }
+    /// Batch a whole game second, preserving the subsecond phase. Events
+    /// belong to the crossed second boundary and expire on the next step.
+    pub fn advance_second(&mut self) -> &[Event] {
+        self.events.clear();
+        self.tick += HZ;
+        self.settle();
+        &self.events
+    }
+    fn settle(&mut self) {
+        let t = self.seconds();
+        for plant in &mut self.plants {
+            plant.grow();
+        }
+        // Complete both economies and collect intentions before spending
+        // any shared stock. No nest can see the other's future claims.
+        let wants = self
+            .nests
+            .each_mut()
+            .map(|n| n.settle(t, &self.plants, &mut self.events));
+        for p in Patch::ALL {
+            if let Some(side) = self.plants[p.index()].grant(wants.map(|w| w == Some(p))) {
+                self.nests[side.index()].harvest(t, Some(p));
+                let other = side.other().index();
+                if wants[other] == Some(p) {
+                    self.nests[other].missed_cut(t);
+                }
+            }
+        }
+        for n in &mut self.nests {
+            n.harvest_home(t);
+        }
+        debug_assert!(self.balanced());
+    }
+    /// Check stock, food, nursery, adult and in-flight cargo identities.
+    pub fn balanced(&self) -> bool {
+        self.plants.iter().all(Plant::valid) && self.nests.iter().all(|n| n.balanced(&self.plants))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn simultaneous_last_claim_alternates_and_never_overdraws() {
+        let mut plant = Plant::new(1, LEAF, Side::West);
+        for side in [Side::West, Side::East, Side::West, Side::East] {
+            plant.grow();
+            plant.credit = 60;
+            assert_eq!(plant.grant([true, true]), Some(side));
+            assert_eq!(plant.grant([true, true]), None);
+            assert!(plant.valid());
+        }
+    }
+}

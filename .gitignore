@@ -134,3 +134,8 @@ dist
 .yarn/build-state.yml
 .yarn/install-state.gz
 .pnp.*
+
+# Rust builds and local simulation reports
+/target/
+/runs/
+/web/dist/

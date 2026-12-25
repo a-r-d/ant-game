@@ -1,0 +1,285 @@
+use super::Options;
+use ant_sim::*;
+use std::{
+    fs::{self, File},
+    io::{self, BufWriter, Write},
+    path::Path,
+};
+
+type Writer = BufWriter<File>;
+
+pub struct Report<'a> {
+    minutes: Writer,
+    plants: Writer,
+    events: Writer,
+    trips: Option<Writer>,
+    html: &'a mut Writer,
+    previous: [Totals; 2],
+}
+fn name(p: Option<Patch>) -> &'static str {
+    match p {
+        None => "",
+        Some(Patch::Guava) => "Guava",
+        Some(Patch::Cecropia) => "Cecropia",
+        Some(Patch::Vine) => "Vine",
+    }
+}
+const TEMPLATE: &str = include_str!("report.html");
+type ResultBox = Result<(), Box<dyn std::error::Error>>;
+
+// Each optional author-selected tour entry uses exactly the same runner as a
+// single experiment. Only the HTML sink is shared across the runs.
+pub fn render(dir: &Path, cases: Vec<(&'static str, Options)>) -> ResultBox {
+    if let Some(parent) = dir.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    fs::create_dir(dir).map_err(|e| {
+        io::Error::new(
+            e.kind(),
+            format!("choose a new output directory: {} ({e})", dir.display()),
+        )
+    })?;
+    let mut html = BufWriter::new(File::create_new(dir.join("index.html"))?);
+    write!(html, "{}", template().0)?;
+    let tour = cases.len() > 1;
+    for (i, (title, opts)) in cases.into_iter().enumerate() {
+        let path = if tour {
+            let sub = dir.join(format!("case-{}", i + 1));
+            fs::create_dir(&sub)?;
+            sub
+        } else {
+            dir.to_owned()
+        };
+        if i > 0 {
+            writeln!(html, ",")?;
+        }
+        let report = Report::create(&path, &opts, &mut html, title)?;
+        super::run(opts, Some(report))?;
+    }
+    write!(html, "{}", template().1)?;
+    html.flush()?;
+    println!("Open {}", dir.join("index.html").display());
+    Ok(())
+}
+
+impl<'a> Report<'a> {
+    fn create(
+        dir: &Path,
+        opt: &Options,
+        html: &'a mut Writer,
+        title: &'static str,
+    ) -> io::Result<Self> {
+        let open = |file: &str| File::create_new(dir.join(file)).map(BufWriter::new);
+        let mut settings = open("settings.txt")?;
+        writeln!(
+            settings,
+            "minutes = {}\n{:#?}\norders in seconds = {:?}",
+            opt.minutes, opt.settings, opt.commands
+        )?;
+        writeln!(settings, "scout_detours = {}", opt.scout_detours)?;
+        settings.flush()?;
+        let mut minutes = open("colonies.csv")?;
+        writeln!(
+            minutes,
+            "minute,side,adults,workers,soldiers,resting,gardeners,nurses,scouts,hauling,food,queue,brood,winged,target,preference,home,guava,cecropia,vine,processed,overflow,lost,workers_born,soldiers_born,alates,flights,hunger_deaths,age_deaths,hungry_seconds,changes"
+        )?;
+        let mut plants = open("plants.csv")?;
+        writeln!(
+            plants,
+            "minute,patch,leaves,capacity,regrowth_per_100_minutes,blocked,west_claims,east_claims,disputed"
+        )?;
+        let mut events = open("events.csv")?;
+        writeln!(events, "second,side,event,before,after")?;
+        let mut trips = None;
+        if opt.trips {
+            let mut file = open("trips.csv")?;
+            writeln!(file, "side,ant,route,scout,depart,arrive")?;
+            trips = Some(file);
+        }
+        let s = opt.settings;
+        // Only formatted numbers and enum names enter the inline script.
+        let mut details = String::new();
+        if opt.scout_detours {
+            details.push_str(" · Scout detours");
+        }
+        if s.yield_after > 0 {
+            details.push_str(&format!(" · Yield after {} lost cuts", s.yield_after));
+        }
+        if s.mirror {
+            details.push_str(" · Mirrored");
+        }
+        if let Some(side) = s.extra_soldier {
+            details.push_str(&format!(" · Extra guard for {side}"));
+        }
+        for &(time, order) in &opt.commands {
+            let minute = time / 60;
+            match order {
+                Order::Block(p, true) => details.push_str(&format!(" · {p} closed at {minute}m")),
+                Order::Block(p, false) => details.push_str(&format!(" · {p} open at {minute}m")),
+                Order::Prefer(side, Some(p)) => {
+                    details.push_str(&format!(" · {side} favors {p} at {minute}m"))
+                }
+                Order::Prefer(side, None) => {
+                    details.push_str(&format!(" · {side} automatic at {minute}m"))
+                }
+            }
+        }
+        write!(
+            html,
+            "['{title}','{}','Shared growth {}% · Reserve {}s · Switch at {} leaves{details}',[",
+            s.seed, s.regrowth_percent, s.reserve_seconds, s.switch_stock
+        )?;
+        Ok(Self {
+            minutes,
+            plants,
+            events,
+            trips,
+            html,
+            previous: [Totals::default(); 2],
+        })
+    }
+    pub fn event(&mut self, t: u64, event: Event) -> io::Result<()> {
+        let file = &mut self.events;
+        match event {
+            Event::Discovered(s, p) => writeln!(file, "{t},{s},discovered,,{p}"),
+            Event::Trail(s, old, new) => {
+                writeln!(file, "{t},{s},trail,{},{}", name(old), name(new))
+            }
+            Event::Flight(s, n) => writeln!(file, "{t},{s},flight,,{n}"),
+            Event::Shortage(s, b) => writeln!(file, "{t},{s},hungry,,{b}"),
+            Event::Order(Order::Block(p, b)) => writeln!(file, "{t},,blocked,{p},{b}"),
+            Event::Order(Order::Prefer(s, p)) => writeln!(file, "{t},{s},prefer,,{}", name(p)),
+        }
+    }
+    pub fn departures(&mut self, world: &World) -> io::Result<()> {
+        let Some(file) = self.trips.as_mut() else {
+            return Ok(());
+        };
+        for s in Side::ALL {
+            for trip in world.trips(s).filter(|t| t.depart == world.seconds()) {
+                let patch = if trip.patch.is_some() {
+                    name(trip.patch)
+                } else {
+                    "Home"
+                };
+                writeln!(
+                    file,
+                    "{s},{},{patch},{},{},{}",
+                    trip.ant,
+                    u8::from(trip.scout),
+                    trip.depart,
+                    trip.arrive
+                )?;
+            }
+        }
+        Ok(())
+    }
+    pub fn sample(&mut self, world: &World) -> io::Result<()> {
+        let m = world.seconds() / 60;
+        if m > 0 {
+            writeln!(self.html, ",")?;
+        }
+        write!(self.html, "[")?;
+        for side in Side::ALL {
+            let c = world.census(side);
+            let t = c.totals;
+            let prev = self.previous[side.index()];
+            let food = f64::from(c.food) / f64::from(FOOD);
+            let [home, g, ce, v] = t.delivered;
+            let line = &mut self.minutes;
+            write!(
+                line,
+                "{m},{side},{},{},{},{},{},{},{},{},{food:.3},{},{},{},{},{},",
+                c.adults(),
+                c.workers,
+                c.soldiers,
+                c.resting,
+                c.gardeners,
+                c.nurses,
+                c.scouts,
+                c.hauling,
+                c.queue,
+                c.brood,
+                c.winged,
+                name(c.target),
+                name(c.preference)
+            )?;
+            writeln!(
+                line,
+                "{home},{g},{ce},{v},{},{},{},{},{},{},{},{},{},{},{}",
+                t.processed,
+                t.overflow,
+                t.lost,
+                t.worker_births,
+                t.soldier_births,
+                t.alates,
+                t.flights,
+                t.hunger_deaths,
+                t.age_deaths,
+                t.unpaid_seconds,
+                t.changes
+            )?;
+            // One compact record per minute in the offline viewer. Derive
+            // traffic rates from exact counters, not from sampled workers.
+            let rate = t.arrivals() - prev.arrivals();
+            let route = c.target.map_or(0, |p| p.index() + 1);
+            let changes = t.changes - prev.changes;
+            let hunger = t.unpaid_seconds - prev.unpaid_seconds;
+            write!(
+                self.html,
+                "[{},{food:.1},{rate},{route},{},{changes},{hunger},{},{},{},{},{}],",
+                c.adults(),
+                t.flights,
+                c.hauling,
+                c.brood,
+                c.resting,
+                t.arrivals(),
+                t.hunger_deaths
+            )?;
+            self.previous[side.index()] = t;
+        }
+        write!(self.html, "[")?;
+        for patch in Patch::ALL {
+            let p = world.plant(patch);
+            writeln!(
+                self.plants,
+                "{m},{patch},{},{},{},{},{},{},{}",
+                p.leaves(),
+                p.capacity,
+                p.growth_per_100_minutes,
+                p.blocked,
+                p.claims[0],
+                p.claims[1],
+                p.contested
+            )?;
+            if patch.index() != 0 {
+                write!(self.html, ",")?;
+            }
+            write!(
+                self.html,
+                "[{},{},{},{},{},{}]",
+                p.leaves(),
+                p.capacity,
+                p.claims[0],
+                p.claims[1],
+                p.contested,
+                u8::from(p.blocked)
+            )?;
+        }
+        write!(self.html, "]]")
+    }
+    pub fn finish(mut self) -> io::Result<()> {
+        if let Some(mut trips) = self.trips {
+            trips.flush()?;
+        }
+        self.minutes.flush()?;
+        self.plants.flush()?;
+        self.events.flush()?;
+        write!(self.html, "]]")
+    }
+}
+fn template() -> (&'static str, &'static str) {
+    TEMPLATE
+        .split_once("__DATA__")
+        .unwrap_or_else(|| unreachable!("missing report delimiter"))
+}

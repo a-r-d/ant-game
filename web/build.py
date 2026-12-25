@@ -1,0 +1,76 @@
+"""Build a standalone HTML file with no CDN, server, fetch or package manager."""
+import base64
+import json
+import os
+from pathlib import Path
+import struct
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parent.parent
+SOURCE = ROOT / "web/src"
+DIST = ROOT / "web/dist"
+ART = DIST / "art"
+TARGET = "wasm32-unknown-unknown"
+
+
+def build():
+    toolchain = os.environ.get("ANT_TOOLCHAIN")
+    # Keep native development on the pinned toolchain. An offline workstation
+    # may already have the browser target installed on stable instead.
+    if not toolchain and not os.environ.get("RUSTUP_TOOLCHAIN"):
+        def installed(flag):
+            result = subprocess.run(["rustc", *flag, "--target", TARGET, "--print", "target-libdir"],
+                                    cwd=ROOT, capture_output=True, text=True)
+            return result.returncode == 0 and any(Path(result.stdout.strip()).glob("libstd-*.rlib"))
+
+        if not installed([]) and installed(["+stable"]):
+            toolchain = "stable"
+            print("Using installed +stable Wasm target for this build.", file=sys.stderr)
+    cargo = ["cargo"] + (["+" + toolchain] if toolchain else [])
+    subprocess.run(cargo + ["build", "--locked", "--release", "--target", TARGET,
+                           "-p", "ant-worker", "-p", "ant-client"], cwd=ROOT, check=True)
+    subprocess.run([sys.executable, "-B", "tools/blender/bake/bake.py"], cwd=ROOT, check=True)
+    package()
+
+
+def package():
+    def load(name):
+        return (SOURCE / name).read_text(encoding="utf-8")
+
+    def enc(binary):
+        return base64.b64encode(binary).decode("ascii")
+
+    info = json.loads((ART / "index.json").read_text())
+    files = {}
+    for name in ("twig", "banks", "worker", "worker-low", "leaf-low",
+                 "cargo1", "cargo2", "cargo3", "cargo4", "poses"):
+        files[name + ".bin"] = enc((ART / (name + ".bin")).read_bytes())
+    for name in ("twig", "leaf", "cargo1", "cargo2", "cargo3", "cargo4"):
+        files[name + ".png"] = enc((ART / (name + ".png")).read_bytes())
+    lanes = json.loads((ROOT / "assets/crossing/crossing.route.json").read_text())["lanes"]
+    for key in ("left", "right"):
+        assert len(lanes[key]) == 185
+    files["lanes.bin"] = enc(b"".join(struct.pack("<6f", *row["p"], *row["n"])
+                                      for key in ("left", "right") for row in lanes[key]))
+    target = ROOT / os.environ.get("CARGO_TARGET_DIR", "target") / TARGET / "release"
+    for name in ("ant_client.wasm", "ant_worker.wasm"):
+        files[name] = enc((target / name).read_bytes())
+    shaders = {key: load("scene." + key) for key in ("wgsl", "vert", "frag")}
+    script = "\n".join([
+        "'use strict';",
+        "const files=" + json.dumps(files) + ";",
+        "const info=" + json.dumps(info) + ";",
+        "const shaders=" + json.dumps(shaders) + ";",
+        "const workerSource=" + json.dumps(load("worker.js")) + ";",
+        load("webgpu.js"), load("webgl.js"), load("main.js")])
+    html = load("index.html").replace("/*STYLE*/", load("style.css")).replace("/*BUNDLE*/", script)
+    (DIST / "index.html").write_text(html, encoding="utf-8")
+    print(f"Open {DIST / 'index.html'} ({len(html) / 1e6:.1f} MB)")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--pack-only"]:
+        package()
+    else:
+        build()

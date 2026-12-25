@@ -1,0 +1,152 @@
+// Browser API bindings. Rust already selected the poses, camera and draw batches.
+function webgl(canvas, meshes, poses, vertex, fragment) {
+  const gl = canvas.getContext('webgl2', {alpha:false, antialias:false, powerPreference:'high-performance'});
+  if (!gl) throw Error('This scene needs WebGPU or WebGL 2. Check hardware acceleration in your browser.');
+  function program(vs, fs) {
+    const result = gl.createProgram();
+    for (const [type,src] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]) {
+      const shader=gl.createShader(type);
+      gl.shaderSource(shader,src);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader,gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(shader));
+      gl.attachShader(result,shader);
+      gl.deleteShader(shader);
+    }
+    gl.linkProgram(result);
+    if (!gl.getProgramParameter(result,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(result));
+    gl.useProgram(result);
+    const location=k=>gl.getUniformLocation(result,k);
+    for(const [i,name] of ['diffuse','bones','shadowMap'].entries()) gl.uniform1i(location(name),i);
+    return {id:result,sun:location('sun'),camera:location('camera'),screen:location('screen')};
+  }
+  const shadow=program(vertex,'#version 300 es\n precision highp float;void main(){}');
+  const scene=program(vertex,fragment);
+  function texture(unit,filter) {
+    const t=gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0+unit);
+    gl.bindTexture(gl.TEXTURE_2D,t);
+    for(const a of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,a,gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,filter);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,filter===gl.NEAREST?filter:gl.LINEAR);
+    return t;
+  }
+  texture(1,gl.NEAREST);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,112,48,0,gl.RGBA,gl.FLOAT,poses);
+  const dim=2048;
+  const map=texture(2,gl.NEAREST);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.DEPTH_COMPONENT24,dim,dim,0,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,null);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_COMPARE_FUNC,gl.LEQUAL);
+  const framebuffer=gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER,framebuffer);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,map,0);
+  gl.drawBuffers([gl.NONE]);gl.readBuffer(gl.NONE);
+  if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Shadow texture unavailable');
+  // Resolve into a mipmapped color target. Its alpha stores the optical
+  // blur radius so the second pass can keep the loaded ant in focus.
+  const finish=program(`#version 300 es
+    out vec2 uv;
+    void main(){
+      uv=vec2((gl_VertexID<<1)&2,gl_VertexID&2);
+      gl_Position=vec4(uv*2.-1.,0.,1.);
+    }`,`#version 300 es
+    precision highp float;
+    uniform sampler2D diffuse;
+    uniform vec2 screen;
+    in vec2 uv;
+    out vec4 result;
+    void main(){
+      vec4 s=textureLod(diffuse,uv,0.);
+      float r=s.a*screen.y*.009;
+      float lod=log2(max(1.,r));
+      vec2 d=.55*r/screen;
+      vec3 c=textureLod(diffuse,uv+d,lod).rgb;
+      c+=textureLod(diffuse,uv-d,lod).rgb;
+      c+=textureLod(diffuse,uv+vec2(d.x,-d.y),lod).rgb;
+      c+=textureLod(diffuse,uv+vec2(-d.x,d.y),lod).rgb;
+      c=mix(s.rgb,c*.25,smoothstep(.1,1.6,r));
+      result=vec4(clamp((c-.24)*1.12+.25,0.,1.),1.);
+    }`);
+  const sceneTarget=gl.createFramebuffer(),resolve=gl.createFramebuffer();
+  const color=texture(0,gl.LINEAR_MIPMAP_LINEAR);
+  const rgb=gl.createRenderbuffer(),depth=gl.createRenderbuffer();
+  let width=0,height=0;
+  function resize(){
+    if(width===canvas.width&&height===canvas.height)return;
+    width=canvas.width;height=canvas.height;
+    gl.bindFramebuffer(gl.FRAMEBUFFER,sceneTarget);
+    const samples=Math.min(4,gl.getParameter(gl.MAX_SAMPLES));
+    for(const [buffer,format,attachment] of [[rgb,gl.RGBA8,gl.COLOR_ATTACHMENT0],[depth,gl.DEPTH_COMPONENT24,gl.DEPTH_ATTACHMENT]]){
+      gl.bindRenderbuffer(gl.RENDERBUFFER,buffer);
+      gl.renderbufferStorageMultisample(gl.RENDERBUFFER,samples,format,width,height);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER,attachment,gl.RENDERBUFFER,buffer);
+    }
+    if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE)throw Error('Offscreen buffer unavailable');
+    gl.bindFramebuffer(gl.FRAMEBUFFER,resolve);
+    gl.bindTexture(gl.TEXTURE_2D,color);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,width,height,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,color,0);
+  }
+  const batches=meshes.map(mesh=>{
+    const vao=gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const tex=texture(0,gl.LINEAR_MIPMAP_LINEAR);
+    if (mesh.texture) gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,mesh.texture);
+    else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([255,255,255,255]));
+    gl.generateMipmap(gl.TEXTURE_2D);
+    function buffer(target,data){
+      const b=gl.createBuffer();gl.bindBuffer(target,b);gl.bufferData(target,data,gl.STATIC_DRAW);return b;
+    }
+    buffer(gl.ELEMENT_ARRAY_BUFFER,mesh.indices);
+    buffer(gl.ARRAY_BUFFER,mesh.vertices);
+    const attr=(i,n,stride,offset)=>{gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,stride,offset)};
+    [3,3,3,2,1].forEach((n,i)=>attr(i,n,48,12*i-(i===4?4:0)));
+    const instances=gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER,instances);
+    gl.bufferData(gl.ARRAY_BUFFER,256*64,gl.DYNAMIC_DRAW);
+    for(let i=0;i<4;i++){attr(i+5,4,64,16*i);gl.vertexAttribDivisor(i+5,1)}
+    return {vao,tex,instances,size:mesh.indices.length};
+  });
+  gl.enable(gl.DEPTH_TEST);
+  gl.clearColor(.078,.194,.127,1);
+  gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);
+  function pass(p,camera,counts,isShadow) {
+    gl.useProgram(p.id);
+    gl.uniformMatrix4fv(p.camera,false,camera);
+    gl.uniform1i(p.sun,isShadow);
+    gl.uniform2f(p.screen,canvas.width,canvas.height);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,isShadow?framebuffer:sceneTarget);
+    gl.viewport(0,0,isShadow?dim:canvas.width,isShadow?dim:canvas.height);
+    gl.clear(gl.DEPTH_BUFFER_BIT|gl.COLOR_BUFFER_BIT);
+    for(let i=0;i<batches.length;i++){
+      if(!counts[i] || (isShadow&&i===9))continue;
+      const b=batches[i];
+      if(i===9){gl.enable(gl.BLEND);gl.depthMask(false)}
+      gl.bindTexture(gl.TEXTURE_2D,b.tex);
+      gl.bindVertexArray(b.vao);
+      gl.drawElementsInstanced(gl.TRIANGLES,b.size,gl.UNSIGNED_INT,0,counts[i]);
+    }
+    gl.disable(gl.BLEND);gl.depthMask(true);
+  }
+  return function draw(camera,models,counts) {
+    resize();
+    let offset=0;
+    for(const [i,n] of counts.entries())if(n){
+      gl.bindBuffer(gl.ARRAY_BUFFER,batches[i].instances);
+      gl.bufferSubData(gl.ARRAY_BUFFER,0,models,offset,n*16);offset+=n*16;
+    }
+    pass(shadow,camera,counts,true);
+    pass(scene,camera,counts,false);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER,resolve);
+    gl.blitFramebuffer(0,0,width,height,0,0,width,height,gl.COLOR_BUFFER_BIT,gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    gl.bindTexture(gl.TEXTURE_2D,color);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.bindVertexArray(null);
+    gl.useProgram(finish.id);
+    gl.uniform2f(finish.screen,width,height);
+    gl.disable(gl.DEPTH_TEST);
+    gl.drawArrays(gl.TRIANGLES,0,3);
+    gl.enable(gl.DEPTH_TEST);
+  }
+}

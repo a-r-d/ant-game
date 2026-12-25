@@ -1,0 +1,117 @@
+// Optional WebGPU smoke test. Build the local bundle first with python3 web/build.py.
+// From the project root, with Deno 2.9+ and ffmpeg on PATH:
+// deno run --unstable-webgpu --allow-read=web/dist --allow-run=ffmpeg web/check-gpu.mjs
+// Add --allow-write=frame.png before the script and frame.png after it to save a still.
+// A second positional argument selects the starting game second, default 1066.
+
+async function convert(bytes, input, output) {
+  const process = new Deno.Command('ffmpeg', {
+    args:['-loglevel','error',...input,'-i','pipe:0','-frames:v','1',...output,'pipe:1'],
+    stdin:'piped', stdout:'piped', stderr:'inherit',
+  }).spawn();
+  const result = process.output();
+  const writer = process.stdin.getWriter();
+  await writer.write(bytes);
+  await writer.close();
+  const {success, stdout} = await result;
+  if (!success) throw Error('ffmpeg failed to convert a frame');
+  return stdout;
+}
+
+// The offscreen runtime lacks browser ImageBitmap upload. Decode unpremultiplied
+// RGBA and upload the identical texel layout using the native queue.
+async function decodePng(blob) {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const header = new DataView(bytes.buffer);
+  const width = header.getUint32(16), height = header.getUint32(20);
+  const rgba = await convert(bytes, ['-f','image2pipe'], ['-pix_fmt','rgba','-f','rawvideo']);
+  if (rgba.length !== 4*width*height) throw Error('Unexpected image size');
+  return {width, height, rgba};
+}
+GPUQueue.prototype.copyExternalImageToTexture = function({source}, dst, size) {
+  this.writeTexture(dst, source.rgba, {bytesPerRow:source.width*4}, size);
+};
+
+// Use the actual worker, client, art, shaders and draw path in the generated
+// HTML. Stop before DOM startup and supply only the two browser adapters.
+const bundle = Deno.readTextFileSync(new URL('dist/index.html', import.meta.url));
+const begin = bundle.indexOf('const files=');
+const end = bundle.indexOf('async function boot()', begin);
+if (begin < 0 || end < 0) throw Error('Missing browser bundle code');
+const factory = new Function('createImageBitmap', '"use strict";\n' + bundle.slice(begin,end) +
+  '\nreturn {webgpu,loadMeshes,asset:key=>decode(files[key]),source:shaders.wgsl};');
+const {webgpu,loadMeshes,asset,source} = factory(decodePng);
+const wasm = async name => (await WebAssembly.instantiate(asset('ant_'+name+'.wasm'))).instance.exports;
+const sim = await wasm('worker'), client = await wasm('client');
+const lanes = client.lanes();
+new Uint8Array(client.memory.buffer, lanes, 185*12*4).set(asset('lanes.bin'));
+
+let output, device, format;
+const canvas = {
+  width:640, height:400,
+  getContext() {
+    return {
+      configure(options) {
+        ({device,format} = options);
+        console.log(device.adapterInfo?.description, format);
+      },
+      getCurrentTexture() {
+        output?.destroy();
+        output = device.createTexture({
+          size:[canvas.width,canvas.height], format,
+          usage:GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC,
+        });
+        return output;
+      },
+    };
+  },
+};
+const draw = await webgpu(canvas, await loadMeshes(), new Float32Array(asset('poses.bin').buffer), source);
+const start = Number(Deno.args[1] ?? 1066);
+if (!Number.isInteger(start) || start < 0 || start > 3600) throw Error('Expected a second from 0 to 3600');
+if (sim.begin(2027,start) !== client.version()) throw Error('Wasm versions do not match');
+const n = sim.advance(0);
+const words = new Uint32Array(sim.memory.buffer, sim.buffer(), n);
+const input = client.input();
+new Uint32Array(client.memory.buffer, input, n).set(words);
+if (!client.accept(n)) throw Error('Malformed simulation snapshot');
+
+async function render(width, height) {
+  canvas.width = width;
+  canvas.height = height;
+  const ptr = client.render(0.44, 0.016, width/height);
+  const memory = client.memory.buffer;
+  const counts = new Uint32Array(memory, client.counts(), 10);
+  const camera = new Float32Array(memory, client.camera(), 16);
+  const models = new Float32Array(memory, ptr, counts.reduce((a,b)=>a+b*16,0));
+  device.pushErrorScope('validation');
+  draw(camera, models, counts);
+  const data = device.createBuffer({
+    size:width*height*4, usage:GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
+  });
+  const encoder = device.createCommandEncoder();
+  encoder.copyTextureToBuffer({texture:output}, {buffer:data, bytesPerRow:width*4}, [width,height]);
+  device.queue.submit([encoder.finish()]);
+  const error = await device.popErrorScope();
+  if (error) throw Error(error.message);
+  await data.mapAsync(GPUMapMode.READ);
+  const bytes = new Uint8Array(data.getMappedRange()).slice();
+  data.unmap();
+  data.destroy();
+  if (!bytes.some((value,i) => value !== bytes[i%4])) throw Error('Flat color frame');
+  console.log(width+'x'+height, counts[3]+counts[4], 'workers');
+  return bytes;
+}
+
+try {
+  await render(640,400);
+  const bytes = await render(1280,800);
+  if (Deno.args[0]) {
+    const order = format.startsWith('bgra') ? 'bgra' : 'rgba';
+    const png = await convert(bytes, ['-f','rawvideo','-pix_fmt',order,'-s','1280x800'],
+      ['-c:v','png','-f','image2pipe']);
+    await Deno.writeFile(Deno.args[0], png, {createNew:true});
+  }
+} finally {
+  device.destroy();
+}

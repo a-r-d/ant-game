@@ -1,0 +1,97 @@
+# Watching two nests share three trees
+
+[Project goals](design.md) · [Earlier experiments](simulation.md) · [Rust guide](rust.md) · [Graphics milestone](graphics-milestone.md)
+
+Two nests can now forage, feed their fungus gardens, raise workers and soldiers, send out winged offspring and recover from lean stretches on their own. They live in the same forest. If West reserves the last piece of Guava, East has to wait for another or look elsewhere.
+
+## Start here
+
+From the repository root with rustup installed, run the tour.
+
+```sh
+cargo run --locked --release -p simulator -- --tour runs/first-look
+```
+
+Open `runs/first-look/index.html` directly. It contains six recorded experiments and works offline. Play, drag across a graph, or jump to the next minute with a trail change. Switching experiments keeps the clock and vertical scales fixed. Each run has its own CSVs in a numbered subdirectory. Choose a fresh output directory each time.
+
+**Compare runs 3, 4 and 5 at 30 minutes, then at six hours.** All three have the same starting plants, scouting schedules and two autonomous colonies. The Cecropia grows 42 fragments a minute, exactly as fast as workers can cut it.
+
+| Six hours on seed 15, double regrowth | West flights | East flights | Disputed cuts |
+| --- | ---: | ---: | ---: |
+| 3 · Leave both alone | 42 | 61 | 0 |
+| 4 · Favor Cecropia for West from 30:00 to 31:00 | 9 | 10 | 13,858 |
+| 5 · Same order, let colonies seek alternatives after 12 lost cuts | 61 | 51 | 23 |
+
+One minute of intervention can change the next five and a half hours. In run 3 West exhausted Guava at 19:31, then stayed on the long Vine route. East had Cecropia to itself. Mirroring the starting banks reversed the flight totals exactly.
+
+In run 4 West joined East on Cecropia. After handback both colonies saw a productive tree. Their rule was to keep a trail until it ran out. Neither left, even with two other plants available. Adult counts at the finish were 103 and 104. **Counting adults alone would have hidden the collapse in reproduction.**
+
+In run 5 East gave up the tree at 30:37. The detour solved the jam. It also suggests an exploit. A player can tie a colony to a patch with a standing preference and wait for an automatic neighbor to leave. Keep this rule optional while we test whether a better measure is food brought back per minute of work.
+
+## Other scenes worth watching
+
+- **Run 1, minute 18.** Both colonies switch away from Cecropia at 18:17. West's first new Guava load gets home at 19:04. Its last old Cecropia load gets home at 19:17. East has a similar overlap. Those 13 seconds would make a good shot of the fork. Watch the old trail thin while the first new leaves arrive.
+- **Run 2, minutes 40 to 70.** Close all three shared paths for 15 minutes. The private shrubs stay open and trips already underway finish. West first misses upkeep at 42:59. At reopening, adult counts have fallen from 105 and 103 to 42 and 40 through starvation and age. By minute 70 they are back to 85 and 104. Each nest launches 27 flights in six hours, down from 29.
+- **Run 6.** Without shared regrowth, both colonies run through the initial foliage and contract to 37 and 39 adults by hour six. Neither launches a flight. The private shrubs sustain a smaller settlement.
+
+The unmodified seed 2027 ran for 24 simulated hours with 56,365 West deliveries and 56,447 East deliveries. West changed shared targets 389 times and East 385. Both launched 116 flights with zero hunger deaths. About half of all worker time was spent resting. A separate 720-hour run ended with 102 and 98 adults, 3,368,448 total deliveries, 6,875 flights and zero hunger deaths. The runner checked the accounts every second.
+
+These are accelerated game hours. The rules are invented for play. The numbers say nothing about wild ant lifespans, browser frame rates or whether a person will enjoy watching.
+
+## Repeat an experiment
+
+```sh
+# Console only. No sleeps or renderer.
+cargo run --locked --release -p simulator -- --hours 24 --seed 2027
+# Save the fork scene, including individual workers.
+cargo run --locked --release -p simulator -- --hours 6 --seed 2027 --out runs/fork --trips
+# Change one order and return to automatic at minute 31.
+cargo run --locked --release -p simulator -- --seed 15 --growth 200 --prefer west:cecropia:30:1 --yield-after 12 --out runs/yield
+# Swap starting banks and put an extra founding soldier on the new East side.
+cargo run --locked --release -p simulator -- --mirror --extra-soldier east
+cargo run --locked --release -p simulator -- --help
+```
+
+Time arguments are whole game hours or minutes, up to 30 days in one invocation. A block or preference starts after the indicated minute's snapshot. Its second number is duration in minutes. A preference affects new departures to a discovered, open, sufficiently stocked patch. It stays set when temporarily infeasible. Releasing it keeps the current trail eligible. Existing claims stay with their workers.
+
+| Output | Meaning |
+| --- | --- |
+| `settings.txt` | Parameters and timed orders in seconds. Keep the source revision with results. |
+| `colonies.csv` | Minute-zero state and one row per nest per minute. Roles, food, queue, brood, winged ants, target and preference are snapshots. From `home` onward columns are cumulative. Difference adjacent rows for the same nest to get rates. |
+| `plants.csv` | Whole leaves available, capacity, regrowth per 100 minutes, closure state and cumulative claims and disputes. A dispute counts one awarded cut requested by both colonies. |
+| `events.csv` | Second-level discoveries, switches, orders, flights, missed upkeep and resumption of feeding. |
+| `trips.csv` | Optional departure log. Key by side, worker ID and departure second. Arrival is the scheduled return, which may lie past the run or be interrupted by death. Scouts have no cargo. See the [sound cue planner](../assets/audio/README.md). |
+| `index.html` | Offline viewer of minute samples. A switch within a minute can be invisible at this resolution. The CSV event log retains the exact times. |
+
+## The model
+
+- **Clock.** The portable Rust core advances at 20 fixed ticks per game second. Labor, plants and claims settle on second boundaries. The native runner batches the 20 ticks. Trip progress and load state can be queried at any tick. A worker's ID survives row moves. Clone a world to fork a decision in memory.
+- **Scouting.** Each nest starts with 24 workers, six soldiers and 24 food. Scouts sample a plant halfway through their trip and report it upon return. Stocks elsewhere can be stale. A nest sees exhaustion of its own target immediately. The default policy keeps one main trail until it empties, then ranks eligible scout reports by stock divided by round-trip time. The usual switch threshold is 30 fragments.
+- **Plants.** Private shrubs start with 60 fragments and regrow 10 per minute. Shared capacity is seeded from 98 to 166 and normal regrowth from 15 to 24 per minute. Each shared plant can issue up to 42 cuts per minute. Both nests submit intentions before any shared award. First priority is seeded per plant and alternates on disputed cuts. With `--yield-after`, changing target or going over ten seconds without a rejection clears the count of lost cuts.
+- **Travel.** A fragment is reserved at departure and carried after the midpoint. Round trips take 30 seconds at home, 46/62/80 seconds for West and 80/62/46 for East across Guava, Cecropia and Vine. Scouts take half the normal round-trip time. Cargo cannot feed anyone until it returns and gets processed.
+- **Garden.** One leaf takes eight worker-seconds to turn into one food. The queue holds 20 leaves and stores hold 60 food. Workers already outside count toward incoming supply. Keep a quarter of the workforce available indoors, up to 12. The first version sent everyone for leaves, then starved with full queues.
+- **Brood.** One nurse can advance three brood. Ten places, one commitment per six seconds, 60 seconds of fed care. Workers cost three food, soldiers five and winged offspring eight. The colony saves a minute of current upkeep before spending. It sizes the worker pool to staff the longest known trip plus 28 workers for other duties, usually 84 workers. During growth it aims for one soldier per four workers. Once staffed, surplus funds winged brood. Sixteen mature winged ants depart together, freeing the colony from their upkeep.
+- **Loss and renewal.** Each adult and waiting winged ant consumes one food per five minutes. Every ten accumulated seconds of missed upkeep remove an available soldier or worker. Workers retire after 35 to 65 minutes, finishing a trip first. Soldiers live 40 to 65 minutes. No population floor or forced winner is applied. The runner checks plant stock, claimed and delivered loads, food, brood costs, births, deaths and flights.
+
+The [browser scene](browser.md) now samples these trips on a three-dimensional crossing. Pass `--scout-detours` to match its route policy. There is no spatial steering, pheromone field, building, fighting, daughter colony founding or victory screen yet. Soldiers are an economic cost. The models and sound cue tool can be developed independently from this simulation.
+
+## Seven rulesets on 32 maps
+
+```sh
+mkdir -p runs
+cargo run --locked --release -p simulator --example sweep > runs/comparison.csv
+```
+
+Each row below pools 32 six-hour runs, seeds 0 through 31, with two colonies per run. The final column is the largest absolute flight difference within one pair. The sweep writes each colony separately.
+
+| Rule | Deliveries | Changes of shared target | Flights | Hunger deaths | Largest gap |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Standard | 870,340 | 5,991 | 1,622 | 0 | 1 |
+| No reserve | 871,728 | 5,996 | 1,636 | 1,725 | 1 |
+| Double regrowth | 1,029,313 | 282 | 2,843 | 0 | 19 |
+| Switch at one leaf | 874,119 | 9,331 | 1,644 | 0 | 1 |
+| Switch at 60 leaves | 863,655 | 4,747 | 1,569 | 0 | 2 |
+| Yield after 12 | 906,937 | 12,926 | 1,904 | 0 | 3 |
+| Double regrowth and yield after 12 | 1,153,128 | 421 | 3,809 | 0 | 19 |
+
+The standard rule keeps both nests alive but produces strikingly close results. More generous regrowth can make a poor trail choice permanent. Yielding after 12 contested losses more than doubles switching at ordinary growth. Before changing the default, compare that churn with a slower response to declining returns. Judge the visible procession as well as the harvest.

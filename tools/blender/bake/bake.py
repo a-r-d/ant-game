@@ -1,0 +1,257 @@
+"""Convert the project's rigid glTF meshes and walk clips into GPU buffer images."""
+
+import json
+from math import fsum
+from pathlib import Path
+import struct
+
+from banks import Banks
+from lod import simplify, simplify_leaf
+
+ROOT = Path(__file__).resolve().parents[3]
+OUT = ROOT / "web" / "dist" / "art"
+SOURCES = {
+    "worker": "worker/worker.glb",
+    "twig": "crossing/crossing.glb",
+    "leaf": "foliage/leaf.glb",
+    **{f"cargo{i}": f"foliage/cargo-{i:02d}.glb" for i in range(1, 5)},
+}
+UNIT = (1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)
+VERTEX = struct.Struct("<12f")
+MATRIX = struct.Struct("<16f")
+GRIP = 27
+FRAMES = 24
+
+
+class Glb:
+    """Only the attribute formats and embedded images used in this repository."""
+
+    def __init__(self, path):
+        data = path.read_bytes()
+        magic, version, size, n, kind = struct.unpack_from("<4sIII4s", data)
+        if (magic, version, size, kind) != (b"glTF", 2, len(data), b"JSON"):
+            raise ValueError(f"Bad GLB header in {path}")
+        self.doc = json.loads(data[20 : 20 + n])
+        size, kind = struct.unpack_from("<I4s", data, 20 + n)
+        self.data = memoryview(data)[28 + n :]
+        if kind != b"BIN\0" or size != len(self.data):
+            raise ValueError(f"Bad binary chunk in {path}")
+
+    def view(self, index):
+        info = self.doc["bufferViews"][index]
+        start = info.get("byteOffset", 0)
+        end = start + info["byteLength"]
+        if info["buffer"] != 0 or end > len(self.data):
+            raise ValueError("Expected an embedded glTF buffer")
+        return self.data[start:end]
+
+    def read(self, index):
+        a = self.doc["accessors"][index]
+        n = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}[a["type"]]
+        fmt = {5121: "B", 5123: "H", 5125: "I", 5126: "f"}[a["componentType"]]
+        record = struct.Struct("<" + fmt * n)
+        data = self.view(a["bufferView"])
+        info = self.doc["bufferViews"][a["bufferView"]]
+        stride = info.get("byteStride", record.size)
+        start = a.get("byteOffset", 0)
+        rows = [record.unpack_from(data, start + i * stride) for i in range(a["count"])]
+        if a.get("normalized"):
+            scale = {"B": 255, "H": 65535}[fmt]
+            return [tuple(x / scale for x in row) for row in rows]
+        return rows
+
+    def diffuse(self, material):
+        ref = self.doc["materials"][material]["pbrMetallicRoughness"].get("baseColorTexture")
+        if ref is None:
+            return None
+        source = self.doc["textures"][ref["index"]]["source"]
+        image = self.doc["images"][source]
+        if image["mimeType"] != "image/png":
+            raise ValueError("Expected an embedded PNG")
+        return image["bufferView"]
+
+
+def transform(m, v, w):
+    # glTF and the shader both use column-major matrices.
+    x, y, z = v
+    return tuple(m[i] * x + m[4 + i] * y + m[8 + i] * z + m[12 + i] * w for i in range(3))
+
+
+def compose(a, b):
+    return tuple(
+        fsum(a[k * 4 + row] * b[col * 4 + k] for k in range(4))
+        for col in range(4)
+        for row in range(4)
+    )
+
+
+def local(node, translation, rotation):
+    if "scale" in node:
+        raise ValueError("Expected a rigid node")
+    if "matrix" in node:
+        return tuple(node["matrix"])
+    x, y, z, w = rotation
+    return (
+        1 - 2 * (y * y + z * z),
+        2 * (x * y + z * w),
+        2 * (x * z - y * w),
+        0,
+        2 * (x * y - z * w),
+        1 - 2 * (x * x + z * z),
+        2 * (y * z + x * w),
+        0,
+        2 * (x * z + y * w),
+        2 * (y * z - x * w),
+        1 - 2 * (x * x + y * y),
+        0,
+        *translation,
+        1,
+    )
+
+
+def world_matrices(doc, tracks=None, frame=0):
+    result = {}
+
+    def visit(i, parent):
+        node = doc["nodes"][i]
+        t = node.get("translation", (0, 0, 0))
+        q = node.get("rotation", (0, 0, 0, 1))
+        if tracks:
+            if (i, "translation") in tracks:
+                t = tracks[i, "translation"][frame]
+            if (i, "rotation") in tracks:
+                q = tracks[i, "rotation"][frame]
+        world = compose(parent, local(node, t, q))
+        result[i] = world
+        for child in node.get("children", []):
+            visit(child, world)
+
+    for root in doc["scenes"][doc["scene"]]["nodes"]:
+        visit(root, UNIT)
+    return result
+
+
+def bake_poses(glb):
+    doc = glb.doc
+    (skin,) = doc["skins"]
+    inverse = glb.read(skin["inverseBindMatrices"])
+    joints = skin["joints"]
+    grip = next(i for i, node in enumerate(doc["nodes"]) if node["name"] == "LeafGrip")
+    if len(joints) != GRIP or len(inverse) != GRIP:
+        raise ValueError("Browser rig expects 27 joints plus LeafGrip")
+    poses = bytearray()
+    for name in ("Walk", "LoadedWalk"):
+        clip = next(c for c in doc["animations"] if c["name"] == name)
+        tracks = {}
+        for channel in clip["channels"]:
+            sampler = clip["samplers"][channel["sampler"]]
+            target = channel["target"]
+            values = glb.read(sampler["output"])
+            times = glb.read(sampler["input"])
+            if len(values) != FRAMES + 1 or values[0] != values[-1]:
+                raise ValueError("Expected a looping 24-interval animation")
+            if len(times) != len(values) or any(
+                abs(t[0] - times[-1][0] * i / FRAMES) > 1e-6 for i, t in enumerate(times)
+            ):
+                raise ValueError("Expected evenly spaced animation keys")
+            tracks[target["node"], target["path"]] = values
+        for f in range(FRAMES):
+            world = world_matrices(doc, tracks, f)
+            for joint, inv in zip(joints, inverse):
+                poses.extend(MATRIX.pack(*compose(world[joint], inv)))
+            # Cargo vertices already use the grip as origin, unlike skinned vertices.
+            poses.extend(MATRIX.pack(*world[grip]))
+    return poses
+
+
+def append_vertices(vertices, glb, attrs, matrix, tag):
+    arrays = {name: glb.read(index) for name, index in attrs.items()}
+    count = len(arrays["POSITION"])
+    if any(len(stream) != count for stream in arrays.values()):
+        raise ValueError("Mismatched vertex counts")
+    if "WEIGHTS_0" in arrays and any(w != (1, 0, 0, 0) for w in arrays["WEIGHTS_0"]):
+        raise ValueError("Browser rig expects one joint per vertex")
+    for i, (p, n) in enumerate(zip(arrays["POSITION"], arrays["NORMAL"])):
+        if matrix != UNIT:
+            p = transform(matrix, p, 1)
+            n = transform(matrix, n, 0)
+        color = arrays["COLOR_0"][i][:3] if "COLOR_0" in arrays else (1, 1, 1)
+        uv = arrays["TEXCOORD_0"][i] if "TEXCOORD_0" in arrays else (0, 0)
+        joint = arrays["JOINTS_0"][i][0] if "JOINTS_0" in arrays else tag
+        vertices.extend(VERTEX.pack(*p, *n, *color, *uv, joint))
+    return count
+
+
+def bake_mesh(name, glb, out):
+    vertices = bytearray()
+    indices = []
+    textures = set()
+    for i, matrix in world_matrices(glb.doc).items():
+        node = glb.doc["nodes"][i]
+        if "mesh" not in node:
+            continue
+        # Several materials on the worker share the same vertex attributes.
+        streams = {}
+        for prim in glb.doc["meshes"][node["mesh"]]["primitives"]:
+            if prim.get("mode", 4) != 4:
+                raise ValueError("Expected indexed triangles")
+            texture = glb.diffuse(prim["material"])
+            if texture is not None:
+                textures.add(texture)
+            tag = GRIP if name.startswith("cargo") else (-1 if texture is not None else -2)
+            attrs = prim["attributes"]
+            key = tag, tuple(sorted(attrs.items()))
+            if key not in streams:
+                base = len(vertices) // VERTEX.size
+                count = append_vertices(vertices, glb, attrs, matrix, tag)
+                streams[key] = base, count
+            base, count = streams[key]
+            faces = glb.read(prim["indices"])
+            if len(faces) % 3 or any(j >= count for j, in faces):
+                raise ValueError("Invalid triangle index")
+            indices.extend(base + j for j, in faces)
+    if name != "worker":
+        (texture,) = textures
+        (out / f"{name}.png").write_bytes(glb.view(texture))
+    return vertices, indices
+
+
+def save_mesh(out, name, vertices, indices):
+    with (out / f"{name}.bin").open("wb") as f:
+        f.write(vertices)
+        f.write(struct.pack(f"<{len(indices)}I", *indices))
+    return {"vertices": len(vertices) // VERTEX.size, "indices": len(indices)}
+
+
+def bake(out):
+    out.mkdir(parents=True, exist_ok=True)
+    index = {}
+    for name, source in SOURCES.items():
+        glb = Glb(ROOT / "assets" / source)
+        vertices, indices = bake_mesh(name, glb, out)
+        index[name] = save_mesh(out, name, vertices, indices)
+        if name == "worker":
+            (out / "poses.bin").write_bytes(bake_poses(glb))
+            names = [glb.doc["nodes"][j]["name"] for j in glb.doc["skins"][0]["joints"]]
+            # Exclude the third material (open, tapering hairs). Each remaining
+            # primitive has its own run of closed ring sweeps.
+            primitives = glb.doc["meshes"][0]["primitives"]
+            groups = [
+                [i for i, in glb.read(p["indices"])] for p in primitives if p["material"] != 2
+            ]
+            low, faces = simplify(list(VERTEX.iter_unpack(vertices)), groups, names)
+            packed = b"".join(VERTEX.pack(*v) for v in low)
+            index["worker-low"] = save_mesh(out, "worker-low", packed, faces)
+        if name == "leaf":
+            petiole = glb.doc["meshes"][-1]["primitives"][0]
+            count = glb.doc["accessors"][petiole["attributes"]["POSITION"]]["count"]
+            low, faces = simplify_leaf(list(VERTEX.iter_unpack(vertices)), count)
+            packed = b"".join(VERTEX.pack(*v) for v in low)
+            index["leaf-low"] = save_mesh(out, "leaf-low", packed, faces)
+    banks, faces = Banks().build()
+    index["banks"] = save_mesh(out, "banks", b"".join(VERTEX.pack(*v) for v in banks), faces)
+    (out / "index.json").write_text(json.dumps(index, indent=2) + "\n")
+
+
+if __name__ == "__main__":
+    bake(OUT)

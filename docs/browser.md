@@ -1,0 +1,70 @@
+# At the creek
+
+[Colony model](headless.md) · [Scout experiments](dynamics.md) · [Renderer goals](graphics-milestone.md)
+
+![Live crossing in Firefox](../assets/scene/browser.jpg)
+
+This is the first live view of the two-colony simulation. The shot follows one colony's shared foraging trails at a time. Both nests keep eating, aging, competing for fragments and raising brood while the camera is away. Private shrub trips, indoor workers and soldiers stay outside this shot. Counts reflect real workers. The empty patches in a procession are part of the experiment.
+
+## Open the scene
+
+[Play on GitHub Pages](https://a-r-d.github.io/ant-game/) or [start with scout 64](https://a-r-d.github.io/ant-game/?case=fork). For an offline copy, install the Wasm target for the pinned Rust toolchain and use Python 3.10 or later to build it.
+
+```sh
+rustup target add wasm32-unknown-unknown
+python3 -B web/build.py
+```
+
+The single HTML file embeds both Wasm modules, a dedicated worker, meshes, animations, shaders and textures. It can be opened from disk or served from a static host. No development server, Blender install, npm install, external font or CDN is required. Use a browser with WebGPU or WebGL 2 enabled. The scene first requests WebGPU and switches to WebGL 2 if initialization fails. For a repeatable WebGL run, append `?gpu=gl` to the local file URL. A restrictive file viewer may prevent scripts or blob workers from starting. Open the file directly in the browser in that case.
+
+**Try the scout's return.** Choose **?** and **Restart at the scout’s return**. West has just spent a minute favoring a crowded Cecropia. The order has expired. Follow scout 64 back from Guava. When she reaches the nest at 32:11, watch the target next to the colony name. The first new Guava carrier gets home 14 seconds before the final Cecropia load. Try a standing preference for Cecropia before the scout arrives and watch again. [Why this happens](dynamics.md#the-fork-at-3211).
+
+| Action | Control |
+| --- | --- |
+| Follow a particular worker | Click her body or leaf |
+| Find a carrier and move in close | A or the follow button |
+| Release | Escape |
+| Move, rotate, zoom | Drag, right-drag or Shift-drag, wheel or pinch |
+| Overhead or opening camera | O or Home |
+| Switch between nests | C or the colony name |
+| Set or release a route preference | ? and the foraging menu |
+| Pause, resume or accelerate | Space or the bottom playback controls |
+| Hide controls, full screen, diagnostics | H, F, D |
+
+The bottom counter shows all loaded workers on that colony's shared routes, including those beyond the camera. Diagnostics show how many workers were submitted to the renderer. The clock stops when the document is hidden. Reloading restarts the world. There is no save file or sound playback in this build.
+
+## Reproduce the world
+
+The opening uses seed 2027 after 1,066 simulated seconds, with scout detours enabled. Set the URL query to `?seed=42&start=0` to watch the first scouts emerge on another map. Start is clamped to the first hour. Use `?case=fork` to reconstruct the guided example. Only the history up to the opening frame is precomputed. Every decision afterwards is live.
+
+```sh
+cargo run --locked --release -p simulator -- --scout-detours --seed 2027 --minutes 30 --trips --out runs/live-check
+cargo run --locked --release -p simulator -- --scout-detours --seed 15 --growth 200 --prefer west:cecropia:30:1 --minutes 34 --trips --out runs/scout-check
+```
+
+The original native policy remains the default without `--scout-detours`. In the alternate policy, a productive trail earns extra time before a returning scout can prompt a move. Short and sustained interventions produce different outcomes. [The comparison](dynamics.md) includes the failed cases.
+
+## From a trip to a draw
+
+1. The [worker](../crates/ant-worker/src/lib.rs) owns an `ant-sim` world in its own Wasm memory. It advances whole simulated seconds and sends a versioned array of 32-bit words. Two nest summaries precede the active shared trips. Each record contains colony, stable local worker ID, patch, scout flag, departure and return times. This small prototype reserves 256 records and fails explicitly if that capacity is exceeded.
+2. The [Rust client](../crates/ant-client/src/scene.rs) validates the packet, interpolates within a second, samples the twig surface and builds batches of transforms. Worker position, direction and gait derive from elapsed trip time. A returning forager gains her fragment at the midpoint. Scouts never carry. Picking uses the owning worker ID across detail changes. The camera has no access to game state beyond the snapshots.
+3. The [asset baker](../tools/blender/bake/README.md) reads the exported models and writes the two mesh resolutions, bank geometry and joint transforms. Vertex shaders blend adjacent poses from each walk cycle. Cargo uses the same grip transform as the worker. Repeated workers and leaves share buffers. The two lanes follow the bark, while the off-trunk routes are illustrative curves. Nearby workers can intersect. The source model has four matching cutouts, but the background plants do not yet lose individual pieces.
+4. The [WebGPU](../web/src/webgpu.js) and [WebGL 2](../web/src/webgl.js) adapters submit the same Rust batches. Each renders sunlight and shadows, the instanced scene and a depth-of-field pass. JavaScript also supplies the DOM controls, clock, worker messages and resource uploads. The target architecture still calls for the Rust wgpu crate. The current build uses direct browser GPU calls, which kept it buildable with the locally available offline toolchain.
+
+## Check the build
+
+- Run `cargo test --locked --workspace` for the clock, model, adapter, picking data and playback rules.
+- Run `python3 -B -m unittest discover -s tools/blender/bake` for the geometry and pose checks.
+- After building, run `node web/check.mjs` with a recent Node.js. This checks the **packaged** Wasm against a fresh native reference for 30 minutes, including every shared departure, route, identity and scheduled return. It also samples cargo counts and transform validity on both sides.
+- For an optional WebGPU smoke test with Deno and FFmpeg, see [check-gpu.mjs](../web/check-gpu.mjs). It uses offscreen targets and replaces the browser's image upload with decoded RGBA. It exercises shader compilation, the actual two Wasm modules and a resize. Validate browser presentation separately.
+- For shader, browser glue and CSS edits, run `python3 -B web/build.py --pack-only` after one full build. For Rust iteration, rebuild the changed release Wasm module with Cargo and then repack. Set `ANT_TOOLCHAIN` to explicitly choose a toolchain for the full build. The script reports if it uses an already installed stable Wasm target when the pinned one is missing.
+
+## What is still unmeasured
+
+The first live shot uses the current economic population instead of filling a synthetic crowd. It has been exercised through Firefox with software WebGL 2 and separately through an offscreen WebGPU software adapter. This does not establish WebGPU presentation or frame rates on a hardware GPU. The [1,000-worker stress test](graphics-milestone.md) and a continuous run on target hardware remain separate acceptance checks.
+
+## Publishing on GitHub Pages
+
+Choose **Settings → Pages → Build and deployment → Source → GitHub Actions** once for the repository. The [workflow](../.github/workflows/check.yml) runs native tests, builds the standalone game and compares the embedded Wasm simulation with a native trace. Pull requests and branch pushes run the checks. Only `main` publishes, after both jobs succeed.
+
+The Pages artifact contains just the tested `index.html`. Keep the intermediate meshes, textures and generated site out of Git. To publish again without another commit, open [Check and deploy](https://github.com/a-r-d/ant-game/actions/workflows/check.yml), choose **Run workflow** and select `main`.

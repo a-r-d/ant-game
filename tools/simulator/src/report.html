@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Leafcutters · Two colonies at the creek</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f7f5ec;color:#173831;font:15px/1.5 system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header{background:#123c34;color:#fbf9e9;padding:28px 0}main,.inner{width:min(1140px,92%);margin:auto}
+.kicker{letter-spacing:.18em;text-transform:uppercase;font-weight:650;font-size:11px;color:#b8d995}
+h1,h2,p{margin:0}h1,h2,time{font:normal 44px/1.2 Georgia,serif;letter-spacing:-.025em}h1{margin:7px 0}h2{font-size:26px;margin-bottom:15px}
+header p{color:#bdd2c4;font-size:13px}.flex{display:flex;align-items:center;gap:16px}.between{justify-content:space-between}
+button{font:inherit;color:inherit;cursor:pointer;background:transparent;border:1px solid #c2cfc4;border-radius:25px;padding:7px 15px;white-space:nowrap}
+#play{background:#15493c;color:white;min-width:96px}input{accent-color:#236052;min-width:0;width:100%;cursor:pointer}
+time{font-size:24px;min-width:64px;text-align:right;font-variant-numeric:tabular-nums}
+.controls{padding:19px 0;border-bottom:1px solid #ccd4c5;margin-bottom:22px}
+.grid{display:grid;grid-template-columns: minmax(0,2.15fr) minmax(280px,1fr);gap:3vw}
+section{margin:0 0 24px}canvas{display:block;width:100%;cursor:crosshair;touch-action:pan-y}
+.legend{font-size:13px;font-weight:600}i{display:inline-block;border-radius:50%;width:10px;height:10px;margin-right:6px}
+.w{color:#07796e}.e{color:#b25219}.w i,.e i{background:currentColor}
+table{border-collapse:collapse;width:100%;margin-bottom:28px}
+th,td{padding:6px 0;border-bottom:1px solid #dcded1;text-align:right;font-weight:550}
+th:first-child,td:first-child{text-align:left;color:#53665b;font-weight:400}td:first-child{width:43%}
+small,footer{color:#54695e;font-size:13px}.patch{margin:12px 0}.patch span{font-size:13px}
+.track{background:#e2e5d8;margin:7px 0;height:7px;border-radius:9px;overflow:hidden}
+.track div{height:100%}footer{border-top:1px solid #ccd4c5;padding:16px 0 32px}
+@media(max-width:780px){.grid{display:flex;flex-direction:column;gap:0}h1{font-size:34px}.controls{gap:7px}#jump{font-size:12px;padding:8px}#play{min-width:64px;padding:7px}time{font-size:19px;min-width:48px}.legend{gap:8px;font-size:12px}h2{font-size:23px}}
+</style>
+<header><div class="inner">
+<div class="kicker">Leafcutters &nbsp; / &nbsp; Belize &nbsp; · &nbsp; Seed <span id="seed"></span></div>
+<div class="flex between" style="flex-wrap:wrap;gap:6px"><h1>Two colonies at the creek</h1>
+<select id="cases" aria-label="Compare experiments" style="max-width:100%;padding:9px 13px;font:inherit;color:#143d31;background:#f7f5ec;border-radius:6px;border:0"></select></div>
+<p id="meta"></p></div></header>
+<main>
+<div class="flex controls">
+<button id="play">Play</button><time id="clock"></time>
+<input type="range" aria-label="Minute" id="minute" min="0">
+<button id="jump">Next switch</button></div>
+<div class="grid">
+<section>
+<div class="flex between"><h2>Life on the trail</h2><div class="flex legend"><span class="w"><i></i>West</span><span class="e"><i></i>East</span></div></div>
+<canvas id="chart" aria-label="Population, arrivals, food reserves and trail choices. Select any minute with the slider for exact counts."></canvas>
+<div class="flex between"><small>Dispatch target</small><div id="routes" class="flex legend"></div></div>
+<p id="note" style="margin-top:21px;padding:14px 18px;background:#e8eddf;border-left:3px solid #7d9c68"></p>
+</section>
+<section>
+<h2 id="observation">At the nests</h2>
+<table><thead><tr><th>Colony</th><th class="w">West</th><th class="e">East</th></tr></thead><tbody id="census"></tbody></table>
+<h2>Shared plants</h2><div id="plants"></div>
+<small id="pressure"></small>
+</section>
+</div>
+<footer>Drag across a graph or move the slider. Time is shown in hours and minutes. Each sample closes one minute of game time. Traffic counts arrivals over that minute. A flight releases 16 winged ants. A disputed cut means both nests requested the same available fragment in the same second. Snapshots can miss brief trail changes.</footer>
+</main>
+<script>
+"use strict";
+// Minute samples hold West, East, then the three shared plants.
+// Colony columns follow Report::sample, starting with adults, food and arrivals.
+const cases=[__DATA__];
+let rows=cases[0][3];
+const $=id=>document.getElementById(id);
+const limit=rows.length-1,fmt=t=>Math.floor(t/60)+':'+String(t%60).padStart(2,'0');
+const routes=['None','Guava','Cecropia','Vine'],palette=['#dadcd2','#78a353','#d99b31','#5c7997'],sides=['#07796e','#bd571d'];
+const canvas=$('chart'),slider=$('minute'),labels=['Adults','Food in store','Leaves arriving per minute'];
+// Keep vertical scales and selected game minute fixed when comparing cases.
+const peaks=labels.map((_,k)=>10*Math.ceil(Math.max(...cases.map(c=>c[3].reduce((p,r)=>Math.max(p,r[0][k],r[1][k]),1)))/10));
+const chooser=$('cases');
+cases.forEach(([name],i)=>chooser.add(new Option(name,i)));
+chooser.hidden=cases.length===1;
+function select(i,t){
+ stop();
+ const [,seed,config,data]=cases[i];
+ rows=data;
+ $('seed').textContent=seed;
+ $('meta').textContent=limit+' minutes   ·   '+config;
+ show(t);
+}
+chooser.onchange=()=>select(+chooser.value,+slider.value);
+$('routes').innerHTML=routes.slice(1).map((s,i)=>'<span><i style="background:'+palette[i+1]+'"></i>'+s+'</span>').join('');
+slider.max=limit;
+const left=41,right=14,height=485;
+function plot(t){
+ const w=canvas.clientWidth,scale=window.devicePixelRatio||1;
+ canvas.style.height=height+'px';canvas.width=w*scale;canvas.height=height*scale;
+ const ctx=canvas.getContext('2d');ctx.scale(scale,scale);
+ const x=m=>left+(w-left-right)*m/limit;
+ const line=(x0,y0,x1,y1,col)=>{ctx.strokeStyle=col;ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke()};
+ const text=(s,a,b,color='#465f55',align='left',font='12px system-ui')=>{
+   ctx.fillStyle=color;ctx.font=font;ctx.textAlign=align;ctx.fillText(s,a,b)};
+ labels.forEach((title,k)=>{
+  const bottom=121+k*133,top=bottom-89,peak=peaks[k];
+  text(title,0,14+k*133,'#183b31','left','600 14px system-ui');
+  ctx.lineWidth=1;
+  for(let i=0;i<=2;i++){
+    let y=bottom-(bottom-top)*i/2;
+    line(left,y,x(limit),y,'#d8ded0');text(peak*i/2,left-8,y+4,undefined,'right');
+  }
+  for(let j=1;j>=0;j--){
+   const y=m=>bottom-(bottom-top)*rows[m][j][k]/peak;
+   ctx.beginPath();ctx.lineWidth=w>600?1.65:1.15;
+   ctx.strokeStyle=sides[j];ctx.globalAlpha=.86;
+   if(!j&&k===0)ctx.setLineDash([5,3]);
+   for(let m=0;m<=limit;m++)ctx.lineTo(x(m),y(m));
+   ctx.stroke();ctx.setLineDash([]);ctx.globalAlpha=1;
+   ctx.beginPath();ctx.arc(x(t),y(t),3.4,0,Math.PI*2);ctx.fillStyle=sides[j];ctx.fill();
+  }
+ });
+ for(let j=0;j<2;j++){
+   let y=407+j*21;
+   text(j?'East':'West',left-7,y+12,sides[j],'right');
+   for(let m=1;m<=limit;m++){
+    ctx.fillStyle=palette[rows[m][j][3]];
+    ctx.fillRect(x(m-1),y,x(m)-x(m-1)+.45,16);
+   }
+ }
+ ctx.lineWidth=1;line(x(t),26,x(t),448,'#243e39');
+ const count=Math.min(limit,w>540?6:3);
+ for(let k=0;k<=count;k++){
+  const m=Math.round(k*limit/count);text(fmt(m),x(m),467,undefined,k===count?'right':'center');
+ }
+}
+function show(t){
+ slider.value=t;$('clock').textContent=fmt(t);
+ const r=rows[t],list=[['Adults',0],['Haulers',7],['At rest',9],['Brood',8],['Food',1],['Arrivals / min',2],['Harvest target',3],['Hungry sec / min',6],['Hunger deaths',11],['Total arrivals',10],['Flights',4]];
+ $('census').innerHTML=list.map(([s,i])=>'<tr><td>'+s+'</td>'+[0,1].map(j=>'<td>'+(i===3?routes[r[j][i]]:r[j][i].toLocaleString('en-US'))+'</td>').join('')+'</tr>').join('');
+ $('plants').innerHTML=r[2].map(([stock,cap,west,east,d,blocked],i)=>'<div class="patch"><div class="flex between"><b>'+routes[i+1]+(blocked?' · closed':'')+'</b><span>'+stock+' / '+cap+' leaves</span></div><div class="track"><div style="width:'+100*stock/cap+'%;background:'+palette[i+1]+'"></div></div></div>').join('');
+ const disputed=r[2].reduce((n,p)=>n+p[4],0),total=r[2].reduce((n,p)=>n+p[2]+p[3],0);
+ $('pressure').textContent=disputed.toLocaleString('en-US')+' disputed cuts out of '+total.toLocaleString('en-US')+' shared claims so far.';
+ const lines=[];
+ if(!t)lines.push('Each nest starts with 24 workers and 24 food. Scouts have yet to find a shared plant.');
+ else {
+  const prev=rows[t-1];
+  for(const j of [0,1]){
+    const side=j?'East':'West',target=r[j][3];
+    if(target!==prev[j][3])lines.push(side+(target?' turned toward '+routes[target]:' left the shared plants')+'.');
+    if(r[j][6])lines.push(side+' went hungry for '+r[j][6]+' seconds.');
+    if(r[j][4]>prev[j][4])lines.push(side+' launched a flight.');
+  }
+  const contested=disputed-prev[2].reduce((n,p)=>n+p[4],0);
+  if(contested)lines.push('Both nests went for the same fragment '+contested+' time'+(contested===1?'':'s')+' this minute.');
+  if(!lines.length)lines.push('The two gardens received '+(r[0][2]+r[1][2])+' leaves this minute. No cuts were disputed.');
+ }
+ $('note').textContent=lines.join(' ');
+ plot(t);
+}
+let timer;
+function stop(){clearInterval(timer);timer=undefined;$('play').textContent='Play'}
+$('play').onclick=()=>{
+ if(timer){stop();return}
+ if(+slider.value===limit)show(0);
+ $('play').textContent='Pause';
+ timer=setInterval(()=>{let t=+slider.value+1;show(t);if(t>=limit)stop()},220);
+};
+$('jump').onclick=()=>{
+ stop();
+ const changed=(r,i)=>i>0&&(r[0][5]||r[1][5]||r[0][3]!==rows[i-1][0][3]||r[1][3]!==rows[i-1][1][3]);
+ const next=rows.findIndex((r,i)=>i>+slider.value&&changed(r,i));
+ show(next<0?Math.max(0,rows.findIndex(changed)):next);
+};
+slider.oninput=()=>{stop();show(+slider.value)};
+function seek(e){
+ const bounds=canvas.getBoundingClientRect();
+ const t=Math.round((e.clientX-bounds.left-left)/(bounds.width-right-left)*limit);
+ stop();show(Math.max(0,Math.min(limit,t)));
+}
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);seek(e)};
+canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId))seek(e)};
+window.onresize=()=>plot(+slider.value);
+select(0,limit);
+</script>
+</html>

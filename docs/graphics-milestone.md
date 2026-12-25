@@ -1,0 +1,96 @@
+# First graphics milestone · A thousand leafcutters
+
+[Colony experiments](simulation.md) · [Architecture and targets](architecture.md) · [Rust engineering guide](rust.md) · [Project goals](design.md)
+
+**Current build.** The [browser crossing](browser.md) now shows real traffic from either colony, with animated workers, camera controls and a live scout experiment. This milestone also covers the separate crowd benchmark and frame budget, which remain open.
+
+**Build one standalone browser scene.** A thousand leafcutters stream across a fallen twig on the Belizean forest floor. Empty workers head toward fresh foliage. Loaded workers carry irregular crescents of green back toward the nest. Click one and follow her all the way across.
+
+The scene succeeds if the direction of the harvest is obvious from above, a single worker rewards watching up close, and the camera can move between those views without a hitch. Would someone stay for ten minutes when there is nothing to win?
+
+## First assets
+
+The [assembled Blender still](../assets/scene/preview.jpg) uses the [worker rig](../assets/worker/README.md), [four removable pieces](../assets/foliage/README.md) and [sampled crossing](../assets/crossing/README.md). Follow the [scene instructions](../tools/blender/scene/README.md) to render it again. This is a staged close-up. The browser scene still needs crowd meshes, live animation and the zoom test. Use the [overlapping returns at minute 19](headless.md#other-scenes-worth-watching) for a first shot driven by real trips.
+
+## The scene
+
+Open above a strip of dark, wet soil with a twig bridging a narrow trickle of water. The trail runs diagonally through the frame. One patch of dappled sunlight catches the edges of the returning leaves. Leave enough clear ground on either side of the crossing to see traffic converge, climb onto rough bark and fan out again.
+
+Lower the camera until a piece of bark becomes an obstacle. A worker slows on the incline, plants her feet, adjusts the angle of her leaf and passes an outbound ant. From ground level, the viewer should feel the weight of the load. Pull back and the bright fragments become a moving line again.
+
+Use one colony, one worker body and one small, carefully composed environment. No menus, opponent, combat, construction, required orders or win state. The viewer can take the camera from the first frame.
+
+## Two passes through the same scene
+
+Start after the [headless colony work](headless.md). First run the fixed 1,000-worker scene below. Its repeatable traffic isolates art, animation and rendering. Keep this benchmark available as the world gets more complex.
+
+Then add a fork beyond the twig and feed the scene a real change of destination from the model. Use the actual population and timing of the trace. Let us see a leaf disappearing from a thinning patch, the last loaded workers approaching on the old path, the first few returns on the new one, then both lines briefly sharing the crossing. Resist the temptation to add a storm or a battle to make the shot interesting.
+
+## First browser build
+
+Use the same delivery path as the finished game. The first worker on screen should already have made the trip from Rust simulation code to a WebGPU draw.
+
+- Run the seeded route in `ant-sim` and test it natively. Load that library through `ant-worker` as Wasm in a dedicated Web Worker.
+- Render in `ant-client` with Rust, wgpu and WGSL. Start with one mesh, one camera and one loaded worker. Reuse the instance buffer as the population grows. Keep JavaScript limited to loading the modules, starting the worker and passing messages.
+- Verify the two Wasm modules agree on the protocol version. Compare the same worker's ID, route, load and progress at fixed ticks in native and browser runs before judging the animation.
+- Establish the [Wasm compile-time baselines](rust.md#compile-time-targets) here. An edit to the traffic rules should leave the client untouched. A shader-only edit should need no Rust rebuild in development.
+
+## What to build
+
+| Pass | Work | Review before proceeding |
+| --- | --- | --- |
+| 1. One worker | Model and rig a single leafcutter in Blender. Give her a distinct head, waist, gaster, mandibles, six jointed legs and two segmented antennae. Make idle, walk and loaded walk clips. | Inspect the silhouette from above and at eye level. Feet hold during stance. The leaf attaches at the mandibles and clears the ground. |
+| 2. One crossing | Make the twig, banks, water and a short stretch of approach. Sample the walkable surface and orient the body to its slope. Add opposing lanes and a few dozen walkers. | Follow one loaded worker across both joins. Feet stay on bark and soil. She neither floats over the crest nor clips through the bank. |
+| 3. A thousand workers | Populate both approaches and the crossing. Reuse the rig, baked clips and meshes. Vary size, pace, stride phase, leaf shape and tilt within a narrow range. | All 1,000 workers move through the scene. At the wide view, the harvest reads as a stream without synchronized marching or permanent queues. |
+| 4. Free camera and follow | Connect overhead, orbit and ground views. Keep the selected worker's identity through crowd batching and detail changes. | A viewer can find a carrier, follow a full crossing, zoom out and return to the same ant. |
+| 5. Final light and measurement | Add shell highlights, soft contact shadows, leaf transmission, moss, pebbles, stray fibers and small glints on water. Measure again with all final effects enabled. | The final scene passes the visual and timing checks below. Keep the repeatable route as a regression test. |
+
+Favor movement and silhouette over extra scenery. In a close view, a sliding foot or a leaf pivoting around empty space is more distracting than a missing patch of moss.
+
+## Traffic and presentation
+
+- Use a seeded traffic script on a fixed clock. Each worker has a stable ID, route, direction, distance, pace and load. Distribute the thousand across the whole route, with enough room to pass. Keep both streams moving through the narrowest point.
+- Close the loop at visible destinations. At the foliage, pause to pick up a fragment. At the nest entrance, pause to set it down. Keep the same worker for the return journey. These are visual actions with no food ledger. A viewer following the worker should never see a reset or teleport.
+- Let speed and distance drive gait. Antennae probe independently. The load tilts with the head and lags slightly on a turn. Allow workers to pause briefly, then resume without walking in place. Use the detailed rig for close workers and baked animation for the crowd.
+- Feed the renderer compact snapshots from the traffic scenario. The playable match will replace the scripted decisions with game rules. Keep route sampling, selection, camera, assets and batches.
+- Build only the levels of detail that matter in this scene. Use projected size to switch. Keep the leaf attached through every switch. Show debug counters on demand and hide them by default.
+
+## Leave it running
+
+Start with a composed wide shot, controls hidden. Offer a fixed camera and a gentle automatic camera. Let the latter settle beside one carrier and stay with her across the twig. Widen slowly when a second trail forms. Choose subjects from events that actually happened. Hold still when nothing needs explaining. Avoid quick cuts, repeated zoom loops and a camera that chases every alert.
+
+Manual input immediately takes priority. A deliberate action resumes automatic framing. Let people hide the interface and leave the scene full screen with optional forest ambience. Never tie camera freedom to issuing colony orders.
+
+## Camera controls
+
+| Input | Result |
+| --- | --- |
+| Drag terrain | Pan across the patch. Leave follow mode on deliberate pan. |
+| Wheel or trackpad scroll | Zoom toward the cursor, or toward the tracked worker while following. |
+| Right-drag | Orbit and tilt around the point of interest, down to ant height. |
+| Click a worker or her carried leaf | Follow the owning ant. Smooth the camera against the body path so individual footsteps don't shake the view. |
+| Escape | Release follow and keep the current composition. |
+| Home | Return to the opening wide view. |
+
+Keep the camera above soil and bark. Handle occluding foliage without losing the subject. Preserve a clear sense of direction when crossing the twig. In the later strategy interface, selecting an ant will offer a separate Follow action.
+
+## Acceptance run
+
+Use the same seed, worker ID and camera path for each build. Keep free control in the public scene. The scripted route below is for testing only.
+
+| Elapsed time | View | Look for |
+| --- | --- | --- |
+| 0 to 10 s | Wide view of the entire route | Frame all 1,000 workers. Verify the drawn count. Identify the nest end by watching the leaves with overlays off. |
+| 10 to 20 s | Descend toward a known loaded worker | No jump in position, size, heading or load as detail changes. |
+| 20 to 40 s | Follow her over the twig at ant height | Time the approach to include both banks. Check feet, antennae, leaf attachment, body pitch, passing traffic and camera clearance. |
+| 40 to 50 s | Orbit around the moving subject | No camera clipping, lost selection, abrupt lighting changes or foliage hiding the worker for the whole shot. |
+| 50 to 60 s | Pull back to the overview and return to the worker | Same worker and current cargo state. No visible stall when batches or detail levels change. |
+
+Warm up for 15 seconds, then record three 60-second runs at normal speed at a true 1920 × 1080 render resolution. Record cold load and first-use shader stalls separately. Use the [reference devices and budgets](architecture.md#performance-budgets-and-evidence). Report each run, including misses. Start with one named reference machine, then compare the others as available.
+
+- **Motion.** Target 60 fps with a 95th percentile frame interval around 16.7 ms or better on the reference machine. Report the 99th percentile, worst frame, time spent on the main thread and GPU, worker tick cost, snapshot age, draw calls and visible counts by detail level. Mark unavailable GPU measurements explicitly.
+- **Continuity.** Follow the same worker through a complete pickup, crossing, drop and return outside the timed run. Try repeated rapid zooms and selecting by leaf. Switching camera modes must leave the traffic sequence unchanged.
+- **Endurance.** Leave the scene running for ten minutes. Check for accumulating stalls, emerging traffic jams, memory growth and lost workers. Ask a fresh viewer to identify which way leaves are moving and follow one carrier unaided.
+- **Evidence.** Save the seed, build, device, browser, quality settings, timing summary and matching overhead, crossing and ground-level captures. Note any visible defects and repeat the failing shot after fixes.
+
+Deliver the interactive scene as a static Wasm build, with editable assets and a reproducible report covering build times and runtime performance. Run the [Rust checks and browser tests](rust.md#ci-and-delivery) on the same revision. Evaluate the live changeover separately with the [watching test](playtests.md#watch-first). Once that journey is convincing, let the viewer [change one foraging decision](playtests.md#step-in-once).

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Leafcutters · Belize</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<canvas id="forest" aria-label="Live leafcutter ants crossing a fallen twig. Use the follow button to track a carrier."></canvas>
+<div id="shade"></div>
+<header class="hud">
+  <div class="brand"><svg viewBox="0 0 40 44" class="sprig" aria-hidden="true"><path d="M8 34Q-2 15 35 4Q39 30 18 35L13 34Q18 23 29 12Q13 23 8 34Z" fill="currentColor" stroke="none"/><path d="M4 41Q10 31 19 23"/></svg>
+  <div><h1>Leafcutters</h1><div class="label">BELIZE &nbsp; / &nbsp; CREEK CROSSING</div></div></div>
+  <nav>
+    <button id="home" title="Reset view (Home)" aria-label="Reset view"><svg viewBox="0 0 24 24"><path d="M3 11 12 3 21 11M5 10V21H10V14H14V21H19V10"/></svg></button>
+    <button id="overhead" title="Overhead view (O)" aria-label="Overhead view"><svg viewBox="0 0 24 24"><path d="m2 9 10-6 10 6-10 6zM2 14l10 6 10-6"/></svg></button>
+    <button id="help" title="Controls (?)" aria-label="Controls"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 4.3 1.8L12 12.5V14M12 17v.1"/></svg></button>
+    <button id="screen" title="Full screen (F)" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4H9M15 4H20V9M4 15V20H9M15 20H20V15"/></svg></button>
+    <button id="hide" title="Hide controls (H)" aria-label="Hide controls"><svg viewBox="0 0 24 24"><path d="M3 3L21 21M10 5Q17 4 22 12L19 16M15 18Q7 21 2 12L5 8M10 10A3 3 0 0 0 14 14"/></svg></button>
+  </nav>
+</header>
+<button id="show" title="Show controls (H)" aria-label="Show controls"><svg viewBox="0 0 24 24"><path d="M2 12Q12-2 22 12Q12 26 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+<footer class="hud">
+  <section id="readout">
+    <div id="focus" hidden></div>
+    <div class="flex"><span id="dot"></span><button id="colony" title="Switch colony (C)">West colony</button>
+    <svg viewBox="0 0 24 24" class="swap"><path d="M3 8H20L16 4M21 16H4L8 20"/></svg></div>
+    <div class="stats"><span id="adults"></span><span id="loads"></span><span id="route"></span></div>
+  </section>
+  <div class="panel">
+    <button id="pause" title="Pause or resume (Space)" aria-label="Pause"><svg viewBox="0 0 24 24"><path id="symbol" d="M8 5V19M16 5V19" stroke-width="3"/></svg></button>
+    <time id="clock">00:00</time>
+    <div class="divider"></div>
+    <button class="speed active" data-speed="1">1×</button>
+    <button class="speed" data-speed="3">3×</button>
+    <button class="speed" data-speed="8">8×</button>
+  </div>
+  <button id="follow" title="Follow a worker or release (A)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2V6 M12 18V22 M2 12H6 M18 12H22"/></svg><span>Follow a carrier</span></button>
+</footer>
+<dialog id="guide">
+  <button id="close" aria-label="Close">×</button><div class="label">FIELD GUIDE</div>
+  <h2>At the crossing</h2>
+  <p>Watch the loaded workers return to the nest. Scouts check three plants beyond the twig. The private shrub is on the nest bank, outside this view.</p>
+  <dl>
+    <dt>Follow a worker</dt><dd>Click an ant or leaf</dd>
+    <dt>Pan · Orbit</dt><dd>Drag · Right-drag</dd>
+    <dt>Zoom</dt><dd>Scroll or pinch</dd>
+    <dt>Release · Reset</dt><dd>Esc · Home</dd>
+    <dt>Overhead · Follow</dt><dd>O · A</dd>
+    <dt>Pause · Full screen</dt><dd>Space · F</dd>
+    <dt>Hide controls · Diagnostics</dt><dd>H · D</dd>
+  </dl>
+  <label for="prefer">Foraging preference</label>
+  <select id="prefer"><option value="0">Automatic</option><option value="1">Guava</option><option value="2">Cecropia</option><option value="3">Vine</option></select>
+  <small>Applies to the current colony. Workers finish their trips before taking new orders.</small>
+  <a id="story" href="?case=fork">Restart at the scout’s return <span>↗</span></a>
+  <small id="storyline">Follow scout 64 home. At 32:11 her report gives West a reason to leave a crowded tree.</small>
+</dialog>
+<div id="message" role="status">Waking the forest…</div>
+<pre id="debug" hidden></pre>
+<script>/*BUNDLE*/</script>
+</body></html>
