@@ -7,6 +7,12 @@ const FUNGUS: V = V(0., 0., -0.64);
 const LEAVES: V = V(-3.45, 0., -0.24);
 const NURSERY: V = V(3.47, 0., -0.22);
 
+// Only the worker being followed has an outdoor identity here. Play the
+// delivery once, replacing the anonymous shuttle on the same narrow shelf.
+pub(super) const DELIVERY: f32 = 7.;
+const ARRIVE: f32 = 5.4;
+const RELEASE: f32 = 6.2;
+
 fn bed(batch: &mut Vec<Matrix>, center: V, size: f32) {
     if size > 0. {
         batch.push(model(center, Z, Y, V(size, size, size), 0., 1.));
@@ -76,6 +82,104 @@ fn swivel(heading: V, angle: f32) -> V {
     heading * c + Y.cross(heading) * s
 }
 
+pub(super) fn delivery(mut source: Walker, elapsed: f32) -> Walker {
+    let mut points = gallery(-1.);
+    // The blade is taller than the tunnel. Start with its leading edge
+    // already through the arch and stop one jaw's reach short of the cache.
+    points[0].2 = -2.68;
+    points[1].2 = -2.04;
+    points[2].2 = -2.04;
+    points[3].2 = -1.75;
+    points[4].2 = -1.35;
+    points[5] = V(-4.30, 0., -1.16);
+    let brake = 0.42;
+    let remaining = (ARRIVE - elapsed).clamp(0., brake);
+    let time = elapsed.clamp(0., ARRIVE) - (brake - remaining).powi(2) / (2. * brake);
+    let progress = time / (ARRIVE - brake * 0.5);
+    let (pos, _, length) = path(&points, progress);
+    // Average the slope over a stance as she steps off the ramp. Keep
+    // the mandibles and front feet above the floor at the bottom.
+    let span = 0.51 * source.size / length;
+    let rear = path(&points, progress - span).0;
+    let front = path(&points, progress + span).0;
+    // A corner shortens the chord. Divide the fall by the actual
+    // distance travelled to avoid pitching the jaws through the floor.
+    let run = front - rear;
+    let rise = run.1 / (2. * span * length);
+    let forward = V(run.0, 0., run.2).unit() * (1. - rise * rise).sqrt() + Y * rise;
+    let turn = ease((progress - 0.83) / 0.17);
+    source.forward = forward.lerp((LEAVES - pos).unit(), turn).unit();
+    source.up = source.forward.cross(Y).cross(source.forward).unit();
+    source.pos = V(pos.0, pos.1.max((rear.1 + front.1) * 0.5), pos.2);
+    let start = source.phase - 24.;
+    let cycles = (length / (source.size * 0.165) + start / 24.).round();
+    source.phase = 24. + (start * (1. - progress) + 24. * cycles * progress).rem_euclid(24.);
+    source.loaded = elapsed < RELEASE;
+    source
+}
+
+// Follow the same LeafGrip and cut section through the loaded walk.
+// The worker then tips her head, opens her jaws and spreads the same
+// fragment across the queue. The dropped leaf no longer follows her gait.
+fn unload(w: Walker, elapsed: f32, now: f32, grip: &Matrix, cache: f32) -> (Matrix, Matrix) {
+    let scale = V(w.size, w.size, w.size);
+    let mut ant = model(w.pos, w.forward, w.up, scale, w.phase, w.tone);
+    let mut leaf = fragment(ant, &w, now, false);
+    let orient = |v: V| (w.up.cross(w.forward) * v.0 + w.up * v.1 + w.forward * v.2) * w.size;
+    let socket = V::from(&grip[3]);
+    if elapsed < ARRIVE {
+        // On the steep ramp turn the tall blade into the open chamber so
+        // neither margin cuts the wall. Keep the bite fixed as it pivots.
+        let slope = ease(-w.forward.1 * 1.3);
+        let heading = V(w.forward.0, 0., w.forward.2).unit();
+        let up = (Y + V(0.43, 0., 0.46) * slope).unit();
+        let side = up.cross(heading + Z * (1.47 * slope)).unit();
+        let front = side.cross(up);
+        let pivot = (w.up.cross(w.forward) - side) * socket.0
+            + (w.up - up) * socket.1
+            + (w.forward - front) * socket.2;
+        leaf[0] = (side * w.size).col(leaf[0][3]);
+        leaf[1] = (up * w.size).col(leaf[1][3]);
+        leaf[2] = (front * w.size).col(leaf[2][3]);
+        leaf[3] = (w.pos + pivot * w.size).col(w.phase);
+        return (ant, leaf);
+    }
+
+    let tip = ease((elapsed - ARRIVE) / (RELEASE - ARRIVE));
+    let drop = ease((elapsed - RELEASE) / (DELIVERY - RELEASE));
+    let contact = 1. - ease((elapsed - RELEASE) / 0.25);
+    ant[3][3] = 64. + contact;
+    ant[1][3] = -0.26 * (contact * PI).sin().abs();
+    let pitch = -0.22 * tip * (1. - drop) + 0.10 * (drop * PI).sin();
+    ant[2][3] = pitch;
+    // At the planted pose the loaded grip is exact. Rotate about the
+    // same neck pivot as the braced pose in both vertex shaders.
+    let neck = V(0., 0.202, 0.149);
+    let d = socket - neck;
+    let (s, c) = pitch.sin_cos();
+    let bite = w.pos + orient(neck + V(d.0, d.1 * c - d.2 * s, d.1 * s + d.2 * c));
+    let rest = LEAVES - w.forward * (0.69 * w.size) + Y * (0.06 + 0.19 * cache);
+    let axis = |i: usize| orient(V::from(&grip[i])).unit();
+    let upright = axis(1) * leaf[2][3] - axis(0) * leaf[1][3];
+    let sweep = 0.64 * tip + 0.36 * drop;
+    let top = (upright * (1. - sweep) + (w.forward + Y * 0.19).unit() * sweep).unit();
+    let edge = axis(2).lerp(w.forward.cross(Y), sweep);
+    let across = top.cross(edge).unit();
+    let leaf = [
+        (across * w.size).col(w.tone),
+        (top * w.size).col(contact),
+        (across.cross(top) * w.size).col(0.),
+        bite.lerp(rest, drop).col(-1.),
+    ];
+    if elapsed > DELIVERY {
+        // Manual follow can remain here long after the tour has moved on.
+        // Ease into the garden workers' probing pose without moving the leaf.
+        ant = tend(w.pos, w.forward, w.size, now, ease(elapsed - DELIVERY));
+        ant[0][3] = w.tone;
+    }
+    (ant, leaf)
+}
+
 // Run one worker per narrow corridor. Pause at each end, exchange a scrap
 // at the jaw, then turn in place. Whole walk cycles meet at the planted pose.
 fn shuttle(points: [V; 6], now: f32, period: f32, size: f32, scrap: f32) -> (Matrix, f32) {
@@ -113,15 +217,22 @@ fn shuttle(points: [V; 6], now: f32, period: f32, size: f32, scrap: f32) -> (Mat
     (m, scrap * grip)
 }
 
-fn tend(pos: V, facing: V, size: f32, time: f32) -> Matrix {
+fn tend(pos: V, facing: V, size: f32, time: f32, weight: f32) -> Matrix {
     // Reuse the braced harvesting pose to work the mandibles, dip the
     // head and probe with both antennae while keeping the feet planted.
     let dip = 0.5 + 0.5 * (3.7 * time + (time * 1.1).sin()).sin();
     let probe = 0.17 + 0.12 * (time * 2.3).sin();
-    let forward = swivel(facing, 0.07 * (time * 1.6).sin());
-    let mut m = model(pos, forward, Y, V(size, size, size), 64. + probe, 1.);
-    m[1][3] = -0.025 - 0.075 * (time * 7.).sin().abs();
-    m[2][3] = 0.04 + 0.16 * dip;
+    let forward = swivel(facing, weight * 0.07 * (time * 1.6).sin());
+    let mut m = model(
+        pos,
+        forward,
+        Y,
+        V(size, size, size),
+        64. + weight * probe,
+        1.,
+    );
+    m[1][3] = weight * (-0.025 - 0.075 * (time * 7.).sin().abs());
+    m[2][3] = weight * (0.04 + 0.16 * dip);
     m
 }
 
@@ -131,6 +242,8 @@ pub(super) fn draw(
     side: u32,
     now: f32,
     view: Matrix,
+    delivery: Option<(Walker, f32)>,
+    grip: &Matrix,
 ) {
     let offset = 3 + side as usize * NEST;
     let nest = &data[offset..offset + NEST];
@@ -159,7 +272,20 @@ pub(super) fn draw(
     // The worker count excludes soldiers. Remove *all* haulers and scouts,
     // including trips to the private shrub omitted from the visible trails.
     let indoors = nest[1].saturating_sub(nest[2]).saturating_sub(nest[3]);
-    let mut assigned = 0;
+    let mut assigned = u32::from(delivery.is_some());
+    if let Some((w, elapsed)) = delivery {
+        let (ant, leaf) = unload(w, elapsed, now, grip, cache);
+        batches[WORKER].push(ant);
+        batches[CARGO + ant_protocol::cut_section(u64::from(w.depart))].push(leaf);
+        batches[SPRITES].push(model(
+            w.pos + w.up * 0.014,
+            w.forward,
+            w.up,
+            V(0.35, 1., 0.56) * w.size,
+            0.,
+            1.,
+        ));
+    }
     let mut show = |id: u32, mut ant: Matrix, scrap: f32| {
         if assigned >= indoors {
             return;
@@ -205,9 +331,11 @@ pub(super) fn draw(
         let (ant, _) = shuttle(floor(1.), clock + 4.6, 13.2, 0.8, 0.);
         show(2, ant, 0.);
     }
-    let incoming = if nest[2] > 0 { 0.57 } else { 0. };
-    let (ant, scrap) = shuttle(gallery(-1.), clock - 3.35, 22.8, 0.87, incoming);
-    show(3, ant, scrap);
+    if delivery.is_none() {
+        let incoming = if nest[2] > 0 { 0.57 } else { 0. };
+        let (ant, scrap) = shuttle(gallery(-1.), clock - 3.35, 22.8, 0.87, incoming);
+        show(3, ant, scrap);
+    }
     let (ant, _) = shuttle(gallery(1.), clock + 11.8, 21., 0.82, 0.);
     show(4, ant, 0.);
 
@@ -225,7 +353,7 @@ pub(super) fn draw(
     ] {
         if active {
             let time = clock * (0.8 + 0.4 * noise(id)) + id as f32 * 1.9;
-            show(id, tend(V(x, 0., z), V(dx, 0., dz), size, time), 0.);
+            show(id, tend(V(x, 0., z), V(dx, 0., dz), size, time, 1.), 0.);
         }
     }
 }
@@ -233,6 +361,88 @@ pub(super) fn draw(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn returning(depart: u32) -> Walker {
+        let trip = [0, 51, 1, 0, depart, depart + 46];
+        walker(&[0.; LANES], &trip, (depart + 46) as f32)
+    }
+
+    fn socket() -> Matrix {
+        model(V(0., 0.137, 0.471), Z, Y, V(1., 1., 1.), 0., 1.)
+    }
+
+    #[test]
+    fn returning_worker_keeps_her_identity_and_section_in_the_gallery() {
+        let mut data = [0; HEADER];
+        data[4] = 14;
+        data[5] = 2;
+        data[8] = 17;
+        data[12] = 4;
+        for depart in [0, 2, 3, 5] {
+            let mut batches = std::array::from_fn(|_| Vec::new());
+            let source = returning(depart);
+            let same = delivery(source, 0.);
+            assert_eq!((same.id, same.depart, same.patch), (source.id, depart, 1));
+            assert_eq!(same.phase, source.phase);
+            assert_eq!(same.tone, source.tone);
+            assert!(same.loaded && same.forward.dot(Z) > 0.99);
+            let now = (depart + 46) as f32;
+            draw(
+                &mut batches,
+                &data,
+                0,
+                now,
+                Camera::chamber(0, 1.6).frame(now),
+                Some((same, 0.)),
+                &socket(),
+            );
+            assert_eq!(batches[SPRITES].len(), 12);
+            assert!(batches[WORKER].len() <= 8);
+            let worker = batches[WORKER][0];
+            let slot = CARGO + ant_protocol::cut_section(u64::from(depart));
+            assert_eq!(worker[0][3], source.tone);
+            assert_eq!(batches[slot][0], fragment(worker, &same, now, false));
+            let scraps = batches[CARGO..BLADE]
+                .iter()
+                .flatten()
+                .filter(|m| m[0][3] < 0.);
+            assert!(scraps.count() <= 1);
+        }
+    }
+
+    #[test]
+    fn approach_and_release_are_continuous_and_the_fragment_stays_on_the_pile() {
+        let grip = socket();
+        let source = returning(5);
+        let bite = |m: &Matrix| {
+            let pos = V::from(&m[3]);
+            if m[3][3] < 0. {
+                return pos;
+            }
+            pos + V::from(&m[1]) * grip[3][1] + V::from(&m[2]) * grip[3][2]
+        };
+        let mut previous = delivery(source, 0.);
+        let mut last = unload(previous, 0., 51., &grip, 1.).1;
+        for i in 1..=480 {
+            let t = i as f32 / 60.;
+            let w = delivery(source, t);
+            let (_, leaf) = unload(w, t, 51. + t, &grip, 1.);
+            let step = w.pos - previous.pos;
+            let pitch = bite(&leaf) - bite(&last);
+            assert!(step.dot(step) < 0.023_f32.powi(2));
+            assert!(w.forward.dot(previous.forward) > 0.99);
+            assert!(pitch.dot(pitch) < 0.09_f32.powi(2), "jaw jump at {t}");
+            assert!(bite(&leaf).1 > 0., "blade underground at {t}");
+            assert_eq!(w.loaded, t < RELEASE);
+            if t > DELIVERY {
+                assert_eq!(leaf, last);
+                let offset = bite(&leaf) - LEAVES;
+                assert!(offset.dot(offset) < 0.85_f32.powi(2));
+            }
+            previous = w;
+            last = leaf;
+        }
+    }
 
     fn capture(data: &[u32], side: u32, now: f32) -> [Vec<Matrix>; MESHES] {
         let mut batches = std::array::from_fn(|_| Vec::new());
@@ -242,6 +452,8 @@ mod tests {
             side,
             now,
             Camera::chamber(0, 1.6).frame(now),
+            None,
+            &[[0.; 4]; 4],
         );
         batches
     }

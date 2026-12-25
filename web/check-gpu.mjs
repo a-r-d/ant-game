@@ -4,7 +4,7 @@
 // Add --allow-write=frame.png before the script and frame.png after it to save a still.
 // A second positional argument selects the starting game second, default 1066.
 // To save the URL views and tour stills, pass --allow-write=shots and use the arguments
-// shots/run views. This creates run-{carrier,harvest,nest,tour-carrier,tour-garden}.png.
+// shots/run views. This creates run-{carrier,harvest,nest,tour-carrier,tour-ramp,tour-drop,tour-garden}.png.
 
 import { adapters } from './check-bundle.mjs';
 async function convert(bytes, input, output) {
@@ -177,40 +177,44 @@ async function checkTour() {
   sim.begin(2027,1066);
   sample(0,scene);
   scene.control(10,1,0);
-  // Advance the actual camera at 10 Hz. Only submit the two clear frames
-  // to WebGPU. Rendering again here would advance the shot a second time.
-  let worker=0, began=0, capturedRide=false;
+  // Follow one trip through the gallery and onto the pile. Use the
+  // original frame pointer so a capture never advances the shot twice.
+  let worker=0, began=0, entered=-1, ride=false;
   for (let tick=0; tick<=900; tick++) {
     if (tick && tick%10===0) sample(1,scene);
     const ptr = scene.render((tick%10)/10,tick ? 0.1 : 0,1.6);
     const memory = scene.memory.buffer;
     const status = new Uint32Array(memory,scene.status(),8);
-    const garden = status[6]===3;
-    if (capturedRide) {
-      if (!garden) began=tick+1;
-      if (tick-began!==90) continue;
+    let name;
+    if (status[6]===3) {
+      if (!ride) throw Error('Tour entered without a carrier');
+      if (entered<0) entered=tick;
+      name = ({14:'tour-ramp',60:'tour-drop',190:'tour-garden'})[tick-entered];
+      if (!name) continue;
+      if (name==='tour-garden' ? status[0] : status[0]!==worker || !status[2])
+        throw Error('Incorrect delivery subject in '+name);
     } else {
       const target = status[2] && !status[3] ? status[0] : 0;
+      if (ride && target!==worker) throw Error('Lost the carrier at the entrance');
       if (worker!==target) { worker=target; began=tick; }
       if (!worker || tick-began!==55) continue;
+      ride=true;
+      name='tour-carrier';
     }
     const camera = new Float32Array(memory,scene.camera(),16);
     const counts = new Uint32Array(memory,scene.counts(),meshes.length);
     if (status[7] || !camera.every(Number.isFinite) || !counts[3])
       throw Error('Expected a clear tour shot with detailed workers');
-    if (garden) {
-      if (status[0] || camera[7]>=0 || counts[0] || !counts[11] || !counts[12])
-        throw Error('Expected the chamber and garden without a selected worker');
+    if (status[6]===3) {
+      if (camera[7]>=0 || counts[0] || !counts[11] || !counts[12])
+        throw Error('Expected the chamber and garden');
     } else if (status[6]!==1 || camera[7]<=0 || !counts[0] || !counts.slice(5,9).some(Boolean)) {
       throw Error('Expected the crossing and a leaf carrier');
     }
-    const name = garden ? 'tour-garden' : 'tour-carrier';
     console.log(name,'elapsed',tick/10,'worker',status[0],'distance',camera[15]);
     const bytes = await capture(scene,ptr,1280,800);
     if (saveViews) await save(Deno.args[0]+'-'+name+'.png',bytes);
-    if (garden) return;
-    capturedRide=true;
-    began=tick+1;
+    if (name==='tour-garden') return;
   }
   throw Error('Tour failed to visit a carrier and the garden');
 }

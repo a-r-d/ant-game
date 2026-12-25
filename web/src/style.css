@@ -4,6 +4,9 @@ body{margin:0;background:#11261c;font:14px/1.35 system-ui,sans-serif;color:var(-
 canvas,#shade{position:fixed;inset:0;width:100%;height:100%;touch-action:none}
 canvas{cursor:grab}canvas:active{cursor:grabbing}
 #passage{position:fixed;inset:0;pointer-events:none;background:#100c08;opacity:0}
+/* Light falls away around the tracked worker at the mouth. Leave the
+   middle open so her silhouette is visible even on a slow scene change. */
+#passage.tunnel{background:radial-gradient(ellipse 46vmin 47vmin at 50% 54%,#10090678 6%,#100906cc 48%,#100906 100%)}
 #shade{pointer-events:none;background:linear-gradient(180deg,rgba(3,16,11,.53),transparent 21%,transparent 68%,rgba(3,15,8,.65))}
 header,footer{display:flex;align-items:center;justify-content:space-between;position:fixed;left:var(--space);right:var(--space);pointer-events:none;gap:14px}
 header{top:var(--space);align-items:flex-start}

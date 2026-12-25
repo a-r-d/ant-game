@@ -15,6 +15,8 @@ mod locomotion;
 pub const LANES: usize = locomotion::WORDS;
 #[path = "nest.rs"]
 mod nest;
+#[path = "passage.rs"]
+mod passage;
 pub const MESHES: usize = 16;
 const TWIG: usize = 0;
 const BANKS: usize = 1;
@@ -35,6 +37,7 @@ struct Walker {
     id: u32,
     patch: u32,
     depart: u32,
+    arrive: u32,
     until_cut: f32,
     loaded: bool,
     scout: bool,
@@ -77,6 +80,8 @@ pub struct Scene {
     // Keep the outdoor composition while inspecting the two nests.
     surface: Option<Camera>,
     fit_chamber: bool,
+    approach: Option<passage::Approach>,
+    delivery: Option<passage::Delivery>,
     pub models: Vec<Matrix>,
     pub counts: [u32; MESHES],
     walkers: Vec<Walker>,
@@ -84,6 +89,7 @@ pub struct Scene {
     pub side: u32,
     pub selected: u32,
     auto: bool,
+    manual_lens: bool,
     seek_cut: bool,
     tour: Option<Tour>,
     flights: flight::Flights,
@@ -101,6 +107,8 @@ impl Default for Scene {
             camera: Camera::default(),
             surface: None,
             fit_chamber: false,
+            approach: None,
+            delivery: None,
             models: Vec::with_capacity(900),
             counts: [0; MESHES],
             walkers: Vec::with_capacity(MAX_TRIPS),
@@ -108,6 +116,7 @@ impl Default for Scene {
             side: 0,
             selected: 0,
             auto: false,
+            manual_lens: false,
             seek_cut: false,
             tour: None,
             flights: flight::Flights::default(),
@@ -214,6 +223,7 @@ fn walker(lanes: &[f32], r: &[u32], now: f32) -> Walker {
         id,
         patch: r[2],
         depart: r[4],
+        arrive: r[5],
         until_cut: r[4] as f32 + duration * 0.5 - now,
         scout,
         loaded,
@@ -250,7 +260,7 @@ fn frame_tour(tour: &mut Tour, walkers: &[Walker], camera: &mut Camera) -> u32 {
                 .find(|w| w.id == worker && w.depart == depart);
             match target {
                 Some(w) if w.pos.2 > 13. => Some(Shot::Plant(w.patch)),
-                Some(w) if w.pos.2 > -10. && tour.elapsed < 26. => {
+                Some(w) if w.loaded || (w.pos.2 > -10. && tour.elapsed < 26.) => {
                     selected = w.id;
                     let lead = if w.loaded {
                         V(0., 0.48, -0.36)
@@ -423,37 +433,16 @@ impl Scene {
         if let Some(tour) = &mut self.tour {
             tour.advance(dt, now);
             tour.passage(&mut self.camera, &mut self.surface);
-            tour.observe_launch(self.flights.last_launch(self.side), self.camera);
+            if self.approach.is_none() {
+                tour.observe_launch(self.flights.last_launch(self.side), self.camera);
+            }
         }
+        self.arrive(now);
         if self.surface.is_some() {
-            if let Some(tour) = &self.tour {
-                self.fit_chamber = false;
-                tour.compose(&mut self.camera, None);
-            } else if self.fit_chamber {
-                self.camera = Camera::chamber(0, self.camera.aspect);
-            }
-            self.view = self.camera.frame(now);
-            for batch in &mut self.batches {
-                batch.clear();
-            }
-            nest::draw(&mut self.batches, &self.input, self.side, now, self.view);
-            // A negative aspect selects the underground lighting rig in
-            // both shaders. Projection uses its magnitude as usual.
-            self.view[1][3] *= -1.;
-            self.selected = 0;
-            self.status = [
-                0,
-                0,
-                0,
-                0,
-                0,
-                0,
-                2 | u32::from(self.tour.is_some()),
-                self.tour.as_ref().map_or(0, Tour::shade),
-            ];
-            self.pack();
+            self.underground(now, dt);
             return;
         }
+        self.delivery = None;
         for r in self.input[HEADER..self.len].as_chunks::<TRIP>().0.iter() {
             if r[0] == self.side {
                 let mut w = walker(&self.lanes, r, now);
@@ -476,13 +465,21 @@ impl Scene {
                 harvest::focus(&mut self.camera, w, &self.cuts);
                 self.seek_cut = false;
             }
-            self.track(dt);
+            // Keep the follow filter independent of the extra lead and
+            // camera arc applied at the mouth, including on paused redraws.
+            if let Some(approach) = &self.approach {
+                self.camera.center = approach.follow_center;
+            }
+            self.track(if self.approach.is_some() && now == self.view[2][3] {
+                0.
+            } else {
+                dt
+            });
         }
         self.draw(now, 1.);
     }
 
     fn draw(&mut self, now: f32, body: f32) {
-        self.view = self.camera.frame(now);
         self.status = [
             self.selected,
             0,
@@ -493,6 +490,12 @@ impl Scene {
             u32::from(self.tour.is_some()),
             self.tour.as_ref().map_or(0, Tour::shade),
         ];
+        if body == 1. && self.selected != 0 {
+            self.approach(now);
+        } else {
+            self.approach = None;
+        }
+        self.view = self.camera.frame(now);
         for b in &mut self.batches[WORKER..] {
             b.clear();
         }
@@ -582,10 +585,16 @@ impl Scene {
         let target = self.walkers.iter().find(|w| w.id == self.selected);
 
         if let Some(w) = target {
-            let dest = w.pos + Y * if w.loaded { 0.48 } else { 0.2 };
+            let narrow = if w.loaded && self.auto {
+                locomotion::ease((1. - self.camera.aspect) / 0.58)
+            } else {
+                0.
+            };
+            let dest = w.pos + Y * if w.loaded { 0.48 } else { 0.2 } - Z * (0.28 * narrow);
             self.camera.center = self.camera.center.lerp(dest, 1. - (-dt * 8.).exp());
             if self.auto {
-                self.camera.distance += (4.9 - self.camera.distance) * (1. - (-dt * 1.8).exp());
+                self.camera.distance +=
+                    (4.9 + 1.32 * narrow - self.camera.distance) * (1. - (-dt * 1.8).exp());
             }
         } else if self.selected != 0 {
             self.selected = 0;
@@ -611,7 +620,9 @@ impl Scene {
         }
         self.auto = false;
         self.seek_cut = false;
-        if self.tour.take().is_some() {
+        self.manual_lens = matches!(action, 1 | 2);
+        self.approach = None;
+        if self.tour.take().is_some() || self.surface.is_some() {
             self.selected = 0;
         }
         // 13 opens a room or one of the three beds. 14 returns to the
@@ -647,10 +658,12 @@ impl Scene {
                 }
                 4 => return, // The indoor paths have no selectable trip IDs.
                 7 => {
+                    self.delivery = None;
                     self.side = u32::from(x > 0.);
                     return;
                 }
                 _ => {
+                    self.delivery = None;
                     self.surface = None;
                     self.camera = surface;
                 }
@@ -856,12 +869,15 @@ mod tests {
         let first = Some([0, 51, 1, 0, 0, 46]);
         observe(&mut s, 200, first);
         s.control(10, 1., 0.);
-        for t in 201..=937 {
+        for t in 201..=965 {
             let trip = match t {
                 ..460 => first,
-                680.. => Some([0, 89, 1, 0, 68, 114]),
+                710.. => Some([0, 89, 1, 0, 71, 117]),
                 _ => None,
             };
+            if t == 460 {
+                s.input[REPORTS + REPORT_SUMMARY + 3] += 1;
+            }
             let previous = V::from(&s.view[0]);
             let before = s.status;
             observe(&mut s, t, trip);
@@ -872,7 +888,8 @@ mod tests {
                 assert!(motion.dot(motion) < 4., "camera jumped at {t}");
             }
             assert_eq!(s.status[6] & 1, 1);
-            assert!(s.status[7].abs_diff(before[7]) <= 105);
+            let limit = if (454..=466).contains(&t) { 330 } else { 105 };
+            assert!(s.status[7].abs_diff(before[7]) <= limit);
             match t {
                 350 => {
                     assert_eq!(s.selected, 51);
@@ -882,19 +899,23 @@ mod tests {
                         assert_eq!(s.view, paused);
                     }
                 }
-                490 => assert!((s.camera.center.2 + 14.7).abs() < 0.05),
-                580 => {
+                450 => assert!(s.camera.center.2 < -14. && s.camera.pitch > 0.7),
+                490 => {
+                    assert_eq!(s.status, [51, 1, 1, 0, 0, 0, 3, 0]);
+                    assert!(s.camera.center.0 < -4.);
+                }
+                680 => {
                     assert_eq!(s.status[6..], [3, 0]);
                     assert_eq!(s.selected, 0);
                     assert!(s.camera.center.2.abs() < 1.);
                 }
-                907 => assert!((s.camera.center.2 - 14.9).abs() < 0.05),
+                945 => assert!((s.camera.center.2 - 14.9).abs() < 0.05),
                 _ => {}
             }
         }
         let view = s.view;
         s.control(10, 0., 0.);
-        observe(&mut s, 937, Some([0, 89, 1, 0, 68, 114]));
+        observe(&mut s, 965, Some([0, 89, 1, 0, 71, 117]));
         assert_eq!(s.view, view);
         assert_eq!(s.status[6], 0);
     }
@@ -954,6 +975,47 @@ mod tests {
         let before = s.view;
         s.frame(f32::NAN, 0.1, 1.6);
         assert_eq!(s.view, before);
+    }
+
+    #[test]
+    fn delivery_requires_the_same_trail_and_survives_immediate_redispatch() {
+        for (patch, cancel, replay) in [(1, false, true), (2, false, false), (1, true, false)] {
+            let mut s = crossing();
+            let trip = Some([0, 52, 1, 0, 0, 46]);
+            observe(&mut s, 405, trip);
+            s.control(9, 52., 0.);
+            observe(&mut s, 406, trip);
+            let paused = s.view;
+            observe(&mut s, 406, trip);
+            assert_eq!(s.view, paused);
+            s.control(2, 0.85, 0.);
+            let zoom = s.camera.distance;
+            observe(&mut s, 407, trip);
+            assert_eq!(s.camera.distance, zoom);
+            observe(&mut s, 459, trip);
+            if cancel {
+                s.control(5, 0., 0.);
+            }
+            s.input[REPORTS + REPORT_SUMMARY + (patch - 1) * PATCH_REPORT + 3] += 1;
+            let next = Some([0, 52, 2, 0, 46, 96]);
+            observe(&mut s, 460, next);
+            assert_eq!(s.delivery.is_some(), replay);
+            if replay {
+                assert_eq!(s.status[..4], [52, 1, 1, 0]);
+                assert_eq!(s.status[6..], [2, 1000]);
+                let frame = s.view;
+                observe(&mut s, 460, next);
+                assert_eq!(s.view, frame);
+                s.control(7, 1., 0.);
+                observe(&mut s, 461, next);
+                assert!(s.delivery.is_none());
+                assert_eq!(s.status, [0, 0, 0, 0, 0, 0, 2, 0]);
+                s.control(5, 0., 0.);
+                observe(&mut s, 462, next);
+            }
+            assert_eq!(s.selected, 0);
+            assert_eq!(s.status[6..], [0, 0]);
+        }
     }
 
     #[test]

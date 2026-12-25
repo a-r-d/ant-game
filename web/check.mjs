@@ -287,7 +287,7 @@ try {
     scene.control(10,1,0);
     const view=()=>new Float32Array(scene.memory.buffer,scene.camera(),16).slice();
     const state=()=>new Uint32Array(scene.memory.buffer,scene.status(),8).slice();
-    let inside=false,visited=false,fading=false;
+    let inside=false,visited=false,fading=false,returning=0,unloaded=false;
     for(let tick=0;tick<1200;tick++){
       if(tick && tick%10===0)advance(1,scene);
       const render=()=>scene.render(tick%10/10,.1,1.6);
@@ -307,10 +307,18 @@ try {
       assert.deepEqual([...counts.slice(0,2)],inside?[0,0]:[1,1]);
       if(!inside){
         assert(counts.subarray(11,15).every(n=>n===0));
-        if(visited && !status[7])return;
+        if(visited && !status[7]){
+          assert(unloaded,'Tour left before release at the cache');
+          return;
+        }
+        if(status[2]) returning=status[0];
         continue;
       }
-      assert.equal(status[0],0,'An outdoor identity followed the camera indoors');
+      assert(returning,'No carrier on approach');
+      if(status[0]){
+        assert.equal(status[0],returning,'Tour switched worker on entry');
+        if(!status[2])unloaded=true;
+      }else assert(unloaded,'Tour dropped the tracked worker before unloading');
       assert.equal(counts[2]+counts[9]+counts[10],0);
       assert.equal(counts[11],1);
       assert.equal(counts[12],1);
@@ -342,6 +350,89 @@ try {
   }
   checkTour(false);
   checkTour(true);
+  // Follow from the toolbar, a real pick on the model, or a tour. Replay
+  // the returning worker only after the corresponding trail count advances.
+  function checkDelivery(side,aspect,pick,exit){
+    const scene=load('client');
+    loadRig(scene);
+    sim.begin(2027,1066);
+    let frame=advance(0,scene);
+    scene.control(7,side,0);
+    scene.render(0,0,aspect);
+    scene.control(6,0,0);
+    const state=()=>new Uint32Array(scene.memory.buffer,scene.status(),8).slice();
+    const lens=()=>new Float32Array(scene.memory.buffer,scene.camera(),16).slice();
+    let worker,patch,arrival,section,delivered,entered=false,unloaded=false;
+    for(let tick=0;tick<400;tick++){
+      if(tick && tick%10===0)frame=advance(1,scene);
+      const render=()=>scene.render(tick%10/10,.1,aspect);
+      const ptr=render(),camera=lens(),status=state();
+      const counts=new Uint32Array(scene.memory.buffer,scene.counts(),16);
+      const models=new Float32Array(scene.memory.buffer,ptr,counts.reduce((sum,c)=>sum+16*c,0));
+      if(!tick){
+        worker=status[0];
+        patch=status[1];
+        assert(worker && status[2]);
+        for(let i=HEADER;i<frame.length;i+=6){
+          if(frame[i]===side && frame[i+1]===worker){
+            arrival=frame[i+5];
+            section=Math.floor(frame[i+4]*42/60)%4;
+          }
+        }
+        assert(arrival>1066);
+        if(pick){
+          // Pick the centered carrier after a brief move in, using the
+          // rendered worker's thorax projected to the canvas.
+          scene.control(9,worker,0);
+          scene.render(0,.75,aspect);
+          const lensNow=lens();
+          const delta=[0,-.28,0];
+          const dot=i=>delta.reduce((n,d,j)=>n+d*lensNow[i+j],0);
+          const z=lensNow[15]+dot(12);
+          scene.control(4,2.65*dot(4)/z/aspect,2.65*dot(8)/z);
+          scene.render(0,0,aspect);
+          assert.equal(state()[0],worker,'Pick missed the carrier');
+        }
+      }
+      const count=frame[REPORTS+side*REPORT+6+(patch-1)*PATCH_REPORT+3];
+      if(frame[1]<arrival){
+        assert.equal(status[0],worker);
+        assert.equal(status[6],0);
+        delivered=count;
+        continue;
+      }
+      assert.equal(status[6],2);
+      assert(camera[7]<0 && counts[11]===1 && !counts[0]);
+      if(!entered){
+        assert.equal(status[7],1000);
+        assert(count>delivered);
+        entered=true;
+      }
+      if(!status[0]){
+        assert(unloaded);
+        scene.control(exit,0,0);
+        render();
+        assert(lens()[7]>0 && state()[0]===0 && state()[6]===0 && state()[7]===0);
+        return;
+      }
+      assert.equal(status[0],worker);
+      assert.equal(status[1],patch);
+      const leaf=5+section;
+      assert(counts[3] && counts[leaf]);
+      const offset=16*counts.slice(0,leaf).reduce((sum,c)=>sum+c,0);
+      assert(models[offset+3]>0,'Got a generic undersized scrap');
+      if(!status[2]){
+        assert(models[offset+15]<0,'The jaws still own the leaf');
+        unloaded=true;
+      }
+      render();
+      assert.deepEqual(lens(),camera);
+      assert.deepEqual(state(),status);
+    }
+    assert.fail('Manual follow did not complete the delivery');
+  }
+  checkDelivery(0,390/844,false,14);
+  checkDelivery(1,1.6,true,5);
   // Race scoring follows event order even when several seconds are batched.
   // The first launch is simultaneous, the next belongs to just one colony.
   for(const start of [840,1200]){

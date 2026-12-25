@@ -153,7 +153,8 @@ async function boot(){
       room(!!(status[6]&2));
       set('place',inside?'BELIZE  /  INSIDE THE NEST':'BELIZE  /  CAMERA TOUR');
     }
-    if(shade!==status[7]){
+    if(shade!==status[7] || shade){
+      passage.classList.toggle('tunnel',!!selected && !!status[7]);
       shade=status[7];
       passage.style.opacity=String(shade/1000);
     }
@@ -175,7 +176,7 @@ async function boot(){
       set('route',paths[frame[n+7]]);
     }
     $('focus').hidden=!selected;
-    if(selected)set('focus',(status[3]?'Scout':'Worker')+' #'+selected+' · '+paths[status[1]]+(status[2]?' · Carrying':''));
+    if(selected)set('focus',inside?'Worker #'+selected+' · Delivery replay':(status[3]?'Scout':'Worker')+' #'+selected+' · '+paths[status[1]]+(status[2]?' · Carrying':''));
     const label=selected?'Release worker':'Follow a carrier';
     const follow=$('follow').querySelector('span');
     if(follow.textContent!==label)follow.textContent=label;

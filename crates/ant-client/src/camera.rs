@@ -98,6 +98,7 @@ pub enum Shot {
     Crossing,
     Ride { worker: u32, depart: u32 },
     Nest,
+    Delivery,
     Garden { from_surface: bool },
     Return,
     Launch,
@@ -138,7 +139,12 @@ impl Tour {
         // Pace a move by viewing time, even at 8x. The host also redraws
         // while paused to service input. A frozen game clock freezes the lens.
         if now > self.clock {
-            self.elapsed += dt.clamp(0., 0.25);
+            let limit = if matches!(self.shot, Shot::Crossing | Shot::Ride { .. }) {
+                0.75
+            } else {
+                0.25
+            };
+            self.elapsed += dt.clamp(0., limit);
         }
         self.clock = now;
     }
@@ -198,7 +204,7 @@ impl Tour {
     pub fn observe_launch(&mut self, last: Option<u32>, camera: Camera) {
         // An underground view never jumps to an outdoor event. Recheck
         // its age after the entrance has become visible again.
-        if matches!(self.shot, Shot::Garden { .. }) || self.shade() > 0 {
+        if matches!(self.shot, Shot::Garden { .. } | Shot::Delivery) || self.shade() > 0 {
             return;
         }
         if let Some(start) = last
@@ -248,7 +254,7 @@ impl Tour {
                 camera.pitch = from.pitch + (0.18 - from.pitch) * w;
                 return;
             }
-            Shot::Return => return,
+            Shot::Return | Shot::Delivery => return,
             Shot::Launch => (
                 Camera {
                     center: V(0., 1.35, -15.4),
@@ -280,7 +286,7 @@ impl Tour {
             Shot::Ride { .. } => (
                 Camera {
                     center: subject.unwrap_or(camera.center),
-                    distance: 4.7,
+                    distance: 4.7 + 1.52 * ease((1. - camera.aspect) / 0.58),
                     pitch: 0.32,
                     yaw: -2.66 + 0.32 * ease((self.elapsed - 3.) / 10.),
                     ..Camera::default()
