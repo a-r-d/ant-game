@@ -14,6 +14,7 @@ from mesh import (
     sub,
     mul,
     dot,
+    cross,
     unit,
     lerp,
     reject,
@@ -28,13 +29,64 @@ OUT = Path(__file__).resolve().parents[3] / "assets" / "worker" / "worker.glb"
 CUTICLE = (145, 57, 23)
 DARK = (59, 22, 15)
 AMBER = (195, 100, 41)
-BRISTLE = (218, 159, 85)
+BRISTLE = (219, 167, 95)
 LEG = (125, 51, 22)
 EYE = (20, 12, 12)
 
 
-def hair(m, bone, p, d, r=0.00048):
-    m.sweep(bone, [(p, r, r, LEG), (add(p, d), 0, 0, BRISTLE)], 3, 2)
+def hair(m, bone, p, d, r=0.0011, bend=None):
+    sections = [(p, r, r, (86, 38, 19))]
+    if bend:
+        sections.append((add(p, bend), 0.73 * r, 0.73 * r, (170, 95, 40)))
+    sections.append((add(p, d), 0, 0, BRISTLE))
+    m.sweep(bone, sections, 3, 2)
+    # Material 2 uses U for the light gradient along the shaft.
+    m.detail[-1] = (1, 2)
+    if bend:
+        m.detail[-4:-1] = [(0.52, 2)] * 3
+
+
+def setae(m, bone, start, count, seed, leg_axis=None):
+    """Grow hairs from the sculpted triangles, swept back or toward the foot."""
+    rng = random.Random(seed)
+    comb = leg_axis or (0, 0, -1)
+    surface = []
+    weights = []
+    for i in range(start, len(m.indices[0]), 3):
+        a, b, c = (m.positions[j] for j in m.indices[0][i : i + 3])
+        face = cross(sub(b, a), sub(c, a))
+        n = unit(face)
+        # Weight by area. Favor the dorsal plates, but cover all sides of a leg.
+        density = 1 if leg_axis else max(0.12, 0.65 + n[1])
+        surface.append((a, b, c, n))
+        weights.append(sqrt(dot(face, face)) * density)
+    for a, b, c, n in rng.choices(surface, weights, k=count):
+        p = lerp(a, lerp(b, c, rng.random()), sqrt(rng.random()))
+        if bone == "Head":
+            # Leave a clear patch around each compound eye.
+            x, y, z = p
+            if abs(x) > 0.09 and (y - 0.228) ** 2 + (z - 0.289) ** 2 < 0.036**2:
+                continue
+        if bone == "Body" and p[2] > 0.134:  # Neck under the moving head.
+            continue
+        length = 0.016 + 0.024 * rng.random() ** 1.6
+        r = rng.uniform(0.00175, 0.0024)
+        tangent = reject(comb, n)
+        sweep = add(
+            mul(tangent, rng.uniform(0.57, 1.72)), mul(cross(n, tangent), rng.uniform(-0.48, 0.48))
+        )
+        # Bury the open base. The longer guard hairs bend away from the
+        # surface before turning with the shorter, more closely laid hairs.
+        root = sub(p, mul(n, 0.0025))
+        d = mul(unit(add(n, sweep)), length)
+        if bone == "Head" and abs(p[0]) < 0.014:
+            # Keep the central bristles behind the edge of a swaying leaf.
+            d = (*d[:2], min(d[2], 0.380 - p[2]))
+        if leg_axis:
+            # Leave room for the ankle to rotate over a planted foot.
+            d = (d[0], max(d[1], 0.009 - root[1]), d[2])
+        bend = add(mul(d, 0.52), mul(n, 0.12 * length)) if length > 0.025 else None
+        hair(m, bone, root, d, r, bend)
 
 
 def spike(m, bone, a, b, r, color=CUTICLE):
@@ -74,20 +126,9 @@ def shell(m, bone, sections, sides, tint, shape=None, hairs=0):
         # Dark areas shade into mahogany, raised rims catch honey tones.
         return p, mul(lerp(c, AMBER, max(0, factor - 1) * 0.8), factor)
 
-    base = len(m.positions) + 1
+    start = len(m.indices[0])
     m.sweep(bone, rings, sides, shape=modulate, fixed=True, grooves=0.5 if bone == "Gaster" else 1)
-    # Start the setae inside the actual sculpted shell, following its curvature.
-    rng = random.Random(804 + hairs)
-    for _ in range(hairs):
-        k = rng.randrange(2, len(rings) - 2)
-        i = rng.randrange(-sides // 12, sides // 2 + sides // 12) % sides
-        index = base + (k - 1) * sides + i
-        next_index = index + 1 if i + 1 < sides else index + 1 - sides
-        p = lerp(m.positions[index], m.positions[next_index], rng.random())
-        n = unit(sub(p, rings[k][0]))
-        length = 0.008 + 0.014 * rng.random() ** 3
-        strand = add(mul(n, length), (0, 0.002, -rng.uniform(0.005, 0.015)))
-        hair(m, bone, sub(p, mul(n, 0.002)), strand, 0.00085)
+    setae(m, bone, start, hairs, 804 + sides)
 
 
 def abdomen(m, body):
@@ -125,7 +166,7 @@ def abdomen(m, body):
         ],
         36,
         (88, 35, 20),
-        hairs=110,
+        hairs=100,
     )
     # Two elevated waist nodes.
     shell(
@@ -149,6 +190,7 @@ def abdomen(m, body):
         ],
         16,
         CUTICLE,
+        hairs=14,
     )
 
 
@@ -183,7 +225,7 @@ def mesosoma(m, body):
         ],
         24,
         CUTICLE,
-        hairs=60,
+        hairs=76,
     )
     for s in (-1, 1):
         # Paired spines lean backward along the three dorsal humps.
@@ -194,9 +236,6 @@ def mesosoma(m, body):
             ((0.060, 0.216, 0.101), (0.111, 0.248, 0.112), 0.015),
         ]:
             spike(m, body, (s * a[0], *a[1:]), (s * b[0], *b[1:]), r)
-        for z in [-0.090, -0.068, -0.009, 0.009, 0.031, 0.07, 0.087, 0.10]:
-            h = 0.248 if z < -0.03 else 0.264
-            hair(m, body, (s * 0.008, h - 0.007, z), (s * 0.004, 0.024, -0.007), 0.00075)
         # A low ridge divides the pleural plate below each shoulder.
         for z in [-0.081, 0.003, 0.084]:
             d = 0.051 if z < 0 else 0.072
@@ -262,7 +301,7 @@ def head(m, body):
         52,
         (155, 61, 25),
         sculpt,
-        hairs=96,
+        hairs=100,
     )
     for s in (-1, 1):
         side = "R" if s > 0 else "L"
@@ -303,9 +342,9 @@ def head(m, body):
             ],
             8,
         )
-        for i in range(4):
+        for i, reach in enumerate((0.021, 0.018, 0.025, 0.016)):
             x = s * (0.014 + i * 0.008)
-            hair(m, h, (x, 0.193 - i * 0.002, 0.381), (x * 0.16, 0.003, 0.023), 0.001)
+            hair(m, h, (x, 0.193 - i * 0.002, 0.381 - i * 0.002), (x * 0.22, 0.006, reach))
         m.sweep(
             h,
             [
@@ -319,8 +358,8 @@ def head(m, body):
             ],
             7,
         )
-        # Broad inner facets pinch the corner at LeafGrip. The two teeth
-        # curve in at different heights and overlap just around the socket.
+        # Opposing cutting edges meet behind the points, where the folded
+        # blade seats. One hooked tip passes above the other at closure.
         jaw = m.bone("Mandible." + side, (s * 0.065, 0.147, 0.353), h)
         m.sweep(
             jaw,
@@ -330,17 +369,28 @@ def head(m, body):
                 ((s * 0.075, 0.145, 0.375), 0.026, 0.022, (119, 44, 19)),
                 ((s * 0.073, 0.145, 0.394), 0.025, 0.021, (103, 38, 18)),
                 ((s * 0.064, 0.146, 0.414), 0.021, 0.019, (90, 30, 16)),
-                ((s * 0.049, 0.149, 0.434), 0.018, 0.015, (69, 25, 14)),
-                ((s * 0.034, 0.155, 0.451), 0.013, 0.013, DARK),
-                ((s * 0.019, 0.161, 0.462), 0.010, 0.009, (43, 19, 11)),
-                ((s * 0.008, 0.168 - s * 0.001, 0.467), 0.009, 0.012, (54, 23, 12)),
-                ((-s * 0.0035, 0.1695 + s * 0.0005, 0.476), 0, 0, EYE),
+                ((s * 0.048, 0.149, 0.429), 0.019, 0.016, (69, 25, 14)),
+                ((s * 0.033, 0.154 - s * 0.002, 0.438), 0.019, 0.017, DARK),
+                ((s * 0.018, 0.158 - s * 0.004, 0.444), 0.017, 0.016, (43, 19, 11)),
+                ((s * 0.005, 0.167 - s * 0.004, 0.454), 0.012, 0.014, (54, 23, 12)),
+                ((-s * 0.006, 0.167 - s * 0.008, 0.476), 0, 0, EYE),
             ],
             12,
         )
-        for z, x in ((0.392, 0.052), (0.405, 0.046), (0.418, 0.039), (0.431, 0.03), (0.443, 0.022)):
+        for z, x in (
+            (0.389, 0.050),
+            (0.400, 0.046),
+            (0.411, 0.038),
+            (0.420, 0.027),
+            (0.426, 0.019),
+        ):
             spike(
-                m, jaw, (s * (x + 0.009), 0.148, z), (s * (x - 0.011), 0.15, z + 0.007), 0.006, DARK
+                m,
+                jaw,
+                (s * (x + 0.009), 0.148, z),
+                (s * (x - 0.014), 0.153, z + 0.003),
+                0.006,
+                DARK,
             )
         for i in range(4):
             hair(m, jaw, (s * 0.088, 0.158, 0.374 + i * 0.007), (s * 0.009, 0.012, 0.006))
@@ -393,7 +443,7 @@ def antenna(m, parent, s, side):
         )
         for direction in (-1, 1):
             p = add(point((i + 0.65) / 10), (direction * r * 0.68, 0, 0))
-            hair(m, feeler, p, (direction * 0.006, -0.005, 0.010), 0.00055)
+            hair(m, feeler, p, (direction * 0.006, -0.005, 0.010), 0.00085)
 
 
 def legs(m, body):
@@ -432,6 +482,7 @@ def legs(m, body):
             m.ellipsoid(femur, a, (0.017, 0.016, 0.016), DARK, 8, 6)
 
             def link(node, l, h, bow, sections):
+                start = len(m.indices[0])
                 m.sweep(
                     node,
                     [
@@ -440,6 +491,8 @@ def legs(m, body):
                     ],
                     9,
                 )
+                seed = 1234 + pair * 4 + (sign > 0) * 2 + (node == tibia)
+                setae(m, node, start, 18, seed, unit(sub(h, l)))
 
             link(
                 femur,
@@ -479,12 +532,6 @@ def legs(m, body):
                     (1.02, 0, DARK),
                 ],
             )
-            for k in range(9):
-                t = 0.27 + 0.079 * k
-                p = add(lerp(b, c, t), (sign * (0.006 + 0.009 * sin(pi * t)), 0.005, 0))
-                hair(m, tibia, p, (sign * 0.014, -0.020, 0.004 * cos(k)), 0.0009)
-                p = add(lerp(a, b, t), (0, 0.008 + 0.013 * sin(pi * t), 0))
-                hair(m, femur, p, (sign * 0.010, 0.021, 0.004 * sin(k)), 0.0008)
             spike(m, tibia, lerp(b, c, 0.92), add(c, (-sign * 0.015, -0.012, 0)), 0.004, LEG)
             axis = unit((c[0] * 0.47, 0, c[2] - a[2]))
             side = cross_y(axis)

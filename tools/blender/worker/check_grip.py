@@ -1,9 +1,13 @@
 """Inspect the shipping worker with each cargo shape in Blender's evaluated scene."""
 
 from pathlib import Path
+import sys
 
 import bpy
 from mathutils.bvhtree import BVHTree
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from worker.attachment import attach_leaf
 
 
 ASSETS = Path(__file__).resolve().parents[3] / "assets"
@@ -32,7 +36,7 @@ for i in range(1, 5):
     bpy.ops.import_scene.gltf(filepath=str(ASSETS / "foliage" / f"cargo-{i:02}.glb"))
     for obj in set(scene.objects) - before:
         if obj.parent is None:
-            obj.parent = socket
+            attach_leaf(obj, socket)
         if obj.type == "MESH":
             cargo.append(obj)
 

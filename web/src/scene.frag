@@ -178,17 +178,18 @@ void main(){
             facet=focus*smoothstep(.09,.29,dot(lens,lens));
             n=sculpt(n,dx,dy,restDx,restDy,vec3(0.,lens)*(.32*focus));
         }else if(!eye&&closeUp>0.){
-            // The smoother abdomen has shallower grooves than the head and thorax.
-            float wrinkle=sin(dot(rest,vec3(140.,185.,-175.)));
-            float phase=rest.x*(348.+34.*sin(17.*rest.z))+1.7*sin(47.*rest.z+rest.x*56.)+rest.y*44.+.65*wrinkle;
-            float furrow=1.-smoothstep(-1.,.2,sin(phase));
-            vec3 cell=rest*vec3(458.,497.,489.);
-            vec2 pores=vec2(sin(cell.x+cell.z+wrinkle),cos(cell.y-cell.z*.7));
-            float flute=uv.x*(.62+.34*wrinkle);
-            grain=closeUp*(flute*furrow+.36*pores.x*pores.y);
-            vec3 slope=vec3(.075*flute*cos(phase),0.,.016*wrinkle)+.022*vec3(pores,pores.x*pores.y);
+            // Grooves follow the face lengthwise and cross the abdominal
+            // plates. Anchor their irregular edges and pitting to the rest pose.
+            vec2 pores=noise2((rest.xy+rest.z*vec2(.68,-.84))*192.);
+            vec3 axis=material==1?vec3(.16,.19,1.):vec3(.93,.54,-.14);
+            float wrinkle=sin(dot(rest,vec3(105.,127.,-118.)));
+            float phase=dot(rest,axis)*388.+1.8*sin(rest.z*48.+rest.x*56.)+.74*wrinkle+1.6*pores.y;
+            float furrow=1.-smoothstep(-1.,.07,sin(phase));
+            float flute=uv.x*(.65+.28*wrinkle);
+            grain=closeUp*(flute*furrow+.82*pores.x+.34*pores.y);
+            vec3 slope=.135*flute*cos(phase)*axis+.14*vec3(pores,pores.x*pores.y);
             n=sculpt(n,dx,dy,restDx,restDy,slope*closeUp);
-            c*=1.-.04*closeUp-.23*grain;
+            c*=1.+closeUp*.055-.41*grain;
         }
     }
     vec3 sunlight=vec3(0.),mirror=vec3(0.);
@@ -285,18 +286,22 @@ void main(){
         result*=1.-.67*facet;
         gloss.yz*=1.-.67*facet;
     }else if(hair){
-        gloss=vec3(25.,.11,.08);
-        result+=vec3(.28,.13,.038)*(.22+direct);
+        // Fine setae scatter the backlight near the free end. The
+        // embedded root stays dark even against a sunlit body plate.
+        float tip=clamp(uv.x,0.,1.);
+        float edge=.27+.73*max(rim,max(0.,-dot(v,light)));
+        gloss=vec3(32.,.19*tip,.095*tip);
+        result=result*(.41+.68*tip)+vec3(.99,.61,.27)*tip*edge*(.55+1.35*direct);
     }else if(shell){
-        float polish=clamp(1.-.35*uv.x-.44*grain,.12,1.);
-        gloss=vec3(58.+112.*polish,.27+.54*polish,.05);
+        float polish=clamp(1.-.52*uv.x-.49*grain,.12,1.);
+        gloss=vec3(105.+155.*polish,.065+.29*polish*polish,.022);
         vec3 reflected=reflect(-v,n);
         float canopyLight=smoothstep(.12,.86,reflected.y);
         float opening=smoothstep(.46,.72,clouds(reflected.xz*2.8));
         float window=dot(reflected,normalize(vec3(.26,.95,.31)));
-        float glint=smoothstep(.93,.997,window);
-        result+=vec3(.10,.164,.19)*canopyLight*polish*(.19+1.3*opening+.63*glint)*(.5+.5*direct);
-        result+=vec3(.31,.075,.010)*rim*(.54+direct);
+        float glint=smoothstep(.98,.999,window);
+        result+=vec3(.028,.038,.044)*canopyLight*polish*(.14+.42*opening+1.4*glint)*(.5+.5*direct);
+        result+=vec3(.18,.06,.012)*rim*(.38+direct);
         result+=c*vec3(.35,.096,.022)*max(0.,-n.y);
     }else if(leaf){
         gloss=vec3(46.,.14,.10);

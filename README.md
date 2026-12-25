@@ -18,7 +18,7 @@ Leafcutters is an open-source strategy game you can leave running like a screens
 
 ## From leaf to trail
 
-[Meet worker 54 at Vine](https://a-r-d.github.io/ant-game/?view=harvest). Watch her antennae sweep aside as she braces against the leaf. Two quick bites, then the corner folds between her mandibles. Follow a droplet as she levers the piece upright and turns for home.
+[Meet worker 54 at Vine](https://a-r-d.github.io/ant-game/?view=harvest). Watch her antennae sweep aside as she braces against the leaf. Two quick bites, then her hooked jaws close over a strip of leaf. Follow a droplet as she levers the piece upright and turns for home. Pause with **Space** and zoom in to see the [folded edge, fine hairs and ridges on her head](assets/scene/mandibles.jpg).
 
 [![Worker 54 lifting a fragment from the edge of a leaf at Vine in Firefox](assets/scene/harvest.jpg)](https://a-r-d.github.io/ant-game/?view=harvest)
 

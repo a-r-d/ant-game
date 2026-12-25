@@ -119,7 +119,7 @@ In live play [stride phase](../crates/ant-client/src/locomotion.rs) follows dist
 
 ## Rendering from canopy to ground
 
-The [browser meshes](../tools/blender/bake/README.md) include two worker models at 16,342 and 994 triangles. Both use the same walk and loaded walk poses. Rust builds batches of 64-byte transforms for both graphics adapters. The sun and color passes share the poses, leaf motion and harvest geometry.
+The [browser meshes](../tools/blender/bake/README.md) include two worker models at 17,986 and 994 triangles. Both use the same walk and loaded walk poses. Rust builds batches of 64-byte transforms for both graphics adapters. The sun and color passes share the poses, leaf motion and harvest geometry.
 
 Each trail ends at a blade with four reusable sections. The [client](../crates/ant-client/src/harvest.rs) curves a worker's approach to the selected margin, closes her jaws and lifts the matching section into her grip. Texture coordinates and dew stay with the fragment. Scouts leave it intact. Cut ages, patch fullness and approaching reservations determine when the margin fills in again. Across the crown, leaves and veins recede toward their stems at staggered fullness thresholds, so prolonged harvesting changes the plant's silhouette.
 

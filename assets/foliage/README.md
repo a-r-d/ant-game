@@ -15,9 +15,9 @@ One unit is one worker body length. The leaf runs 8.5 units from the base of the
 
 ## Pick up a fragment
 
-When the worker finishes cutting, hide the corresponding node on that leaf. Instance its mesh under the [worker](../worker/worker.glb)'s `LeafGrip` with the identity local transform. The original node matrix places the fragment in the blade, so only apply it while the piece is attached to the plant. Any sway should pivot around the grip.
+When the worker finishes cutting, hide the corresponding node on that leaf. Instance its mesh under the [worker](../worker/worker.glb)'s `LeafGrip` with the [attachment offset](../worker/README.md) for an upright GLB, or fold the base into the grip as in the [browser shaders](../../tools/blender/bake/README.md). The original node matrix places the fragment in the blade, so only apply it while the piece is attached to the plant. Any sway should pivot around the grip.
 
-For a shot without the plant, attach the matching standalone GLB directly to `LeafGrip`. It contains a cropped copy of the original texture. A scene that already loads the leaf can share its atlas across all four cargo meshes.
+For a shot without the plant, use the same offset for the matching standalone GLB. It contains a cropped copy of the original texture. A scene that already loads the leaf can share its atlas across all four cargo meshes.
 
 The complete plant has 9,645 triangles, including 266 per detachable fragment. Each GLB embeds a procedural PNG and a single double-sided material. The relief follows the main veins. The texture adds the fine network between them, reddish pinpricks and a pale border that follows the curled edge. The [browser scene](../../docs/browser.md) lights both sides of a fragment as the worker turns.
 

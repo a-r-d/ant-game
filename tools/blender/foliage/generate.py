@@ -229,7 +229,7 @@ class Mesh:
 
     def set_grip(self, cut):
         # Express insert vertices in grip space. Its node transform puts it back
-        # into the parent. Reparent under LeafGrip with identity for a pickup.
+        # into the parent. Seat the detached piece under LeafGrip for pickup.
         a, b = self.p[0], self.p[-1]
         if cut.end < 0.5:
             a, b = b, a

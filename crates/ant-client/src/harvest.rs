@@ -6,6 +6,13 @@ use ant_protocol::cut_section;
 
 const LIFT: f32 = 0.43;
 const CUT: f32 = 0.52;
+// The flat leaf slides past the tips before they close. As it turns,
+// the crease in the mesh takes over this insertion (see pinched in WGSL).
+const INSERTION: f32 = 0.022;
+
+fn bite(socket: &Matrix, flat: f32) -> V {
+    V::from(&socket[3]) - V::from(&socket[2]) * (INSERTION * flat)
+}
 
 pub(super) fn focus(camera: &mut Camera, w: &Walker, cuts: &[Matrix; 4]) {
     let blade = blade(w.patch);
@@ -221,7 +228,7 @@ pub(super) fn brace(mut m: Matrix, w: &Walker, cut: &Matrix, grips: &[Matrix; 2]
     let settle = ease((CUT - w.until_cut) / 0.19);
     let contact = settle * (1. - ease(-w.until_cut / LIFT));
     let weight = ease((CUT - w.until_cut) / 0.44);
-    let socket = V::from(&grips[0][3]).lerp(V::from(&grips[1][3]), weight);
+    let socket = bite(&grips[0], contact).lerp(bite(&grips[1], contact), weight);
     let d = socket - NECK;
     let rise = (corner.1 / w.size - NECK.1) / d.1.hypot(d.2).max(1e-5);
     let pitch = contact * (d.1.atan2(d.2) - rise.clamp(-1., 1.).asin());
@@ -259,7 +266,7 @@ pub(super) fn lift(w: &Walker, cut: &Matrix, grip: Matrix, socket: &Matrix, pitc
     let start = model(V::default(), V::from(&blade[2]), Y, V(1., 1., 1.), 0., 1.);
     let axis = |i: usize| orient(&start, V::from(&cut[i]));
     let head = |v| orient(&grip, rotate(v, X, pitch));
-    let corner = V::from(&grip[3]) + orient(&grip, NECK) + head(V::from(&socket[3]) - NECK);
+    let corner = V::from(&grip[3]) + orient(&grip, NECK) + head(bite(socket, 1. - t) - NECK);
     // Mirror the skin and load balance transforms used by the two shaders.
     let x = head(V::from(&socket[0]));
     let y = head(V::from(&socket[1]));

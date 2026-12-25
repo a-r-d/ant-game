@@ -98,6 +98,19 @@ class TestBake(unittest.TestCase):
                 self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
                 self.assertEqual(tags, {"twig": {-2, -5}, "leaf": {-8, -9, -10, -11, -12}}.get(name, {27}))
 
+    def test_setae_cover_plates_and_all_six_legs_only_at_high_detail(self):
+        # The shader uses U for distance along the shaft and V=2 for hair.
+        hairs = [v for v in self.mesh("worker") if v[10] == 2]
+        tips = [int(v[11]) for v in hairs if v[9] == 1]
+        self.assertIn(0, {v[9] for v in hairs})
+        self.assertTrue(any(0 < v[9] < 1 for v in hairs))
+        for joint in (0, 1, 2):  # Thorax, abdomen, head
+            self.assertGreater(tips.count(joint), 50)
+        for leg in range(6):
+            for joint in (9 + 3 * leg, 10 + 3 * leg):
+                self.assertGreater(tips.count(joint), 8)
+        self.assertFalse(any(v[10] == 2 for v in self.mesh("worker-low")))
+
     def test_worker_contact_shading_only_darkens_cuticle(self):
         source = bake.Glb(bake.ROOT / "assets" / "worker" / "worker.glb")
         attrs = source.doc["meshes"][0]["primitives"][0]["attributes"]

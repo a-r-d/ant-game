@@ -35,11 +35,14 @@ void main(){
     material=int(joint);
     rest=aPos;
     vec3 position=aPos, normal=aN;
-    // Pinch only the lower edge. Keep the original seam intact at t=0.
+    // Pull a band of the lower edge between the cutting surfaces.
+    float contact=0.;
     if(material==27){
         float grip=model[3].w<0.?model[1].w:1.;
-        float fold=grip*(1.-smoothstep(0.,.18,aPos.y));
-        position.xy-=vec2(aPos.x,.008)*fold;
+        float fold=grip*(1.-smoothstep(.095,.24,aPos.y));
+        position-=vec3(aPos.x,.032,.026)*fold;
+        normal=mix(aN,vec3(sign(aN.x),0.,0.),fold);
+        contact=grip*(1.-smoothstep(.03,.094,aPos.y));
     }
     if(material>=0&&model[3].w>=0.){
         // A negative cargo phase is the peel from the parent leaf, already
@@ -75,12 +78,18 @@ void main(){
             // Sweep both links of each antenna clear of the turning blade.
             if(material>=4&&material!=6){
                 float side=material<6?-1.:1.;
-                float angle=side*.92*(1.-abs(time-65.));
+                float angle=side*1.02*(1.-abs(time-65.));
                 float c=cos(angle),s=sin(angle);
                 mat2 sweep=mat2(c,-s,s,c);
                 vec2 socket=vec2(side*.054-.00326,.348);
                 position.xz=socket+sweep*(position.xz-socket);
                 normal.xz=sweep*normal.xz;
+                // Lift over the foreleg as the antenna swings outward.
+                vec2 pivot=vec2(socket.x,.22172);
+                float lift=.30*angle;
+                mat2 raiseArm=mat2(cos(lift),sin(lift),-sin(lift),cos(lift));
+                position.xy=pivot+raiseArm*(position.xy-pivot);
+                normal.xy=raiseArm*normal.xy;
             }
             // Pitch the head, including jaws and both antennae, at the neck.
             float c=cos(model[2].w),s=sin(model[2].w);
@@ -132,7 +141,7 @@ void main(){
     }else N=normalize(mat3(model)*normal);
     tint=joint<=-8.&&joint>-13.?vec3(1.):aColor*model[0].w;
     // Cargo carries the source leaf position for continuous dew.
-    if(material==27){rest=aColor;tint=vec3(model[0].w);}
+    if(material==27){rest=aColor;tint=vec3(model[0].w*(1.-.62*contact));}
     uv=aUv;
     vec3 q=P-camera[0].xyz;
     depth=dot(q,camera[3].xyz);

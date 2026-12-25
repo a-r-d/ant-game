@@ -6,6 +6,9 @@ import sys
 import bpy
 from mathutils import Vector
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from worker.attachment import attach_leaf
+
 ASSETS = Path(__file__).resolve().parents[3] / "assets"
 WORKER = ASSETS / "worker"
 args = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
@@ -84,7 +87,7 @@ if cargo:
     bpy.ops.import_scene.gltf(filepath=str(ASSETS / "foliage" / "cargo-01.glb"))
     for obj in set(scene.objects) - before:
         if obj.parent is None:
-            obj.parent = scene.objects["LeafGrip"]
+            attach_leaf(obj, scene.objects["LeafGrip"])
 
 bpy.ops.mesh.primitive_plane_add(size=100, location=(0, 0, -0.0002))
 plane = bpy.context.object

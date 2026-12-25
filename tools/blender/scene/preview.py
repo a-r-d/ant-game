@@ -9,6 +9,9 @@ import bpy
 from mathutils import Euler, Matrix, Vector
 import numpy as np
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from worker.attachment import attach_leaf
+
 ASSETS = Path(__file__).resolve().parents[3] / "assets"
 args = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
 draft = "--draft" in args
@@ -121,9 +124,8 @@ def place(z, phase, scale, cargo=None):
     scene.collection.objects.link(ant)
     ant.matrix_world = pose
     if cargo:
-        attachment = pose @ grip.matrix_world
         (load,) = glb(f"foliage/cargo-{cargo:02}.glb")
-        load.matrix_world = attachment
+        attach_leaf(load, grip, pose)
         leaves(load)
 
 

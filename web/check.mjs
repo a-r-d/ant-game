@@ -179,10 +179,11 @@ try {
       assert(worker && lift);
       assert(lift[7]>=fold && lift[7]<=1);
       fold=lift[7];
-      // Reconstruct both jaw tips independently of the client's grip.
+      // The flat blade starts behind both points. Its mesh curls into
+      // that space as the hinge moves out to the carrying socket.
       const c=Math.cos(worker[11]),s=Math.sin(worker[11]);
       for(const joint of [3,6]){
-        const [x,y,z]=point(pose(24,joint),[0,.166,.474]);
+        const [x,y,z]=point(pose(24,joint),[0,.166,.474-.022*(1-fold)]);
         const tip=point(worker,[x,.202+c*(y-.202)-s*(z-.149),.149+s*(y-.202)+c*(z-.149)]);
         assert(error(tip,lift.subarray(12))<1e-5,'Leaf left a tooth during pickup');
       }

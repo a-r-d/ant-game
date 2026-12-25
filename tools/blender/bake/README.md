@@ -21,7 +21,7 @@ Output goes to `web/dist/art/`. Regenerate it after changing the [worker](../../
 | 36 | Texture UV in glTF orientation, or worker surface data |
 | 44 | Joint or material marker |
 
-Markers 0 through 26 select a worker joint. The worker uses its two UV components for groove weight and surface class (0 for cuticle, 1 for eyes, 2 for hairs). [Cuticle shading](cuticle.py) adds soft occlusion at the sockets, mandibles and joints before both meshes are built. Cargo uses joint 27.
+Markers 0 through 26 select a worker joint. The worker uses its two UV components for groove weight and surface class (0 for cuticle, 1 for eyes, 2 for hairs). On hairs, U measures distance from root to tip for backlighting. Only the detailed worker has hairs. [Cuticle shading](cuticle.py) adds soft occlusion at the sockets, mandibles and joints before both meshes are built. Cargo uses joint 27.
 
 The first seven negative markers identify background foliage (-1), vertex-colored scenery (-2), water (-3), transparent quads (-4), textured bark (-5), wing membranes (-6) and the flying body (-7). The browser creates one quad for contact shadows and drifting pollen. A negative tint on a quad encodes pollen opacity. Diffuse PNGs use sRGB. Sample `bark-normal.png` as linear data. The shaders use its relief at three scales on the log and again beneath the moving water.
 
@@ -31,7 +31,7 @@ The crowd worker uses vertices from the full mesh, with the same joints, normals
 
 | Mesh | Full triangles | Reduced triangles |
 | --- | ---: | ---: |
-| Worker | 16,342 | 994 |
+| Worker | 17,986 | 994 |
 | Leaf | 9,645 | 282 |
 
 ## From blade to jaws
@@ -40,7 +40,7 @@ The full blade uses -8 for the permanent portion and -9 through -12 for the inse
 
 `cuts.bin` stores four column-major 4 × 4 transforms from cargo space to blade space. Bake the full leaf before the cargo meshes. Each cargo vertex needs the corresponding insert's original position in its RGB channel to keep dew in place through the cut. The tests check every position and all four seams.
 
-During pickup a negative cargo phase tells both vertex passes to use the client's world transform. The second column's W component controls the fold. It starts at zero to preserve the exact seam. The fragment swings upward around the teeth and twists toward the loaded grip. Over the bottom 0.18 body lengths, the corner narrows and slips 0.008 lengths between the teeth. Once upright, the shaders maintain the fold, apply the load's tilt about the bite and then apply the animated grip.
+During pickup a negative cargo phase tells both vertex passes to use the client's world transform. The second column's W component controls the fold. It starts at zero to preserve the exact seam. At closure the flat corner sits 0.022 body lengths behind the socket along its forward axis. As the leaf rises, that offset eases out and the vertex fold takes over. At full fold, the bottom 0.095 body lengths flatten to the midplane and move 0.032 down and 0.026 back in cargo space. The crease tapers away by 0.24 body lengths. Once upright, the shaders maintain the fold, apply the load's tilt about the bite and then apply the animated grip.
 
 ## Forest floor
 
@@ -52,7 +52,7 @@ During pickup a negative cargo phase tells both vertex passes to use the client'
 
 ## Walk poses
 
-`poses.bin` holds 48 rows of 28 column-major 4 × 4 matrices. WebGL 2 reads it as a 112 × 48 RGBA32F texture and WebGPU uses a storage buffer. The first 27 matrices in a row are posed joint transforms multiplied by their inverse bind transforms. The last is the posed LeafGrip transform because each fragment already places its origin at the jaws.
+`poses.bin` holds 48 rows of 28 column-major 4 × 4 matrices. WebGL 2 reads it as a 112 × 48 RGBA32F texture and WebGPU uses a storage buffer. The first 27 matrices in a row are posed joint transforms multiplied by their inverse bind transforms. The last is the posed LeafGrip transform before cargo tilt and the local fold.
 
 Rows 0 through 23 contain Walk, rows 24 through 47 LoadedWalk. Each clip omits its duplicate final key. Wrap interpolation within a clip. The tests reconstruct the full hierarchy independently using the original quaternion evaluator and verify every matrix, both reduced meshes, the path and all four cut seams.
 

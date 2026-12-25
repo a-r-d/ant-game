@@ -45,9 +45,9 @@ def edges(faces):
 def pinched(p):
     # Same soft fold as pinched() in the browser's shadow and color passes.
     x, y, z = p
-    t = min(1, max(0, y / 0.18))
+    t = min(1, max(0, (y - 0.095) / (0.24 - 0.095)))
     spread = t * t * (3 - 2 * t)
-    return x * spread, y - 0.008 * (1 - spread), z
+    return x * spread, y - 0.032 * (1 - spread), z - 0.026 * (1 - spread)
 
 
 class TestGrip(unittest.TestCase):
@@ -77,18 +77,18 @@ class TestGrip(unittest.TestCase):
                     points = [sub(vertices[i][:3], origin) for i in tri]
                     if fold:
                         points = [pinched(p) for p in points]
-                    if any(dot(p, p) < 0.025**2 for p in points):
+                    if any(dot(p, p) < 0.050**2 for p in points):
                         yield points
 
         for name in ("worker", "worker-low"):
             for jaw in (3, 6):
                 teeth = list(near_tip(name, jaw, grip))
                 for i in range(1, 5):
-                    # Check both the original GLB contact and the deeper
-                    # crease in the browser. Require about two pixels on
-                    # the detailed worker in a 920 px tall harvest shot.
-                    for fold, minimum in [(False, 0.0035), (True, 0.008 if name == "worker" else 0.006)]:
-                        cargo = list(near_tip(f"cargo{i}", bake.GRIP, (0, 0, 0), fold))
+                    # Seat the raw GLB just behind the tips as in Blender,
+                    # then check the folded edge carried in the browser.
+                    for fold, minimum in [(False, 0.007), (True, 0.020)]:
+                        origin = (0, 0, 0) if fold else (0, 0.009, 0.022)
+                        cargo = list(near_tip(f"cargo{i}", bake.GRIP, origin, fold))
                         # Tilt bias, wind and gait can total 0.275 radians.
                         for step in range(-4, 5):
                             angle = 0.275 * step / 4
@@ -101,3 +101,5 @@ class TestGrip(unittest.TestCase):
                             hits.extend(intersections(edges(teeth), leaf))
                             span = max((dist(a, b) for a, b in combinations(hits, 2)), default=0)
                             self.assertGreater(span, minimum, (name, jaw, i, angle, fold))
+                            if fold:
+                                self.assertLess(min(p[2] for p in hits), -0.018)

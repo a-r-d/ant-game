@@ -52,12 +52,15 @@ fn basis(v: Vertex) -> mat3x3f {
     return mat3x3f(v.right.xyz, v.up.xyz, v.forward.xyz);
 }
 
-// Pinch only the lower edge. Keep the original seam intact at t=0.
+// Pull a band of the lower edge between the cutting surfaces.
+fn crease(v: Vertex) -> f32 {
+    let grip = select(1.0, v.up.w, v.origin.w < 0.0);
+    return grip * (1.0 - smoothstep(0.095, 0.24, v.position.y));
+}
+
 fn pinched(v: Vertex) -> vec3f {
     if (v.joint != 27.0) { return v.position; }
-    let grip = select(1.0, v.up.w, v.origin.w < 0.0);
-    let fold = grip * (1.0 - smoothstep(0.0, 0.18, v.position.y));
-    return v.position - vec3f(v.position.x, 0.008, 0.0) * fold;
+    return v.position - vec3f(v.position.x, 0.032, 0.026) * crease(v);
 }
 
 // Rotate about the bite corner before applying the animated grip.
@@ -85,11 +88,15 @@ fn pitchHead(v: Vertex, p: vec3f, point: f32) -> vec3f {
     // Sweep both links of each antenna clear of the turning blade.
     if (v.joint >= 4.0 && v.joint != 6.0) {
         let side = select(1.0, -1.0, v.joint < 6.0);
-        let yaw = side * 0.92 * (1.0 - abs(v.origin.w - 65.0));
+        let yaw = side * 1.02 * (1.0 - abs(v.origin.w - 65.0));
         let socket = vec2f(side * 0.054 - 0.00326, 0.348) * point;
         let arm = p.xz - socket;
         let xz = socket + arm * cos(yaw) + vec2f(arm.y, -arm.x) * sin(yaw);
-        head = vec3f(xz.x, p.y, xz.y);
+        // Lift over the foreleg as the antenna swings outward.
+        let pivot = vec2f(socket.x, 0.22172 * point);
+        let lift = 0.30 * yaw;
+        let span = vec2f(xz.x, p.y) - pivot;
+        head = vec3f(pivot + span * cos(lift) + vec2f(-span.y, span.x) * sin(lift), xz.y);
     }
     let neck = vec2f(0.202, 0.149) * point;
     let d = head.yz - neck;
@@ -195,6 +202,9 @@ fn sunVertex(v: Vertex) -> @builtin(position) vec4f {
 fn sceneVertex(v: Vertex) -> Surface {
     var p = pinched(v);
     var n = v.normal;
+    if (v.joint == 27.0) {
+        n = mix(n, vec3f(sign(n.x), 0.0, 0.0), crease(v));
+    }
     if (v.joint >= 0.0 && v.origin.w >= 0.0) {
         let skin = animated(v);
         if (v.joint == 27.0) {
@@ -251,7 +261,8 @@ fn sceneVertex(v: Vertex) -> Surface {
     // Cargo carries the source leaf position for continuous dew.
     if (v.joint == 27.0) {
         out.rest = v.color;
-        out.tint = vec3f(v.right.w);
+        let contact = crease(v) * (1.0 - smoothstep(0.03, 0.094, v.position.y));
+        out.tint = vec3f(v.right.w * (1.0 - 0.62 * contact));
     }
     let q = out.world - camera[0].xyz;
     let z = dot(q, camera[3].xyz);
@@ -453,19 +464,19 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
             facet = focus * smoothstep(0.09, 0.29, dot(lens, lens));
             n = sculpt(n, dx, dy, restDx, restDy, vec3f(0.0, lens) * (0.32 * focus));
         } else if (!eye && closeUp > 0.0) {
-            // The smoother abdomen has shallower grooves than the head and thorax.
-            let wrinkle = sin(dot(s.rest, vec3f(140.0, 185.0, -175.0)));
-            let phase = s.rest.x * (348.0 + 34.0 * sin(17.0 * s.rest.z))
-                + 1.7 * sin(47.0 * s.rest.z + s.rest.x * 56.0) + s.rest.y * 44.0 + 0.65 * wrinkle;
-            let furrow = 1.0 - smoothstep(-1.0, 0.2, sin(phase));
-            let cell = s.rest * vec3f(458.0, 497.0, 489.0);
-            let pores = vec2f(sin(cell.x + cell.z + wrinkle), cos(cell.y - cell.z * 0.7));
-            let flute = s.uv.x * (0.62 + 0.34 * wrinkle);
-            grain = closeUp * (flute * furrow + 0.36 * pores.x * pores.y);
-            let slope = vec3f(0.075 * flute * cos(phase), 0.0, 0.016 * wrinkle)
-                + 0.022 * vec3f(pores, pores.x * pores.y);
+            // Grooves follow the face lengthwise and cross the abdominal
+            // plates. Anchor their irregular edges and pitting to the rest pose.
+            let pores = noise2((s.rest.xy + s.rest.z * vec2f(0.68, -0.84)) * 192.0);
+            let axis = select(vec3f(0.93, 0.54, -0.14), vec3f(0.16, 0.19, 1.0), s.material == 1);
+            let wrinkle = sin(dot(s.rest, vec3f(105.0, 127.0, -118.0)));
+            let phase = dot(s.rest, axis) * 388.0 + 1.8 * sin(s.rest.z * 48.0 + s.rest.x * 56.0)
+                + 0.74 * wrinkle + 1.6 * pores.y;
+            let furrow = 1.0 - smoothstep(-1.0, 0.07, sin(phase));
+            let flute = s.uv.x * (0.65 + 0.28 * wrinkle);
+            grain = closeUp * (flute * furrow + 0.82 * pores.x + 0.34 * pores.y);
+            let slope = 0.135 * flute * cos(phase) * axis + 0.14 * vec3f(pores, pores.x * pores.y);
             n = sculpt(n, dx, dy, restDx, restDy, slope * closeUp);
-            c *= 1.0 - 0.04 * closeUp - 0.23 * grain;
+            c *= 1.0 + closeUp * 0.055 - 0.41 * grain;
         }
     }
     var sunlight = vec3f(0.0);
@@ -569,18 +580,21 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
         result *= 1.0 - 0.67 * facet;
         gloss = vec3f(gloss.x, gloss.yz * (1.0 - 0.67 * facet));
     } else if (hair) {
-        gloss = vec3f(25.0, 0.11, 0.08);
-        result += vec3f(0.28, 0.13, 0.038) * (0.22 + direct);
+        // Scatter light toward the free end and shade the embedded root.
+        let tip = clamp(s.uv.x, 0.0, 1.0);
+        let edge = 0.27 + 0.73 * max(rim, max(0.0, -dot(view, light)));
+        gloss = vec3f(32.0, 0.19 * tip, 0.095 * tip);
+        result = result * (0.41 + 0.68 * tip) + vec3f(0.99, 0.61, 0.27) * tip * edge * (0.55 + 1.35 * direct);
     } else if (shell) {
-        let polish = clamp(1.0 - 0.35 * s.uv.x - 0.44 * grain, 0.12, 1.0);
-        gloss = vec3f(58.0 + 112.0 * polish, 0.27 + 0.54 * polish, 0.05);
+        let polish = clamp(1.0 - 0.52 * s.uv.x - 0.49 * grain, 0.12, 1.0);
+        gloss = vec3f(105.0 + 155.0 * polish, 0.065 + 0.29 * polish * polish, 0.022);
         let reflected = reflect(-view, n);
         let canopyLight = smoothstep(0.12, 0.86, reflected.y);
         let opening = smoothstep(0.46, 0.72, clouds(reflected.xz * 2.8));
         let window = dot(reflected, normalize(vec3f(0.26, 0.95, 0.31)));
-        let glint = smoothstep(0.93, 0.997, window);
-        result += vec3f(0.10, 0.164, 0.19) * canopyLight * polish * (0.19 + 1.3 * opening + 0.63 * glint) * (0.5 + 0.5 * direct);
-        result += vec3f(0.31, 0.075, 0.010) * rim * (0.54 + direct);
+        let glint = smoothstep(0.98, 0.999, window);
+        result += vec3f(0.028, 0.038, 0.044) * canopyLight * polish * (0.14 + 0.42 * opening + 1.4 * glint) * (0.5 + 0.5 * direct);
+        result += vec3f(0.18, 0.06, 0.012) * rim * (0.38 + direct);
         result += c * vec3f(0.35, 0.096, 0.022) * max(0.0, -n.y);
     } else if (leaf) {
         gloss = vec3f(46.0, 0.14, 0.10);
