@@ -67,4 +67,6 @@ The first live shot uses the current economic population instead of filling a sy
 
 Choose **Settings → Pages → Build and deployment → Source → GitHub Actions** once for the repository. The [workflow](../.github/workflows/check.yml) runs native tests, builds the standalone game and compares the embedded Wasm simulation with a native trace. Pull requests and branch pushes run the checks. Only `main` publishes, after both jobs succeed.
 
-The Pages artifact contains just the tested `index.html`. Keep the intermediate meshes, textures and generated site out of Git. To publish again without another commit, open [Check and deploy](https://github.com/a-r-d/ant-game/actions/workflows/check.yml), choose **Run workflow** and select `main`.
+The Pages artifact contains just the tested `index.html`. After deployment the workflow downloads the public page and compares its SHA-256 digest with that file. A mismatch fails the check after five attempts. This check does not roll back a deployment. Keep the intermediate meshes, textures and generated site out of Git.
+
+To publish again without another commit, open [Check and deploy](https://github.com/a-r-d/ant-game/actions/workflows/check.yml), choose **Run workflow** and select `main`.

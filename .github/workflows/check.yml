@@ -24,6 +24,8 @@ jobs:
       - run: python3 -B -m unittest discover -s tools/blender/bake
   wasm:
     runs-on: ubuntu-latest
+    outputs:
+      game_sha256: ${{ steps.stage.outputs.game_sha256 }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -33,8 +35,11 @@ jobs:
       - run: python3 -B web/build.py
       - run: node web/check.mjs
       - name: Stage the tested game without intermediate art files
+        id: stage
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-        run: install -Dm644 web/dist/index.html _site/index.html
+        run: |
+          install -Dm644 web/dist/index.html _site/index.html
+          echo "game_sha256=$(sha256sum _site/index.html | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v4
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         with:
@@ -54,3 +59,18 @@ jobs:
       - name: Deploy Leafcutters to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+      - name: Verify the public URL serves the tested game
+        env:
+          SITE: ${{ steps.deployment.outputs.page_url }}
+          EXPECTED: ${{ needs.wasm.outputs.game_sha256 }}
+        run: |
+          for attempt in 1 2 3 4 5; do
+            if curl -fsSL --max-time 30 "${SITE%/}/?build=$GITHUB_SHA-$attempt" -o game.html &&
+               echo "$EXPECTED  game.html" | sha256sum --check; then
+              echo "Verified $SITE at $GITHUB_SHA"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::The public game did not match the tested build."
+          exit 1
