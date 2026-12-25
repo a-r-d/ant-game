@@ -60,8 +60,9 @@ class Glb:
             return [tuple(x / scale for x in row) for row in rows]
         return rows
 
-    def diffuse(self, material):
-        ref = self.doc["materials"][material]["pbrMetallicRoughness"].get("baseColorTexture")
+    def texture(self, material, normal=False):
+        info = self.doc["materials"][material]
+        ref = info.get("normalTexture") if normal else info["pbrMetallicRoughness"].get("baseColorTexture")
         if ref is None:
             return None
         source = self.doc["textures"][ref["index"]]["source"]
@@ -195,10 +196,16 @@ def bake_mesh(name, glb, out):
         for prim in glb.doc["meshes"][node["mesh"]]["primitives"]:
             if prim.get("mode", 4) != 4:
                 raise ValueError("Expected indexed triangles")
-            texture = glb.diffuse(prim["material"])
+            texture = glb.texture(prim["material"])
             if texture is not None:
                 textures.add(texture)
             tag = GRIP if name.startswith("cargo") else (-1 if texture is not None else -2)
+            if name == "twig" and texture is not None:
+                normal = glb.texture(prim["material"], normal=True)
+                if normal is None:
+                    raise ValueError("Expected a tangent-space bark normal map")
+                (out / "bark-normal.png").write_bytes(glb.view(normal))
+                tag = -5
             attrs = prim["attributes"]
             key = tag, tuple(sorted(attrs.items()))
             if key not in streams:

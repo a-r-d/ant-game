@@ -9,7 +9,7 @@ layout(location=5) in mat4 model;
 uniform mat4 camera;
 uniform highp sampler2D bones;
 uniform bool sun;
-out vec3 P,N,tint;
+out vec3 P,N,tint,rest;
 out vec2 uv;
 out float depth;
 flat out int material;
@@ -20,6 +20,7 @@ mat4 pose(int f,int j){
 }
 void main(){
     material=int(joint);
+    rest=aPos;
     vec3 position=aPos, normal=aN;
     if(material>=0){
         float time=model[3].w;
@@ -29,6 +30,11 @@ void main(){
         mat4 skin=pose(base+i,material)*(1.-f)+pose(base+(i+1)%24,material)*f;
         position=(skin*vec4(position,1.)).xyz;
         normal=mat3(skin)*normal;
+    }else if(material==-1){
+        float phase=camera[2].w*.72-dot(model[3].xz,vec2(.37,.19));
+        float slope=(.0031*sin(phase)+.0011*sin(phase*2.7+model[3].z))*position.z;
+        position.y+=slope*position.z;
+        normal.z-=2.*slope*normal.y;
     }
     P=mat3(model)*position+model[3].xyz;
     N=normalize(mat3(model)*normal);

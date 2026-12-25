@@ -26,7 +26,7 @@ def unpack(path):
         start = v["byteOffset"]
         stop = start + v["byteLength"]
         assert start % 4 == 0 and 0 <= start < stop <= count
-        width = {"SCALAR": 1, "VEC3": 3, "VEC4": 4, "MAT4": 16}[a["type"]]
+        width = {"SCALAR": 1, "VEC2": 2, "VEC3": 3, "VEC4": 4, "MAT4": 16}[a["type"]]
         fmt = {5126: "f", 5123: "H", 5121: "B"}[a["componentType"]]
         values = list(struct.iter_unpack("<" + str(width) + fmt, binary[start:stop]))
         assert len(values) == a["count"] and all(math.isfinite(x) for row in values for x in row)
@@ -108,6 +108,9 @@ def validate():
     pos = arrays["POSITION"]
     assert all(len(rows) == len(pos) for rows in arrays.values())
     assert all(abs(dot(n, n) - 1) < 1e-6 for n in arrays["NORMAL"])
+    detail = arrays["TEXCOORD_0"]
+    assert all(0 <= weight <= 1 for weight, _ in detail)
+    assert {kind for _, kind in detail} == {0, 1, 2}
     assert all(w == (255, 0, 0, 0) for w in arrays["WEIGHTS_0"])
     assert doc["accessors"][attrs["WEIGHTS_0"]]["normalized"]
     names = [nodes[skin["joints"][j[0]]]["name"] for j in arrays["JOINTS_0"]]
@@ -121,6 +124,7 @@ def validate():
         assert prim["attributes"] == attrs
         idx = [x for x, in read(prim["indices"])]
         assert len(idx) % 3 == 0 and max(idx) < len(pos)
+        assert all(detail[i][1] == prim["material"] for i in idx)
         for i in range(0, len(idx), 3):
             p, q, r = [pos[j] for j in idx[i : i + 3]]
             n = cross(sub(q, p), sub(r, p))

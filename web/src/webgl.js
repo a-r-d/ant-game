@@ -16,7 +16,7 @@ function webgl(canvas, meshes, poses, vertex, fragment) {
     if (!gl.getProgramParameter(result,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(result));
     gl.useProgram(result);
     const location=k=>gl.getUniformLocation(result,k);
-    for(const [i,name] of ['diffuse','bones','shadowMap'].entries()) gl.uniform1i(location(name),i);
+    for(const [i,name] of ['diffuse','bones','shadowMap','barkNormal'].entries()) gl.uniform1i(location(name),i);
     return {id:result,sun:location('sun'),camera:location('camera'),screen:location('screen')};
   }
   const shadow=program(vertex,'#version 300 es\n precision highp float;void main(){}');
@@ -33,7 +33,7 @@ function webgl(canvas, meshes, poses, vertex, fragment) {
   texture(1,gl.NEAREST);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,112,48,0,gl.RGBA,gl.FLOAT,poses);
   const dim=2048;
-  const map=texture(2,gl.NEAREST);
+  const map=texture(2,gl.LINEAR);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.DEPTH_COMPONENT24,dim,dim,0,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,null);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_COMPARE_MODE,gl.COMPARE_REF_TO_TEXTURE);
   gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_COMPARE_FUNC,gl.LEQUAL);
@@ -87,6 +87,9 @@ function webgl(canvas, meshes, poses, vertex, fragment) {
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,width,height,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
     gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,color,0);
   }
+  texture(3,gl.LINEAR_MIPMAP_LINEAR);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,meshes.find(m=>m.name==='twig').relief);
+  gl.generateMipmap(gl.TEXTURE_2D);
   const batches=meshes.map(mesh=>{
     const vao=gl.createVertexArray();
     gl.bindVertexArray(vao);

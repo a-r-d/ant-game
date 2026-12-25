@@ -8,7 +8,7 @@
   &nbsp; · &nbsp; <a href="docs/architecture.md">Architecture</a>
 </p>
 
-[![Leafcutters carrying bright green fragments across the creek in the running 3D game](assets/scene/browser.jpg)](https://a-r-d.github.io/ant-game/)
+[![Two leafcutters returning home over the creek, following worker 31 in the browser](assets/scene/carrier.jpg)](https://a-r-d.github.io/ant-game/)
 
 The idea came from stopping to watch a line of leafcutters in Belize. From a few steps away, all you see is a ribbon of green. Get closer and you can spend ten minutes watching one ant wrestle a leaf over a twig.
 

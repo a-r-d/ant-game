@@ -25,6 +25,7 @@ async function webgpu(canvas, meshes, poses, source) {
       {binding:1, visibility:GPUShaderStage.FRAGMENT, sampler:{}},
       {binding:2, visibility:GPUShaderStage.FRAGMENT, texture:{sampleType:'depth'}},
       {binding:3, visibility:GPUShaderStage.FRAGMENT, sampler:{type:'comparison'}},
+      {binding:4, visibility:GPUShaderStage.FRAGMENT, texture:{}},
     ]});
     const layout = device.createPipelineLayout({bindGroupLayouts:[frames, materials]});
     const buffers = [
@@ -125,6 +126,7 @@ async function webgpu(canvas, meshes, poses, source) {
       return tex.createView();
     }
     const white = texture(null);
+    const relief = texture(meshes.find(m => m.name === 'twig').relief);
     const batches = meshes.map(mesh => ({
       vertices:upload(mesh.vertices, GPUBufferUsage.VERTEX),
       indices:upload(mesh.indices, GPUBufferUsage.INDEX),
@@ -134,6 +136,7 @@ async function webgpu(canvas, meshes, poses, source) {
         {binding:1, resource:sampler},
         {binding:2, resource:shadowMap},
         {binding:3, resource:comparison},
+          {binding:4, resource:relief},
       ]}),
     }));
     queue.submit([uploads.finish()]);

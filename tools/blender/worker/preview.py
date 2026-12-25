@@ -33,7 +33,43 @@ scene.world.use_nodes = True
 scene.world.node_tree.nodes.get("Background").inputs[0].default_value = (0.58, 0.71, 0.9, 1)
 scene.world.node_tree.nodes.get("Background").inputs[1].default_value = 0.42
 
+
+def microrelief(material_name, compound=False):
+    """Cycles counterpart to the browser's procedural cuticle and eye highlights."""
+    tree = bpy.data.materials[material_name].node_tree
+    shader = next(node for node in tree.nodes if node.type == "BSDF_PRINCIPLED")
+    coords = tree.nodes.new("ShaderNodeTexCoord")
+    bump = tree.nodes.new("ShaderNodeBump")
+    if compound:
+        facets = tree.nodes.new("ShaderNodeTexVoronoi")
+        facets.inputs["Scale"].default_value = 279
+        facets.inputs["Randomness"].default_value = 0.21
+        tree.links.new(coords.outputs["Object"], facets.inputs["Vector"])
+        tree.links.new(facets.outputs["Distance"], bump.inputs["Height"])
+        bump.inputs["Distance"].default_value = 0.00038
+        bump.invert = True
+    else:
+        # Stretch the grain in the head-to-tail direction. TEXCOORD_0.x
+        # attenuates relief over the smoother leg joints and abdominal plates.
+        scale = tree.nodes.new("ShaderNodeVectorMath")
+        scale.operation = "MULTIPLY"
+        scale.inputs[1].default_value = (1.0, 0.42, 1.0)
+        tree.links.new(coords.outputs["Object"], scale.inputs[0])
+        grain = tree.nodes.new("ShaderNodeTexNoise")
+        grain.inputs["Scale"].default_value = 162
+        grain.inputs["Detail"].default_value = 2.0
+        tree.links.new(scale.outputs["Vector"], grain.inputs["Vector"])
+        tree.links.new(grain.outputs["Fac"], bump.inputs["Height"])
+        bump.inputs["Distance"].default_value = 0.0018
+        split = tree.nodes.new("ShaderNodeSeparateXYZ")
+        tree.links.new(coords.outputs["UV"], split.inputs["Vector"])
+        tree.links.new(split.outputs["X"], bump.inputs["Strength"])
+    tree.links.new(bump.outputs["Normal"], shader.inputs["Normal"])
+
+
 bpy.ops.import_scene.gltf(filepath=str(WORKER / "worker.glb"))
+microrelief("Chestnut chitin")
+microrelief("Compound eyes", compound=True)
 for obj in scene.objects:
     if obj.type == "ARMATURE":
         if cargo:
@@ -53,7 +89,7 @@ if cargo:
 bpy.ops.mesh.primitive_plane_add(size=100, location=(0, 0, -0.0002))
 plane = bpy.context.object
 mat = bpy.data.materials.new("Sage paper")
-mat.diffuse_color = (0.28, 0.34, 0.25, 1)
+mat.diffuse_color = (0.086, 0.130, 0.100, 1)
 mat.roughness = 1
 plane.data.materials.append(mat)
 
@@ -73,7 +109,7 @@ def light(place, size, power, color):
 
 
 light((1, -1.5, 2.8), 1.7, 85, (1, 0.91, 0.78))
-light((-2, 1, 1.6), 1.3, 95, (1, 0.82, 0.54))
+light((-2, 1, 1.6), 1.1, 120, (1, 0.82, 0.54))
 light((1.7, 2, 0.9), 2.5, 27, (0.63, 0.76, 1))
 light((0.4, -2.8, 0.68), 0.7, 12, (1, 0.88, 0.69))
 

@@ -18,16 +18,18 @@ Output goes to `web/dist/art/`. Regenerate it after changing the [worker](../../
 | 0 | Position, XYZ in worker body lengths, Y up, Z forward |
 | 12 | Unit normal, XYZ |
 | 24 | Linear RGB tint |
-| 36 | Texture UV, glTF orientation |
+| 36 | Texture UV in glTF orientation, or worker surface data |
 | 44 | Joint or material marker |
 
-Markers 0 through 26 select a worker joint. Cargo uses 27. The negative markers identify a static textured surface (-1), a vertex-colored surface (-2) or water (-3). Diffuse PNGs use sRGB. Both versions of the foliage use `leaf.png`. The source bark normal map is omitted.
+Markers 0 through 26 select a worker joint. The worker uses its two UV components for groove weight and surface class (0 for cuticle, 1 for eyes, 2 for hairs). This lets the shaders vary the highlights within one instanced worker batch. Cargo uses joint 27.
+
+The negative markers identify standing foliage (-1), vertex-colored scenery (-2), water (-3), contact shadows (-4) and textured bark (-5). The browser creates the contact quad. Diffuse PNGs use sRGB. Both versions of the foliage use `leaf.png`. Sample `bark-normal.png` as linear data. The shaders reconstruct the bark tangent frame from screen-space derivatives and use the same texture at a different scale to break up the colors of the bank.
 
 The crowd worker uses vertices from the full mesh, with the same joints, normals and colors. The foliage for the background uses a sparse sampling of the blade and its attached fragments. The cuts in this background mesh do not detach. Keep the full model for future close shots of harvesting.
 
 | Mesh | Full triangles | Reduced triangles |
 | --- | ---: | ---: |
-| Worker | 15,059 | 994 |
+| Worker | 16,342 | 994 |
 | Leaf | 9,645 | 282 |
 
 [The terrain generator](banks.py) creates both banks and the creek in one mesh. For |X| ≤ 2 the path rises from Y = -0.15 at |Z| = 11.5 to Y = 0 at |Z| = 13, then stays level out to |Z| = 38. The water plane lies at Y = -2.95. Coordinate any trail height changes with the client.

@@ -64,14 +64,26 @@ PROFILE = [
 ]
 
 
+def fork_gap(x, z):
+    """Lateral clearance from the center of the long trail in ant-client::walker."""
+    return abs(x - 0.64 * (z - 12))
+
+
 def ground(x, side, i):
     z, y = PROFILE[i]
     outside = clamp((abs(x) - 2) / 1.7)
     # Drift the shoreline without moving the walkable strip under the log ends.
     shore = (
-        sin(0.41 * x + side) + 0.47 * cos(0.83 * x - 0.32 * z) + 0.28 * sin(1.7 * x + side * z)
+        sin(0.41 * x + side)
+        + 0.47 * cos(0.83 * x - 0.32 * z)
+        + 0.28 * sin(1.7 * x + side * z)
     )
     z += outside * clamp((18 - z) / 7) * shore
+    # Workers leave the flat trail for the right-hand fork at Z = 12.
+    # Leave a wider level margin where the distant terrain grid gets coarser.
+    if side > 0 and z > 11.5:
+        margin = 2.6 + 0.33 * max(0, z - 17)
+        outside *= clamp(fork_gap(x, z) - margin)
     h = (
         0.27 * sin(z * 0.91 + side * x * 0.45)
         + 0.13 * cos(z * 2.28 + x)
@@ -80,6 +92,17 @@ def ground(x, side, i):
     )
     y += outside * h
     return (x, y, side * z)
+
+
+# (X, Z, outcrop radius, flowering). Keep sightlines across the main twig open.
+OUTCROPS = (
+    (9.5, -2.6, 1.62, True),
+    (5.7, 5.4, 1.18, False),
+    (13.9, 3.6, 1.05, False),
+    (-5.3, 1.26, 1.25, False),
+    (-7.6, -5.75, 1.63, False),
+    (5.9, -5.98, 0.94, False),
+)
 
 
 class Banks:
@@ -107,17 +130,20 @@ class Banks:
                 self.triangle(b, b + 1, a + 1)
 
     def water(self, xs):
-        for i in range(17):
-            z = (i - 8) * 1.5
+        for i in range(9):
+            z = (i - 4) * 3
             row = len(self.vertices)
             for x in xs:
                 shallow = clamp(
                     (abs(z) - 2.3 + 0.75 * sin(x * 0.51) + cos(0.89 * z - x)) * 0.16
                 )
-                c = mix(color("103b3d"), color("29594e"), shallow)
+                c = mix(color("0c3638"), color("427765"), shallow)
                 shade = 0.76 + 0.18 * cos(0.7 * x + 0.64 * z) + 0.07 * sin(1.2 * x - 1.3 * z)
                 # Soft ambient occlusion below the twig is independent of sun direction.
                 shade *= 0.54 + 0.46 * clamp((abs(x) - 1) / 3)
+                for ox, oz, radius, _ in OUTCROPS:
+                    gap = hypot(x - ox, z - oz) / radius
+                    shade *= 0.2 + 0.8 * clamp((gap - 0.52) * 0.59)
                 self.vertex((x, WATER, z), UP, mul(c, shade), -3)
             if i:
                 self.surface(row - len(xs), len(xs))
@@ -162,6 +188,8 @@ class Banks:
                 if r.random() < 0.5:
                     a = d
                 p = mix(a, mix(b, c, r.random()), r.random())
+                if p[2] > 12 and fork_gap(p[0], p[2]) < 2.12:
+                    continue
                 if abs(p[0]) > (2.65 if shoulder else 3.3):
                     return p
 
@@ -226,6 +254,165 @@ class Banks:
                     tip = shift(point(u), angle(t + side * (1.31 - 0.15 * i)), w, 0.17 * w)
                     self.blade(point(u), tip, w * 0.235, mul(green, 0.6 + u * 0.52))
 
+    def strap(self, p, direction, length, rise, drop, width, tint):
+        """A cupped leaf with an arched midrib and a drooping drip tip."""
+        across = (direction[2], 0, -direction[0])
+
+        def face(t):
+            slope = rise - 2 * t * drop
+            return normal(-direction[0] * slope, length, -direction[2] * slope)
+
+        root = self.vertex(p, face(0), mul(tint, 0.26))
+        for i, (u, w) in enumerate(((0.19, 0.77), (0.46, 1), (0.78, 0.66))):
+            center = shift(p, direction, length * u, u * (rise - drop * u))
+            n = face(u)
+            row = len(self.vertices)
+            for side in (-1, 0, 1):
+                edge = shift(center, across, side * width * w)
+                # Rolled edges catch the light either side of the darker trough.
+                edge = shift(edge, n, abs(side) * width * w * 0.32)
+                c = mix(tint, color("b8c754"), 0.035 if not side else 0)
+                self.vertex(edge, normal(*shift(n, across, -0.33 * side)), mul(c, 0.4 + u))
+            if i:
+                self.surface(row - 3, 3)
+            else:
+                self.triangle(root, row, row + 1)
+                self.triangle(root, row + 1, row + 2)
+        tip = self.vertex(shift(p, direction, length, rise - drop), face(1), mul(tint, 1.26))
+        self.triangle(row, tip, row + 1)
+        self.triangle(row + 1, tip, row + 2)
+
+    def rosette(self, p, size, bloom=False):
+        """Overlapping whorls of green straps around a cup of scarlet bracts."""
+        r = self.rng
+        azimuth = r.random() * tau
+        for i in range(10):
+            u = i / 9
+            d = angle(azimuth + 2.4 * i + r.uniform(-0.14, 0.14))
+            s = size * r.uniform(0.86, 1.1)
+            c = mix(color("105843"), color("81a321"), clamp(u + r.uniform(-0.28, 0.28)))
+            self.strap(
+                p,
+                d,
+                s * (1 - u * 0.7),
+                s * (1.35 + 0.25 * u),
+                s * (1.39 - 0.84 * u),
+                s * 0.107,
+                c,
+            )
+        if bloom:
+            for i in range(7):
+                u = i / 6
+                d = angle(azimuth + 2.4 * i)
+                c = mix(color("ac1a16"), color("ff6821"), u)
+                self.strap(
+                    p,
+                    d,
+                    size * (0.46 - 0.27 * u),
+                    size * 1.4,
+                    size * (0.71 - 0.37 * u),
+                    size * 0.106,
+                    c,
+                )
+            for i in range(3):
+                d = angle(azimuth + i * tau / 3)
+                self.blade(
+                    shift(p, UP, size * 0.85),
+                    shift(p, d, size * 0.093, size * r.uniform(1.09, 1.22)),
+                    size * 0.04,
+                    color("ffcc46"),
+                )
+
+    def mushroom(self, p, size, tilt):
+        """Saffron bonnet with a pale stem, a rolled rim and a fluted cap."""
+        r = self.rng
+        sides = 7
+        radii = [r.uniform(0.87, 1.08) for _ in range(sides)]
+        rings = (
+            (-0.24, 0.085, -0.15, "765431"),
+            (0.64, 0.068, -0.86, "ffe6b6"),
+            (0.55, 0.47, -0.69, "ef9647"),
+            (0.71, 0.39, 0.57, "fc6818"),
+        )
+        start = len(self.vertices)
+        for h, radius, slope, tint in rings:
+            center = shift(p, tilt, size * h * 0.18, size * h)
+            for j in range(sides):
+                d = angle(j * tau / sides)
+                c = mul(color(tint), radii[j])
+                self.vertex(
+                    shift(center, d, radius * size * radii[j]), normal(d[0], slope, d[2]), c
+                )
+        top = self.vertex(shift(p, tilt, size * 0.18, size), UP, color("b33610"))
+        for j in range(sides):
+            a, b = start + j, start + (j + 1) % sides
+            for _ in range(len(rings) - 1):
+                self.triangle(a, a + sides, b)
+                self.triangle(b, a + sides, b + sides)
+                a, b = a + sides, b + sides
+            self.triangle(a, top, b)
+
+    def islands(self):
+        """Low moss-covered outcrops on the wet margins of the crossing."""
+        r = self.rng
+        for x, z, size, bloom in OUTCROPS:
+            p = (x, WATER - size * 0.18, z)
+            self.rock(p, size, 0.87 * size, color("454735"), 10, 0.92)
+            self.rosette(shift(p, UP, 0.82 * size), size * 1.11, bloom)
+            caps = r.randrange(6)
+            for j in range(6):
+                d = angle(j * tau / 6 + r.random() * 0.43)
+                s = size * r.uniform(0.27, 0.61)
+                q = shift(p, d, size * r.uniform(0.77, 1.27), size * 0.18 - s * 0.19)
+                self.rock(q, s, s * 0.91, color("423b30"), 7, r.uniform(0.5, 1))
+                base = shift(q, UP, s * 0.82)
+                if j == caps:
+                    for i in range(3):
+                        direction = angle(i * tau / 3 + r.random() * 0.24)
+                        self.mushroom(
+                            shift(base, direction, s * 0.16),
+                            s * r.uniform(0.32, 0.59),
+                            direction,
+                        )
+                else:
+                    tint = mix(color("487717"), color("a1b632"), r.random())
+                    for i in range(6):
+                        d = angle(i * tau / 6 + r.random() * 0.5)
+                        self.blade(
+                            base,
+                            shift(base, d, s * 0.6, s * r.uniform(0.24, 0.87)),
+                            s * 0.096,
+                            tint,
+                        )
+
+    def waterline(self, xs):
+        """Mats of gravel and young sedges soften the edge where soil meets water."""
+        r = self.rng
+        for side in (-1, 1):
+            for x in xs:
+                if not 2.5 <= abs(x) <= 10:
+                    continue
+                # Interpolate along the actual bank mesh, including its ripples.
+                for i in range(1, 6):
+                    a, b = ground(x, side, i - 1), ground(x, side, i)
+                    if a[1] < WATER <= b[1]:
+                        p = mix(a, b, (WATER - a[1]) / (b[1] - a[1]))
+                        break
+                else:
+                    continue
+                size = r.uniform(0.19, 0.52)
+                moss = r.random()
+                self.rock(p, size, size * 0.63, color("584132"), 6, moss)
+                d = angle(r.uniform(0, tau))
+                q = shift(p, d, size * 0.96)
+                self.rock(q, size * 0.57, size * 0.3, color("775437"), 5, moss * 0.45)
+                if moss > 0.38:
+                    tint = mix(color("265c25"), color("86a533"), moss)
+                    for j in range(5):
+                        d = angle(j * tau / 5 + r.random())
+                        tip = shift(p, d, size * 0.74, size * r.uniform(0.65, 1.6))
+                        self.blade(shift(p, UP, size * 0.43), tip, size * 0.099, tint)
+
     def build(self):
         xs = [
             0,
@@ -246,17 +433,11 @@ class Banks:
             10,
             11,
             12,
-            13.2,
             14.5,
-            16,
             18,
-            20,
             22,
-            24,
             27,
-            30,
             33,
-            36,
             39,
             42,
         ]
@@ -269,14 +450,14 @@ class Banks:
                 p = sample(True)
                 s = r.uniform(0.4, 1.28)
                 self.rock(p, s, 0.78 * s, color("554536"), 7, r.random() * 0.8)
-            for _ in range(114):
+            for _ in range(69):
                 p = sample(r.random() < 0.65)
                 s = r.uniform(0.06, 0.29)
                 c = mix(color("432c1c"), color("b59163"), r.random())
                 self.rock(p, s, s * r.uniform(0.42, 0.92), c, 4)
-            for _ in range(8):
+            for _ in range(3):
                 self.fern(sample(), r.uniform(0.84, 1.9))
-            for _ in range(42):
+            for _ in range(26):
                 p = sample()
                 scale = r.uniform(0.22, 0.87)
                 tint = mix(color("29621a"), color("8a991e"), r.random())
@@ -286,7 +467,7 @@ class Banks:
                         p, d, scale * r.uniform(0.3, 0.82), scale * r.uniform(0.34, 1.03)
                     )
                     self.blade(p, tip, scale * r.uniform(0.05, 0.14), tint)
-            for _ in range(25):
+            for _ in range(18):
                 x = side * r.uniform(3.4, 27)
                 z = r.uniform(-7.5, 7.5)
                 s = r.uniform(0.18, 1.42)
@@ -302,4 +483,17 @@ class Banks:
                 for _ in range(2):
                     d = angle(r.random() * tau)
                     self.blade(p, shift(p, d, s * 1.3, s * 0.82), s * 0.29, color("889929"))
+            # Irregular groups of bromeliads on both sides of the approach.
+            for x, i, size, flower in (
+                (5.3, 8, 1.73, True),
+                (4.6, 7, 1.1, False),
+                (9, 5, 1.32, False),
+                (-4, 9, 1.23, False),
+                (-5.3, 8, 1.29, True),
+                (-7, 6, 1.56, False),
+            ):
+                p = ground(x, side, i)
+                self.rosette(shift(p, UP, -0.075), size * r.uniform(0.8, 1.15), flower)
+        self.islands()
+        self.waterline(xs)
         return self.vertices, self.indices

@@ -55,15 +55,29 @@ def width(t, side):
     return base * (1 + wave + 0.042 * side * math.sin(t * 8))
 
 
+def missing_margin(t, side):
+    """Old scallops in the outer edge. Keep the underlying veins uninterrupted."""
+    bites = {
+        1: [(0.263, 0.020, 0.128), (0.289, 0.012, 0.068), (0.634, 0.012, 0.089)],
+        -1: [(0.700, 0.021, 0.113), (0.724, 0.011, 0.066)],
+    }
+    return max(
+        depth * max(0.0, 1 - ((t - center) / radius) ** 2) ** 0.65
+        for center, radius, depth in bites[side]
+    )
+
+
 def veins(t, x, side):
     # One coordinate field drives the relief of each rib and its lighter pigment.
     # Flatten the branch angle near the tip so veins do not double back.
     bend = np.minimum(1.0, 4 * (1 - t))
-    return (
+    phase = (
         11 * (t - bend * (0.115 * x + 0.075 * x**3))
         + 0.12 * side
         + 0.11 * np.sin(11 * t)
     )
+    # Vary both the interval where the ribs leave the midrib and their sweep.
+    return phase + 0.054 * np.sin(2.9 * phase + 2 * x - side) * bend
 
 
 def point(t, offset):
@@ -74,7 +88,9 @@ def point(t, offset):
     height += offset * (0.15 * math.sin(7 * t) + 0.14 * offset - 0.30 * side)
     height += 0.038 * math.exp(-21 * abs(offset))
     height += 0.012 * abs(offset) * math.cos(2 * math.pi * veins(t, u, side))
-    height += 0.031 * offset * u**2 * math.sin(33 * t + side)
+    height += 0.044 * offset * u**2 * math.sin(33 * t + side)
+    # The thinner edge buckles more tightly than the supported interior.
+    height += 0.018 * offset * u**5 * math.sin(84 * t - 2 * u + side)
     return np.array([rib(t) + offset, height, z])
 
 
@@ -87,7 +103,24 @@ def surface(t, offset):
     return point(t, offset), normal, (t, 0.5 + offset / 5.0)
 
 
-def pigment():
+def rim_distance(meshes, t, x):
+    """Distance to the actual piecewise-linear outline, including chewed edges."""
+    left, right = {}, {}
+    for mesh in meshes:
+        for s, v in mesh.uv:
+            if v == 0.5:
+                continue
+            edge = left if v < 0.5 else right
+            edge[s] = max(edge.get(s, 0), abs(v - 0.5) * 5)
+
+    def sample(edge):
+        edge[0] = edge[1] = 0
+        return np.interp(t[0], *zip(*sorted(edge.items())))
+
+    return np.where(x < 0, sample(left), sample(right)) - abs(x)
+
+
+def pigment(meshes):
     """Generate a vein network, cells and mottled chlorophyll directly in UV space."""
     rng = np.random.default_rng(841)
     rows, cols = 640, 1280
@@ -98,8 +131,14 @@ def pigment():
     span = np.array([[width(float(a), s) for a in t[0]] for s in [-1, 1]])
     u = np.minimum(1.1, abs(x) / np.where(side < 0, span[0], span[1]))
     phase = veins(t, u, side)
-    # Tertiary veins fork toward the margin. Fine areoles form a connected net.
-    branches = 5.8 * u + 0.86 * np.sin(phase * 3) + 0.24 * np.cos(19 * u + phase)
+    # Tertiary veins arch between neighboring ribs. Fine areoles form a net.
+    branches = (
+        9.2 * u
+        + 0.57 * phase
+        + 0.16 * np.sin(phase * 5 + u)
+        + 0.09 * np.cos(31 * u + phase * 6)
+        + 0.041 * np.sin(t * 98 + u * 15)
+    )
 
     def line(v, width):
         return np.exp(-((((v + 0.5) % 1 - 0.5) / width) ** 2))
@@ -108,34 +147,53 @@ def pigment():
         v = gaussian_filter(rng.normal(size=t.shape), size)
         return v / v.std()
 
-    cells = cKDTree(rng.random((3850, 2)) * [8.5, 5])
+    cells = cKDTree(rng.random((3400, 2)) * [LENGTH, 5])
     warped = np.stack(
         [t * LENGTH + 0.009 * noise(5), x + 2.5 + 0.009 * noise(5)], axis=-1
     )
     dists = cells.query(warped, k=2)[0]
-    mesh = np.exp(-(((dists[:, :, 1] - dists[:, :, 0]) / 0.011) ** 2))
+    mesh = np.exp(-(((dists[:, :, 1] - dists[:, :, 0]) / 0.010) ** 2))
+    tissue = noise(4)
+    grain = noise(0.65)
+    ribs = np.cos(phase * 2 * np.pi)
     tone = (
-        0.48
-        + 0.11 * t
-        - 0.17 * np.cos(phase * 2 * np.pi)
+        0.53
+        + 0.08 * t
+        - 0.16 * ribs
         - 0.16 * np.sin(u * np.pi)
-        + 0.076 * noise(23)
-        + 0.046 * noise(4)
-        + 0.025 * noise(0.6)
-        + 0.071 * mesh
-        + 0.102 * line(branches, 0.051)
+        + 0.067 * noise(23)
+        + 0.043 * tissue
+        + 0.022 * grain
+        + 0.108 * mesh
+        + 0.215 * line(branches, 0.059)
     )
-    dark = np.array([29, 81, 28])
-    sun = np.array([125, 187, 46])
+    dark = np.array([17, 78, 27])
+    sun = np.array([128, 191, 43])
     blade = dark + tone[:, :, None] * (sun - dark)
-    secondary = line(phase, 0.011 + 0.016 * (1 - u)) * np.clip(1.1 - u**4, 0, 1)
+    # Warm patches pick up ochre towards the rim, giving each cargo a distinct
+    # hue without painting a cut seam.
+    flush = 0.67 * np.sin(11 * t + side * 1.6) + 0.26 * noise(30) + u**3 * 0.39
+    blade += flush[:, :, None] * [24, 6, -12]
+    secondary = line(phase, 0.015 + 0.017 * (1 - u)) * np.clip(1.38 - u**4, 0, 1)
+    # A vein's two shoulders catch different amounts of transmitted light.
+    blade -= line(phase - 0.025, 0.025)[:, :, None] * [19, 23, 8]
     main = np.exp(-((x / (0.014 + 0.052 * (1 - t))) ** 2))
-    edge = np.exp(-(((u - 0.995) / 0.009) ** 2))
-    strength = np.maximum.reduce([0.80 * main, 0.63 * secondary, 0.56 * edge])[
+    distance = rim_distance(meshes, t, x)
+    edge = np.exp(-((distance / 0.013) ** 2))
+    strength = np.maximum.reduce([0.80 * main, 0.73 * secondary, 0.77 * edge])[
         :, :, None
     ]
-    blade += (np.array([218, 228, 116]) - blade) * strength
-    blade[u > 1.025] = sun
+    blade += (np.array([226, 237, 123]) - blade) * strength
+    # Sparse pinpricks, each with a pale halo around an oxidized core.
+    marks = cKDTree(rng.random((112, 2)) * [LENGTH, 5])
+    d, index = marks.query(warped)
+    radii = 0.006 + 0.023 * rng.random(marks.n) ** 1.9
+    radius = d / radii[index] + 0.13 * grain
+    halo = np.exp(-((radius / 1.65) ** 2))
+    core = np.clip((1.22 - radius) * 2.8, 0, 1)
+    blade += halo[:, :, None] * [81, 54, 9]
+    blade += core[:, :, None] * ([114, 73, 27] - blade)
+    blade[distance < -0.045] = sun
     return np.clip(blade, 0, 255).astype(np.uint8)
 
 
@@ -218,14 +276,20 @@ def margin(side, inserts):
             rim = side * width(t, side)
             depth = (
                 cut.depth
-                * math.sin(angle)
-                * (1 + 0.09 * math.cos(3 * angle) + 0.019 * math.sin(19 * angle))
+                * math.sin(angle) ** 1.22
+                * (
+                    1
+                    + 0.09 * math.cos(3 * angle + idx)
+                    + 0.025 * math.sin(19 * angle + 3 * idx)
+                )
             )
             cut_x = rim - side * depth
             assert cut_x * side > 0
             rows.append((t, cut_x))
             if piece:
-                current = row(piece, t, cut_x, rim, 7)
+                outer = rim - side * missing_margin(t, side)
+                assert (outer - cut_x) * side >= -1e-7
+                current = row(piece, t, cut_x, outer, 7)
                 piece.bridge(prev, current)
                 prev = current
         if piece:
@@ -383,7 +447,7 @@ def glb(path, meshes, pixels, *, carry=False):
 def main():
     OUT.mkdir(exist_ok=True, parents=True)
     meshes = blade_geometry()
-    atlas = pigment()
+    atlas = pigment(meshes)
     for i, m in enumerate(meshes[1:], 1):
         glb(OUT / f"cargo-{i:02d}.glb", [m], atlas, carry=True)
         print(np.round(m.p.min(axis=0), 3), np.round(m.p.max(axis=0), 3))

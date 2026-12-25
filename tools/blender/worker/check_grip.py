@@ -37,8 +37,12 @@ for i in range(1, 5):
             cargo.append(obj)
 
 assert len(cargo) == 4
-for i in range(25):
-    frame = i / 24 * rig.animation_data.action.frame_range[1]
+# Sample the antennae between keys as well. A clear grip at every keyed pose
+# alone can miss a thin feeler crossing a blade edge during its return stroke.
+start, end = rig.animation_data.action.frame_range
+intervals = 24 * 4
+for i in range(intervals + 1):
+    frame = start + i / intervals * (end - start)
     scene.frame_set(int(frame), subframe=frame - int(frame))
     shell, base = collider(worker)
     assert abs(base) < 0.001
@@ -48,5 +52,5 @@ for i in range(25):
         collisions = {labels[k] for k, _ in shell.overlap(other)}
         assert collisions == {"Mandible.L", "Mandible.R"}, (i, leaf.name, collisions)
 print(
-    "All four fragments contact both mandibles and clear the rest of the worker at all 25 loaded walk samples."
+    f"All four fragments contact both mandibles and clear the rest of the worker at all {intervals+1} loaded walk samples."
 )

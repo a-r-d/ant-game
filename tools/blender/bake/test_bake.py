@@ -68,6 +68,9 @@ class TestBake(unittest.TestCase):
             if name.startswith("worker"):
                 self.assertEqual(tags, set(range(27)))
                 self.assertTrue(all(0 <= x <= 1 for row in vertices for x in row[6:9]))
+                self.assertTrue(all(0 <= row[9] <= 1 for row in vertices))
+                classes = {row[10] for row in vertices}
+                self.assertEqual(classes, {0, 1, 2} if name == "worker" else {0, 1})
             elif name == "banks":
                 self.assertEqual(tags, {-2, -3})
                 self.assertLess(self.index[name]["indices"] // 3, 22000)
@@ -78,7 +81,13 @@ class TestBake(unittest.TestCase):
             else:
                 png = (self.out / f"{name}.png").read_bytes()
                 self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
-                self.assertEqual(tags, {"twig": {-2, -1}, "leaf": {-1}}.get(name, {27}))
+                self.assertEqual(tags, {"twig": {-2, -5}, "leaf": {-1}}.get(name, {27}))
+
+    def test_bark_relief_matches_color_atlas(self):
+        relief = (self.out / "bark-normal.png").read_bytes()
+        color = (self.out / "twig.png").read_bytes()
+        self.assertEqual(relief[:24], color[:24])  # PNG header, width and height
+        self.assertNotEqual(relief, color)
 
     def test_cut_fragments_are_back_in_the_flattened_leaf(self):
         leaf = self.mesh("leaf")

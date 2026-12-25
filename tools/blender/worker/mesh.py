@@ -80,6 +80,7 @@ class Worker:
     def __init__(self):
         self.positions = []
         self.colors = []
+        self.detail = []
         self.indices = [[], [], []]
         self.joints = []
         self.bones = []
@@ -98,9 +99,10 @@ class Worker:
         self.joints.append(bone)
         return i
 
-    def sweep(self, bone, sections, sides, material=0, shape=None, fixed=False):
+    def sweep(self, bone, sections, sides, material=0, shape=None, fixed=False, grooves=0.3):
         """Parallel-transport ellipse rings. Rows hold center, radii and sRGB tint."""
         faces = self.indices[material]
+        start = len(self.positions)
         u = X
         for j, (p, width, height, color) in enumerate(sections):
             if fixed:
@@ -133,15 +135,18 @@ class Worker:
                     else:
                         faces.extend([old + i, old + k, ring + i, old + k, ring + k, ring + i])
             old, old_pole = ring, pole
+        # Worker meshes are untextured. The browser keeps all three materials
+        # in one batch and reads the class and groove mask from this channel.
+        self.detail.extend([(0 if material else grooves, material)] * (len(self.positions) - start))
 
-    def ellipsoid(self, bone, p, axes, color, sides=12, rings=7, material=0):
+    def ellipsoid(self, bone, p, axes, color, sides=12, rings=7, material=0, shape=None):
         w, h, d = axes
         rows = []
         for i in range(rings + 1):
             theta = math.pi * i / rings
             r = math.sin(theta) if 0 < i < rings else 0
             rows.append((add(p, mul(Z, -d * math.cos(theta))), w * r, h * r, color))
-        self.sweep(bone, rows, sides, material, fixed=True)
+        self.sweep(bone, rows, sides, material, shape, fixed=True)
 
     def normals(self):
         normals = [ORIGIN] * len(self.positions)
@@ -203,6 +208,7 @@ class Worker:
         attributes = {
             "POSITION": acc(self.positions, "3f", "VEC3", bounds=True, target=34962),
             "NORMAL": acc(self.normals(), "3f", "VEC3", target=34962),
+            "TEXCOORD_0": acc(self.detail, "2f", "VEC2", target=34962),
             "COLOR_0": acc(self.colors, "4H", "VEC4", normalized=True, target=34962),
             "JOINTS_0": acc(
                 ((ids[name], 0, 0, 0) for name in self.joints), "4B", "VEC4", target=34962
@@ -226,8 +232,8 @@ class Worker:
                 "pbrMetallicRoughness": {"metallicFactor": 0.0, "roughnessFactor": rough},
             }
             for label, rough in [
-                ("Chestnut chitin", 0.38),
-                ("Compound eyes", 0.19),
+                ("Chestnut chitin", 0.46),
+                ("Compound eyes", 0.24),
                 ("Setae", 0.64),
             ]
         ]

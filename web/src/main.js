@@ -4,14 +4,15 @@ const decode=s=>Uint8Array.from(atob(s), c=>c.charCodeAt(0));
 const names=['twig','banks','leaf-low','worker','worker-low','cargo1','cargo2','cargo3','cargo4'];
 const paths=['Searching','Guava','Cecropia','Vine'];
 async function loadMeshes() {
+  const bitmap = img => createImageBitmap(new Blob([decode(img)],{type:'image/png'}),{colorSpaceConversion:'none'});
   const meshes=await Promise.all(names.map(async name=>{
     const bytes=decode(files[name+'.bin']);
     const length=info[name].vertices*12;
     const vertices=new Float32Array(bytes.buffer,0,length);
     const indices=new Uint32Array(bytes.buffer,length*4);
     const img=files[(name==='leaf-low'?'leaf':name)+'.png'];
-    const texture=img?await createImageBitmap(new Blob([decode(img)],{type:'image/png'}),{colorSpaceConversion:'none'}):null;
-    return {name,vertices,indices,texture};
+    const [texture,relief]=await Promise.all([img?bitmap(img):null,name==='twig'?bitmap(files['bark-normal.png']):null]);
+    return {name,vertices,indices,texture,relief};
   }));
   const shadow=[];
   for (const [x,z] of [[-1,-1],[1,-1],[1,1],[-1,1]])shadow.push(x,0,z,0,1,0,1,1,1,(x+1)/2,(z+1)/2,-4);
@@ -37,7 +38,7 @@ async function boot(){
   if(!draw){
     backend='WebGL 2';draw=webgl(canvas,meshes,poses,shaders.vert,shaders.frag);
   }
-  for(const mesh of meshes)mesh.texture?.close();
+  for(const mesh of meshes){mesh.texture?.close();mesh.relief?.close()}
   let side=0,speed=1,paused=false,frame=null,previous=0,elapsed=0,pending=true,rate=0,frames=0,stamp=0;
   let selected=0,dirty=true;
   const source=URL.createObjectURL(new Blob([workerSource],{type:'text/javascript'}));
