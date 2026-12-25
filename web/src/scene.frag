@@ -63,6 +63,14 @@ vec3 dewdrop(vec3 base,vec3 face,vec3 view,vec3 halfDir,float sun,
     drop+=vec3(1.,.93,.75)*gleam*(.52+2.6*sun);
     return mix(base,drop,b.z*(1.-smoothstep(.76,1.22,r2)));
 }
+// Convert a slope in the resting mesh into a surface gradient after skinning.
+// Reuse the existing derivatives so ridges and lenslets follow their joints.
+vec3 sculpt(vec3 n,vec3 dx,vec3 dy,vec3 restDx,vec3 restDy,vec3 slope){
+    vec3 rx=cross(dy,n),ry=cross(n,dx);
+    float det=dot(dx,rx);
+    vec3 grad=rx*dot(slope,restDx)+ry*dot(slope,restDy);
+    return normalize(n+grad*sign(det)/max(abs(det),1e-15));
+}
 void main(){
     vec2 du=dFdx(uv),dv=dFdy(uv);
     vec3 dx=dFdx(P),dy=dFdy(P),footprint=fwidth(rest);
@@ -157,17 +165,30 @@ void main(){
     bool shell=(material>=0&&!leaf)||material==-7;
     bool eye=shell&&uv.y>.5&&uv.y<1.5;
     bool hair=shell&&uv.y>1.5;
-    float grain=0.;
-    if(shell&&!eye&&!hair){
-        float closeUp=1.-smoothstep(.003,.010,max(footprint.x,footprint.z*.5));
-        if(closeUp>0.){
-            float phase=rest.x*(642.+88.*sin(17.*rest.z))+1.9*sin(61.*rest.z+rest.x*73.)+rest.y*66.;
-            float wrinkle=sin(dot(rest,vec3(197.,261.,-288.)));
-            float furrow=1.-smoothstep(-1.,.08,sin(phase+.48*wrinkle));
-            vec3 cell=rest*vec3(639.,737.,804.);
-            float pores=sin(cell.x+cell.z+wrinkle)*cos(cell.y-cell.z*.7);
-            grain=closeUp*(uv.x*furrow*(.42+.32*wrinkle)+.40*pores);
-            c*=1.-.05*closeUp-.19*grain;
+    float grain=0.,facet=0.;
+    if(shell&&!hair){
+        float closeUp=1.-smoothstep(.0025,.008,grainScale);
+        if(eye&&grainScale<.0048){
+            // Staggered rows of convex lenslets break up the reflected sky.
+            vec2 spacing=vec2(1.,1.73205);
+            vec2 p=rest.yz*vec2(161.,152.)/spacing;
+            vec2 a=(fract(p)-.5)*spacing,b=(fract(p+.5)-.5)*spacing;
+            vec2 lens=dot(a,a)<dot(b,b)?a:b;
+            float focus=1.-smoothstep(.0017,.0048,grainScale);
+            facet=focus*smoothstep(.09,.29,dot(lens,lens));
+            n=sculpt(n,dx,dy,restDx,restDy,vec3(0.,lens)*(.32*focus));
+        }else if(!eye&&closeUp>0.){
+            // The smoother abdomen has shallower grooves than the head and thorax.
+            float wrinkle=sin(dot(rest,vec3(140.,185.,-175.)));
+            float phase=rest.x*(348.+34.*sin(17.*rest.z))+1.7*sin(47.*rest.z+rest.x*56.)+rest.y*44.+.65*wrinkle;
+            float furrow=1.-smoothstep(-1.,.2,sin(phase));
+            vec3 cell=rest*vec3(458.,497.,489.);
+            vec2 pores=vec2(sin(cell.x+cell.z+wrinkle),cos(cell.y-cell.z*.7));
+            float flute=uv.x*(.62+.34*wrinkle);
+            grain=closeUp*(flute*furrow+.36*pores.x*pores.y);
+            vec3 slope=vec3(.075*flute*cos(phase),0.,.016*wrinkle)+.022*vec3(pores,pores.x*pores.y);
+            n=sculpt(n,dx,dy,restDx,restDy,slope*closeUp);
+            c*=1.-.04*closeUp-.23*grain;
         }
     }
     vec3 sunlight=vec3(0.),mirror=vec3(0.);
@@ -256,27 +277,27 @@ void main(){
         pixel=vec4(mix(film,vec3(.26,.15,.072),vein),min(.88,.28+.23*rim+.48*vein+.37*flash));
         return;
     }else if(eye){
-        vec2 spacing=vec2(1.,1.73205);
-        vec2 p=rest.yz*vec2(230.,211.)/spacing;
-        float lens=min(length((fract(p)-.5)*spacing),length((fract(p+.5)-.5)*spacing));
-        float facets=(1.-smoothstep(.002,.005,max(footprint.y,footprint.z)))*smoothstep(.18,.53,lens);
-        gloss=vec3(144.,1.7,.11);
+        gloss=vec3(155.,1.56,.095);
         float glint=max(0.,dot(n,normalize(v+vec3(.4,.8,-.6))));
-        result+=vec3(.54,.73,.81)*pow(glint,52.)+vec3(.012,.027,.032)*sky*sky;
-        result*=1.-.55*facets;
-        gloss.yz*=1.-.55*facets;
+        float skyGap=smoothstep(.30,.94,reflect(-v,n).y);
+        result+=vec3(.75,.88,.97)*pow(glint,64.)+vec3(.034,.074,.096)*skyGap;
+        result+=vec3(.008,.013,.018)*sky;
+        result*=1.-.67*facet;
+        gloss.yz*=1.-.67*facet;
     }else if(hair){
         gloss=vec3(25.,.11,.08);
         result+=vec3(.28,.13,.038)*(.22+direct);
     }else if(shell){
-        float polish=clamp(1.-.4*uv.x-.48*grain,.1,1.);
-        gloss=vec3(54.+82.*polish,.23+.45*polish,.078);
+        float polish=clamp(1.-.35*uv.x-.44*grain,.12,1.);
+        gloss=vec3(58.+112.*polish,.27+.54*polish,.05);
         vec3 reflected=reflect(-v,n);
-        float canopyLight=smoothstep(.14,.94,reflected.y);
-        float opening=smoothstep(.45,.73,clouds(reflected.xz*2.8));
-        result+=vec3(.12,.174,.194)*canopyLight*polish*(.19+opening)*(.44+.56*direct);
-        result+=vec3(.30,.090,.013)*rim*(.46+direct);
-        result+=c*vec3(.26,.075,.018)*max(0.,-n.y);
+        float canopyLight=smoothstep(.12,.86,reflected.y);
+        float opening=smoothstep(.46,.72,clouds(reflected.xz*2.8));
+        float window=dot(reflected,normalize(vec3(.26,.95,.31)));
+        float glint=smoothstep(.93,.997,window);
+        result+=vec3(.10,.164,.19)*canopyLight*polish*(.19+1.3*opening+.63*glint)*(.5+.5*direct);
+        result+=vec3(.31,.075,.010)*rim*(.54+direct);
+        result+=c*vec3(.35,.096,.022)*max(0.,-n.y);
     }else if(leaf){
         gloss=vec3(46.,.14,.10);
         result+=c*vec3(.22,.33,.07);

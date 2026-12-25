@@ -4,6 +4,7 @@
 // Add --allow-write=frame.png before the script and frame.png after it to save a still.
 // A second positional argument selects the starting game second, default 1066.
 
+import { adapters } from './check-bundle.mjs';
 async function convert(bytes, input, output) {
   const process = new Deno.Command('ffmpeg', {
     args:['-loglevel','error',...input,'-i','pipe:0','-frames:v','1',...output,'pipe:1'],
@@ -35,18 +36,10 @@ GPUQueue.prototype.copyExternalImageToTexture = function({source}, dst, size) {
 // Use the actual worker, client, art, shaders and draw path in the generated
 // HTML. Stop before DOM startup and supply only the two browser adapters.
 const bundle = Deno.readTextFileSync(new URL('dist/index.html', import.meta.url));
-const begin = bundle.indexOf('const files=');
-const end = bundle.indexOf('async function boot()', begin);
-if (begin < 0 || end < 0) throw Error('Missing browser bundle code');
-const factory = new Function('createImageBitmap', '"use strict";\n' + bundle.slice(begin,end) +
-  '\nreturn {webgpu,loadMeshes,asset:key=>decode(files[key]),source:shaders.wgsl};');
-const {webgpu,loadMeshes,asset,source} = factory(decodePng);
+const {webgpu,loadMeshes,loadRig,asset,source} = adapters(bundle,decodePng);
 const wasm = async name => (await WebAssembly.instantiate(asset('ant_'+name+'.wasm'))).instance.exports;
 const sim = await wasm('worker'), client = await wasm('client');
-const cuts=client.cuts();
-new Uint8Array(client.memory.buffer,cuts,256).set(asset('cuts.bin'));
-const lanes = client.lanes();
-new Uint8Array(client.memory.buffer, lanes, client.lane_words()*4).set(asset('lanes.bin'));
+const poses = loadRig(client);
 
 let output, device, format;
 const canvas = {
@@ -68,7 +61,7 @@ const canvas = {
     };
   },
 };
-const draw = await webgpu(canvas, await loadMeshes(), new Float32Array(asset('poses.bin').buffer), source);
+const draw = await webgpu(canvas, await loadMeshes(), poses, source);
 const start = Number(Deno.args[1] ?? 1066);
 if (!Number.isInteger(start) || start < 0 || start > 3600) throw Error('Expected a second from 0 to 3600');
 if (sim.begin(2027,start) !== client.version()) throw Error('Wasm versions do not match');

@@ -1,5 +1,6 @@
 // End-to-end protocol test without a browser or npm dependencies.
 // Uses a fresh native trace as the reference for the compiled Wasm worker.
+import { adapters } from './check-bundle.mjs';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -29,10 +30,7 @@ try {
   const sim=load('worker'),client=load('client');
   assert.equal(client.version(),3);
   assert.equal(sim.begin(2027,0),client.version());
-  const cuts=client.cuts();
-  new Uint8Array(client.memory.buffer,cuts,256).set(asset('cuts.bin'));
-  const lane=client.lanes();
-  new Uint8Array(client.memory.buffer,lane,client.lane_words()*4).set(asset('lanes.bin'));
+  const poses=adapters(bundle).loadRig(client);
   const routes=['Home','Guava','Cecropia','Vine'];
   // Reconstruct each margin from native trip times, independent of Wasm's
   // active trips. A scout never cuts. Each 42/min slot advances the section.
@@ -166,7 +164,56 @@ try {
     const leaf=matrix(9,patch);
     const status=new Uint32Array(client.memory.buffer,client.status(),7);
     const loads=Array.from({length:counts[5+section]},(_,i)=>matrix(5+section,i));
-    return {leaf,weight:leaf[section*4+3],status,lift:loads.find(m=>m[15]<0)};
+    const workers=Array.from({length:counts[3]},(_,i)=>matrix(3,i));
+    return {leaf,weight:leaf[section*4+3],status,lift:loads.find(m=>m[15]<0),loads,workers};
+  }
+  const xyz=[0,1,2];
+  const point=(m,[x,y,z],w=1)=>xyz.map(i=>m[i]*x+m[i+4]*y+m[i+8]*z+m[i+12]*w);
+  const error=(p,q)=>Math.hypot(...xyz.map(i=>p[i]-q[i]));
+  const pose=(frame,joint)=>poses.subarray(16*(28*frame+joint),16*(28*frame+joint+1));
+  function checkLift(patch,section){
+    let end,tone,fold=0;
+    for(const age of [0,.05,.12,.21,.3,.39,.4299]){
+      const {workers,lift}=harvestFrame(age,patch,section);
+      const worker=workers.find(m=>m[15]>=65);
+      assert(worker && lift);
+      assert(lift[7]>=fold && lift[7]<=1);
+      fold=lift[7];
+      // Reconstruct both jaw tips independently of the client's grip.
+      const c=Math.cos(worker[11]),s=Math.sin(worker[11]);
+      for(const joint of [3,6]){
+        const [x,y,z]=point(pose(24,joint),[0,.166,.474]);
+        const tip=point(worker,[x,.202+c*(y-.202)-s*(z-.149),.149+s*(y-.202)+c*(z-.149)]);
+        assert(error(tip,lift.subarray(12))<1e-5,'Leaf left a tooth during pickup');
+      }
+      tone=worker[3];
+      end=lift.slice();
+    }
+    // On the next frame the shader takes over. Compare all four columns
+    // to catch a sudden roll or scale change even when the tip stays put.
+    const {loads}=harvestFrame(.4301,patch,section);
+    assert(fold>.999);
+    const load=loads.find(m=>m[3]===tone);
+    assert(load && load[15]>=24 && load[15]<25);
+    const t=load[15]-24;
+    const socket=pose(24,27).map((v,i)=>v*(1-t)+pose(25,27)[i]*t);
+    const s=load[7],c=load[11];
+    const basis=[[c,s,0],[-s,c,0],[0,0,1],[0,0,0]];
+    for(const [col,v] of basis.entries()){
+      const w=Number(col===3);
+      const actual=point(load,point(socket,v,w),w);
+      assert(error(actual,end.subarray(col*4))<.002,'Discontinuous lift to walk');
+    }
+    // Directions almost reverse at Guava. Catch a pivot compressed into
+    // just a few frames even if the leaf itself never loses contact.
+    const yaw=m=>Math.atan2(m[10],m[8]);
+    let previous=yaw(load);
+    for(let frame=27;frame<60;frame++){
+      const {workers}=harvestFrame(frame/60,patch,section);
+      const angle=yaw(workers.find(m=>m[3]===tone));
+      assert(Math.cos(angle-previous)>Math.cos(Math.PI/16),'Abrupt turn after pickup');
+      previous=angle;
+    }
   }
   client.control(7,0,0);
   for(const [second,id] of [[55,21],[59,24],[62,12],[63,13],[1068,54]]){
@@ -187,6 +234,7 @@ try {
       for(let i=0;i<4;i++)world+=leaf[4*i+row]*anchors[16*section+4*col+i];
       assert(Math.abs(lift[col*4+row]-world)<1e-5);
     }
+    checkLift(patch,section);
     assert(!harvestFrame(.5,patch,section).lift);
     advance(1);
     assert.equal(harvestFrame(.9,patch,section).weight,0);

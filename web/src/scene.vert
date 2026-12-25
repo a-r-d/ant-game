@@ -35,6 +35,12 @@ void main(){
     material=int(joint);
     rest=aPos;
     vec3 position=aPos, normal=aN;
+    // Pinch only the lower edge. Keep the original seam intact at t=0.
+    if(material==27){
+        float grip=model[3].w<0.?model[1].w:1.;
+        float fold=grip*(1.-smoothstep(0.,.18,aPos.y));
+        position.xy-=vec2(aPos.x,.008)*fold;
+    }
     if(material>=0&&model[3].w>=0.){
         // A negative cargo phase is the peel from the parent leaf, already
         // posed in world space. Ordinary loads use the animated jaw.
@@ -42,7 +48,12 @@ void main(){
         int base=time>=24.?24:0;
         int i=int(floor(time))%24;
         float f=fract(time);
-        mat4 skin=pose(base+i,material)*(1.-f)+pose(base+(i+1)%24,material)*f;
+        // A braced worker blends Walk[0] into LoadedWalk[0].
+        bool brace=time>=64.;
+        int first=brace?0:base+i;
+        int last=brace?24:base+(i+1)%24;
+        if(brace)f=min(time-64.,1.);
+        mat4 skin=pose(first,material)*(1.-f)+pose(last,material)*f;
         if(material==27){
             float s=model[1].w,c=model[2].w;
             mat2 balance=mat2(c,s,-s,c);
@@ -60,6 +71,24 @@ void main(){
         }
         position=(skin*vec4(position,1.)).xyz;
         normal=mat3(skin)*normal;
+        if(brace&&material>=2&&material<=8){
+            // Sweep both links of each antenna clear of the turning blade.
+            if(material>=4&&material!=6){
+                float side=material<6?-1.:1.;
+                float angle=side*.92*(1.-abs(time-65.));
+                float c=cos(angle),s=sin(angle);
+                mat2 sweep=mat2(c,-s,s,c);
+                vec2 socket=vec2(side*.054-.00326,.348);
+                position.xz=socket+sweep*(position.xz-socket);
+                normal.xz=sweep*normal.xz;
+            }
+            // Pitch the head, including jaws and both antennae, at the neck.
+            float c=cos(model[2].w),s=sin(model[2].w);
+            vec2 neck=vec2(.202,.149);
+            mat2 pitch=mat2(c,s,-s,c);
+            position.yz=neck+pitch*(position.yz-neck);
+            normal.yz=pitch*normal.yz;
+        }
     }else if(joint<=-13.){
         // Tree leaves retract to their own petioles in staggered order.
         vec3 base=vec3(aUv.x,-joint-13.,aUv.y);

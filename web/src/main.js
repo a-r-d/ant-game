@@ -22,16 +22,28 @@ async function loadMeshes() {
   meshes.push({name:'sprites',vertices:new Float32Array(shadow),indices:new Uint32Array([0,1,2,2,3,0]),solid:6,texture:null});
   return meshes;
 }
+// Share the two stance sockets with Rust. Joint 27 is LeafGrip, the
+// last matrix of each frame in the packed 24-frame walk cycles.
+function loadRig(api){
+  const poses=new Float32Array(decode(files['poses.bin']).buffer);
+  const address=api.grips(); // First access can grow Wasm memory.
+  const grips=new Float32Array(api.memory.buffer,address,32);
+  for(const [i,frame] of [0,24].entries()){
+    const index=16*(frame*28+27);
+    grips.set(poses.subarray(index,index+16),i*16);
+  }
+  const cuts=api.cuts();
+  new Uint8Array(api.memory.buffer,cuts,256).set(decode(files['cuts.bin']));
+  const lanes=api.lanes();
+  new Float32Array(api.memory.buffer,lanes,api.lane_words()).set(new Float32Array(decode(files['lanes.bin']).buffer));
+  return poses;
+}
 async function boot(){
   let canvas=$('forest');
   const params=new URLSearchParams(location.search);
   const [client,meshes]=await Promise.all([WebAssembly.instantiate(decode(files['ant_client.wasm'])),loadMeshes()]);
   const api=client.instance.exports;
-  const poses=new Float32Array(decode(files['poses.bin']).buffer);
-  const cuts=api.cuts();
-  new Uint8Array(api.memory.buffer,cuts,256).set(decode(files['cuts.bin']));
-  const lanes=api.lanes();
-  new Float32Array(api.memory.buffer,lanes,api.lane_words()).set(new Float32Array(decode(files['lanes.bin']).buffer));
+  const poses=loadRig(api);
   let draw,backend='WebGPU';
   if(navigator.gpu && params.get('gpu')!=='gl'){
     try{draw=await webgpu(canvas,meshes,poses,shaders.wgsl)}

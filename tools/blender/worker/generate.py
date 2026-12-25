@@ -319,7 +319,8 @@ def head(m, body):
             ],
             7,
         )
-        # Curved opposing mandibles, with the distal teeth framing LeafGrip.
+        # Broad inner facets pinch the corner at LeafGrip. The two teeth
+        # curve in at different heights and overlap just around the socket.
         jaw = m.bone("Mandible." + side, (s * 0.065, 0.147, 0.353), h)
         m.sweep(
             jaw,
@@ -332,8 +333,8 @@ def head(m, body):
                 ((s * 0.049, 0.149, 0.434), 0.018, 0.015, (69, 25, 14)),
                 ((s * 0.034, 0.155, 0.451), 0.013, 0.013, DARK),
                 ((s * 0.019, 0.161, 0.462), 0.010, 0.009, (43, 19, 11)),
-                ((s * 0.008, 0.165, 0.470), 0.005, 0.005, EYE),
-                ((-s * 0.002, 0.167, 0.476), 0, 0, EYE),
+                ((s * 0.008, 0.168 - s * 0.001, 0.467), 0.009, 0.012, (54, 23, 12)),
+                ((-s * 0.0035, 0.1695 + s * 0.0005, 0.476), 0, 0, EYE),
             ],
             12,
         )
@@ -563,9 +564,11 @@ def gait(m, chains, label, duration, stride, steps=24):
             probe = phase + s * 0.93
             amplitude = 0.085 if loaded else 0.145 if stride else 0.22
             sweep = amplitude * (sin(probe) + 0.32 * sin(2 * probe + s))
-            if loaded:
-                sweep += 0.10  # Hold both elbows outside the turning leaf.
             reach = amplitude * (0.81 * cos(probe) - 0.33 * sin(3 * probe))
+            if loaded:
+                # Probe below the blade so its back edge can sway past the scapes.
+                sweep += 0.18
+                reach -= 0.47
             tracks["Scape." + side, "rotation"].append(
                 product(turn(Y, s * sweep), turn(Z, s * reach))
             )

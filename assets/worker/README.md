@@ -2,7 +2,7 @@
 
 ![Chestnut worker in three-quarter view](preview.jpg)
 
-[worker.glb](worker.glb) is the close-up worker in the [browser crossing](../../docs/browser.md). Look for the paired ridges above her antennae, the tiny palps underneath her jaws and the fine hairs catching light along the back of her abdomen. See the [overhead silhouette](top.jpg) and a [loaded stride](loaded.jpg). The previews use Blender Cycles and the exported mesh. The preview script adds procedural surface relief to approximate the browser shaders.
+[worker.glb](worker.glb) is the close-up worker in the [browser crossing](../../docs/browser.md). Look for the paired ridges above her antennae, the tiny palps underneath her jaws and the fine hairs catching light along the back of her abdomen. See the [overhead silhouette](top.jpg) and a [loaded stride](loaded.jpg). The Blender Cycles previews show an earlier jaw shape. See the [current browser close-up](../scene/harvest.jpg) for the broader teeth and the lower sweep of the loaded antennae. The preview script adds procedural surface relief to approximate the browser shaders.
 
 ## Place and animate
 
@@ -16,7 +16,7 @@ One unit spans the rear of the abdomen to the tips of the closed mandibles. The 
 
 All clips play in place. For either walk, advance phase by distance traveled divided by `animation.extras.stride`, wrapping at one. Each clip has 24 intervals and a matching final key. The legs alternate between two supporting tripods. The loaded worker lowers her body, shortens her stride and shifts her weight from side to side. The abdomen swings slightly later. The antennae probe out of phase and spread farther apart to clear the leaf.
 
-Parent a [cargo fragment](../foliage/) to `LeafGrip` with identity local transform. This empty child of `Head` sits at (0, 0.166, 0.474) in model space at rest. Use the animated node transform every frame. The cargo moves with the head.
+Parent a [cargo fragment](../foliage/) to `LeafGrip` with identity local transform. This empty child of `Head` sits at (0, 0.166, 0.474) in model space at rest. Use the animated node transform every frame. The two tips meet at slightly different heights so that both inner surfaces grip the fragment. The browser folds the corner as the worker lifts it and uses this socket as the pivot for each balancing movement.
 
 The GLB has 9,570 shared vertices, 16,342 triangles and 27 joints. Each vertex follows a single joint. The [browser baker](../../tools/blender/bake/README.md) samples the same geometry to make a 994-triangle crowd mesh. Keep the following attributes when importing.
 
@@ -37,7 +37,7 @@ python3 tools/blender/worker/generate.py
 python3 tools/blender/worker/validate.py
 ```
 
-The validator reads the binary back and checks mesh integrity, material classes, dimensions, inverse binds, clip closure and foot placement at every key. The Blender check loads the four cargo meshes and tests that each touches both mandibles and clears the rest of the ant at 97 samples, including three intermediate poses between each pair of keys. These checks cover flat terrain at the default cargo angle.
+The validator reads the binary back and checks mesh integrity, material classes, dimensions, inverse binds, clip closure and foot placement at every key. The [browser mesh test](../../tools/blender/bake/test_grip.py) measures how much of the cut edge meets each tooth on both mesh detail levels, with and without the fold. The Blender check loads the four cargo meshes and tests that each touches both mandibles and clears the rest of the ant at 97 samples, including three intermediate poses between each pair of keys. These checks cover flat terrain at the default cargo angle.
 
 Use Blender 4.5 LTS for the grip check and optional preview renders. Each preview replaces its corresponding JPEG.
 

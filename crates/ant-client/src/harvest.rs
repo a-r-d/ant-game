@@ -10,22 +10,13 @@ const CUT: f32 = 0.52;
 pub(super) fn focus(camera: &mut Camera, w: &Walker, cuts: &[Matrix; 4]) {
     let blade = blade(w.patch);
     let cut = &cuts[cut_section(u64::from(w.depart))];
-    // Look in from the tip, just outside the chosen margin. The carrier
-    // stays in profile and her own load won't eclipse her abdomen.
-    let direction = V::from(&blade[2]) + V::from(&blade[0]) * (0.38 * cut[3][0].signum());
+    // Look along the margin from just above the teeth. A steeper view
+    // puts the near antenna directly across the bite during the lift.
+    let direction = V::from(&blade[2]) + V::from(&blade[0]) * (0.22 * cut[3][0].signum());
     camera.center = w.pos + Y * 0.25;
     camera.yaw = direction.2.atan2(direction.0);
-    camera.pitch = 0.43;
+    camera.pitch = 0.30;
     camera.distance = 3.7;
-}
-
-/// Negative values share the foot correction channel. Workers brace on
-/// level soil here, outside the twig where foot offsets are positive.
-pub(super) fn snip(mut m: Matrix, w: &Walker) -> Matrix {
-    if !w.scout && (0.0..CUT).contains(&w.until_cut) {
-        m[1][3] = -0.34 * (w.until_cut * 2. * PI / CUT).sin().powi(2);
-    }
-    m
 }
 
 // A low blade on the nearest branch of each tree. Compress the bow of the
@@ -119,7 +110,10 @@ pub(super) fn visit(w: &mut Walker, cuts: &[Matrix; 4], lanes: &[f32], trip: &[u
     } else {
         CUT
     };
-    let t = ((age.abs() - hold) / (duration - hold)).clamp(0., 1.);
+    let elapsed = ((age.abs() - hold) / (duration - hold)).clamp(0., 1.);
+    // Ease the last approach and first loaded steps to zero speed at
+    // the brace. Keep the shared trail's original speed at the outer join.
+    let t = elapsed * (1. - (1. - elapsed).powi(24));
     let jaw = if w.scout || back {
         0.
     } else {
@@ -184,10 +178,17 @@ pub(super) fn visit(w: &mut Walker, cuts: &[Matrix; 4], lanes: &[f32], trip: &[u
         }
     };
     let heading = (path((t + 0.005).min(1.)) - path((t - 0.005).max(0.))).unit() * sign;
-    let turn = ease(t / 0.17);
-    let pivot = facing * -1. + along * (0.21 * sign * (turn * PI).sin() + 0.082 * jaw);
+    let turn = ease(elapsed / 0.17_f32.max(0.48 / (duration - hold)));
+    let pivot = (facing * -1. + along * (0.082 * jaw)).unit();
     w.pos = path(t) + along * (0.035 * jaw);
-    w.forward = pivot.lerp(heading, turn).unit();
+    // A returning worker nearly reverses direction. Interpolate yaw so
+    // most of the turn doesn't happen in a few frames around the midpoint.
+    w.forward = if turn >= 1. {
+        heading
+    } else {
+        let angle = pivot.cross(heading).1.atan2(pivot.dot(heading));
+        rotate(pivot, Y, angle * turn)
+    };
     w.up = Y.lerp(join.up, t).unit();
     // Fit whole strides to the local arc, ending at the original route's
     // exact phase. Sampling a fixed number of chords is frame-rate independent.
@@ -206,35 +207,81 @@ pub(super) fn visit(w: &mut Walker, cuts: &[Matrix; 4], lanes: &[f32], trip: &[u
     let end = (join.phase / 24.).fract();
     let cycles = (sign * total / stride - end).round() + end;
     let base = if w.loaded { 24. } else { 0. };
-    w.phase = base + (24. * cycles * walked / total + 1.6 * jaw).rem_euclid(24.);
+    w.phase = base + (24. * cycles * walked / total).rem_euclid(24.);
 }
 
-/// During the first fraction of a second the insert is still nearly
-/// horizontal. Move the grip corner with the head and tip its long axis up.
-/// A negative phase tells both GPU paths this matrix is already in world space.
-pub(super) fn lift(w: &Walker, cut: &Matrix, grip: Matrix) -> Matrix {
+/// Between the two snips, blend from the stopped walk to the first loaded
+/// frame. The spare worker channels carry jaw opening and neck pitch while
+/// on level soil. The stance and cargo share one socket throughout the lift.
+pub(super) fn brace(mut m: Matrix, w: &Walker, cut: &Matrix, grips: &[Matrix; 2]) -> Matrix {
+    if w.scout || w.until_cut <= -LIFT || w.until_cut >= CUT {
+        return m;
+    }
+    let corner = mount(&blade(w.patch), cut);
+    let settle = ease((CUT - w.until_cut) / 0.19);
+    let contact = settle * (1. - ease(-w.until_cut / LIFT));
+    let weight = ease((CUT - w.until_cut) / 0.44);
+    let socket = V::from(&grips[0][3]).lerp(V::from(&grips[1][3]), weight);
+    let d = socket - NECK;
+    let rise = (corner.1 / w.size - NECK.1) / d.1.hypot(d.2).max(1e-5);
+    let pitch = contact * (d.1.atan2(d.2) - rise.clamp(-1., 1.).asin());
+    // Aim the animated contact point, not the worker center, at the cut.
+    // Only the head pitches, so the stance feet stay on the soil.
+    let tip = NECK + rotate(d, X, pitch);
+    let delta = corner - w.pos - orient(&m, tip);
+    // Phase 64..65 settles into the loaded pose and spreads the antennae.
+    // During 65..66 the elbows relax as the fragment clears the face.
+    let release = ease((-w.until_cut - 0.25) / (LIFT - 0.25));
+    m[3] = (w.pos + V(delta.0, 0., delta.2) * contact).col(BRACE + weight + release);
+    m[1][3] = -0.34 * (w.until_cut.max(0.) * 2. * PI / CUT).sin().powi(2);
+    m[2][3] = pitch;
+    m
+}
+
+const X: V = V(1., 0., 0.);
+const NECK: V = V(0., 0.202, 0.149);
+const BRACE: f32 = 64.;
+
+fn rotate(v: V, axis: V, angle: f32) -> V {
+    let (s, c) = angle.sin_cos();
+    v * c + axis.cross(v) * s + axis * (axis.dot(v) * (1. - c))
+}
+
+/// Rotate the blade up about the teeth, then twist around its long axis.
+/// Rotating an expanding blade keeps its width through the turn. Blending
+/// basis vectors directly can fold the fragment flat halfway through.
+pub(super) fn lift(w: &Walker, cut: &Matrix, grip: Matrix, socket: &Matrix, pitch: f32) -> Matrix {
     if w.until_cut <= -LIFT {
         return grip;
     }
     let t = ease(-w.until_cut / LIFT);
     let blade = blade(w.patch);
-    let corner = mount(&blade, cut);
-    let x = V::from(&grip[0]);
-    let y = V::from(&grip[1]);
-    let z = V::from(&grip[2]);
+    let start = model(V::default(), V::from(&blade[2]), Y, V(1., 1., 1.), 0., 1.);
+    let axis = |i: usize| orient(&start, V::from(&cut[i]));
+    let head = |v| orient(&grip, rotate(v, X, pitch));
+    let corner = V::from(&grip[3]) + orient(&grip, NECK) + head(V::from(&socket[3]) - NECK);
+    // Mirror the skin and load balance transforms used by the two shaders.
+    let x = head(V::from(&socket[0]));
+    let y = head(V::from(&socket[1]));
     let s = grip[1][3];
     let c = grip[2][3];
-    let tip = x * -s + y * c + z * 0.06;
-    let from = cut.map(|v| orient(&blade, V::from(&v)));
-    let up = from[1].unit().lerp(tip.unit(), t).unit();
-    let front = from[2].unit().lerp((z - y * 0.06).unit(), t);
-    let right = up.cross(front).unit();
-    let bend = ease(t * 3.);
-    let axis = |i: usize, dir: V| from[i].lerp(dir * (0.7 + (w.size - 0.7) * t), bend);
+    let target = (y * c - x * s).unit();
+    let right = (x * c + y * s).unit();
+    let hinge = axis(1).cross(target).unit();
+    let swing = axis(1).dot(target).clamp(-1., 1.).acos();
+    let swung = rotate(axis(0), hinge, swing);
+    let twist = target.dot(swung.cross(right)).atan2(swung.dot(right));
+    let up = rotate(axis(1), hinge, swing * t);
+    let column = |i: usize| {
+        let flat = orient(&blade, V::from(&cut[i]));
+        let expanded = flat.lerp(axis(i) * w.size, t);
+        rotate(rotate(expanded, hinge, swing * t), up, twist * t)
+    };
     [
-        axis(0, right).col(1. + (w.tone - 1.) * t),
-        axis(1, up).col(0.),
-        axis(2, right.cross(up)).col(0.),
-        corner.lerp(w.pos + z * 0.471 + y * 0.14, t).col(-1.),
+        column(0).col(1. + (w.tone - 1.) * t),
+        // The corner folds between the teeth as the leaf peels free.
+        column(1).col(t),
+        column(2).col(0.),
+        corner.col(-1.),
     ]
 }

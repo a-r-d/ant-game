@@ -3,6 +3,7 @@
 // 18 ms after each whole simulated second, over the middle 21 lengths of the twig.
 // Reconstruct the full rig's stance claws on the CPU for both LODs. This
 // tests transforms and ground data, not the GPU implementation of skinning.
+import { adapters } from './check-bundle.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -12,7 +13,6 @@ const info = JSON.parse(bundle.match(/^const info=(.+);$/m)[1]);
 const bytes = key => Buffer.from(files[key], 'base64');
 const load = name => new WebAssembly.Instance(new WebAssembly.Module(bytes('ant_' + name + '.wasm'))).exports;
 const floats = data => new Float32Array(data.buffer, data.byteOffset, data.length / 4);
-const poses = floats(bytes('poses.bin'));
 const worker = floats(bytes('worker.bin'));
 
 // Independent of the sampled heightfield. Index the original bark faces
@@ -85,10 +85,8 @@ function stance(m) {
 }
 
 const sim = load('worker'), client = load('client');
-const cuts = client.cuts(), lanes = client.lanes(), length = client.lane_words() * 4;
-new Uint8Array(client.memory.buffer, cuts, 256).set(bytes('cuts.bin'));
-assert.equal(bytes('lanes.bin').length, length);
-new Uint8Array(client.memory.buffer, lanes, length).set(bytes('lanes.bin'));
+const poses = adapters(bundle).loadRig(client);
+assert.equal(bytes('lanes.bin').length, client.lane_words() * 4);
 
 let samples = 0, closePairs = 0;
 for (const side of [0, 1]) {

@@ -54,6 +54,7 @@ fn fragment(mut worker: Matrix, w: &Walker, now: f32) -> Matrix {
 pub struct Scene {
     pub lanes: [f32; LANES],
     pub cuts: [Matrix; 4],
+    pub grips: [Matrix; 2],
     pub input: [u32; CAPACITY],
     len: usize,
     pub view: Matrix,
@@ -75,6 +76,7 @@ impl Default for Scene {
         Self {
             lanes: [0.; LANES],
             cuts: [[[0.; 4]; 4]; 4],
+            grips: [[[0.; 4]; 4]; 2],
             input: [0; CAPACITY],
             len: 0,
             view: Camera::default().frame(0.),
@@ -475,20 +477,27 @@ impl Scene {
             let scale = V(w.size, w.size, w.size);
             let m = model(w.pos, w.forward, w.up, scale, w.phase, w.tone);
             let low = depth > 14. * body && w.id != self.selected;
-            self.batches[if low { LOW } else { WORKER }].push(if live {
-                harvest::snip(locomotion::plant_feet(m, w, &self.lanes), w)
+            let section = if live {
+                ant_protocol::cut_section(u64::from(w.depart))
+            } else {
+                (w.id % 4) as usize
+            };
+            let cut = &self.cuts[section];
+            let worker = if live {
+                harvest::brace(
+                    locomotion::plant_feet(m, w, &self.lanes),
+                    w,
+                    cut,
+                    &self.grips,
+                )
             } else {
                 m
-            });
+            };
+            self.batches[if low { LOW } else { WORKER }].push(worker);
             if w.loaded {
-                let section = if live {
-                    ant_protocol::cut_section(u64::from(w.depart))
-                } else {
-                    (w.id % 4) as usize
-                };
-                let load = fragment(m, w, now);
+                let load = fragment(worker, w, now);
                 self.batches[CARGO + section].push(if live {
-                    harvest::lift(w, &self.cuts[section], load)
+                    harvest::lift(w, cut, load, &self.grips[1], worker[2][3])
                 } else {
                     load
                 });

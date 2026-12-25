@@ -40,7 +40,7 @@ The full blade uses -8 for the permanent portion and -9 through -12 for the inse
 
 `cuts.bin` stores four column-major 4 × 4 transforms from cargo space to blade space. Bake the full leaf before the cargo meshes. Each cargo vertex needs the corresponding insert's original position in its RGB channel to keep dew in place through the cut. The tests check every position and all four seams.
 
-During pickup a negative cargo phase tells both vertex passes to use the client's world transform. Once the fragment has lifted, the shaders pivot it about the bite corner using the tilt sine and cosine in the instance matrix, then apply the animated grip.
+During pickup a negative cargo phase tells both vertex passes to use the client's world transform. The second column's W component controls the fold. It starts at zero to preserve the exact seam. The fragment swings upward around the teeth and twists toward the loaded grip. Over the bottom 0.18 body lengths, the corner narrows and slips 0.008 lengths between the teeth. Once upright, the shaders maintain the fold, apply the load's tilt about the bite and then apply the animated grip.
 
 ## Forest floor
 
@@ -55,5 +55,7 @@ During pickup a negative cargo phase tells both vertex passes to use the client'
 `poses.bin` holds 48 rows of 28 column-major 4 × 4 matrices. WebGL 2 reads it as a 112 × 48 RGBA32F texture and WebGPU uses a storage buffer. The first 27 matrices in a row are posed joint transforms multiplied by their inverse bind transforms. The last is the posed LeafGrip transform because each fragment already places its origin at the jaws.
 
 Rows 0 through 23 contain Walk, rows 24 through 47 LoadedWalk. Each clip omits its duplicate final key. Wrap interpolation within a clip. The tests reconstruct the full hierarchy independently using the original quaternion evaluator and verify every matrix, both reduced meshes, the path and all four cut seams.
+
+[Browser startup](../../../web/src/main.js) also copies the grip matrices from rows 0 and 24 into Rust. The worker phase normally selects a walking frame. Phases 64 to 65 blend rows 0 and 24 and sweep the antennae aside. Phases 65 to 66 hold row 24 while the antennae relax. During this brace, the two channels used for foot offsets on bark carry the jaw angle and neck pitch. Both shadow and color passes use the same deformation. [The grip test](test_grip.py) intersects the cargo with the teeth on both meshes, including the extremes of loaded sway.
 
 [Packaging](../../../web/build.py) builds `lanes.bin` from two 185-point paths, their arc lengths and a [37 × 209 height field](../../../web/footing.py) sampled from the bark. [Live workers](../../../crates/ant-client/src/locomotion.rs) pack six foot corrections into two floats, three bytes per side. The shaders taper each offset toward the knee, preserving the lift in the walk cycle. The [1,000-worker benchmark](../../../docs/benchmark.md) samples the same surface for body placement and skips the per-foot corrections.

@@ -38,14 +38,26 @@ fn animated(v: Vertex) -> mat4x4f {
     let base = select(0u, 24u, frame >= 24.0);
     let i = u32(frame) % 24u;
     let j = u32(v.joint);
-    let a = poses[(base + i) * 28u + j];
-    let b = poses[(base + (i + 1u) % 24u) * 28u + j];
-    let t = fract(frame);
+    // The braced pose blends Walk[0] into LoadedWalk[0].
+    let brace = frame >= 64.0;
+    let first = select(base + i, 0u, brace);
+    let last = select(base + (i + 1u) % 24u, 24u, brace);
+    let a = poses[first * 28u + j];
+    let b = poses[last * 28u + j];
+    let t = select(fract(frame), min(frame - 64.0, 1.0), brace);
     return a * (1.0 - t) + b * t;
 }
 
 fn basis(v: Vertex) -> mat3x3f {
     return mat3x3f(v.right.xyz, v.up.xyz, v.forward.xyz);
+}
+
+// Pinch only the lower edge. Keep the original seam intact at t=0.
+fn pinched(v: Vertex) -> vec3f {
+    if (v.joint != 27.0) { return v.position; }
+    let grip = select(1.0, v.up.w, v.origin.w < 0.0);
+    let fold = grip * (1.0 - smoothstep(0.0, 0.18, v.position.y));
+    return v.position - vec3f(v.position.x, 0.008, 0.0) * fold;
 }
 
 // Rotate about the bite corner before applying the animated grip.
@@ -64,6 +76,25 @@ fn snip(v: Vertex, p: vec3f, point: f32) -> vec3f {
     let d = p.xz - hinge;
     let xz = hinge + d * cos(angle) + vec2f(d.y, -d.x) * sin(angle);
     return vec3f(xz.x, p.y, xz.y);
+}
+
+// Pitch the entire head assembly around the neck. Normals use point=0.
+fn pitchHead(v: Vertex, p: vec3f, point: f32) -> vec3f {
+    if (v.origin.w < 64.0 || v.joint < 2.0 || v.joint > 8.0) { return p; }
+    var head = p;
+    // Sweep both links of each antenna clear of the turning blade.
+    if (v.joint >= 4.0 && v.joint != 6.0) {
+        let side = select(1.0, -1.0, v.joint < 6.0);
+        let yaw = side * 0.92 * (1.0 - abs(v.origin.w - 65.0));
+        let socket = vec2f(side * 0.054 - 0.00326, 0.348) * point;
+        let arm = p.xz - socket;
+        let xz = socket + arm * cos(yaw) + vec2f(arm.y, -arm.x) * sin(yaw);
+        head = vec3f(xz.x, p.y, xz.y);
+    }
+    let neck = vec2f(0.202, 0.149) * point;
+    let d = head.yz - neck;
+    let angle = v.forward.w;
+    return vec3f(head.x, neck + d * cos(angle) + vec2f(-d.y, d.x) * sin(angle));
 }
 
 // See locomotion::plant_feet. Six femur/tibia/tarsus chains from joint
@@ -134,13 +165,13 @@ fn wing(v: Vertex) -> vec3f {
 
 @vertex
 fn sunVertex(v: Vertex) -> @builtin(position) vec4f {
-    var p = v.position;
+    var p = pinched(v);
     if (v.joint >= 0.0 && v.origin.w >= 0.0) {
         if (v.joint == 27.0) { p = balance(v, p); }
         if (v.up.w < 0.0 && (v.joint == 3.0 || v.joint == 6.0)) {
             p = snip(v, p, 1.0);
         }
-        p = (animated(v) * vec4f(p, 1.0)).xyz;
+        p = pitchHead(v, (animated(v) * vec4f(p, 1.0)).xyz, 1.0);
     } else if (v.joint <= -13.0) {
         p = canopy(v);
         let slope = canopyWind(p, v.uv.y);
@@ -162,7 +193,7 @@ fn sunVertex(v: Vertex) -> @builtin(position) vec4f {
 
 @vertex
 fn sceneVertex(v: Vertex) -> Surface {
-    var p = v.position;
+    var p = pinched(v);
     var n = v.normal;
     if (v.joint >= 0.0 && v.origin.w >= 0.0) {
         let skin = animated(v);
@@ -174,8 +205,8 @@ fn sceneVertex(v: Vertex) -> Surface {
             p = snip(v, p, 1.0);
             n = snip(v, n, 0.0);
         }
-        p = (skin * vec4f(p, 1.0)).xyz;
-        n = (skin * vec4f(n, 0.0)).xyz;
+        p = pitchHead(v, (skin * vec4f(p, 1.0)).xyz, 1.0);
+        n = pitchHead(v, (skin * vec4f(n, 0.0)).xyz, 0.0);
     } else if (v.joint <= -13.0) {
         p = canopy(v);
         let slope = canopyWind(p, v.uv.y);
@@ -299,6 +330,16 @@ fn dewdrop(base: vec3f, face: vec3f, view: vec3f, halfDir: vec3f, sun: f32,
     return mix(base, drop, b.z * (1.0 - smoothstep(0.76, 1.22, r2)));
 }
 
+// Convert a slope in the resting mesh into a surface gradient after skinning.
+// Reuse the existing derivatives so ridges and lenslets follow their joints.
+fn sculpt(n: vec3f, dx: vec3f, dy: vec3f, restDx: vec3f, restDy: vec3f, slope: vec3f) -> vec3f {
+    let rx = cross(dy, n);
+    let ry = cross(n, dx);
+    let det = dot(dx, rx);
+    let grad = rx * dot(slope, restDx) + ry * dot(slope, restDy);
+    return normalize(n + grad * sign(det) / max(abs(det), 1e-15));
+}
+
 @fragment
 fn sceneFragment(s: Surface) -> @location(0) vec4f {
     // Compute derivatives before any material-dependent control flow.
@@ -398,18 +439,33 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
     let eye = shell && s.uv.y > 0.5 && s.uv.y < 1.5;
     let hair = shell && s.uv.y > 1.5;
     var grain = 0.0;
-    if (shell && !eye && !hair) {
-        // Tie the grain to the resting cuticle, then fade it out at a distance.
-        let closeUp = 1.0 - smoothstep(0.003, 0.010, max(footprint.x, footprint.z * 0.5));
-        if (closeUp > 0.0) {
-            let phase = s.rest.x * (642.0 + 88.0 * sin(17.0 * s.rest.z))
-                + 1.9 * sin(61.0 * s.rest.z + s.rest.x * 73.0) + s.rest.y * 66.0;
-            let wrinkle = sin(dot(s.rest, vec3f(197.0, 261.0, -288.0)));
-            let furrow = 1.0 - smoothstep(-1.0, 0.08, sin(phase + 0.48 * wrinkle));
-            let cell = s.rest * vec3f(639.0, 737.0, 804.0);
-            let pores = sin(cell.x + cell.z + wrinkle) * cos(cell.y - cell.z * 0.7);
-            grain = closeUp * (s.uv.x * furrow * (0.42 + 0.32 * wrinkle) + 0.40 * pores);
-            c *= 1.0 - 0.05 * closeUp - 0.19 * grain;
+    var facet = 0.0;
+    if (shell && !hair) {
+        let closeUp = 1.0 - smoothstep(0.0025, 0.008, grainScale);
+        if (eye && grainScale < 0.0048) {
+            // Staggered rows of convex lenslets break up the reflected sky.
+            let spacing = vec2f(1.0, 1.73205);
+            let p = s.rest.yz * vec2f(161.0, 152.0) / spacing;
+            let a = (fract(p) - 0.5) * spacing;
+            let b = (fract(p + 0.5) - 0.5) * spacing;
+            let lens = select(b, a, dot(a, a) < dot(b, b));
+            let focus = 1.0 - smoothstep(0.0017, 0.0048, grainScale);
+            facet = focus * smoothstep(0.09, 0.29, dot(lens, lens));
+            n = sculpt(n, dx, dy, restDx, restDy, vec3f(0.0, lens) * (0.32 * focus));
+        } else if (!eye && closeUp > 0.0) {
+            // The smoother abdomen has shallower grooves than the head and thorax.
+            let wrinkle = sin(dot(s.rest, vec3f(140.0, 185.0, -175.0)));
+            let phase = s.rest.x * (348.0 + 34.0 * sin(17.0 * s.rest.z))
+                + 1.7 * sin(47.0 * s.rest.z + s.rest.x * 56.0) + s.rest.y * 44.0 + 0.65 * wrinkle;
+            let furrow = 1.0 - smoothstep(-1.0, 0.2, sin(phase));
+            let cell = s.rest * vec3f(458.0, 497.0, 489.0);
+            let pores = vec2f(sin(cell.x + cell.z + wrinkle), cos(cell.y - cell.z * 0.7));
+            let flute = s.uv.x * (0.62 + 0.34 * wrinkle);
+            grain = closeUp * (flute * furrow + 0.36 * pores.x * pores.y);
+            let slope = vec3f(0.075 * flute * cos(phase), 0.0, 0.016 * wrinkle)
+                + 0.022 * vec3f(pores, pores.x * pores.y);
+            n = sculpt(n, dx, dy, restDx, restDy, slope * closeUp);
+            c *= 1.0 - 0.04 * closeUp - 0.23 * grain;
         }
     }
     var sunlight = vec3f(0.0);
@@ -505,28 +561,27 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
         return vec4f(mix(film, vec3f(0.26, 0.15, 0.072), vein),
             min(0.88, 0.28 + 0.23 * rim + 0.48 * vein + 0.37 * flash));
     } else if (eye) {
-        // Staggered rows of lenslets break up a single highlight in a compound eye.
-        let spacing = vec2f(1.0, 1.73205);
-        let p = s.rest.yz * vec2f(230.0, 211.0) / spacing;
-        let lens = min(length((fract(p) - 0.5) * spacing), length((fract(p + 0.5) - 0.5) * spacing));
-        let facets = (1.0 - smoothstep(0.002, 0.005, max(footprint.y, footprint.z))) * smoothstep(0.18, 0.53, lens);
-        gloss = vec3f(144.0, 1.7, 0.11);
+        gloss = vec3f(155.0, 1.56, 0.095);
         let glint = max(0.0, dot(n, normalize(view + vec3f(0.4, 0.8, -0.6))));
-        result += vec3f(0.54, 0.73, 0.81) * pow(glint, 52.0) + vec3f(0.012, 0.027, 0.032) * sky * sky;
-        result *= 1.0 - 0.55 * facets;
-        gloss = vec3f(gloss.x, gloss.yz * (1.0 - 0.55 * facets));
+        let skyGap = smoothstep(0.30, 0.94, reflect(-view, n).y);
+        result += vec3f(0.75, 0.88, 0.97) * pow(glint, 64.0) + vec3f(0.034, 0.074, 0.096) * skyGap;
+        result += vec3f(0.008, 0.013, 0.018) * sky;
+        result *= 1.0 - 0.67 * facet;
+        gloss = vec3f(gloss.x, gloss.yz * (1.0 - 0.67 * facet));
     } else if (hair) {
         gloss = vec3f(25.0, 0.11, 0.08);
         result += vec3f(0.28, 0.13, 0.038) * (0.22 + direct);
     } else if (shell) {
-        let polish = clamp(1.0 - 0.4 * s.uv.x - 0.48 * grain, 0.1, 1.0);
-        gloss = vec3f(54.0 + 82.0 * polish, 0.23 + 0.45 * polish, 0.078);
+        let polish = clamp(1.0 - 0.35 * s.uv.x - 0.44 * grain, 0.12, 1.0);
+        gloss = vec3f(58.0 + 112.0 * polish, 0.27 + 0.54 * polish, 0.05);
         let reflected = reflect(-view, n);
-        let canopyLight = smoothstep(0.14, 0.94, reflected.y);
-        let opening = smoothstep(0.45, 0.73, clouds(reflected.xz * 2.8));
-        result += vec3f(0.12, 0.174, 0.194) * canopyLight * polish * (0.19 + opening) * (0.44 + 0.56 * direct);
-        result += vec3f(0.30, 0.090, 0.013) * rim * (0.46 + direct);
-        result += c * vec3f(0.26, 0.075, 0.018) * max(0.0, -n.y);
+        let canopyLight = smoothstep(0.12, 0.86, reflected.y);
+        let opening = smoothstep(0.46, 0.72, clouds(reflected.xz * 2.8));
+        let window = dot(reflected, normalize(vec3f(0.26, 0.95, 0.31)));
+        let glint = smoothstep(0.93, 0.997, window);
+        result += vec3f(0.10, 0.164, 0.19) * canopyLight * polish * (0.19 + 1.3 * opening + 0.63 * glint) * (0.5 + 0.5 * direct);
+        result += vec3f(0.31, 0.075, 0.010) * rim * (0.54 + direct);
+        result += c * vec3f(0.35, 0.096, 0.022) * max(0.0, -n.y);
     } else if (leaf) {
         gloss = vec3f(46.0, 0.14, 0.10);
         result += c * vec3f(0.22, 0.33, 0.07);

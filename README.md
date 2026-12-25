@@ -18,11 +18,11 @@ Leafcutters is an open-source strategy game you can leave running like a screens
 
 ## From leaf to trail
 
-[Meet worker 54 at Vine](https://a-r-d.github.io/ant-game/?view=harvest). Watch her brace against the leaf edge. Two quick bites, then she levers a piece upright and turns for home. Look for the droplets on the fragment and the notch she leaves behind.
+[Meet worker 54 at Vine](https://a-r-d.github.io/ant-game/?view=harvest). Watch her antennae sweep aside as she braces against the leaf. Two quick bites, then the corner folds between her mandibles. Follow a droplet as she levers the piece upright and turns for home.
 
 [![Worker 54 lifting a fragment from the edge of a leaf at Vine in Firefox](assets/scene/harvest.jpg)](https://a-r-d.github.io/ant-game/?view=harvest)
 
-Press **K** to catch another cut or **3** to stay with Vine. As both colonies harvest the same plant, gaps open in the crown. When traffic moves elsewhere the plant can recover.
+Watch [worker 52 cut from the opposite edge](https://a-r-d.github.io/ant-game/?view=harvest&start=1062), press **K** to catch the next cut or **3** to stay with Vine. As both colonies harvest the same plant, gaps open in the crown. When traffic moves elsewhere the plant can recover.
 
 ## Race to the canopy
 
