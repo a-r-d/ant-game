@@ -5,7 +5,7 @@ const races = [
   {name:'Across the creek', seed:24, start:540},
   {name:'A dwindling harvest', seed:43, start:540},
 ];
-const sites = ['Nest entrance', 'Guava', 'Cecropia', 'Vine', 'Creek crossing'];
+const sites = ['Nest entrance', 'Guava', 'Cecropia', 'Vine', 'Creek crossing', 'Fan maidenhair'];
 const plants = [
   '<path fill="#85b568" d="M7 32Q-3 13 29 3Q37 31 7 32Z"/><path d="M3 37 26 8M10 29l1-12m5 6 10-4m-6-1v-7M9 30l10-2"/>',
   '<path fill="#83af75" d="M17 32 1 26 11 23 0 12 13 17 17 1 21 17 34 10 24 23 34 26Z"/><path d="M17 39V10m0 18 12-14M17 28 5 16m12 12 11-2M17 28l-11-2"/>',

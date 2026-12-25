@@ -4,7 +4,7 @@
 // Add --allow-write=frame.png before the script and frame.png after it to save a still.
 // A second positional argument selects the starting game second, default 1066.
 // To save the URL views and tour stills, pass --allow-write=shots and use the arguments
-// shots/run views. This creates run-{carrier,harvest,nest,tour-carrier,tour-ramp,tour-drop,tour-garden}.png.
+// shots/run views. This creates run-{carrier,harvest,nest,fern,tour-carrier,tour-ramp,tour-drop,tour-garden}.png.
 
 import { adapters } from './check-bundle.mjs';
 async function convert(bytes, input, output) {
@@ -84,13 +84,14 @@ const views = {
   carrier: {start:1066, action:6, worker:30, distance:4.9072},
   harvest: {start:1066, action:12, worker:54, distance:3.7},
   nest: {start:1100, action:13},
+  fern: {start:1066, action:11, arg:5},
 };
 function prepareView(scene, view, aspect) {
   const shot = views[view];
   loadRig(scene);
   sim.begin(2027,shot.start);
   sample(0,scene);
-  scene.control(shot.action,0,0);
+  scene.control(shot.action,shot.arg ?? 0,0);
   let ptr = scene.render(0,0,aspect);
   if (view === 'carrier') {
     // Pause simulation after selection. Only the follow camera eases in.
@@ -114,6 +115,9 @@ function prepareView(scene, view, aspect) {
   if (view === 'nest') {
     if (status[6]!==2 || camera[7]>=0 || counts[0] || !counts.slice(11,15).every(n=>n===1))
       throw Error('Expected the chamber, cuttings, garden and nursery');
+  } else if (view === 'fern') {
+    if (status[0] || camera[7]<=0 || Math.abs(camera[15]-4.82)>0.001 || counts[1]!==1)
+      throw Error('Expected the fern beside the crossing');
   } else if (status[0]!==shot.worker || status[1]!==3 || !status[2] || status[3] ||
              camera[7]<=0 || Math.abs(camera[15]-shot.distance)>0.001) {
     throw Error('Wrong worker or camera for '+view);

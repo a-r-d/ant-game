@@ -400,7 +400,21 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
     let greens = select(0.0, smoothstep(0.025, 0.17, (c.g - c.r) / (0.1 + c.g)), s.material == -2);
     let face = n;
     let grainScale = max(footprint.x, max(footprint.y, footprint.z));
-    if (s.material == -2) {
+    if (s.material == -2 && s.uv.y > 1.5 && s.uv.y < 3.5) {
+        // Fan maidenhair. U spreads outward from the stalk with V.
+        let radius = max(s.uv.y - 2.0, 0.04);
+        let ray = s.uv.x / radius;
+        let fork = 0.16 * smoothstep(0.36, 0.98, radius);
+        let dist = abs(abs(fract(ray * 4.5) - 0.5) - fork);
+        let fine = 1.0 - smoothstep(0.007, 0.029, grainScale);
+        // Fade veins where a pixel spans several rays near the stalk.
+        let stepRay = (abs(du.x - ray * du.y) + abs(dv.x - ray * dv.y)) / radius;
+        let vein = (1.0 - smoothstep(0.014, 0.066, dist)) * (1.0 - smoothstep(0.035, 0.12, stepRay));
+        let rim = smoothstep(0.94, 1.0, radius);
+        c *= 0.93 + 0.18 * noise2(s.rest.xz * 68.0).x * fine;
+        c += vec3f(0.092, 0.13, 0.017) * (0.69 * vein + 0.71 * rim);
+        wet = 0.12;
+    } else if (s.material == -2) {
         // Silt clumps and individual grains, locked to the rest pose.
         let atlas = s.rest.xz + vec2f(0.67, -0.52) * s.rest.y;
         let fine = 1.0 - smoothstep(0.008, 0.049, grainScale);

@@ -6,6 +6,7 @@ from random import Random
 from terrain import UP, WATER, angle, clamp, color, mix, mul, normal, shift
 from harvest import ROOTS, planting
 from litter import Soil, dress
+from maidenhair import maidenhair
 
 # Cross section from submerged silt to the clear trail, then up to the forest.
 PROFILE = [
@@ -71,11 +72,12 @@ def ground(x, side, i):
 
 
 # (X, Z, outcrop radius, flowering). Keep sightlines across the main twig open.
+FERN_ROCK = (-5.3, 1.26, 1.25, False)
 OUTCROPS = (
     (9.5, -2.6, 1.62, True),
     (5.7, 5.4, 1.18, False),
     (13.9, 3.6, 1.05, False),
-    (-5.3, 1.26, 1.25, False),
+    FERN_ROCK,
     (-7.6, -5.75, 1.63, False),
     (5.9, -5.98, 0.94, False),
 )
@@ -584,4 +586,7 @@ class Banks:
         self.waterline(xs)
         planting(self)
         dress(self)
+        x, z, radius, _ = FERN_ROCK
+        # Sink the root just under the moss on the creek side.
+        maidenhair(self, (x + 0.10 * radius, WATER + 0.59 * radius, z - 0.11 * radius))
         return self.vertices, self.indices

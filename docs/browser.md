@@ -6,6 +6,10 @@
 
 This is the first live view of the two-colony simulation. The shot follows one colony's shared foraging trails at a time. Both nests keep eating, aging, competing for fragments and raising brood while the camera is away. Private shrub trips, indoor workers and soldiers stay outside this shot. Counts reflect real workers. The empty patches in a procession are part of the experiment.
 
+[Look through a fan maidenhair](https://a-r-d.github.io/ant-game/?view=fern) on the mossy rock below the twig. At this distance you can see the veins fork toward each scalloped edge. The coiled frond sits just below the procession. Press **H** to hide the controls or **Home** to return to the crossing.
+
+[![Leafcutters passing above the young fern in Firefox](../assets/scene/maidenhair.jpg)](https://a-r-d.github.io/ant-game/?view=fern)
+
 ## Open the scene
 
 [Play on GitHub Pages](https://a-r-d.github.io/ant-game/) or [start with scout 64](https://a-r-d.github.io/ant-game/?case=fork). For an offline copy, install the Wasm target for the pinned Rust toolchain and use Python 3.10 or later to build it.
@@ -124,7 +128,7 @@ The two views reuse the same stretch of forest. Guava is closer for West, Vine f
 - Run `python3 -B -m unittest discover -s tools/blender/bake` for the geometry and pose checks.
 - After building, run `node web/check.mjs` with a recent Node.js. This checks the **packaged** Wasm against a fresh native reference for 30 minutes, including every shared departure, route, identity and scheduled return. It also checks all 43,224 cut ages across 1,801 snapshots, compares plant fullness with native stock at each minute, and tests all four insert transforms at pickup. It reconstructs the jaw positions through the lift, compares the last lifting pose with the first walking pose and limits abrupt changes of heading during the turn.
 - The same command runs the [footing check](../web/check-footing.mjs). It reconstructs the detailed rig on the CPU, compares claw and ankle heights with the original bark triangles and measures horizontal slip over 1/60 second while the same feet remain planted. It reports loaded and empty workers separately. The close-pair count measures crowding and cannot detect individual leg intersections.
-- For an optional WebGPU smoke test with Deno and FFmpeg, see [check-gpu.mjs](../web/check-gpu.mjs). It uses offscreen targets and replaces the browser's image upload with decoded RGBA. It exercises shader compilation, the two Wasm modules, a resize, a Vine pickup, two crowd views and a winning flight with translucent wings. It can also save 1280 × 800 frames of the carrier close-up, the lift at Vine, the nest and four stages of the tour. Validate browser presentation separately.
+- For an optional WebGPU smoke test with Deno and FFmpeg, see [check-gpu.mjs](../web/check-gpu.mjs). It uses offscreen targets and replaces the browser's image upload with decoded RGBA. It exercises shader compilation, the two Wasm modules, a resize, a Vine pickup, two crowd views and a winning flight with translucent wings. It can also save 1280 × 800 frames of the carrier close-up, the lift at Vine, the nest, the fern and four stages of the tour. Validate browser presentation separately.
 - To measure a change to the WebGL renderer, [compare two builds](benchmark.md#compare-two-builds-at-the-same-camera-position) from the same camera in Firefox.
 - For shader, browser glue and CSS edits, run `python3 -B web/build.py --pack-only` after one full build. For Rust iteration, rebuild the changed release Wasm module with Cargo and then repack. Set `ANT_TOOLCHAIN` to explicitly choose a toolchain for the full build. The script reports if it uses an already installed stable Wasm target when the pinned one is missing.
 

@@ -95,6 +95,25 @@ class TestBanks(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.soil.at(0, 0)
 
+    def test_maidenhair_grows_from_the_rock_clear_of_the_crossing(self):
+        # V = 2 at the rolled shoot and leaflet bases, 3 at the fan margins.
+        # Harvest crowns become marker -2 in the shader, so their UVs must
+        # stay outside this band too.
+        fans = [v for v in self.vertices if 1.5 < v[10] < 3.5]
+        self.assertTrue(any(v[10] == 3 for v in fans))
+        for x, *_, u, v, tag in fans:
+            self.assertEqual(tag, -2)
+            self.assertLess(x, -3)
+            self.assertLessEqual(abs(u), v - 2)
+        # A vertical ray should meet the mossy cap just above the root.
+        x, y, z = min((v[:3] for v in fans), key=lambda p: p[1])
+        # Ignore the much narrower triangles of the stems themselves.
+        rock = (
+            tri for tri in self.triangles
+            if max(p[0] for p in tri) - min(p[0] for p in tri) > 0.5
+        )
+        self.assertTrue(any(0 < h - y < 0.10 for h in heights(rock, x, z)))
+
     def test_breeze_only_reaches_the_three_crowns(self):
         crowns = set()
         for x, y, z, *_, u, v, tag in self.vertices:

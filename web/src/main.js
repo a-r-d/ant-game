@@ -100,6 +100,7 @@ async function boot(){
       else if(params.has('tour')){control(10,1);document.body.classList.add('bare')}
       else if(params.get('view')==='carrier')control(6);
       else if(params.get('view')==='harvest')control(12);
+      else if(params.get('view')==='fern')visit(5);
       else if(bed>=0)control(13,bed);
       else if(params.has('view')&&/^[0-4]$/.test(params.get('view')))visit(+params.get('view'));
     }

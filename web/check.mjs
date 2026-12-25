@@ -252,6 +252,13 @@ try {
   client.control(0,0,0);
   client.render(.5,0,1.6);
   const outside=camera();
+  client.control(11,5,0);
+  client.render(.5,0,1.6);
+  const fern=camera();
+  assert(fern[0]<-7 && Math.abs(fern[15]-4.82)<.001);
+  client.control(11,4,0);
+  client.render(.5,0,1.6);
+  assert.deepEqual(camera(),outside);
   for(const side of [0,1]){
     client.control(13,0,0);
     client.control(7,side,0);

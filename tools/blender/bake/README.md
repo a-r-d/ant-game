@@ -52,6 +52,8 @@ During pickup a negative cargo phase tells both vertex passes to use the client'
 
 [Leaf litter, moss, mushrooms and clods](litter.py) sample the soil triangles. Dry leaves use U along the midrib and V strictly between zero and one across the blade. This keeps the fine veins and decaying edges aligned with each curl. The [twig detail pass](epiphytes.py) rounds the larger lichen cups and folds the moss blades on the log without moving bark vertices. Neighboring tufts share patches of cool green. Pale flecks follow the rolled rims of the cups. These colors are baked into the existing vertices. The tests check the walking lanes, winding and triangle budgets of 50,000 for the banks and 80,000 for the twig.
 
+A [fan maidenhair](maidenhair.py) grows from the moss on the rock below the crossing. Steven R. Hill collected [*Adiantum tenerum* near Blue Creek in Belize](https://researchrepository.wvu.edu/pteridaceae/54/) in shaded limestone rubble. Two dark stems carry scalloped fans around a young, coiled frond. The fans use marker -2 with V running from 2 at the stalk to 3 at the margin. U widens in proportion to V − 2. Both shaders divide U by that radius to draw forking veins and fade them as they converge.
+
 ## Underground
 
 [The chamber](chamber.py) builds the cut soil face, ramps, two tunnels, stones and hanging roots in one mesh (marker -101). Keep the ledge ends and tunnel mouths aligned with [the workers' routes](../../../crates/ant-client/src/nest.rs). The walkable floor is at Y = 0. Vertex colors darken the tunnel interiors and the soil under the beds.

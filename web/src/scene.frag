@@ -115,7 +115,21 @@ void main(){
     float greens=kind==-2?smoothstep(.025,.17,(c.g-c.r)/(.1+c.g)):0.;
     vec3 face=n;
     float grainScale=max(footprint.x,max(footprint.y,footprint.z));
-    if(kind==-2){
+    if(kind==-2&&uv.y>1.5&&uv.y<3.5){
+        // Fan maidenhair. U spreads outward from the stalk with V.
+        float radius=max(uv.y-2.,.04);
+        float ray=uv.x/radius;
+        float fork=.16*smoothstep(.36,.98,radius);
+        float dist=abs(abs(fract(ray*4.5)-.5)-fork);
+        float fine=1.-smoothstep(.007,.029,grainScale);
+        // Fade veins where a pixel spans several rays near the stalk.
+        float stepRay=(abs(du.x-ray*du.y)+abs(dv.x-ray*dv.y))/radius;
+        float vein=(1.-smoothstep(.014,.066,dist))*(1.-smoothstep(.035,.12,stepRay));
+        float rim=smoothstep(.94,1.,radius);
+        c*=.93+.18*noise2(rest.xz*68.).x*fine;
+        c+=vec3(.092,.13,.017)*(.69*vein+.71*rim);
+        wet=.12;
+    }else if(kind==-2){
         // Silt clumps and individual grains, locked to the rest pose.
         vec2 atlas=rest.xz+vec2(.67,-.52)*rest.y;
         float fine=1.-smoothstep(.008,.049,grainScale);
