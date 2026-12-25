@@ -106,6 +106,7 @@ void main(){
     float time=camera[2].w;
     vec3 c=tint;
     bool bark=kind==-5;
+    if(bark)c=vec3(1.);
     bool leaf=kind==27||kind==-1;
     if(bark||leaf){
         vec3 texel=textureGrad(diffuse,uv,du,dv).rgb;
@@ -158,10 +159,26 @@ void main(){
             c+=vec3(.47,.24,.068)*(rib*.83+branch*.7+lace*.23);
             grit*=.49;
         }
+        float wear=0.;
+        if(uv.y>63.5){
+            // The three channels follow the real bends and the individual
+            // approaches to each cut. Break the shoulders up with loose grit.
+            uint pair=uint(round(uv.x));
+            vec3 intensity=vec3(float(pair&255u),float(pair>>8u),round(uv.y)-64.)/255.;
+            vec2 scale=1./vec2(28.,56.);
+            vec2 st=(P.xz+vec2(8.,18.)+.15*coarse+.05*rough)*scale;
+            vec3 track=textureGrad(diffuse,st,dx.xz*scale,dy.xz*scale).rgb*intensity;
+            float strength=max(max(track.x,track.y),track.z);
+            wear=strength*clamp(1.11+.61*grit.x,.4,1.6);
+            wear=min(wear,1.);
+            c=mix(c,c*vec3(1.2,.97,.74)+vec3(.071,.039,.012),wear);
+            grit*=1.-.34*wear;
+        }
         float bumpy=dot(grit,vec2(.58,.59));
         c*=clamp(.90+bumpy,.38,1.47);
         n=normalize(n+vec3(grit.x,0.,grit.y)*.58);
         wet=smoothstep(.04,.55,bumpy)*smoothstep(.014,.12,c.r+c.g);
+        wet=mix(wet,.62,wear);
     }else if(bark){
         // The normal image is baked with a Blender +V normal. glTF's
         // image coordinates point the other way along the branch.
@@ -194,6 +211,12 @@ void main(){
         slope.x += 0.21 * split.x;
         c*=clamp(.57+.37*exposed+1.6*pores+dot(fine,vec2(.49,.46)),.35,1.57);
         slope=slope*1.5+fibre*1.12+fine*.52;
+        // The exposed ridges are burnished before the deepest grooves.
+        float gap=min(abs(tint.x),abs(tint.y))+.13*fibre.x+.08*split.x;
+        float polish=tint.z*smoothstep(.36,.84,N.y)*(1.-smoothstep(.13,.75,gap));
+        c*=1.+polish*vec3(.76,.71,.46)*(1.-.58*groove);
+        slope*=1.-.45*polish;
+        wet=mix(wet,.43,polish);
         n=normalize(n+tangent*slope.x+bitangent*slope.y);
     }
     if (inside && kind <= -101) {

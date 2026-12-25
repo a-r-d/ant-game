@@ -22,6 +22,9 @@ export! {
     fn lanes()->*mut f32{SCENE.with_borrow_mut(|s|s.lanes.as_mut_ptr())}
     fn cuts()->*mut f32{SCENE.with_borrow_mut(|s|s.cuts.as_mut_ptr().cast())}
     fn grips()->*mut f32{SCENE.with_borrow_mut(|s|s.grips.as_mut_ptr().cast())}
+    fn loaded_grips()->*mut f32{SCENE.with_borrow_mut(|s|s.loaded_grips.as_mut_ptr().cast())}
+    fn blade_vertices()->*mut f32{SCENE.with_borrow_mut(|s|s.blade_vertices.as_mut_ptr().cast())}
+    fn blade_indices()->*mut u32{SCENE.with_borrow_mut(|s|s.blade_indices.as_mut_ptr())}
     fn input()->*mut u32{SCENE.with_borrow_mut(|s|s.input.as_mut_ptr())}
     fn accept(n:usize)->bool{SCENE.with_borrow_mut(|s|s.accept(n))}
     fn render(time:f32,dt:f32,aspect:f32)->*const f32{SCENE.with_borrow_mut(|s|{s.frame(time,dt,aspect);s.models.as_ptr().cast()})}

@@ -15,7 +15,7 @@ pub(crate) struct Workers {
     pub ids: Vec<AntId>,
     pub task: Vec<Task>,
     pub retire: Vec<Seconds>,
-    pub sample: Vec<u32>,
+    pub sample: Vec<Option<u32>>,
     next: AntId,
     cursor: usize,
 }
@@ -37,7 +37,7 @@ impl Workers {
         self.retire
             .push(now + 2100 + u64::from(draw(seed, id + 200, 1801)));
         self.task.push(Task::Rest);
-        self.sample.push(0);
+        self.sample.push(None);
     }
     pub fn remove(&mut self, i: usize) -> Task {
         self.ids.swap_remove(i);
@@ -66,6 +66,7 @@ impl Workers {
             let i = (self.cursor + offset) % n;
             if self.task[i] == Task::Rest {
                 trip.ant = self.ids[i];
+                self.sample[i] = None;
                 self.task[i] = Task::Travel(trip);
                 self.cursor = i + 1;
                 return true;

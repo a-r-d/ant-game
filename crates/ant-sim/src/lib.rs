@@ -4,7 +4,7 @@ mod nest;
 mod workers;
 pub use ant_protocol::*;
 use nest::Nest;
-pub use nest::{Census, Totals};
+pub use nest::{Census, Exploration, Totals};
 pub use workers::Task;
 
 /// One food unit covers a single adult for five minutes.

@@ -51,7 +51,7 @@ def package():
                  "queen", "alcove", "egg", "hollow", "midden", "husk",
                  "ration", "flake", "tip", "cuts", "poses"):
         files[name + ".bin"] = enc((ART / (name + ".bin")).read_bytes())
-    for name in ("twig", "bark-normal", "leaf", "cargo1", "cargo2", "cargo3", "cargo4"):
+    for name in ("twig", "bark-normal", "banks", "leaf", "cargo1", "cargo2", "cargo3", "cargo4"):
         files[name + ".png"] = enc((ART / (name + ".png")).read_bytes())
     lanes = json.loads((ROOT / "assets/crossing/crossing.route.json").read_text())["lanes"]
     for key in ("left", "right"):
@@ -71,7 +71,7 @@ def package():
         "const info=" + json.dumps(info) + ";",
         "const shaders=" + json.dumps(shaders) + ";",
         "const workerSource=" + json.dumps(load("worker.js")) + ";",
-        load("webgpu.js"), load("webgl.js"), load("trails.js"), load("forest.js"),
+        load("webgpu.js"), load("webgl.js"), load("trails.js"), load("territory.js"), load("forest.js"),
         load("benchmark.js"), load("main.js")])
     html = load("index.html").replace("/*STYLE*/", load("style.css")).replace("/*BUNDLE*/", script)
     # Fingerprint the standalone build, including shaders, art and both Wasm modules.

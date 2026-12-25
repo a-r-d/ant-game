@@ -56,6 +56,34 @@ vec3 queenPose(vec3 p,float point){
     vec2 d=p.yz-hinge;
     return vec3(p.x,hinge+d*cos(pitch)+vec2(-d.y,d.x)*sin(pitch));
 }
+// Match excavation in scene.wgsl. At maturity the baked meshes are
+// unchanged. Apply the inverse transpose of each deformation to normals.
+void excavation(inout vec3 p,inout vec3 n){
+    float left=model[1].w;
+    if(joint==-102.){
+        // Compress the shoulders, crown and rear lobe toward the core.
+        // The front center remains within reach of the gardener's jaws.
+        vec3 d=max(vec3(abs(p.x)-.18,p.y-.08,-p.z),vec3(0.));
+        vec3 k=d/(d+.08);
+        vec3 shrink=left*vec3(.57,.58,.52);
+        p-=vec3(sign(p.x),1.,-1.)*shrink*d*k;
+        n/=1.-shrink*k*(2.-k);
+    }else{
+        // Lower the vault between the tunnels. Pin the work floor, its
+        // rear edge at z=-1.752, both gallery mouths and their ramps.
+        float x=p.x-.16;
+        float t=clamp((abs(x)-.49)/2.,0.,1.);
+        float w=1.-t*t*(3.-2.*t);
+        float arch=w*(.84+.12*x*x);
+        float slope=w*.24*x-3.*sign(x)*t*(1.-t)*(.84+.12*x*x);
+        vec2 extent=vec2(clamp(p.y-.45,0.,4.),min(0.,p.z+1.752));
+        vec2 rate=left*vec2(.56,.58);
+        vec2 shrink=rate*arch;
+        n.yz/=1.-shrink*vec2(step(.45,p.y)*(1.-step(4.45,p.y)),step(1.752,-p.z));
+        n.x+=slope*dot(n.yz,rate*extent);
+        p.yz-=shrink*extent;
+    }
+}
 void main(){
     material=int(joint);
     rest=aPos;
@@ -127,6 +155,8 @@ void main(){
             position.yz=neck+pitch*(position.yz-neck);
             normal.yz=pitch*normal.yz;
         }
+    }else if((joint==-101.||joint==-102.)&&model[1].w>0.){
+        excavation(position,normal);
     }else if(joint<=-120.){
         position=queenPose(position,1.);
         normal=queenPose(normal,0.);
@@ -167,7 +197,10 @@ void main(){
         normal.y-=dot(slope,normal.xz);
     }
     P=mat3(model)*position+model[3].xyz;
-    P.y+=footLift(material);
+    // A minim's packed offsets are measured along the blade normal.
+    float dy=footLift(material);
+    if(model[0].w==.73)P+=dy*normalize(model[1].xyz);
+    else P.y+=dy;
     // The flattened blade and lifting insert use nonuniform scales.
     // Transform their normals by the cofactor matrix through the peel.
     if((joint<=-8.&&joint>-13.)||(material==27&&model[3].w<0.)){
@@ -178,6 +211,17 @@ void main(){
     // Cargo carries the source leaf position for continuous dew.
     if(material==27){rest=aColor;tint=vec3((model[0].w<0.?1.:model[0].w)*(1.-.62*contact));}
     uv=aUv;
+    // Bare bark carries signed offsets from both lanes in place of color.
+    if(material==-5)tint=vec3(aColor.xy,model[1].w);
+    if((material==-2||material==-3)&&model[0].w<0.){
+        tint=aColor;
+        // Only the continuous soil mesh uses V=4. Split the triplet of
+        // strengths into two exactly representable values before interpolation.
+        if(joint==-2.&&aUv.y==4.&&model[0].w< -1.){
+            uint routes=uint(-model[0].w-1.);
+            uv=vec2(float(routes&65535u),64.+float(routes>>16u));
+        }
+    }
     vec3 q=P-camera[0].xyz;
     depth=dot(q,camera[3].xyz);
     vec2 xy=vec2(dot(q,camera[1].xyz)/abs(camera[1].w),dot(q,camera[2].xyz));

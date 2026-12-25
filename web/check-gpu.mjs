@@ -4,7 +4,7 @@
 // Add --allow-write=frame.png before the script and frame.png after it to save a still.
 // A second positional argument selects the starting game second, default 1066.
 // To save the URL views and tour stills, pass --allow-write=shots and use the arguments
-// shots/run views. This creates run-{carrier,harvest,nest,garden,garden-portrait,queen,waste,waste-portrait,fern,tour-carrier,tour-ramp,tour-drop,tour-garden,tour-bite,tour-press}.png.
+// shots/run views. This creates run-{carrier,harvest,rider,rider-portrait,rider-dismount,young,nest,garden,garden-portrait,queen,waste,waste-portrait,fern,tour-carrier,tour-ramp,tour-drop,tour-garden,tour-bite,tour-press}.png.
 
 import { adapters } from './check-bundle.mjs';
 async function convert(bytes, input, output) {
@@ -83,6 +83,8 @@ function sample(seconds, scene=client) {
 const views = {
   carrier: {start:1066, action:6, worker:30, distance:4.9072},
   harvest: {start:1066, action:12, worker:54, distance:3.7},
+  rider: {start:1068, action:15, worker:32},
+  young: {start:90, action:13},
   nest: {start:1100, action:13},
   garden: {start:1100, action:13, arg:2},
   queen: {start:1100, action:13, arg:4},
@@ -115,7 +117,10 @@ function prepareView(scene, view, aspect) {
   const counts = new Uint32Array(memory,scene.counts(),meshes.length);
   const camera = new Float32Array(memory,scene.camera(),16);
   if (!camera.every(Number.isFinite) || !counts[3]) throw Error('Invalid camera or missing detailed workers');
-  if (view === 'nest') {
+  if (view === 'rider') {
+    if (status[6]!==8 || status[0]!==shot.worker || !status[2] || !counts[24] || !counts[7])
+      throw Error('Expected a hitchhiker on the Vine carrier');
+  } else if (view === 'nest'||view === 'young') {
     if (status[6]!==2 || camera[7]>=0 || counts[0] || !counts.slice(11,15).every(n=>n===1))
       throw Error('Expected the chamber, cuttings, garden and nursery');
   } else if (view === 'garden') {
@@ -135,7 +140,7 @@ function prepareView(scene, view, aspect) {
              camera[7]<=0 || Math.abs(camera[15]-shot.distance)>0.001) {
     throw Error('Wrong worker or camera for '+view);
   }
-  console.log('?view='+view, 'second', camera[11], 'worker', status[0], 'distance', camera[15]);
+  console.log(view==='young'?'?view=nest&start=90':'?view='+view, 'second', camera[11], 'worker', status[0], 'distance', camera[15]);
   return ptr;
 }
 
@@ -285,6 +290,16 @@ try {
   if (saveViews) await save(Deno.args[0]+'-waste-portrait.png',closeup,384,832);
   const feeding = await render(384,832,{view:'garden'});
   if (saveViews) await save(Deno.args[0]+'-garden-portrait.png',feeding,384,832);
+  const ride = await wasm('client');
+  const start = prepareView(ride,'rider',384/832);
+  const phone = await capture(ride,start,384,832);
+  if (saveViews) await save(Deno.args[0]+'-rider-portrait.png',phone,384,832);
+  sample(6,ride);
+  const walk = ride.render(.35,.1,1.6);
+  if (!new Uint32Array(ride.memory.buffer,ride.counts(),meshes.length)[24])
+    throw Error('Missing dismount');
+  const landing = await capture(ride,walk,1280,800);
+  if (saveViews) await save(Deno.args[0]+'-rider-dismount.png',landing);
   await checkTour();
 } finally {
   device.destroy();

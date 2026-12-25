@@ -9,7 +9,7 @@ const FIELD: usize = ARC + 2 * SAMPLES;
 const WIDTH: usize = 37;
 pub(super) const WORDS: usize = FIELD + 209 * WIDTH;
 
-fn height(lanes: &[f32], x: f32, z: f32) -> f32 {
+pub(super) fn height(lanes: &[f32], x: f32, z: f32) -> f32 {
     let u = (x * 10. + 18.).clamp(0., 36.);
     let v = (z * 8. + 104.).clamp(0., 208.);
     let i = (u as usize).min(WIDTH - 2);
@@ -127,9 +127,10 @@ pub(super) fn weave(walkers: &mut [Walker], lanes: &[f32]) {
 // Toe centers from tools/blender/worker/generate.py. Each tripod follows
 // the same horizontal stance and swing as the baked clip. Leave the lift
 // in the animation and sample the bark beneath that moving foot.
-const TOES: [(f32, f32); 3] = [(0.34485, 0.45572), (0.49722, -0.11775), (0.34533, -0.59320)];
+pub(super) const TOES: [(f32, f32); 3] =
+    [(0.34485, 0.45572), (0.49722, -0.11775), (0.34533, -0.59320)];
 
-fn travel(t: f32) -> f32 {
+pub(super) fn travel(t: f32) -> f32 {
     if t <= 0.5 {
         0.25 - t
     } else {

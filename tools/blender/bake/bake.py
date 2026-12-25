@@ -15,6 +15,7 @@ from garden import brood, cache, garden
 from banks import Banks
 from cuticle import shade_cuticle
 from epiphytes import refine
+from trails import bank_texture, mark_bark
 from lod import simplify, simplify_leaf
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -320,6 +321,7 @@ def bake(out):
         if name == "twig":
             detail = list(VERTEX.iter_unpack(vertices))
             indices = refine(detail, indices)
+            mark_bark(detail)
             vertices = b"".join(VERTEX.pack(*v) for v in detail)
         runtime = vertices
         if name == "leaf":
@@ -354,6 +356,7 @@ def bake(out):
             packed = b"".join(VERTEX.pack(*v) for v in low)
             index["leaf-low"] = save_mesh(out, "leaf-low", packed, faces)
     banks, faces = Banks().build()
+    (out / "banks.png").write_bytes(bank_texture())
     index["banks"] = save_mesh(out, "banks", b"".join(VERTEX.pack(*v) for v in banks), faces)
     for build in (chamber, garden, cache, brood, queen, alcove, egg, hollow, midden, husk, ration, flake, tip):
         vertices, faces = build()

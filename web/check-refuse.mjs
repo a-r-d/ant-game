@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 export function checkRefuse(load, loadRig, sim, advance) {
   const scene=load('client');
   loadRig(scene);
-  const hollow=18, midden=19, husk=20, sprites=24;
+  const hollow=18, midden=19, husk=20, sprites=25;
   function render(aspect,dt=0){
     const ptr=scene.render(0,dt,aspect), mem=scene.memory.buffer;
     const counts=new Uint32Array(mem,scene.counts(),sprites+1).slice();
@@ -62,7 +62,7 @@ export function checkRefuse(load, loadRig, sim, advance) {
     scene.control(14,0,0);
     const outside=render(aspect);
     assert(outside.camera[7]>0 && outside.counts[0]===1);
-    assert(outside.counts.slice(hollow,sprites).every(n=>!n));
+    assert(outside.counts.slice(hollow,24).every(n=>!n));
     assert.deepEqual(advance(0,scene),frame);
   }
 

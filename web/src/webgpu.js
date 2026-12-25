@@ -127,18 +127,27 @@ async function webgpu(canvas, meshes, poses, source) {
     }
     const white = texture(null);
     const relief = texture(meshes.find(m => m.name === 'twig').relief);
-    const batches = meshes.map(mesh => ({
-      vertices:upload(mesh.vertices, GPUBufferUsage.VERTEX),
-      indices:upload(mesh.indices, GPUBufferUsage.INDEX),
-      count:mesh.indices.length,solid:mesh.solid,vault:mesh.vault,
-      material:device.createBindGroup({layout:materials, entries:[
-        {binding:0, resource:mesh.texture ? texture(mesh.texture) : white},
-        {binding:1, resource:sampler},
-        {binding:2, resource:shadowMap},
-        {binding:3, resource:comparison},
+    // Reuse the worker buffers and material for the minim batch.
+    const batches = [];
+    for (const [index,mesh] of meshes.entries()) {
+      const shared = meshes.indexOf(mesh);
+      if (shared < index) {
+        batches.push(batches[shared]);
+        continue;
+      }
+      batches.push({
+        vertices:upload(mesh.vertices, GPUBufferUsage.VERTEX),
+        indices:upload(mesh.indices, GPUBufferUsage.INDEX),
+        count:mesh.indices.length,solid:mesh.solid,vault:mesh.vault,
+        material:device.createBindGroup({layout:materials, entries:[
+          {binding:0, resource:mesh.texture ? texture(mesh.texture) : white},
+          {binding:1, resource:sampler},
+          {binding:2, resource:shadowMap},
+          {binding:3, resource:comparison},
           {binding:4, resource:relief},
-      ]}),
-    }));
+        ]}),
+      });
+    }
     queue.submit([uploads.finish()]);
 
     // Up to 1,000 benchmark workers with cargo and contact shadows,

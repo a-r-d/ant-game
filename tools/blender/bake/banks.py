@@ -155,9 +155,9 @@ class Banks:
                 y = bank * h + (1 - bank) * ramp
                 face = normal(-slope * d[0] * bank, 1, -slope * d[2] * bank - 0.32 * (1 - bank))
                 c = mix(mul(color("633019"), clamp((v[2] + 15.45) * 0.73)), color(tint), bank)
-                ring.append(self.vertex((v[0], y, v[2]), face, mul(c, r.uniform(0.67, 1.21))))
+                ring.append(self.vertex((v[0], y, v[2]), face, mul(c, r.uniform(0.67, 1.21)), uv=(0, 4)))
             rings.append(ring)
-        middle = self.vertex((0, -0.51, -15.4), UP, color("030201"))
+        middle = self.vertex((0, -0.51, -15.4), UP, color("030201"), uv=(0, 4))
         for j in range(count):
             for a, b in zip(rings, rings[1:]):
                 self.triangle(a[j - 1], b[j - 1], a[j])
@@ -224,7 +224,8 @@ class Banks:
                 if side > 0:
                     for ox, oz in ROOTS:
                         damp *= 0.18 + 0.82 * clamp(hypot(x - ox, z - oz) * 0.37)
-                self.vertex(p, n, mul(c, damp * r.uniform(0.7, 1.2)))
+                # V = 4 marks the continuous ground, including the nest ramp.
+                self.vertex(p, n, mul(c, damp * r.uniform(0.7, 1.2)), uv=(0, 4))
             surface.append(edge)
             if side < 0 and near < i <= far:
                 for j in (*range(start), *range(end, len(xs) - 1)):
@@ -245,7 +246,7 @@ class Banks:
             row = len(self.vertices)
             for x in xs:
                 h = rise * (1 + 0.23 * cos(x * 1.54) + 0.24 * sin(x * 0.67))
-                self.vertex((x, h, distance * side), UP, mul(color(tint), 1 + 0.3 * cos(x)))
+                self.vertex((x, h, distance * side), UP, mul(color(tint), 1 + 0.3 * cos(x)), uv=(0, 4))
             self.surface(row - len(xs), len(xs), side < 0)
 
         self.soil.capture(self, index_start)

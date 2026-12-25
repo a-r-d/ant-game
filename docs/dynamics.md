@@ -4,6 +4,12 @@
 
 A plant that regrows as fast as it can be cut can trap two colonies. Neither sees it run out. Even two colonies that switch trees several times a minute can follow each other to the same next tree. To tell these situations apart, we measured both the time spent together and the time spent together at one plant.
 
+## How a trail starts
+
+[Watch the first expedition](living-world.md). Each colony sends real workers into the three search directions on its own seeded schedule. The scout reads available stock on the first whole tick at or beyond the turnaround. Her nest must wait for the return. An unexplored, empty plant yields no report. A scout can report zero stock on an established trail, and a working colony also notices when its active plant runs out. A preference cannot make an unknown plant usable.
+
+The experiments below predate the change from rounding the sampling tick down to rounding it up on odd-length scout trips. An individual stock estimate can differ by a second of activity. The opening, fork and race tests use the current rule.
+
 ## A scout can break the tie
 
 The [browser worker](../crates/ant-worker/src/lib.rs) opts in to a rule that protects established trails briefly. The [original runner](headless.md) keeps its earlier defaults. This Rust call selects the same policy.

@@ -301,6 +301,13 @@ pub(super) fn draw(
     };
     bed(&mut batches[CHAMBER], V::default(), 1.);
     bed(&mut batches[GARDEN], FUNGUS, garden);
+    // Both meshes are baked fully grown. The vertex programs draw the
+    // unexcavated part of the central vault and compress the upper lobes
+    // of the comb. The floor, ramps and the gardener's bite stay put.
+    let processed = data[PROCESSED + side as usize].min(200) as f32;
+    let remaining = 1. - processed / 200.;
+    batches[CHAMBER][0][1][3] = remaining;
+    batches[GARDEN][0][1][3] = remaining;
     bed(&mut batches[CACHE], LEAVES, cache);
     bed(&mut batches[BROOD], NURSERY, nursery);
 
@@ -519,6 +526,29 @@ mod tests {
         assert_eq!(active[SPRITES].len(), 2);
         data[REPORTS + REPORT + 2] = 20;
         assert_eq!(capture(&data, 1, 20.)[CACHE][0][1][1], 1.);
+    }
+
+    #[test]
+    fn excavation_tracks_only_the_selected_colonys_processed_leaves() {
+        let mut data = [0; HEADER];
+        data[8] = 400;
+        data[REPORTS + 2] = 20;
+        data[PROCESSED + 1] = 100;
+        let reserve = capture(&data, 0, 0.)[GARDEN][0][1][1];
+        for count in [0, 16, 40, 71, 199, 200, 400] {
+            data[PROCESSED] = count;
+            let west = capture(&data, 0, 70.);
+            let east = capture(&data, 1, 70.);
+            for batch in [CHAMBER, GARDEN] {
+                assert_eq!(west[batch][0][1][3], 1. - count.min(200) as f32 / 200.);
+                assert_eq!(east[batch][0][1][3], 0.5);
+            }
+            assert_eq!(west[GARDEN][0][1][1], reserve);
+        }
+        data[7] = 18_000;
+        let full = capture(&data, 0, 1100.);
+        assert!(full[GARDEN][0][1][1] > reserve);
+        assert_eq!(full[GARDEN][0][1][3], 0.);
     }
 
     #[test]

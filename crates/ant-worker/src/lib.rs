@@ -114,6 +114,18 @@ impl Driver {
                 id(c.preference),
                 c.brood,
             ]);
+            words[PROCESSED + side.index()] = c.totals.processed.min(u64::from(u32::MAX)) as u32;
+            for (i, route) in c.exploration.iter().enumerate() {
+                let at = EXPLORATION + (3 * side.index() + i) * ROUTE;
+                words[at..at + ROUTE].copy_from_slice(&[
+                    route.departed as u32,
+                    route.sighted as u32,
+                    route.reported as u32,
+                    route.recruited as u32,
+                    route.delivered as u32,
+                    u32::from(route.wear),
+                ]);
+            }
             let report = REPORTS + REPORT * side.index();
             let remaining = self.expires[side.index()].map_or(0, |end| (end - w.seconds()) as u32);
             words[report..report + REPORT_SUMMARY].copy_from_slice(&[

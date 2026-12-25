@@ -1,5 +1,7 @@
 // End-to-end protocol test without a browser or npm dependencies.
 // Uses a fresh native trace as the reference for the compiled Wasm worker.
+import { checkFrontier } from './check-frontier.mjs';
+import { checkRider } from './check-rider.mjs';
 import { checkFeeding } from './check-feeding.mjs';
 import { checkRefuse } from './check-refuse.mjs';
 import { checkQueen } from './check-queen.mjs';
@@ -14,12 +16,12 @@ import assert from 'node:assert/strict';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const dist = join(root,'web/dist');
 const dir = mkdtempSync(join(tmpdir(),'leafcutter-parity-'));
-const csv = file => readFileSync(join(dir,'trace',file+'.csv'),'utf8').trim().split('\n').slice(1).map(line=>line.split(','));
+const csv = (file,run='trace') => readFileSync(join(dir,run,file+'.csv'),'utf8').trim().split('\n').slice(1).map(line=>line.split(','));
 const bundle=readFileSync(join(dist,'index.html'),'utf8');
 const files=JSON.parse(bundle.match(/^const files=(.+);$/m)[1]);
 const asset = name => Buffer.from(files[name],'base64');
-// Protocol v3. Colony summaries precede the two reports and the race result.
-const REPORTS=23, REPORT=21, PATCH_REPORT=5, WINNER=65, CANOPY=66, HEADER=75;
+// Protocol v4. Colony summaries precede the two reports and the race result.
+const REPORTS=23, REPORT=21, PATCH_REPORT=5, WINNER=65, CANOPY=66, HEADER=113;
 function load(name) {
   return new WebAssembly.Instance(new WebAssembly.Module(asset('ant_'+name+'.wasm'))).exports;
 }
@@ -31,7 +33,7 @@ try {
   const plants = csv('plants');
   const flights=csv('events').filter(row=>row[2]==='flight');
   const sim=load('worker'),client=load('client');
-  assert.equal(client.version(),3);
+  assert.equal(client.version(),4);
   assert.equal(sim.begin(2027,0),client.version());
   const {loadRig}=adapters(bundle);
   const poses=loadRig(client);
@@ -79,7 +81,7 @@ try {
     assert(scene.accept(n));
     return frame;
   }
-  const meshCount=25;
+  const meshCount=26;
   const batches=()=>new Uint32Array(client.memory.buffer,client.counts(),meshCount);
   function firstFlightAfter(start) {
     const first=flights.find(row=>Number(row[0])>start);
@@ -96,6 +98,7 @@ try {
     assert.equal(status[0],1);
     assert.equal(status[4],1000);
     assert(drawn>0 && drawn<=1000);
+    assert.equal(counts[24],0);
     if(time<10)assert.equal(drawn,1000);
     if(time>=20&&time<=40)assert.equal(status[2],1);
     if(time===60)assert.equal(status[2],0);
@@ -121,6 +124,7 @@ try {
       assert.equal(frame[j+2],Number(row[9]));
       assert.equal(frame[j+5],row.slice(16,20).reduce((a,x)=>a+Number(x),0));
       assert.equal(frame[j+6],Number(row[26]));
+      assert.equal(frame[75+side],Number(row[20]));
       const report=REPORTS+side*REPORT;
       assert.deepEqual([...frame.subarray(report,report+4)],[0,+row[13],+row[11],+row[30]]);
       for(let p=1;p<=3;p++){
@@ -447,6 +451,8 @@ try {
   checkQueen(load,loadRig,sim,advance);
   checkRefuse(load,loadRig,sim,advance);
   checkFeeding(load,loadRig,sim,advance);
+  checkFrontier(load,loadRig,sim,advance);
+  checkRider(load,loadRig,sim,advance,asset,JSON.parse(bundle.match(/^const info=(.+);$/m)[1]));
   // Race scoring follows event order even when several seconds are batched.
   // The first launch is simultaneous, the next belongs to just one colony.
   for(const start of [840,1200]){
@@ -483,6 +489,30 @@ try {
   assert.equal(frames[6][WINNER],0);
   assert.equal(frames[7][WINNER],1);
   console.log('Native and Wasm match across 1,800 seconds and '+cursor+' shared trips.');
+
+  // Keep the full day cheap by omitting the trip log and advancing by the
+  // browser's maximum batch. Compare both colonies at every minute boundary.
+  execFileSync('cargo',['run','--locked','--release','-p','simulator','--',
+    '--hours','24','--seed','2027','--scout-detours','--out',join(dir,'day')],{cwd:root,stdio:'inherit'});
+  const day=csv('colonies','day');
+  assert.equal(day.length,2*(1440+1));
+  assert.equal(sim.begin(2027,0),client.version());
+  for(let minute=0;minute<=1440;minute++){
+    const frame=advance(minute?60:0);
+    assert.equal(frame[1],minute*60);
+    for(const side of [0,1]){
+      const r=day[minute*2+side], j=3+side*10, report=REPORTS+side*REPORT;
+      const delivered=r.slice(16,20).map(Number);
+      assert.deepEqual([...frame.subarray(j,j+10)],[
+        +r[2],+r[3],+r[9],+r[8],Math.round(+r[10]*300),delivered.reduce((a,b)=>a+b),
+        +r[26],r[14]?routes.indexOf(r[14]):0,0,+r[12],
+      ],'Colony snapshot at minute '+minute+' for '+r[1]);
+      assert.equal(frame[75+side],+r[20]);
+      assert.deepEqual([...frame.subarray(report,report+4)],[0,+r[13],+r[11],+r[30]]);
+      for(let p=0;p<3;p++)assert.equal(frame[report+6+p*PATCH_REPORT+3],delivered[p+1]);
+    }
+  }
+  console.log('24 hours matched across '+day.length+' colony snapshots.');
 } finally {
   rmSync(dir,{recursive:true,force:true});
 }

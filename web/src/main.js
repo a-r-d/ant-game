@@ -3,6 +3,8 @@ const fail=e=>{ $('message').hidden=false; $('message').textContent=e.message||S
 const decode=s=>Uint8Array.from(atob(s), c=>c.charCodeAt(0));
 const names=['twig','banks','leaf-low','worker','worker-low','cargo1','cargo2','cargo3','cargo4','leaf','alate',
   'chamber','garden','cache','brood','queen','alcove','egg','hollow','midden','husk','ration','flake','tip'];
+// Protocol v4 appends two processed totals and six expedition histories.
+const PROCESSED=75, EXPLORATION=77, ROUTE=6, TRIPS=EXPLORATION+6*ROUTE;
 const paths=['Searching','Guava','Cecropia','Vine'];
 async function loadMeshes() {
   const bitmap = img => createImageBitmap(new Blob([decode(img)],{type:'image/png'}),{colorSpaceConversion:'none'});
@@ -20,6 +22,8 @@ async function loadMeshes() {
     const vault=['chamber','alcove','hollow'].includes(name);
     return {name,vertices,indices,solid,texture,relief,vault};
   }));
+  // Give hitchhikers their own instance count, sharing worker geometry.
+  meshes.push(meshes[names.indexOf('worker')]);
   const shadow=[];
   for (const [x,z] of [[-1,-1],[1,-1],[1,1],[-1,1]])shadow.push(x,0,z,0,1,0,1,1,1,(x+1)/2,(z+1)/2,-4);
   meshes.push({name:'sprites',vertices:new Float32Array(shadow),indices:new Uint32Array([0,1,2,2,3,0]),solid:6,texture:null});
@@ -35,6 +39,20 @@ function loadRig(api){
     const index=16*(frame*28+27);
     grips.set(poses.subarray(index,index+16),i*16);
   }
+  const loaded=new Float32Array(api.memory.buffer,api.loaded_grips(),24*16);
+  for(let frame=0;frame<24;frame++){
+    const index=16*((24+frame)*28+27);
+    loaded.set(poses.subarray(index,index+16),frame*16);
+  }
+  // Mirror cargo 3's actual triangles for the minim's feet. Keep the
+  // rest coordinates, the bite fold depends on height in the shader.
+  const blade=info.cargo3;
+  if(blade.vertices!==154 || blade.indices!==798)throw Error('Unexpected hitchhiking surface');
+  const raw=decode(files['cargo3.bin']).buffer;
+  const vertices=new Float32Array(raw,0,blade.vertices*12);
+  const points=new Float32Array(api.memory.buffer,api.blade_vertices(),blade.vertices*3);
+  for(let i=0;i<blade.vertices;i++)points.set(vertices.subarray(i*12,i*12+3),i*3);
+  new Uint32Array(api.memory.buffer,api.blade_indices(),blade.indices).set(new Uint32Array(raw,vertices.byteLength));
   const cuts=api.cuts();
   new Uint8Array(api.memory.buffer,cuts,256).set(decode(files['cuts.bin']));
   const lanes=api.lanes();
@@ -86,20 +104,27 @@ async function boot(){
     $('storyline').textContent='The default view opens on both colonies after 17 minutes of foraging.';
   }
   const seed=challenge?challenge.seed:fork?15:Number(params.get('seed')??2027)>>>0;
-  const start=challenge?challenge.start:fork?1922:Math.max(0,Math.min(3600,Number(params.get('start')??(bed>=0?1100:1066))))|0;
+  const rider=params.get('view')==='rider';
+  const start=challenge?challenge.start:fork?1922:Math.max(0,Math.min(3600,Number(params.get('start')??(bed>=0?1100:rider?1068:1066))))|0;
+  const map=territory({
+    visit:id=>visit(id),track:id=>control(9,id),nest:()=>control(13),
+    enabled:!challenge&&!fork&&!params.has('view')&&!params.has('tour')&&start<200,
+  });
+  for(const id of ['found','fresh'])$(id).href='?seed='+seed+'&start=0';
   const wasm=decode(files['ant_worker.wasm']);
   // Do not retain duplicate base64 payloads after the GPU uploads.
   for(const key of Object.keys(files)) delete files[key];
   worker.onerror=e=>fail(e.message);
   worker.onmessage=({data})=>{
     if(data.error){fail(data.error);return;}
-    if(data[0]!==api.version() || data.length>75+6*256)throw Error('Bad simulation packet');
+    if(data[0]!==api.version() || data.length>TRIPS+6*256)throw Error('Bad simulation packet');
     new Uint32Array(api.memory.buffer,api.input(),data.length).set(data);
     if(!api.accept(data.length))throw Error('Rejected simulation packet');
     if(!frame){
       if(fork)control(9,64);
       else if(challenge)book.open(innerWidth>760);
       else if(params.has('tour')){control(10,1);document.body.classList.add('bare')}
+      else if(rider)control(15);
       else if(params.get('view')==='carrier')control(6);
       else if(params.get('view')==='harvest')control(12);
       else if(params.get('view')==='fern')visit(5);
@@ -107,6 +132,7 @@ async function boot(){
       else if(params.has('view')&&/^[0-4]$/.test(params.get('view')))visit(+params.get('view'));
     }
     if(challenge&&data[65]&&!frame?.[65]){
+      map.close();
       book.finish(data[65]);
       // Let the winning flight play at normal speed even after fast-forward.
       changeSpeed(1);elapsed=0;
@@ -116,8 +142,9 @@ async function boot(){
   };
   worker.postMessage({wasm:wasm.buffer,version:api.version(),seed,start,fork,race:!!challenge},[wasm.buffer]);
   const passage=$('passage');
-  let shade=0,focusBed='';
+  let shade=0,focusBed='',gardenVisible=false,ride=0;
   function room(value,bed=-1){
+    gardenVisible=value && (bed===0 || bed===2);
     focusBed=value && (bed===2 || bed>=4) ? beds[bed] : '';
     if(value!==inside){
       inside=value;
@@ -131,7 +158,7 @@ async function boot(){
     if(inside)for(const b of $('beds').children)b.setAttribute('aria-pressed',String(+b.dataset.bed===bed));
   }
   const control=(action,x=0,y=0)=>{
-    dirty=true;api.control(action,x,y);
+    dirty=true;ride=0;api.control(action,x,y);
     if(action===13)room(true,x);
     else if(inside && ![1,2,3,4,7,10].includes(action))room(false);
     else if(inside && action===10 && x && !focusBed)room(true);
@@ -179,13 +206,23 @@ async function boot(){
       set('loads',status[5]+' loaded');
       set('route',paths[frame[n+7]]);
     }
-    $('focus').hidden=!selected;
-    if(selected)set('focus',inside?'Worker #'+selected+' · Delivery replay':(status[3]?'Scout':'Worker')+' #'+selected+' · '+paths[status[1]]+(status[2]?' · Carrying':''));
-    const label=selected?'Release worker':'Follow a carrier';
+    const nextRide=status[6]&12;
+    if(nextRide!==ride){
+      ride=nextRide;
+      if(!inside)set('place',ride?'BELIZE  /  HITCHHIKER':'BELIZE  /  ON THE TRAIL');
+    }
+    const growing=gardenVisible && frame[PROCESSED+side]<200;
+    $('focus').hidden=!selected&&!ride&&!growing;
+    if(ride===4)set('focus','Waiting for a hitchhiker');
+    else if(ride===8)set('focus','Worker #'+selected+' · Hitchhiker');
+    else if(selected)set('focus',inside?'Worker #'+selected+' · Delivery replay':(status[3]?'Scout':'Worker')+' #'+selected+' · '+(frame[23+side*21+6+(status[1]-1)*5]===0xffffffff?'Exploring':paths[status[1]])+(status[2]?' · Carrying':''));
+    else if(growing)set('focus','Young garden · '+frame[PROCESSED+side]+' processed');
+    const label=ride===4?'Stop looking':selected?'Release worker':'Follow a carrier';
     const follow=$('follow').querySelector('span');
     if(follow.textContent!==label)follow.textContent=label;
-    $('follow').setAttribute('aria-label',selected?'Release worker':'Follow a carrier');
+    $('follow').setAttribute('aria-label',label);
     book.update(frame,side);
+    map.update(frame,side,inside,new Float32Array(api.memory.buffer,api.camera(),16)[11],selected);
     if(!$('debug').hidden)$('debug').textContent=backend+'   '+rate+' fps   '+canvas.width+' × '+canvas.height+
       '\nseed '+seed+'   second '+sec+'   '+(inside?'underground':status[4]+' on shared trails')+
       '\n'+(counts[3]+counts[4])+' drawn   '+counts[3]+' detailed   '+counts[4]+' low'+
@@ -194,7 +231,8 @@ async function boot(){
   const guide=$('guide');
   const help=()=>{
     if(guide.open)return guide.close();
-    for(const name of ['crossing','garden','queen','waste'])$(name+'Guide').hidden=name!==(focusBed||'crossing');
+    const section=ride?'rider':focusBed||'crossing';
+    for(const name of ['crossing','rider','garden','queen','waste'])$(name+'Guide').hidden=name!==section;
     guide.showModal();
   };
   $('help').onclick=help;$('close').onclick=help;
@@ -237,6 +275,14 @@ async function boot(){
     changeSpeed(Number(b.dataset.speed));
     if(paused)$('pause').click();
   });
+  $('mapToggle').onclick=()=>{
+    const fromTrails=!$('routes').hidden;
+    book.open(false);
+    const returnToMap=!!(inside||selected||touring||ride);
+    if(returnToMap)control(0);
+    map.toggle(returnToMap||fromTrails);dirty=true;
+  };
+  $('rider').onclick=()=>{guide.close();book.open(false);control(15)};
   $('harvest').onclick=()=>{guide.close();book.open(false);control(12)};
   $('nest').onclick=()=>{book.open(false);control(inside?14:13)};
   for(const b of $('beds').children)b.onclick=()=>control(13,+b.dataset.bed);
@@ -245,8 +291,8 @@ async function boot(){
   $('colony').onclick=switchSide;
   document.querySelector('.swap').onclick=switchSide;
   $('tour').onclick=()=>{book.open(false);control(10,touring?0:1)};
-  $('follow').onclick=()=>control(selected?5:6);
-  $('hide').onclick=$('show').onclick=()=>document.body.classList.toggle('bare');
+  $('follow').onclick=()=>control(selected||ride?5:6);
+  $('hide').onclick=$('show').onclick=()=>{document.body.classList.toggle('bare');dirty=true};
   $('screen').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
   addEventListener('keydown',e=>{
     if(guide.open||$('raceMenu').open||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
@@ -254,7 +300,7 @@ async function boot(){
     if(/^[0-3]$/.test(e.key)){book.open(false);visit(+e.key);return}
     const chamber={g:2,q:4,w:5}[e.key.toLowerCase()];
     if(chamber){book.open(false);control(13,chamber);return}
-    const action={' ':'pause',home:'home',a:'follow',k:'harvest',n:'nest',c:'colony',o:'overhead',h:'hide',f:'screen','?':'help',v:'tour',r:'races',t:'trails',m:'sound'}[e.key.toLowerCase()];
+    const action={' ':'pause',home:'home',a:'follow',j:'rider',b:'mapToggle',k:'harvest',n:'nest',c:'colony',o:'overhead',h:'hide',f:'screen','?':'help',v:'tour',r:'races',t:'trails',m:'sound'}[e.key.toLowerCase()];
     if(action){e.preventDefault();$(action).click()}
     if(e.key==='Escape')control(5);
     if(e.key.toLowerCase()==='d'){dirty=true;$('debug').hidden=!$('debug').hidden}

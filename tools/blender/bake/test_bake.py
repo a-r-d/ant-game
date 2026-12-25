@@ -7,6 +7,7 @@ import struct
 import sys
 from tempfile import TemporaryDirectory
 import unittest
+import zlib
 
 import bake
 
@@ -175,6 +176,51 @@ class TestBake(unittest.TestCase):
         color = (self.out / "twig.png").read_bytes()
         self.assertEqual(relief[:24], color[:24])  # PNG header, width and height
         self.assertNotEqual(relief, color)
+
+    def test_bark_records_signed_offset_from_each_walkable_lane(self):
+        source = bake.ROOT / "assets/crossing/crossing.route.json"
+        lanes = json.loads(source.read_text())["lanes"]
+        bark = [v for v in self.mesh("twig") if v[-1] == -5 and abs(v[2]) <= 11.5]
+        for name, column in (("left", 6), ("right", 7)):
+            samples = lanes[name]
+            self.assertLess(min(v[column] for v in bark), 0)
+            self.assertGreater(max(v[column] for v in bark), 0)
+            for v in bark:
+                # Reconstruct the center at the nearest measured cross section.
+                row = samples[round((v[2] + 11.5) * 8)]
+                self.assertAlmostEqual(v[0] - v[column], row["p"][0], delta=0.025)
+
+    def test_bank_mask_follows_real_approaches_and_keeps_forks_separate(self):
+        mask = (self.out / "banks.png").read_bytes()
+        self.assertEqual(struct.unpack_from(">IIBB", mask, 16), (336, 672, 8, 2))
+        self.assertEqual(mask[37:41], b"IDAT")
+        rows = zlib.decompress(mask[41:])
+        stride = 1 + 336 * 3
+        self.assertEqual(rows[::stride], bytes(672))  # No PNG row filters.
+
+        def sample(x, z):
+            i = int((z + 18) * 12) * stride + 1 + int((x + 8) * 12) * 3
+            return rows[i : i + 3]
+
+        self.assertEqual(sample(0, -15.4), bytes([255] * 3))
+        self.assertEqual(sample(4.8, 25.2), bytes(3))
+        routes = json.loads((bake.ROOT / "assets/crossing/approaches.route.json").read_text())
+        for channel, (plant, edge, tip) in enumerate((
+            ("Guava", (-4.65, 15), (-2.77, 12.3)),
+            ("Cecropia", (2, 22.75), (0, 20.6)),
+            ("Vine", (10, 28.7), (13.46, 31.82)),
+        )):
+            for pos, minimum, maximum in ((edge, 245, 255), (tip, 85, 90)):
+                values = list(sample(*pos))
+                self.assertTrue(minimum <= values.pop(channel) <= maximum)
+                self.assertEqual(values, [0, 0])
+            self.assertEqual(len(routes[plant]), 5)
+            for i, path in enumerate(routes[plant]):
+                for p, q in zip(path, path[1:]):
+                    steps = math.ceil(math.dist(p, q) * 12)
+                    for j in range(steps + 1):
+                        spot = [a + (b - a) * j / steps for a, b in zip(p, q)]
+                        self.assertGreaterEqual(sample(*spot)[channel], 88 if i == 4 else 250)
 
     def test_cut_fragments_are_back_in_the_flattened_leaf(self):
         leaf = self.mesh("leaf")

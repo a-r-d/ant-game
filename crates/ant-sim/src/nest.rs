@@ -28,8 +28,21 @@ impl Totals {
         self.delivered.iter().sum()
     }
 }
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub struct Exploration {
+    // First occurrences on a branch. No event can occur at second zero.
+    pub departed: Seconds,
+    pub sighted: Seconds,
+    pub reported: Seconds,
+    pub recruited: Seconds,
+    pub delivered: Seconds,
+    /// Tracks repeated passages. Fades on idle routes, even after discovery.
+    pub wear: u8,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Census {
+    pub exploration: [Exploration; 3],
     pub workers: u32,
     pub soldiers: u32,
     pub resting: u32,
@@ -91,6 +104,7 @@ pub(crate) struct Nest {
     guards: Vec<Seconds>,
     initial_guards: u32,
     pub travel: [u64; 3],
+    exploration: [Exploration; 3],
     next_scout: [Seconds; 3],
     seen: [Option<u32>; 3],
     reported_at: [Seconds; 3],
@@ -136,6 +150,7 @@ impl Nest {
             guards,
             initial_guards,
             travel,
+            exploration: [Exploration::default(); 3],
             next_scout,
             seen: [None; 3],
             reported_at: [0; 3],
@@ -167,6 +182,7 @@ impl Nest {
     }
     pub fn census(&self) -> Census {
         let mut c = Census {
+            exploration: self.exploration,
             workers: self.workers.len(),
             soldiers: self.guards.len() as u32,
             resting: 0,
@@ -209,24 +225,37 @@ impl Nest {
         let mut reports = [false; 3];
         for i in (0..self.workers.task.len()).rev() {
             if let Task::Travel(trip) = self.workers.task[i] {
-                if t == (trip.depart + trip.arrive) / 2
+                if t == (trip.depart + trip.arrive).div_ceil(2)
                     && let Some(p) = trip.patch
                 {
+                    let j = p.index();
+                    let route = &mut self.exploration[j];
                     if trip.scout {
-                        self.workers.sample[i] = plants[p.index()].leaves();
+                        // An unexplored branch is only a search direction.
+                        // A failed search carries no report. On known trails
+                        // an empty plant is useful information in its own right.
+                        let stock = plants[j].leaves();
+                        if !plants[j].blocked && (stock > 0 || self.seen[j].is_some()) {
+                            self.workers.sample[i] = Some(stock);
+                            if route.sighted == 0 {
+                                route.sighted = t;
+                            }
+                        }
                     } else {
-                        self.cut_at[p.index()][cut_section(trip.depart)] = t;
+                        self.cut_at[j][cut_section(trip.depart)] = t;
+                        route.wear = route.wear.saturating_add(8);
                     }
                 }
                 if t < trip.arrive {
                     continue;
                 }
                 if trip.scout {
-                    if let Some(p) = trip.patch {
+                    if let (Some(p), Some(sample)) = (trip.patch, self.workers.sample[i]) {
                         if self.seen[p.index()].is_none() {
                             events.push(Event::Discovered(self.side, p));
+                            self.exploration[p.index()].reported = t;
                         }
-                        self.seen[p.index()] = Some(self.workers.sample[i]);
+                        self.seen[p.index()] = Some(sample);
                         self.reported_at[p.index()] = t;
                         reports[p.index()] = true;
                     }
@@ -240,6 +269,13 @@ impl Nest {
                         && trip.patch == self.target
                     {
                         self.unopposed_returns = (self.unopposed_returns + 1).min(CUTS_PER_MINUTE);
+                    }
+                    if let Some(p) = trip.patch {
+                        let route = &mut self.exploration[p.index()];
+                        if route.delivered == 0 {
+                            route.delivered = t;
+                        }
+                        route.wear = route.wear.saturating_add(10);
                     }
                     self.totals.delivered[trip.patch.map_or(0, |p| p.index() + 1)] += 1;
                     if self.queue < QUEUE {
@@ -383,6 +419,9 @@ impl Nest {
         events: &mut Vec<Event>,
     ) -> Option<Patch> {
         self.home.grow();
+        for route in &mut self.exploration {
+            route.wear = route.wear.saturating_sub(1);
+        }
         let reports = self.returns(t, plants, events);
         // Each leaf needs eight worker-seconds. Even one worker can
         // gradually process the queue after a shortage.
@@ -489,6 +528,9 @@ impl Nest {
                     arrive,
                     scout: true,
                 }) {
+                    if self.exploration[i].departed == 0 {
+                        self.exploration[i].departed = t;
+                    }
                     self.next_scout[i] =
                         arrive + 15 + u64::from(draw(self.seed, t + 100 * i as u64, 25));
                 }
@@ -523,6 +565,12 @@ impl Nest {
             scout: false,
         });
         assert!(started, "claim requires an available worker");
+        if let Some(p) = patch {
+            let route = &mut self.exploration[p.index()];
+            if route.recruited == 0 {
+                route.recruited = t;
+            }
+        }
     }
     pub fn harvest_home(&mut self, t: Seconds) {
         if self.can_leave() && self.needs_leaves() && self.home.leaves() > 0 {
@@ -564,6 +612,38 @@ impl Nest {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn regrowth_after_a_failed_search_needs_another_scout() {
+        let mut nest = Nest::new(Side::West, Side::West, Settings::default());
+        let mut plants = Patch::ALL.map(|_| Plant::new(100, 0, Side::West));
+        plants[0].stock = 0;
+        let mut events = Vec::new();
+        let route = Patch::Guava;
+        let mut visit =
+            |nest: &mut Nest, at: Seconds, plants: &mut [Plant; 3], stock_after: u32| {
+                assert!(nest.workers.dispatch(Trip {
+                    ant: 0,
+                    patch: Some(route),
+                    scout: true,
+                    depart: at,
+                    arrive: at + 23,
+                }));
+                nest.returns(at + 12, plants, &mut events);
+                plants[0].stock = stock_after * LEAF;
+                nest.returns(at + 23, plants, &mut events)[0]
+            };
+        assert!(!visit(&mut nest, 2, &mut plants, 10));
+        assert_eq!(nest.seen[0], None);
+        assert_eq!(nest.exploration[0].sighted, 0);
+        assert!(visit(&mut nest, 35, &mut plants, 0));
+        assert_eq!(nest.seen[0], Some(10));
+        assert_eq!(nest.exploration[0].reported, 58);
+        // On a known route an empty plant is useful news.
+        assert!(visit(&mut nest, 67, &mut plants, 15));
+        assert_eq!(nest.seen[0], Some(0));
+        assert_eq!(events, [Event::Discovered(Side::West, route)]);
+    }
 
     #[test]
     fn fresh_report_needs_enough_leaves_and_only_matters_on_a_working_route() {

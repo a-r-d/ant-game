@@ -136,6 +136,7 @@ body.bare #debug{display:none}
  body.trailOpen #readout{visibility:hidden}
 }
 @media(max-width:760px){
+ body:has(#range:not([hidden])) #score{display:none}
  #routes{max-height:calc(100dvh - var(--space) - 72px);z-index:2}
  .trailOpen footer,.trailOpen #score{display:none}
  .brand .label{display:none}
@@ -179,7 +180,7 @@ body.testing canvas{object-fit:contain;cursor:default}
 #beds [aria-pressed=true] small{color:#434b29}
 .trailOpen #beds{visibility:hidden}
 @media(max-width:940px){
- #beds{bottom:calc(var(--space) + 132px)}
+ #beds{bottom:calc(var(--space) + 144px)}
  #beds button{font-size:16px;padding:6px 12px}
 }
 @media(max-width:615px){
@@ -220,3 +221,36 @@ body.testing canvas{object-fit:contain;cursor:default}
  #beds button{font-size:13px;padding:5px 2px}
  header .brand h1{display:none}header .brand .sprig{display:block}
 }
+
+/* The trace follows the colony's first reports and the live worker packet. */
+#range{position:fixed;top:calc(var(--space) + 60px);right:var(--space);width:min(324px,100vw - 2 * var(--space));background:linear-gradient(120deg,#142b20f2,#0b1e18ee);backdrop-filter:blur(16px);border:1px solid #e6fcc132;border-radius:18px;box-shadow:0 8px 32px #06190944;overflow:hidden;font-size:12px}
+#range .flex{padding:0 13px;min-height:39px;gap:8px}
+#mapName{font:20px/1.2 Georgia,serif;letter-spacing:-.03em}
+#mapped{margin-left:auto;color:#dbedcb;font-size:11px}
+#foldMap{width:26px;height:30px;font:22px/1 system-ui;margin-right:-6px;color:#e8eedf}
+#chart{width:100%;height:auto;stroke:none;overflow:hidden}
+#chart text{font:600 11.5px system-ui;fill:#f0f9dc;stroke:#172c20;stroke-width:2.5;paint-order:stroke}
+.mapPlot{position:relative}
+.mapPlot button{position:absolute;top:35%;height:30%;width:24%;border-radius:12px}
+.mapPlot button:hover{background:#fff2}
+#rangeNest{left:1%;width:13%;height:53%;top:27%}
+#branch0{top:1%}#branch2{top:69%}
+#growth{font-size:11px;color:#e6e6d8;font-variant-numeric:tabular-nums}
+#watchTrail{font-size:12px;font-weight:550;color:var(--leaf);text-align:left}
+#watchTrail:disabled,.unseen button,#orders button:disabled{cursor:default}
+#watchTrail:enabled:hover,#growth:hover,#layers a:hover,#fresh:hover{text-decoration:underline}
+#layers{margin:12px 0}
+#layers a,#fresh{font-weight:600;text-decoration:none;color:var(--leaf)}
+#fresh{display:block;margin-top:16px}
+#mapToggle[aria-pressed=true]{color:white}
+#orders button:disabled{opacity:.4}
+.unseen svg{visibility:hidden}
+.unseen b{color:#bdc9b9}
+.trailOpen #range{display:none}
+@media(max-width:760px){
+ #range{top:calc(var(--space) + 46px);width:min(286px,100vw - 2 * var(--space))}
+ #range .flex{min-height:33px;padding:0 10px}
+ #range #mapName{font-size:17px}
+ #range #watchTrail{font-size:11px}
+}
+@media(max-height:500px){#range{width:235px;top:calc(var(--space) + 45px)}#range .flex{min-height:30px}#growth{display:none}}

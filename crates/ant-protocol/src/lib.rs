@@ -129,7 +129,7 @@ mod tests {
 /// Browser snapshots are explicitly laid out little-endian u32 words.
 /// A trip carries its timing, so the client interpolates without per-frame IPC.
 pub mod snapshot {
-    pub const VERSION: u32 = 3;
+    pub const VERSION: u32 = 4;
     pub const NEST: usize = 10;
     pub const REPORTS: usize = 3 + 2 * NEST;
     // Per nest: preference seconds left, winged, garden queue, route changes,
@@ -144,7 +144,14 @@ pub mod snapshot {
     // West and East ages of their four most recent cuts (4 x u8 seconds).
     pub const CANOPY: usize = RACE_WINNER + 1;
     pub const PLANT: usize = 3;
-    pub const HEADER: usize = CANOPY + PLANT * 3;
+    // Cumulative leaves actually processed by each colony, including home.
+    pub const PROCESSED: usize = CANOPY + PLANT * 3;
+    // West then East, in patch order. First scout departure, sighting,
+    // report home, recruit departure, delivery (seconds, zero if pending)
+    // and traffic wear (0..=255). Empty sectors have no stock report.
+    pub const EXPLORATION: usize = PROCESSED + 2;
+    pub const ROUTE: usize = 6;
+    pub const HEADER: usize = EXPLORATION + ROUTE * 6;
     pub const TRIP: usize = 6;
     pub const MAX_TRIPS: usize = 256;
     pub const CAPACITY: usize = HEADER + TRIP * MAX_TRIPS;

@@ -147,7 +147,7 @@ function forestAudio() {
     followed=null;
     if(!selected)return;
     // v3 snapshot, six words per shared trip. Scouts carry nothing.
-    for(let i=75;i<frame.length;i+=6){
+    for(let i=TRIPS;i<frame.length;i+=6){
       if(frame[i]!==side||frame[i+1]!==selected||frame[i+3])continue;
       const end=frame[i+5];
       followed={side,id:selected,cut:(frame[i+4]+end)/2,end,last:time};

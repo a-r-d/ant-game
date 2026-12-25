@@ -101,6 +101,8 @@ function webgl(canvas, meshes, poses, vertex, fragment) {
   texture(3,gl.LINEAR_MIPMAP_LINEAR);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,meshes.find(m=>m.name==='twig').relief);
   gl.generateMipmap(gl.TEXTURE_2D);
+  // The minim and carrier use separate VAOs with shared static buffers.
+  const geometry=new Map();
   const batches=meshes.map(mesh=>{
     const vao=gl.createVertexArray();
     gl.bindVertexArray(vao);
@@ -109,7 +111,10 @@ function webgl(canvas, meshes, poses, vertex, fragment) {
     else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([255,255,255,255]));
     gl.generateMipmap(gl.TEXTURE_2D);
     function buffer(target,data){
-      const b=gl.createBuffer();gl.bindBuffer(target,b);gl.bufferData(target,data,gl.STATIC_DRAW);return b;
+      const cached=geometry.get(data);
+      if(cached){gl.bindBuffer(target,cached);return}
+      const b=gl.createBuffer();gl.bindBuffer(target,b);gl.bufferData(target,data,gl.STATIC_DRAW);
+      geometry.set(data,b);
     }
     buffer(gl.ELEMENT_ARRAY_BUFFER,mesh.indices);
     buffer(gl.ARRAY_BUFFER,mesh.vertices);
@@ -135,7 +140,7 @@ function webgl(canvas, meshes, poses, vertex, fragment) {
       // from the shadow pass so beds and ants can cast onto the floor.
       if(!counts[i] || (isShadow&&(i===batches.length-1||batches[i].vault)))continue;
       const b=batches[i];
-      // Only the two adjacent outdoor worker batches use the shell variant.
+      // The two worker LODs and the minim share the shell variant.
       // Cargo, alates and contact shadows retain the full scene materials.
       const p=base===scene && b.body ? worker : base;
       if(p!==active){

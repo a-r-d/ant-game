@@ -71,7 +71,8 @@ function trailBook({race,order,visit,switchSide}){
   function showReport(frame){
     const n=3+side*10, b=23+side*21;
     const target=frame[n+7],other=frame[3+(1-side)*10+7],pref=frame[n+8];
-    const chosen=choices[side]||pref||target||1;
+    const known=i=>i>0 && frame[b+6+5*(i-1)]!==0xffffffff;
+    const chosen=[choices[side],pref,target,1,2,3].find(known)||1;
     choices[side]=chosen;
     set('nestName',name()+' colony');
     set('food',(frame[n+4]/300).toFixed(1));
@@ -81,8 +82,21 @@ function trailBook({race,order,visit,switchSide}){
     for(let i=1;i<=3;i++){
       const p=b+6+5*(i-1);
       const row=$('plant'+i),shared=i===target&&i===other;
-      row.classList.toggle('chosen',i===chosen);
-      row.querySelector('.pick').setAttribute('aria-pressed',String(i===chosen));
+      const surveying=frame[EXPLORATION+ROUTE*(side*3+i-1)]>0;
+      row.classList.toggle('unseen',!known(i));
+      row.querySelector('b').textContent=known(i)?sites[i]:'Uncharted';
+      row.querySelector('.pick').disabled=!known(i);
+      const look=row.querySelector('.visit');
+      look.disabled=!known(i);
+      look.title=known(i)?'Visit '+sites[i]:'Awaiting scout report';
+      look.setAttribute('aria-label',look.title);
+      row.classList.toggle('chosen',known(i)&&i===chosen);
+      row.querySelector('.pick').setAttribute('aria-pressed',String(known(i)&&i===chosen));
+      if(!known(i)){
+        set('who'+i,'');
+        set('summary'+i,surveying?'Scout searching':'No scout yet');
+        continue;
+      }
       $('who'+i).classList.toggle('shared',shared);
       set('who'+i,shared?'Both colonies':i===target?'Active':i===other?(side?'West':'East'):'');
       set('summary'+i,frame[p+4]+'s trip · '+frame[p+2]+' hauling · '+frame[p+3]+' delivered');
@@ -93,7 +107,8 @@ function trailBook({race,order,visit,switchSide}){
     if(chosen===target&&frame[b+4])description+=' Lost '+frame[b+4]+' cuts to the rival.';
     else if(chosen===pref&&pref!==target)description+=' Next dispatch depends on available leaves.';
     else if(chosen===other)description+=' Both nests can compete for the same leaves.';
-    set('report',sites[chosen]+' · '+description);
+    set('report',known(chosen)?sites[chosen]+' · '+description:'Orders unlock when a scout reports food.');
+    $('minute').disabled=$('hold').disabled=!known(chosen);
     $('actions').hidden=$('prefer').disabled;
     $('rival').hidden=!$('actions').hidden;
     $('release').hidden=!pref;
@@ -105,6 +120,11 @@ function trailBook({race,order,visit,switchSide}){
     const n=3+side*10,b=23+side*21,pref=frame[n+8];
     $('prefer').disabled=!!(scenario&&side);
     $('prefer').value=String(pref);
+    for(let i=1;i<=3;i++){
+      const option=$('prefer').options[i];
+      option.disabled=frame[b+6+(i-1)*5]===0xffffffff;
+      option.textContent=option.disabled?'Uncharted':sites[i];
+    }
     $('directive').hidden=!pref;
     set('directive',pref?'Favoring '+sites[pref]+' · '+(frame[b]?frame[b]+'s':'Hold'):'');
     if(!drawer.hidden)showReport(frame);

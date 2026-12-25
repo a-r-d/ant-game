@@ -4,7 +4,7 @@
 
 ![Live crossing in Firefox](../assets/scene/browser.jpg)
 
-This is the first live view of the two-colony simulation. The shot follows one colony's shared foraging trails at a time. Both nests keep eating, aging, competing for fragments and raising brood while the camera is away. Private shrub trips, indoor workers and soldiers stay outside this shot. Counts reflect real workers. The empty patches in a procession are part of the experiment.
+The default view opens on two colonies already at work. The shot follows one colony's shared foraging trails at a time. Both nests keep eating, aging, competing for fragments and raising brood while the camera is away. Private shrub trips, indoor workers and soldiers stay outside this shot. Counts reflect real workers. The empty patches in a procession are part of the experiment.
 
 [Look through a fan maidenhair](https://a-r-d.github.io/ant-game/?view=fern) on the mossy rock below the twig. At this distance you can see the veins fork toward each scalloped edge. The coiled frond sits just below the procession. Press **H** to hide the controls or **Home** to return to the crossing.
 
@@ -21,6 +21,10 @@ python3 -B web/build.py
 
 The single HTML file embeds both Wasm modules, a dedicated worker, meshes, animations, shaders and textures. It can be opened from disk or served from a static host. No development server, Blender install, npm install, external font or CDN is required. Use a browser with WebGPU or WebGL 2 enabled. The scene first requests WebGPU and switches to WebGL 2 if initialization fails. For a repeatable WebGL run, append `?gpu=gl` to the local file URL. A restrictive file viewer may prevent scripts or blob workers from starting. Open the file directly in the browser in that case.
 
+**Start with a blank map.** Use **Trails → New colony** or [start at 00:00](https://a-r-d.github.io/ant-game/?seed=2027&start=0). Follow the amber dots with **B**. Select the caption to track a scout or carrier, a plant to visit the cutting site or the processed count to open the nest. A report unlocks orders for that colony. The numbered camera shortcuts let an observer look ahead without telling the colony what is there. [See the first six minutes](living-world.md).
+
+**Catch a hitchhiker.** [Start at 17:48](https://a-r-d.github.io/ant-game/?view=rider). Look on the side of worker 32’s leaf. The smaller worker crosses the rim, steps onto the bark and heads for cover. Follow the carrier to the entrance or press **A** to release her. During play **J** waits for a suitable load. Only a subset of returning trips include a rider, for part of the crossing. The rider is a visual detail and changes neither the census nor the delivery. A [field study of hitchhiking in *Atta cephalotes*](https://digitalcommons.usf.edu/tropical_ecology/348/) informed this scene. The game leaves the reason for the ride open.
+
 **Watch a cut.** [Start beside worker 54](https://a-r-d.github.io/ant-game/?view=harvest) at 17:46. Her mandibles close on Vine at 17:48. The piece starts flat in its original position, then tips upright. For a view of the opposite margin, [follow worker 52](https://a-r-d.github.io/ant-game/?view=harvest&start=1062). Press **Space** during the lift, zoom in and orbit with the right mouse button to inspect the folded edge and the facets on her eyes. Press **K** again to find another approaching cutter. The camera waits if there are no outbound foragers. Use **1**, **2** or **3** for a wider view of a plant.
 
 [![A fresh cut at Vine](../assets/scene/harvest.jpg)](https://a-r-d.github.io/ant-game/?view=harvest)
@@ -30,6 +34,8 @@ The single HTML file embeds both Wasm modules, a dedicated worker, meshes, anima
 | Action | Control |
 | --- | --- |
 | Follow a particular worker | Click her body or leaf |
+| Find a hitchhiker | J or **Find a hitchhiker** in the field guide |
+| Toggle the map or return to it from tracking | B or **Trails → Colony map** |
 | Watch a live pickup | K or **Watch the next cut** in the field guide |
 | Find a carrier and move in close | A or the follow button |
 | Go straight to the queen chamber | Q or **Queen** next to **Nursery** |
@@ -56,7 +62,7 @@ On the surface, the bottom counter shows all loaded workers on that colony's sha
 | Camera | What changes |
 | --- | --- |
 | [Cuttings](https://a-r-d.github.io/ant-game/?view=cuttings) | The counter tracks all deliveries. The pile grows with the queue awaiting processing. A layer of trimmings remains after the first delivery. |
-| [Fungus garden](https://a-r-d.github.io/ant-game/?view=garden) | Two workers break down a cutting at the foot of the comb. The comb expands with food reserves and persists through shortages. |
+| [Fungus garden](https://a-r-d.github.io/ant-game/?view=garden) | Two workers break down a cutting at the foot of the comb. The first 200 processed leaves expand the central chamber and comb. Food reserves influence comb size even after the chamber matures. |
 | [Nursery](https://a-r-d.github.io/ant-game/?view=nursery) | The brood count controls the size of the cluster. An empty nursery has no eggs or larvae. |
 | [Queen chamber](https://a-r-d.github.io/ant-game/?view=queen) | With brood and a worker available indoors, a nurse carries an egg to the tunnel on the left. |
 | [Waste chamber](https://a-r-d.github.io/ant-game/?view=waste) | Watch for a worker arriving through the left tunnel. A second worker takes the same scrap and pushes it into the heap. |
@@ -118,7 +124,7 @@ In the second race, keep favoring Vine instead. East wins at 17:06. The short de
 
 ## Reproduce the world
 
-The opening uses seed 2027 after 1,066 simulated seconds, with scout detours enabled. Set the URL query to `?seed=42&start=0` to watch the first scouts emerge on another map. Start is clamped to the first hour. Use `?case=fork` to reconstruct the guided example. Only the history up to the opening frame is precomputed. Every decision afterwards is live.
+The opening uses seed 2027 after 1,066 simulated seconds, with scout detours enabled. Set the URL query to `?seed=42&start=0` to watch a different opening on the same terrain. Start is clamped to the first hour. Use `?case=fork` to reconstruct the guided example. Only the history up to the opening frame is precomputed. Every decision afterwards is live.
 
 ```sh
 cargo run --locked --release -p simulator -- --scout-detours --seed 2027 --minutes 30 --trips --out runs/live-check
@@ -129,12 +135,12 @@ The original native policy remains the default without `--scout-detours`. In the
 
 ## From a trip to a draw
 
-1. The [worker](../crates/ant-worker/src/lib.rs) owns an `ant-sim` world and advances whole simulated seconds. The [version 3 snapshot](architecture.md#moving-data-to-the-screen) includes both nest summaries, scout reports, the first race result, three plants and up to 256 shared trips. A claim reserves food at dispatch. The visible plant keeps that food until pickup.
+1. The [worker](../crates/ant-worker/src/lib.rs) owns an `ant-sim` world and advances whole simulated seconds. The [version 4 snapshot](architecture.md#moving-data-to-the-screen) includes both nest summaries, scout reports, the first race result, three plants, both processing totals, six route histories and up to 256 shared trips. A claim reserves food at dispatch. The visible plant keeps that food until pickup.
 2. The [Rust client](../crates/ant-client/src/scene.rs) derives gait, direction and pose from the trip clock. [Passing workers](../crates/ant-client/src/locomotion.rs) make room for each other on the twig. Each worker samples the bark under all six feet, crouching over hollows and rising over ridges. On a slope a carrier steadies her thorax and tips the leaf uphill around the bite. Deep creases and crowded legs can still clip. Picking keeps the same worker ID across mesh detail changes.
 3. The [asset baker](../tools/blender/bake/README.md) stores the four removable pieces and their original transforms. [Foragers](../crates/ant-client/src/harvest.rs) approach one of the two margins, brace and snip. At the trip midpoint a matching fragment takes the place of the missing section. The head pitches to reach the edge while the feet stay planted. The cutting jaws reach past the margin before closing. A strip of leaf folds between their overlapping edges during the 430 ms lift. Veins and droplets stay with the fragment as the worker turns. Scouts check the tip and return empty.
 4. The [WebGPU](../web/src/webgpu.js) and [WebGL 2](../web/src/webgl.js) adapters submit the same Rust batches. Each renders sunlight and shadows, the instanced scene and a depth-of-field pass. At close range the light picks out irregular grooves on the face, small pits on the plates and individual lenses on the eyes. These details stay fixed to the cuticle as it moves and fade with distance. The [detailed worker](../assets/scene/mandibles.jpg) has 550 tapered hairs on the body and limbs. The crowd mesh omits them. JavaScript also supplies the DOM controls, clock, worker messages and resource uploads. The target architecture still calls for the Rust wgpu crate. The current build uses direct browser GPU calls, which kept it buildable with the locally available offline toolchain.
 
-Each low blade represents a whole patch. A fresh cut stays open for at least two simulated seconds. In a depleted patch the notch can persist until a new reservation approaches. The four positions are reused, so the accelerated refill represents access to fresh foliage. Individual leaves higher on the plant retract toward their own stems with falling stock. Both colonies affect this silhouette. A colony's scout report only changes when a scout returns.
+Each low blade represents a whole patch. A fresh cut stays open for at least two simulated seconds. In a depleted patch the notch can persist until a new reservation approaches. The four positions are reused, so the accelerated refill represents access to fresh foliage. Individual leaves higher on the plant retract toward their own stems with falling stock. Both colonies affect this silhouette. New plants need a returning scout. A working colony also learns immediately when its current plant runs out.
 
 The two views reuse the same stretch of forest. Guava is closer for West, Vine for East, so the crossing speed differs. The [launch animation](../crates/ant-client/src/flight.rs) starts when the flight counter increases. The economic event is simulated. The 12-second flight paths, loose leaf litter, pollen and moving tree crowns are visual details. A launch does not found a new colony yet.
 
@@ -143,8 +149,9 @@ The two views reuse the same stretch of forest. Guava is closer for West, Vine f
 - Run `cargo test --locked --workspace` for the clock, model, adapter, picking data and playback rules.
 - Run `python3 -B -m unittest discover -s tools/blender/bake` for the geometry and pose checks.
 - After building, run `node web/check.mjs` with a recent Node.js. This checks the **packaged** Wasm against a fresh native reference for 30 minutes, including every shared departure, route, identity and scheduled return. It also checks all 43,224 cut ages across 1,801 snapshots, compares plant fullness with native stock at each minute, and tests all four insert transforms at pickup. It reconstructs the jaw positions through the lift, compares the last lifting pose with the first walking pose and limits abrupt changes of heading during the turn.
+- The [discovery checks](../web/check-frontier.mjs) compare single-second and batched playback, trail wear and chamber growth. A full day with no orders compares 2,882 native and Wasm colony snapshots. The [hitchhiker checks](../web/check-rider.mjs) measure the distance from each planted claw to the animated blade and check the step onto bark and the subsequent delivery replay.
 - The same command runs the [footing check](../web/check-footing.mjs). It reconstructs the detailed rig on the CPU, compares claw and ankle heights with the original bark triangles and measures horizontal slip over 1/60 second while the same feet remain planted. It reports loaded and empty workers separately. The close-pair count measures crowding and cannot detect individual leg intersections.
-- For an optional WebGPU smoke test with Deno and FFmpeg, see [check-gpu.mjs](../web/check-gpu.mjs). It uses offscreen targets and replaces the browser's image upload with decoded RGBA. It exercises shader compilation, the two Wasm modules, a resize, a Vine pickup, two crowd views and a winning flight with translucent wings. It can also save 1280 × 800 frames of the carrier close-up, the lift at Vine, the nest, the fern and four stages of the tour. Validate browser presentation separately.
+- For an optional WebGPU smoke test with Deno and FFmpeg, see [check-gpu.mjs](../web/check-gpu.mjs). It uses offscreen targets and replaces the browser's image upload with decoded RGBA. It exercises shader compilation, the two Wasm modules, a resize, a Vine pickup, two crowd views and a winning flight with translucent wings. It can also save 1280 × 800 frames of the carrier close-up, the lift at Vine, the rider and dismount, young and mature nests, the fern and six stages of the tour. Validate browser presentation separately.
 - To measure a change to the WebGL renderer, [compare two builds](benchmark.md#compare-two-builds-at-the-same-camera-position) from the same camera in Firefox.
 - For shader, browser glue and CSS edits, run `python3 -B web/build.py --pack-only` after one full build. For Rust iteration, rebuild the changed release Wasm module with Cargo and then repack. Set `ANT_TOOLCHAIN` to explicitly choose a toolchain for the full build. The script reports if it uses an already installed stable Wasm target when the pinned one is missing.
 

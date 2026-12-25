@@ -21,7 +21,11 @@ mod passage;
 mod refuse;
 #[path = "retinue.rs"]
 mod retinue;
-pub const MESHES: usize = 25;
+#[path = "rider.rs"]
+mod rider;
+#[path = "rider_view.rs"]
+mod rider_view;
+pub const MESHES: usize = 26;
 const TWIG: usize = 0;
 const BANKS: usize = 1;
 const LEAF: usize = 2;
@@ -43,7 +47,15 @@ const HUSK: usize = 20;
 const RATION: usize = 21;
 const FLAKE: usize = 22;
 const TIP: usize = 23;
-const SPRITES: usize = 24;
+const RIDER: usize = 24;
+const SPRITES: usize = 25;
+
+#[derive(Clone, Copy)]
+enum RideView {
+    Off,
+    Searching,
+    Following(Camera),
+}
 
 // Each room has its own coordinates. The three beds in Main (1..=3)
 // only move the lens. Other values name the opening camera in that room.
@@ -91,10 +103,34 @@ fn fragment(mut worker: Matrix, w: &Walker, now: f32, live: bool) -> Matrix {
     worker
 }
 
+// The broad third insert leaves room for a minim's stance. Choose a
+// subset by trip identity, independent of camera, tick rate and colony RNG.
+fn ride_time(w: &Walker) -> Option<f32> {
+    if !w.loaded
+        || w.scout
+        || w.pos.2.abs() > 9.
+        || ant_protocol::cut_section(u64::from(w.depart)) != 2
+        || noise(w.depart.wrapping_add(w.id.wrapping_mul(35))) >= 0.32
+    {
+        return None;
+    }
+    Some((9. - w.pos.2) * 0.5)
+}
+
+fn body_pose(w: &Walker) -> Matrix {
+    let scale = V(w.size, w.size, w.size);
+    model(w.pos, w.forward, w.up, scale, w.phase, w.tone)
+}
+
 pub struct Scene {
     pub lanes: [f32; LANES],
     pub cuts: [Matrix; 4],
     pub grips: [Matrix; 2],
+    // Cargo 3's original indexed surface and all 24 loaded jaw sockets.
+    pub loaded_grips: [Matrix; 24],
+    pub blade_vertices: [[f32; 3]; 154],
+    pub blade_indices: [u32; 798],
+    ride: RideView,
     pub input: [u32; CAPACITY],
     len: usize,
     pub view: Matrix,
@@ -124,6 +160,10 @@ impl Default for Scene {
             lanes: [0.; LANES],
             cuts: [[[0.; 4]; 4]; 4],
             grips: [[[0.; 4]; 4]; 2],
+            loaded_grips: [[[0.; 4]; 4]; 24],
+            blade_vertices: [[0.; 3]; 154],
+            blade_indices: [0; 798],
+            ride: RideView::Off,
             input: [0; CAPACITY],
             len: 0,
             view: Camera::default().frame(0.),
@@ -479,6 +519,25 @@ impl Scene {
         if let Some(tour) = &mut self.tour {
             self.selected = frame_tour(tour, &self.walkers, &mut self.camera);
         } else {
+            if matches!(self.ride, RideView::Searching)
+                && let Some(w) = self
+                    .walkers
+                    .iter()
+                    .filter_map(|w| ride_time(w).map(|t| (w, t)))
+                    .filter(|(_, t)| (1.45..5.5).contains(t))
+                    .min_by(|(_, a), (_, b)| (a - 2.5).abs().total_cmp(&(b - 2.5).abs()))
+                    .map(|(w, _)| w)
+            {
+                self.selected = w.id;
+                self.auto = true;
+                self.camera = Camera {
+                    center: w.pos + Y * 0.48,
+                    aspect: self.camera.aspect,
+                    distance: 4.9,
+                    ..Camera::default()
+                };
+                self.ride = RideView::Following(self.camera);
+            }
             if self.seek_cut
                 && let Some(w) = self
                     .walkers
@@ -504,6 +563,17 @@ impl Scene {
         self.draw(now, 1.);
     }
 
+    fn minim(&self, load: Matrix, t: f32) -> Matrix {
+        rider::pose(
+            load,
+            &self.loaded_grips,
+            &self.blade_vertices,
+            &self.blade_indices,
+            &self.lanes,
+            t,
+        )
+    }
+
     fn draw(&mut self, now: f32, body: f32) {
         self.status = [
             self.selected,
@@ -520,15 +590,42 @@ impl Scene {
         } else {
             self.approach = None;
         }
-        self.view = self.camera.frame(now);
+        // Let the entrance camera run underneath the close-up. Compose
+        // before culling and reuse this rider for the actual draw.
+        let live = body == 1.;
+        let mut lens = self.camera;
+        let mut subject = None;
+        if live && matches!(self.ride, RideView::Following(_)) {
+            if let Some(w) = self.walkers.iter().find(|w| w.id == self.selected)
+                && let Some(t) = ride_time(w)
+            {
+                let m = locomotion::plant_feet(body_pose(w), w, &self.lanes);
+                let minim = self.minim(fragment(m, w, now, true), t);
+                rider_view::frame(&mut lens, w, &minim, t);
+                self.ride = RideView::Following(lens);
+                subject = Some(minim);
+                self.status[6] |= 8;
+            } else {
+                self.ride = RideView::Off;
+            }
+        } else if live && matches!(self.ride, RideView::Searching) {
+            self.status[6] |= 4;
+        }
+        self.view = lens.frame(now);
         for b in &mut self.batches[WORKER..] {
             b.clear();
         }
         if self.batches[TWIG].is_empty() {
             self.decoration();
         }
-        let live = body == 1.;
         if live {
+            let start = EXPLORATION + self.side as usize * 3 * ROUTE;
+            let wear = [0, 1, 2].map(|i| self.input[start + i * ROUTE + 5].min(255));
+            // An exact 24-bit integer plus one fits in an f32. The shader
+            // recognizes the negative flag and restores the bank tint.
+            let packed = wear[0] + (wear[1] << 8) + (wear[2] << 16);
+            self.batches[BANKS][0][0][3] = -((packed + 1) as f32);
+            self.batches[TWIG][0][1][3] = wear.into_iter().max().unwrap_or_default() as f32 / 255.;
             harvest::decorate(
                 &mut self.batches,
                 &self.input,
@@ -537,6 +634,7 @@ impl Scene {
                 &self.walkers,
             );
         } else {
+            self.batches[TWIG][0][1][3] = 0.;
             self.batches[BANKS][0]
                 .iter_mut()
                 .for_each(|column| column[3] = 1.);
@@ -557,8 +655,7 @@ impl Scene {
             if depth < -2. * body || side > 2.2 * body + depth * self.camera.aspect / 2.65 {
                 continue;
             }
-            let scale = V(w.size, w.size, w.size);
-            let m = model(w.pos, w.forward, w.up, scale, w.phase, w.tone);
+            let m = body_pose(w);
             let low = depth > 14. * body && w.id != self.selected;
             let section = if live {
                 ant_protocol::cut_section(u64::from(w.depart))
@@ -579,6 +676,12 @@ impl Scene {
             self.batches[if low { LOW } else { WORKER }].push(worker);
             if w.loaded {
                 let load = fragment(worker, w, now, live);
+                if live && let Some(t) = ride_time(w) {
+                    let rider = subject
+                        .filter(|_| w.id == self.selected)
+                        .unwrap_or_else(|| self.minim(load, t));
+                    self.batches[RIDER].push(rider);
+                }
                 self.batches[CARGO + section].push(if live {
                     harvest::lift(w, cut, load, &self.grips[1], worker[2][3])
                 } else {
@@ -645,6 +748,10 @@ impl Scene {
         }
         self.auto = false;
         self.seek_cut = false;
+        if let RideView::Following(lens) = self.ride {
+            self.camera = lens;
+        }
+        self.ride = RideView::Off;
         self.manual_lens = matches!(action, 1 | 2);
         self.approach = None;
         if self.tour.take().is_some() || self.surface.is_some() {
@@ -793,6 +900,10 @@ impl Scene {
             12 => {
                 self.selected = 0;
                 self.seek_cut = true;
+            }
+            15 => {
+                self.selected = 0;
+                self.ride = RideView::Searching;
             }
             _ => {}
         }

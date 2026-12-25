@@ -114,10 +114,10 @@ fn pitchHead(v: Vertex, p: vec3f, point: f32) -> vec3f {
 
 // See locomotion::plant_feet. Six femur/tibia/tarsus chains from joint
 // 9. Fade the terrain offset from the foot to the knee in both passes.
-fn footLift(v: Vertex) -> f32 {
-    if (v.joint < 10.0 || v.joint >= 27.0 || v.up.w < 1.0) { return 0.0; }
+fn footLift(v: Vertex) -> vec3f {
+    if (v.joint < 10.0 || v.joint >= 27.0 || v.up.w < 1.0) { return vec3f(0.0); }
     let j = u32(v.joint) - 9u;
-    if (j % 3u == 0u) { return 0.0; }
+    if (j % 3u == 0u) { return vec3f(0.0); }
     let leg = j / 3u;
     let packedHeights = u32(select(v.up.w, v.forward.w, leg % 2u == 1u));
     let q = (packedHeights >> (8u * (leg / 2u))) & 255u;
@@ -125,7 +125,10 @@ fn footLift(v: Vertex) -> f32 {
     // to -1 at the tips, which still get the full height correction.
     let dy = (f32(q) - 128.0) / 1024.0;
     let drop = dy - min(dy, 0.0) * 0.4 * min(1.0, 1.0 + v.uv.y);
-    return drop * (1.0 - smoothstep(0.021, 0.245, v.position.y));
+    let lift = drop * (1.0 - smoothstep(0.021, 0.245, v.position.y));
+    // The minim's feet reach along local up, including on the vertical blade.
+    if (v.right.w == 0.73) { return lift * normalize(v.up.xyz); }
+    return vec3f(0.0, lift, 0.0);
 }
 
 fn sunPlane(p: vec3f) -> vec2f {
@@ -204,6 +207,37 @@ fn queenPose(v: Vertex, p: vec3f, point: f32) -> vec3f {
     return vec3f(moved.x, hinge + d * cos(pitch) + vec2f(-d.y, d.x) * sin(pitch));
 }
 
+// Match excavation in scene.vert. Both shadow and color passes use
+// the same deformed comb. The earthen vault only receives shadows.
+struct GardenForm {
+    position: vec3f,
+    normal: vec3f,
+}
+
+fn excavation(v: Vertex) -> GardenForm {
+    let p = v.position;
+    let n = v.normal;
+    let left = v.up.w;
+    if (v.joint == -102.0) {
+        let d = max(vec3f(abs(p.x) - 0.18, p.y - 0.08, -p.z), vec3f(0.0));
+        let k = d / (d + 0.08);
+        let shrink = left * vec3f(0.57, 0.58, 0.52);
+        let pos = p - vec3f(sign(p.x), 1.0, -1.0) * shrink * d * k;
+        return GardenForm(pos, n / (1.0 - shrink * k * (2.0 - k)));
+    }
+    let x = p.x - 0.16;
+    let t = clamp((abs(x) - 0.49) / 2.0, 0.0, 1.0);
+    let w = 1.0 - t * t * (3.0 - 2.0 * t);
+    let arch = w * (0.84 + 0.12 * x * x);
+    let slope = w * 0.24 * x - 3.0 * sign(x) * t * (1.0 - t) * (0.84 + 0.12 * x * x);
+    let extent = vec2f(clamp(p.y - 0.45, 0.0, 4.0), min(0.0, p.z + 1.752));
+    let rate = left * vec2f(0.56, 0.58);
+    let shrink = rate * arch;
+    let yz = n.yz / (1.0 - shrink * vec2f(step(0.45, p.y) * (1.0 - step(4.45, p.y)), step(1.752, -p.z)));
+    let nx = n.x + slope * dot(yz, rate * extent);
+    return GardenForm(vec3f(p.x, p.yz - shrink * extent), vec3f(nx, yz));
+}
+
 @vertex
 fn sunVertex(v: Vertex) -> @builtin(position) vec4f {
     var p = pinched(v);
@@ -213,6 +247,8 @@ fn sunVertex(v: Vertex) -> @builtin(position) vec4f {
             p = snip(v, p, 1.0);
         }
         p = pitchHead(v, (animated(v) * vec4f(p, 1.0)).xyz, 1.0);
+    } else if (v.joint == -102.0 && v.up.w > 0.0) {
+        p = excavation(v).position;
     } else if (v.joint <= -120.0) {
         p = queenPose(v, p, 1.0);
     } else if (v.joint <= -13.0 && v.joint > -100.0) {
@@ -230,7 +266,7 @@ fn sunVertex(v: Vertex) -> @builtin(position) vec4f {
         p += vec3f(slope.x, 0.0, slope.y) * (p.y - 0.8);
     }
     p = basis(v) * p + v.origin.xyz;
-    p.y += footLift(v);
+    p += footLift(v);
     return vec4f(shadowPlane(p) / 20.0, 0.5 - p.y / 32.0, 1.0);
 }
 
@@ -253,6 +289,10 @@ fn sceneVertex(v: Vertex) -> Surface {
         }
         p = pitchHead(v, (skin * vec4f(p, 1.0)).xyz, 1.0);
         n = pitchHead(v, (skin * vec4f(n, 0.0)).xyz, 0.0);
+    } else if ((v.joint == -101.0 || v.joint == -102.0) && v.up.w > 0.0) {
+        let form = excavation(v);
+        p = form.position;
+        n = form.normal;
     } else if (v.joint <= -120.0) {
         p = queenPose(v, p, 1.0);
         n = queenPose(v, n, 0.0);
@@ -278,7 +318,7 @@ fn sceneVertex(v: Vertex) -> Surface {
     }
     var out: Surface;
     out.world = basis(v) * p + v.origin.xyz;
-    out.world.y += footLift(v);
+    out.world += footLift(v);
     if ((v.joint <= -8.0 && v.joint > -13.0) || (v.joint == 27.0 && v.origin.w < 0.0)) {
         let x = v.right.xyz;
         let y = v.up.xyz;
@@ -298,6 +338,17 @@ fn sceneVertex(v: Vertex) -> Surface {
     } else if (v.joint <= -8.0 && v.joint > -13.0) {
         out.material = -1;
         out.tint = vec3f(1.0);
+    }
+    // Bare bark carries signed offsets from both lanes in place of color.
+    if (out.material == -5) { out.tint = vec3f(v.color.xy, v.up.w); }
+    if ((out.material == -2 || out.material == -3) && v.right.w < 0.0) {
+        out.tint = v.color;
+        // Only the continuous soil mesh uses V=4. Split the triplet of
+        // strengths into two exactly representable values before interpolation.
+        if (v.joint == -2.0 && v.uv.y == 4.0 && v.right.w < -1.0) {
+            let routes = u32(-v.right.w - 1.0);
+            out.uv = vec2f(f32(routes & 65535u), 64.0 + f32(routes >> 16u));
+        }
     }
     out.rest = v.position;
     if (v.joint <= -120.0) {
@@ -424,6 +475,7 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
     let t = camera[2].w;
     var c = s.tint;
     let bark = s.material == -5;
+    if (bark) { c = vec3f(1.0); }
     let leaf = s.material == 27 || s.material == -1;
     if (bark || leaf) {
         let texel = textureSampleGrad(diffuse, linearSampler, s.uv, du, dv).rgb;
@@ -473,10 +525,26 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
             c += vec3f(0.47, 0.24, 0.068) * (rib * 0.83 + branch * 0.7 + lace * 0.23);
             grit *= 0.49;
         }
+        var wear = 0.0;
+        if (s.uv.y > 63.5) {
+            // The three channels follow the real bends and the individual
+            // approaches to each cut. Break the shoulders up with loose grit.
+            let pair = u32(round(s.uv.x));
+            let intensity = vec3f(f32(pair & 255u), f32(pair >> 8u), round(s.uv.y) - 64.0) / 255.0;
+            let scale = vec2f(1.0) / vec2f(28.0, 56.0);
+            let st = (s.world.xz + vec2f(8.0, 18.0) + 0.15 * coarse + 0.05 * rough) * scale;
+            let track = textureSampleGrad(diffuse, linearSampler, st, dx.xz * scale, dy.xz * scale).rgb * intensity;
+            let strength = max(max(track.x, track.y), track.z);
+            wear = strength * clamp(1.11 + 0.61 * grit.x, 0.4, 1.6);
+            wear = min(wear, 1.0);
+            c = mix(c, c * vec3f(1.2, 0.97, 0.74) + vec3f(0.071, 0.039, 0.012), wear);
+            grit *= 1.0 - 0.34 * wear;
+        }
         let bumpy = dot(grit, vec2f(0.58, 0.59));
         c *= clamp(0.90 + bumpy, 0.38, 1.47);
         n = normalize(n + vec3f(grit.x, 0.0, grit.y) * 0.58);
         wet = smoothstep(0.04, 0.55, bumpy) * smoothstep(0.014, 0.12, c.r + c.g);
+        wet = mix(wet, 0.62, wear);
     } else if (bark) {
         // The normal image is baked with a Blender +V normal. glTF's
         // image coordinates point the other way along the branch.
@@ -511,6 +579,12 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
         slope.x += 0.21 * split.x;
         c *= clamp(0.57 + 0.37 * exposed + 1.6 * pores + dot(fine, vec2f(0.49, 0.46)), 0.35, 1.57);
         slope = slope * 1.5 + fibre * 1.12 + fine * 0.52;
+        // The exposed ridges are burnished before the deepest grooves.
+        let gap = min(abs(s.tint.x), abs(s.tint.y)) + 0.13 * fibre.x + 0.08 * split.x;
+        let polish = s.tint.z * smoothstep(0.36, 0.84, s.normal.y) * (1.0 - smoothstep(0.13, 0.75, gap));
+        c *= vec3f(1.0) + polish * vec3f(0.76, 0.71, 0.46) * (1.0 - 0.58 * groove);
+        slope *= 1.0 - 0.45 * polish;
+        wet = mix(wet, 0.43, polish);
         n = normalize(n + tangent * slope.x + bitangent * slope.y);
     }
     let inside = camera[1].w < 0.0;

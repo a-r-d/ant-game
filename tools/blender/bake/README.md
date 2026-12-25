@@ -17,7 +17,7 @@ Output goes to `web/dist/art/`. Regenerate it after changing the [worker](../../
 | ---: | --- |
 | 0 | Position, XYZ in worker body lengths, Y up, Z forward |
 | 12 | Unit normal, XYZ |
-| 24 | Linear RGB tint, or position on a leaf for a cut or its cargo |
+| 24 | Linear RGB tint, position on a leaf for a cut or its cargo, or signed lane offsets on bark |
 | 36 | Texture UV in glTF orientation, or worker surface data |
 | 44 | Joint or material marker |
 
@@ -38,7 +38,7 @@ The crowd worker uses vertices from the full mesh, with the same joints, normals
 
 ## From blade to jaws
 
-The full blade uses -8 for the permanent portion and -9 through -12 for the inserts. Each insert vertex stores its nearest seam point along the same transverse row in the RGB channel. Four weights in the blade instance matrix collapse the inserts onto their seams or unfold them again. The [Rust client](../../../crates/ant-client/src/harvest.rs) computes these weights from cut ages, plant fullness and approaching loads in the version 3 snapshot.
+The full blade uses -8 for the permanent portion and -9 through -12 for the inserts. Each insert vertex stores its nearest seam point along the same transverse row in the RGB channel. Four weights in the blade instance matrix collapse the inserts onto their seams or unfold them again. The [Rust client](../../../crates/ant-client/src/harvest.rs) computes these weights from cut ages, plant fullness and approaching loads in the version 4 snapshot.
 
 `cuts.bin` stores four column-major 4 × 4 transforms from cargo space to blade space. Bake the full leaf before the cargo meshes. Each cargo vertex needs the corresponding insert's original position in its RGB channel to keep dew in place through the cut. The tests check every position and all four seams.
 
@@ -47,6 +47,10 @@ During pickup a negative cargo phase tells both vertex passes to use the client'
 ## Forest floor
 
 [The terrain generator](banks.py) creates both banks, the creek and the forest floor in one mesh. For |X| ≤ 2 the path rises from Y = -0.15 at |Z| = 11.5 to Y = 0 at |Z| = 13. The near path descends into the entrance at (0, -0.51, -15.4). Water lies at Y = -2.95. Coordinate changes to the trail and waterline rocks with the client and the ripple origins in both shaders.
+
+[Trail wear](trails.py) uses two signed distances on the bark vertices so that a triangle can straddle a lane. On the banks, only continuous soil has V = 4. Here the shader samples `banks.png` as linear data at 12 pixels per body length, with X from -8 to 20 and Z from -18 to 38. The red, green and blue channels follow Guava, Cecropia and Vine respectively. Each includes both cut edges and a fainter approach for scouts. The Rust client supplies the current wear on each route.
+
+The offline bake reads [sampled approaches](../../../assets/crossing/approaches.route.json). After changing the walking paths, build the game and run `node tools/blender/bake/sample-trails.mjs > assets/crossing/approaches.route.json` from the repository root. Rebuild to include the new masks.
 
 [The food plants](harvest.py) store a crown leaf's attachment point as UV = (X, Z) and marker = -13 − Y. Its veins retract with the blade toward that point as the canopy thins. Flexible stems use marker -2 with the root (X, -Z) in their UVs. Sun and color passes use the same breeze.
 

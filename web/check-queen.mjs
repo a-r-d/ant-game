@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 // Exercise the public link's startup order. The first control arrives before
 // the client learns the viewport aspect from its first rendered frame.
 export function checkQueen(load, loadRig, sim, advance) {
-  const queen=15, alcove=16, egg=17, sprites=24;
+  const queen=15, alcove=16, egg=17, sprites=25;
   const scene=load('client');
   loadRig(scene);
   function render(aspect,fraction=0,dt=0){
@@ -53,7 +53,7 @@ export function checkQueen(load, loadRig, sim, advance) {
     scene.control(14,0,0);
     const surface=render(aspect);
     assert(surface.camera[7]>0 && surface.counts[0]===1);
-    assert(surface.counts.slice(queen,sprites).every(x=>x===0));
+    assert(surface.counts.slice(queen,24).every(x=>x===0));
     scene.control(7,0,0);
   }
 

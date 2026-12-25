@@ -2,6 +2,7 @@
 <p align="center">Two colonies, a fallen twig, and a creek in the Belizean rainforest.</p>
 <p align="center">
   <strong><a href="https://a-r-d.github.io/ant-game/">Play in your browser</a></strong>
+  &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?seed=2027&amp;start=0">Start a colony</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=harvest">Watch a cut</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=nest">Go underground</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?tour">Watch the forest</a>
@@ -19,6 +20,14 @@ Leafcutters is an open-source strategy game you can leave running like a screens
 
 On the crossing, zoom in until you can see the claws. Watch the downhill feet reach into a furrow while the worker tips her leaf back uphill. Press **Space** to freeze a step. For a view from the water, [look up through the fan maidenhair](https://a-r-d.github.io/ant-game/?view=fern).
 
+## Watch the first trail form
+
+[Start at 00:00](https://a-r-d.github.io/ant-game/?seed=2027&start=0). At first, neither nest knows where to find food across the creek. Follow the amber dot out of West. When scout 2 returns at **00:25**, Guava gets a name on the map. At **01:18** the first Guava leaf reaches home. Stay on the crossing to watch the trail wear into the bark or press **N** to see the garden grow.
+
+[![The first West foraging trail with scouts and returning leafcutters in Firefox](assets/scene/discovery.jpg)](https://a-r-d.github.io/ant-game/?seed=2027&start=0)
+
+Press **B** for the colony map. Select a plant to visit it, or select the caption to follow a worker. **T** opens the scout reports and lets you favor a plant. The other colony keeps making its own decisions. [Replay the opening and see what comes next](docs/living-world.md).
+
 ## From leaf to trail
 
 [Meet worker 54 at Vine](https://a-r-d.github.io/ant-game/?view=harvest). Watch her antennae sweep aside as she braces against the leaf. Two quick bites, then her hooked jaws close over a strip of leaf. Follow a droplet as she levers the piece upright and turns for home. Pause with **Space** and zoom in to see the [folded edge, fine hairs and ridges on her head](assets/scene/mandibles.jpg).
@@ -27,7 +36,13 @@ On the crossing, zoom in until you can see the claws. Watch the downhill feet re
 
 Watch [worker 52 cut from the opposite edge](https://a-r-d.github.io/ant-game/?view=harvest&start=1062), press **K** to catch the next cut or **3** to stay with Vine. As both colonies harvest the same plant, gaps open in the crown. When traffic moves elsewhere the plant can recover.
 
+[Look closely at worker 32’s cutting](https://a-r-d.github.io/ant-game/?view=rider). A tiny worker walks down the leaf and steps onto the bark. Only a few loads have passengers. Press **J** to look for one during play. The camera stays with the carrier after the passenger steps off.
+
+[![A small worker descending a blade above a Vine carrier in Firefox](assets/scene/hitchhiker.jpg)](https://a-r-d.github.io/ant-game/?view=rider)
+
 ## Under the forest floor
+
+Compare the [young garden at 01:30](https://a-r-d.github.io/ant-game/?view=nest&start=90) with the room below. The ceiling rises and the comb expands as the colony processes its first 200 fragments.
 
 [Look inside the West nest](https://a-r-d.github.io/ant-game/?view=nest). A carrier steps out of the left tunnel above the [cuttings pile](https://a-r-d.github.io/ant-game/?view=cuttings). Across the chamber, workers tend the [nursery](https://a-r-d.github.io/ant-game/?view=nursery).
 

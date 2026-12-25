@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 // Exercise the packed client, including its two real LeafGrip poses.
 export function checkFeeding(load, loadRig, sim, advance) {
   const scene=load('client'), poses=loadRig(scene);
-  const ration=21, flake=22, tip=23, sprites=24;
+  const ration=21, flake=22, tip=23, sprites=25;
   function render(aspect,fraction=0,dt=0){
     const ptr=scene.render(fraction,dt,aspect), mem=scene.memory.buffer;
     const counts=new Uint32Array(mem,scene.counts(),sprites+1).slice();
@@ -12,10 +12,11 @@ export function checkFeeding(load, loadRig, sim, advance) {
     assert(camera.every(Number.isFinite) && models.every(Number.isFinite));
     assert(counts[11]===1 && counts[12]===1 && camera[7]<0);
     assert.equal(counts[3]+counts[4],counts[sprites]);
+    assert.equal(counts[24],0);
     assert(counts[3]<=8 && counts[sprites]<=12);
     return {counts,camera,models};
   }
-  const pieces=frame=>[...frame.counts.slice(ration,sprites)];
+  const pieces=frame=>[...frame.counts.slice(ration,tip+1)];
   function matrix({counts,models},mesh,index=0){
     assert(counts[mesh]>index);
     const offset=16*counts.slice(0,mesh).reduce((n,c)=>n+c,index);

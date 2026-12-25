@@ -177,3 +177,13 @@ In the browser, the busiest crossing matters more than an empty scenic view. Mea
 4. **Add a rival.** See whether a second colony competing for leaves makes observation and intervention richer. Test [the competitive rules](prototype.md) separately.
 
 Simulation can expose a dead end or a trail that flickers between targets. Only people watching the finished scene can tell us whether it feels alive.
+
+## A living world
+
+The next milestone connects three parts of an ordinary run. Each has an independent owner and a shared [playable acceptance test](living-world.md). A player can interrupt the opening with an order, then hand the colony back and watch the consequences.
+
+1. **Scouting and decisions.** A scout brings the first usable report home and workers recruit to the new plant. Next, let her choose a search area, fail and try elsewhere.
+2. **Terrain and trails.** The colony map records exploration and the ground records use. Next, extend the surveyed territory beyond the original three plants with new traversable routes. A scout and a returning carrier must be able to complete the same journey the map shows.
+3. **Nest growth.** The central garden chamber grows with completed work. Next, let demand for brood space, fungus gardens and storage compete for excavation labor. Refuse and ventilation passages follow once workers can build and service them.
+
+Keep the first crossing, its camera links and the three races reproducible as the surrounding world grows. Confirm each step under autonomous play before adding tours of it.
