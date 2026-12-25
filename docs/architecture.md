@@ -121,7 +121,11 @@ In live play [stride phase](../crates/ant-client/src/locomotion.rs) follows dist
 
 The [browser meshes](../tools/blender/bake/README.md) include two worker models at 17,986 and 994 triangles. Both use the same walk and loaded walk poses. Rust builds batches of 64-byte transforms for both graphics adapters. The sun and color passes share the poses, leaf motion and harvest geometry.
 
-The [nest cutaway](../crates/ant-client/src/nest.rs) reads the same version 3 snapshot. Control 13 saves the surface camera and selects the whole chamber (0), cuttings (1), garden (2) or nursery (3). Control 14 returns. The last status word identifies manual view (0), tour (1) or cutaway (2). Indoor positions depend on the colony, stocks and simulation time. No simulation events or random draws depend on the camera.
+The [nest cutaway](../crates/ant-client/src/nest.rs) reads the same version 3 snapshot. Control 13 saves the surface camera and selects the whole chamber (0), cuttings (1), garden (2) or nursery (3). Control 14 returns. Indoor positions depend on the colony, stocks and simulation time. No simulation events or random draws depend on the camera.
+
+Control 10 starts or stops the [tour](../crates/ant-client/src/camera.rs) in place. The lens follows a trip by worker and departure time, then drops the ID at the entrance. Shot durations use viewing time while the simulation clock advances. Only tracking smooths motion in simulation time so the lens keeps pace at 8×. A trip never supplies the identity of an indoor worker.
+
+The client returns eight status words. In `status[6]`, bit 0 means touring and bit 1 means underground. `status[7]` sets the opacity of a dark layer below the controls from 0 to 1,000. Rust holds full opacity for at least one frame on either side of the scene change and restores the saved outdoor framing on return. Each frame draws just one scene.
 
 WebGL links three variants of the same fragment shader at startup. The outdoor worker program handles both worker meshes. It keeps the joint ID for the head ridges while treating every joint as shell, eye or hair. Cargo and flying ants use the general outdoor program. Underground, all meshes share the cutaway program. This lets the compiler remove the chamber noise from outdoor draws and the scenery calculations from worker draws. WebGPU still selects lighting in the shared WGSL shader.
 

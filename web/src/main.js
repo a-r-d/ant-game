@@ -112,18 +112,25 @@ async function boot(){
     frame=data;pending=false;dirty=true;
   };
   worker.postMessage({wasm:wasm.buffer,version:api.version(),seed,start,fork,race:!!challenge},[wasm.buffer]);
-  const control=(action,x=0,y=0)=>{
-    dirty=true;api.control(action,x,y);
-    if(action===13 || (inside && ![1,2,3,4,7].includes(action))){
-      inside=action===13;
+  const passage=$('passage');
+  let shade=0;
+  function room(value,bed=-1){
+    if(value!==inside){
+      inside=value;
       $('beds').hidden=!inside;
       $('nest').setAttribute('aria-pressed',String(inside));
       $('nest').querySelector('span').textContent=inside?'Surface':'Nest';
       $('nest').title=inside?'Return to the surface (N)':'Inside the nest (N)';
       canvas.setAttribute('aria-label',inside?'Underground nest. Select cuttings, fungus garden or nursery to move closer.':
         'Live leafcutter ants crossing a fallen twig. Use the follow button to track a carrier.');
-      if(action===13)for(const b of $('beds').children)b.setAttribute('aria-pressed',String(+b.dataset.bed===x));
     }
+    if(inside)for(const b of $('beds').children)b.setAttribute('aria-pressed',String(+b.dataset.bed===bed));
+  }
+  const control=(action,x=0,y=0)=>{
+    dirty=true;api.control(action,x,y);
+    if(action===13)room(true,x);
+    else if(inside && ![1,2,3,4,7,10].includes(action))room(false);
+    else if(inside && action===10 && x)room(true);
     const location=inside?'Inside the nest':action===11?sites[x]:action===10&&x?'Camera tour':action===6?'On the trail':action===12?'Harvest':
       action===0||action===7||action===8?'Creek crossing':'Forest floor';
     set('place','BELIZE  /  '+location.toUpperCase());
@@ -140,8 +147,18 @@ async function boot(){
   function update(status,counts) {
     const sec=frame[1],n=3+side*10;
     selected=status[0];
-    if(touring!==(status[6]===1)){
-      touring=status[6]===1;
+    // Tours change scenes without a control event. Keep the HUD and
+    // manual takeover in sync with the frame that Rust actually submitted.
+    if(inside!==!!(status[6]&2)){
+      room(!!(status[6]&2));
+      set('place',inside?'BELIZE  /  INSIDE THE NEST':'BELIZE  /  CAMERA TOUR');
+    }
+    if(shade!==status[7]){
+      shade=status[7];
+      passage.style.opacity=String(shade/1000);
+    }
+    if(touring!==!!(status[6]&1)){
+      touring=!!(status[6]&1);
       $('tour').setAttribute('aria-pressed',String(touring));
     }
     set('clock',[Math.floor(sec/3600),Math.floor(sec/60)%60,sec%60].map(x=>String(x).padStart(2,'0')).slice(sec<3600?1:0).join(':'));
@@ -275,7 +292,7 @@ async function boot(){
       const counts=submit(ptr);
       frames++;
       if(now-stamp>=1000){rate=Math.round(frames*1000/(now-stamp));frames=0;stamp=now}
-      update(new Uint32Array(api.memory.buffer,api.status(),7),counts);
+      update(new Uint32Array(api.memory.buffer,api.status(),8),counts);
       forest.update(frame,side,selected,new Float32Array(api.memory.buffer,api.camera(),16),paused);
       $('message').hidden=true;
     }

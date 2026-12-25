@@ -15,7 +15,7 @@
 
 The idea came from stopping to watch a line of leafcutters in Belize. From a few steps away, all you see is a ribbon of green. Get closer and you can spend ten minutes watching one ant wrestle a leaf over a twig.
 
-Leafcutters is an open-source strategy game you can leave running like a screensaver. Two colonies forage, tend fungus gardens and raise brood. [Follow a carrier](https://a-r-d.github.io/ant-game/?view=carrier) over the creek or let the [camera tour](https://a-r-d.github.io/ant-game/?tour) find a worker, visit the harvest and catch the next mating flight. Press **M** for creek and leaf sounds.
+Leafcutters is an open-source strategy game you can leave running like a screensaver. Two colonies forage, tend fungus gardens and raise brood. [Follow a carrier](https://a-r-d.github.io/ant-game/?view=carrier) over the creek or [take the camera tour](https://a-r-d.github.io/ant-game/?tour). Watch a leaf disappear down the entrance, then go underground to see where the cuttings end up. Press **M** for creek and leaf sounds.
 
 ## From leaf to trail
 
@@ -31,7 +31,7 @@ Watch [worker 52 cut from the opposite edge](https://a-r-d.github.io/ant-game/?v
 
 [![Cuttings, a fungus garden and a nursery in the West nest in Firefox](assets/scene/nest.jpg)](https://a-r-d.github.io/ant-game/?view=nest)
 
-Press **C** to compare the colonies from the same angle. The counters show live colony totals. The cutaway illustrates the work with up to twelve ants. Press **N** to return to the surface.
+The counters show live colony totals. Up to twelve representative workers illustrate the work inside. On the tour, press **V** to linger [beside the garden](assets/scene/tour.jpg), **C** to compare the colonies from the same angle or **N** to return to the surface.
 
 ## Race to the canopy
 

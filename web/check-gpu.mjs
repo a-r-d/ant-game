@@ -3,8 +3,8 @@
 // deno run --unstable-webgpu --allow-read=web/dist --allow-run=ffmpeg web/check-gpu.mjs
 // Add --allow-write=frame.png before the script and frame.png after it to save a still.
 // A second positional argument selects the starting game second, default 1066.
-// To save all three URL views, pass --allow-write=shots and use the arguments
-// shots/run views. This creates run-{carrier,harvest,nest}.png in an existing shots directory.
+// To save the URL views and tour stills, pass --allow-write=shots and use the arguments
+// shots/run views. This creates run-{carrier,harvest,nest,tour-carrier,tour-garden}.png.
 
 import { adapters } from './check-bundle.mjs';
 async function convert(bytes, input, output) {
@@ -123,18 +123,22 @@ function prepareView(scene, view, aspect) {
 }
 
 async function render(width, height, {cut=false, benchmark=null, view=null}={}) {
-  canvas.width = width;
-  canvas.height = height;
   const scene = view ? await wasm('client') : client;
   let ptr;
   if (view) ptr = prepareView(scene,view,width/height);
   else if (benchmark!==null) ptr = scene.benchmark(benchmark);
   else ptr = scene.render(cut ? 0.21 : 0.44, 0.016, width/height);
+  return capture(scene,ptr,width,height,cut || view==='harvest',benchmark);
+}
+
+async function capture(scene,ptr,width,height,cut=false,benchmark=null) {
+  canvas.width = width;
+  canvas.height = height;
   const memory = scene.memory.buffer;
   const counts = new Uint32Array(memory, scene.counts(), meshes.length);
   const camera = new Float32Array(memory, scene.camera(), 16);
   const models = new Float32Array(memory, ptr, counts.reduce((a,b)=>a+b*16,0));
-  if(cut || view==='harvest'){
+  if(cut){
     // A negative phase marks a fragment between the plant and mandibles.
     const cargo = models.subarray(16*counts.slice(0,5).reduce((a,b)=>a+b,0),
       16*counts.slice(0,9).reduce((a,b)=>a+b,0));
@@ -165,6 +169,50 @@ async function save(path, bytes) {
   const png = await convert(bytes, ['-f','rawvideo','-pix_fmt',order,'-s','1280x800'],
     ['-c:v','png','-f','image2pipe']);
   await Deno.writeFile(path, png, {createNew:true});
+}
+
+async function checkTour() {
+  const scene = await wasm('client');
+  loadRig(scene);
+  sim.begin(2027,1066);
+  sample(0,scene);
+  scene.control(10,1,0);
+  // Advance the actual camera at 10 Hz. Only submit the two clear frames
+  // to WebGPU. Rendering again here would advance the shot a second time.
+  let worker=0, began=0, capturedRide=false;
+  for (let tick=0; tick<=900; tick++) {
+    if (tick && tick%10===0) sample(1,scene);
+    const ptr = scene.render((tick%10)/10,tick ? 0.1 : 0,1.6);
+    const memory = scene.memory.buffer;
+    const status = new Uint32Array(memory,scene.status(),8);
+    const garden = status[6]===3;
+    if (capturedRide) {
+      if (!garden) began=tick+1;
+      if (tick-began!==90) continue;
+    } else {
+      const target = status[2] && !status[3] ? status[0] : 0;
+      if (worker!==target) { worker=target; began=tick; }
+      if (!worker || tick-began!==55) continue;
+    }
+    const camera = new Float32Array(memory,scene.camera(),16);
+    const counts = new Uint32Array(memory,scene.counts(),meshes.length);
+    if (status[7] || !camera.every(Number.isFinite) || !counts[3])
+      throw Error('Expected a clear tour shot with detailed workers');
+    if (garden) {
+      if (status[0] || camera[7]>=0 || counts[0] || !counts[11] || !counts[12])
+        throw Error('Expected the chamber and garden without a selected worker');
+    } else if (status[6]!==1 || camera[7]<=0 || !counts[0] || !counts.slice(5,9).some(Boolean)) {
+      throw Error('Expected the crossing and a leaf carrier');
+    }
+    const name = garden ? 'tour-garden' : 'tour-carrier';
+    console.log(name,'elapsed',tick/10,'worker',status[0],'distance',camera[15]);
+    const bytes = await capture(scene,ptr,1280,800);
+    if (saveViews) await save(Deno.args[0]+'-'+name+'.png',bytes);
+    if (garden) return;
+    capturedRide=true;
+    began=tick+1;
+  }
+  throw Error('Tour failed to visit a carrier and the garden');
 }
 
 try {
@@ -202,6 +250,7 @@ try {
     const shot = await render(1280,800,{view});
     if (saveViews) await save(Deno.args[0]+'-'+view+'.png',shot);
   }
+  await checkTour();
 } finally {
   device.destroy();
 }

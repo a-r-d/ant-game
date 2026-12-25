@@ -30,7 +30,8 @@ try {
   const sim=load('worker'),client=load('client');
   assert.equal(client.version(),3);
   assert.equal(sim.begin(2027,0),client.version());
-  const poses=adapters(bundle).loadRig(client);
+  const {loadRig}=adapters(bundle);
+  const poses=loadRig(client);
   const routes=['Home','Guava','Cecropia','Vine'];
   // Reconstruct each margin from native trip times, independent of Wasm's
   // active trips. A scout never cuts. Each 42/min slot advances the section.
@@ -67,12 +68,12 @@ try {
       }
     }
   }
-  function advance(seconds){
+  function advance(seconds,scene=client){
     const n=sim.advance(seconds);
     const frame=new Uint32Array(sim.memory.buffer,sim.buffer(),n);
-    const input=client.input();
-    new Uint32Array(client.memory.buffer,input,n).set(frame);
-    assert(client.accept(n));
+    const input=scene.input();
+    new Uint32Array(scene.memory.buffer,input,n).set(frame);
+    assert(scene.accept(n));
     return frame;
   }
   const batches=()=>new Uint32Array(client.memory.buffer,client.counts(),16);
@@ -276,6 +277,71 @@ try {
   assert.equal(batches()[11],0);
   assert.deepEqual(advance(0),packet);
   client.control(7,0,0);
+  // Start like ?tour. Detect the cuts from the actual view so this check
+  // tolerates changes to shot length and the returning worker's arrival.
+  function checkTour(stopInside){
+    const scene=load('client');
+    loadRig(scene);
+    sim.begin(2027,1066);
+    advance(0,scene);
+    scene.control(10,1,0);
+    const view=()=>new Float32Array(scene.memory.buffer,scene.camera(),16).slice();
+    const state=()=>new Uint32Array(scene.memory.buffer,scene.status(),8).slice();
+    let inside=false,visited=false,fading=false;
+    for(let tick=0;tick<1200;tick++){
+      if(tick && tick%10===0)advance(1,scene);
+      const render=()=>scene.render(tick%10/10,.1,1.6);
+      const ptr=render(),camera=view(),status=state();
+      const counts=new Uint32Array(scene.memory.buffer,scene.counts(),16);
+      const models=new Float32Array(scene.memory.buffer,ptr,counts.reduce((n,c)=>n+16*c,0));
+      assert(camera.every(Number.isFinite) && models.every(Number.isFinite));
+      assert(Math.abs(camera[11]-(1066+tick/10))<.001,'Tour lost the simulation clock');
+      if(inside!==(camera[7]<0)){
+        inside=!inside;
+        assert(fading,'Missing intermediate fade frames');
+        assert.equal(status[7],1000,'Tour changed scenes before fading out');
+      }
+      assert.equal(status[6],inside?3:1);
+      assert(status[7]<=1000);
+      if(status[7]<1000)fading=status[7]>0;
+      assert.deepEqual([...counts.slice(0,2)],inside?[0,0]:[1,1]);
+      if(!inside){
+        assert(counts.subarray(11,15).every(n=>n===0));
+        if(visited && !status[7])return;
+        continue;
+      }
+      assert.equal(status[0],0,'An outdoor identity followed the camera indoors');
+      assert.equal(counts[2]+counts[9]+counts[10],0);
+      assert.equal(counts[11],1);
+      assert.equal(counts[12],1);
+      if(visited || status[7])continue;
+      visited=true;
+      // A redraw with a frozen simulation clock must hold the shot.
+      render();
+      assert.deepEqual(view(),camera);
+      assert.deepEqual(state(),status);
+      if(stopInside){
+        const snapshot=advance(0,scene).slice();
+        scene.control(10,0,0);
+        render();
+        assert.deepEqual([...state().slice(6)],[2,0]);
+        assert.deepEqual(view(),camera);
+        scene.control(1,.1,0);
+        render();
+        assert(view()[7]<0);
+        assert.notDeepEqual(view(),camera);
+        scene.control(14,0,0);
+        render();
+        assert.deepEqual([...state().slice(6)],[0,0]);
+        assert(view()[7]>0);
+        assert.deepEqual(advance(0,scene),snapshot);
+        return;
+      }
+    }
+    assert.fail('Tour did not reveal the garden and return to the surface');
+  }
+  checkTour(false);
+  checkTour(true);
   // Race scoring follows event order even when several seconds are batched.
   // The first launch is simultaneous, the next belongs to just one colony.
   for(const start of [840,1200]){

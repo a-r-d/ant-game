@@ -2,7 +2,7 @@
 
 [Colony experiments](simulation.md) · [Architecture and targets](architecture.md) · [Rust engineering guide](rust.md) · [Project goals](design.md)
 
-**Current build.** The [browser crossing](browser.md) now follows live workers between the nest and three plants. A camera tour, guided scout experiment and optional flight races share the same scene. [Watch a worker cut and lift a fragment](https://a-r-d.github.io/ant-game/?view=harvest), [look inside the fungus garden](https://a-r-d.github.io/ant-game/?view=garden) or [run the thousand-worker benchmark](benchmark.md). The benchmark uses miniature workers and scripted trips. Measuring the frame budget on physical GPUs and observing a long unattended run on target hardware remain open.
+**Current build.** The [browser crossing](browser.md) follows live workers between the nest and three plants. The [camera tour](browser.md#watch-the-forest) follows a carrier to the entrance, visits the fungus garden and returns to the trail. [Watch a worker cut and lift a fragment](https://a-r-d.github.io/ant-game/?view=harvest), [look inside the fungus garden](https://a-r-d.github.io/ant-game/?view=garden) or [run the thousand-worker benchmark](benchmark.md). The benchmark uses miniature workers and scripted trips. Measuring the frame budget on physical GPUs and observing a long unattended run on target hardware remain open.
 
 **Build one standalone browser scene.** A thousand leafcutters stream across a fallen twig on the Belizean forest floor. Empty workers head toward fresh foliage. Loaded workers carry irregular crescents of green back toward the nest. Click one and follow her all the way across.
 

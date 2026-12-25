@@ -57,7 +57,13 @@ The counters come from the same world as the foraging trails. The [indoor animat
 
 ## Watch the forest
 
-[Start a tour](https://a-r-d.github.io/ant-game/?tour) with the controls hidden. The camera finds a returning worker, follows the line toward the nest and pulls back to find the next active plant. If the colony launches a mating flight, the camera turns toward the entrance. Click, drag or zoom to take over the camera. Press H to restore the controls, or tap the faint eye in the upper right.
+[Start a tour](https://a-r-d.github.io/ant-game/?tour) with the controls hidden. At normal speed the opening follows a leaf over the creek and down to the nest. About half a minute in, the forest fades into a wide view of the chamber. Watch the cuttings pile on the left as the camera moves closer to the comb. Tracking of the individual carrier ends outside.
+
+[![Workers between the leaf pile and the comb about 40 seconds into the tour](../assets/scene/tour.jpg)](https://a-r-d.github.io/ant-game/?tour)
+
+After 15 seconds underground the camera returns to the entrance and rises to look for the next harvest. A mating flight can draw the camera back to the entrance while you are above ground. The tour finishes its underground visit before checking for a flight still taking off.
+
+Press **V** to stop where you are or start a tour from the current view, even in the nursery. Click, drag or zoom to take over. Press **N** to get back outside, or **H** to show the controls. On a phone, tap the faint eye in the upper right.
 
 Open [a carrier close-up](https://a-r-d.github.io/ant-game/?view=carrier) or use `?view=0` through `?view=3` to start at a particular stop. Sound starts off. Press M to hear the creek recede as you leave the water. In close follow mode a forager makes two quick cuts and brushes past the nest entrance. [How the mix works](../assets/audio/README.md).
 

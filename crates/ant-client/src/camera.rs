@@ -98,9 +98,20 @@ pub enum Shot {
     Crossing,
     Ride { worker: u32, depart: u32 },
     Nest,
+    Garden { from_surface: bool },
+    Return,
     Launch,
     Overview,
     Plant(u32),
+}
+
+const ENTRANCE: f32 = 9.;
+const GARDEN: f32 = 15.;
+const FADE: f32 = 1.45;
+
+fn ease(t: f32) -> f32 {
+    let t = t.clamp(0., 1.);
+    t * t * (3. - 2. * t)
 }
 
 pub struct Tour {
@@ -109,6 +120,7 @@ pub struct Tour {
     start: Camera,
     clock: f32,
     last_launch: Option<u32>,
+    subject: Option<(V, f32)>,
 }
 
 impl Tour {
@@ -119,6 +131,7 @@ impl Tour {
             start: camera,
             clock: now,
             last_launch: None,
+            subject: None,
         }
     }
     pub fn advance(&mut self, dt: f32, now: f32) {
@@ -133,8 +146,61 @@ impl Tour {
         self.shot = next;
         self.start = camera;
         self.elapsed = 0.;
+        self.subject = None;
     }
+    // Smooth steps over bark and close passes in simulation seconds, so
+    // faster playback does not leave the lens trailing a moving worker.
+    pub fn follow(&mut self, target: V) -> V {
+        let center = match self.subject {
+            Some((previous, time)) if self.clock >= time => {
+                previous.lerp(target, 1. - (-6. * (self.clock - time)).exp())
+            }
+            _ => target,
+        };
+        self.subject = Some((center, self.clock));
+        center
+    }
+
+    // The forest and chamber have separate coordinate systems. Change
+    // scenes only under a closed lens and keep the exact entrance framing.
+    pub fn passage(&mut self, camera: &mut Camera, surface: &mut Option<Camera>) {
+        match self.shot {
+            Shot::Nest if self.elapsed >= ENTRANCE => {
+                *surface = Some(*camera);
+                *camera = Camera::chamber(0, camera.aspect);
+                self.transition(Shot::Garden { from_surface: true }, *camera);
+            }
+            Shot::Garden { .. } if self.elapsed >= GARDEN => {
+                let aspect = camera.aspect;
+                *camera = surface.take().unwrap_or_else(|| Camera::destination(0));
+                camera.aspect = aspect;
+                self.transition(Shot::Return, *camera);
+            }
+            _ => {}
+        }
+    }
+
+    // Per-mille opacity for the browser. Leave at least one fully covered
+    // frame on either side of the swap, including at the 250 ms step cap.
+    pub fn shade(&self) -> u32 {
+        let remaining = match self.shot {
+            Shot::Nest => ENTRANCE - self.elapsed,
+            Shot::Garden { from_surface: true } => self.elapsed.min(GARDEN - self.elapsed),
+            Shot::Garden {
+                from_surface: false,
+            } => GARDEN - self.elapsed,
+            Shot::Return => self.elapsed,
+            _ => return 0,
+        };
+        (1000. * (1. - ease((remaining - 0.25) / FADE))).round() as u32
+    }
+
     pub fn observe_launch(&mut self, last: Option<u32>, camera: Camera) {
+        // An underground view never jumps to an outdoor event. Recheck
+        // its age after the entrance has become visible again.
+        if matches!(self.shot, Shot::Garden { .. }) || self.shade() > 0 {
+            return;
+        }
         if let Some(start) = last
             && self.last_launch != last
             && (0.0..7.0).contains(&(self.clock - start as f32))
@@ -147,9 +213,9 @@ impl Tour {
         let (goal, seconds) = match self.shot {
             Shot::Crossing => (
                 Camera {
-                    pitch: 0.72,
-                    distance: 16.,
-                    yaw: -2.8,
+                    pitch: 0.54,
+                    distance: 12.8,
+                    yaw: -2.83,
                     ..Camera::default()
                 },
                 8.,
@@ -157,10 +223,32 @@ impl Tour {
             Shot::Nest => (
                 Camera {
                     yaw: PI - 1.14,
+                    distance: 6.55,
+                    pitch: 0.41,
                     ..Camera::destination(0)
                 },
                 6.,
             ),
+            Shot::Garden { from_surface } => {
+                // Let the room register. Move in slowly from the cuttings
+                // side, ending on the feeding workers and the fungal comb.
+                let from = if from_surface {
+                    Camera::chamber(0, camera.aspect)
+                } else {
+                    self.start
+                };
+                let w = ease((self.elapsed - 1.6) / 10.8);
+                let to = Camera::chamber(2, camera.aspect);
+                // The tending workers sit left of the comb. Keep them
+                // within the portrait frame even when the pile crops out.
+                let x = -1.58 + 0.40 * ease(camera.aspect - 0.5);
+                camera.center = from.center.lerp(V(x, 0.71, 0.09), w);
+                camera.yaw = from.yaw + (to.yaw + 0.115 - from.yaw) * w;
+                camera.distance = from.distance + (to.distance - from.distance) * w;
+                camera.pitch = from.pitch + (0.18 - from.pitch) * w;
+                return;
+            }
+            Shot::Return => return,
             Shot::Launch => (
                 Camera {
                     center: V(0., 1.35, -15.4),
@@ -175,8 +263,7 @@ impl Tour {
                 let mut shot = Camera::destination(id);
                 // Settle over the leaf, then slide across its edge as the
                 // next worker takes her load.
-                let t = ((self.elapsed - 7.) / 7.).clamp(0., 1.);
-                let slide = t * t * (3. - 2. * t);
+                let slide = ease((self.elapsed - 7.) / 7.);
                 shot.yaw += 0.21 * slide;
                 shot.distance -= 1.45 * slide;
                 (shot, 9.)
@@ -193,22 +280,30 @@ impl Tour {
             Shot::Ride { .. } => (
                 Camera {
                     center: subject.unwrap_or(camera.center),
-                    distance: 5.8,
-                    pitch: 0.42,
+                    distance: 4.7,
+                    pitch: 0.32,
+                    yaw: -2.66 + 0.32 * ease((self.elapsed - 3.) / 10.),
                     ..Camera::default()
                 },
                 4.,
             ),
         };
-        let t = (self.elapsed / seconds).min(1.);
-        let w = t * t * (3. - 2. * t);
+        let w = ease(self.elapsed / seconds);
         let from = self.start;
         let delta = goal.center - from.center;
         // Arc above the canopy on long moves. Ease both ends, and always
         // turn through the shorter arc when crossing the yaw seam.
         let arc = ((delta.dot(delta).sqrt() - 9.) / 18.).clamp(0., 1.) * 4. * w * (1. - w);
         let turn = (goal.yaw - from.yaw + PI).rem_euclid(TAU) - PI;
-        camera.center = from.center.lerp(goal.center, w);
+        // Carry the forward motion of a returning ant into the approach
+        // to the entrance. The pan settles as she disappears down the hole.
+        let pan = if matches!(self.shot, Shot::Nest) && delta.dot(delta) < 49. {
+            let t = (self.elapsed / seconds).min(1.);
+            t * (2. - t)
+        } else {
+            w
+        };
+        camera.center = from.center.lerp(goal.center, pan);
         camera.distance = from.distance + (goal.distance - from.distance) * w + 12. * arc;
         camera.pitch = from.pitch + (goal.pitch - from.pitch) * w;
         camera.pitch += (1.15 - camera.pitch).max(0.) * arc;

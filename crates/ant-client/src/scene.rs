@@ -78,7 +78,7 @@ pub struct Scene {
     seek_cut: bool,
     tour: Option<Tour>,
     flights: flight::Flights,
-    pub status: [u32; 7],
+    pub status: [u32; 8],
 }
 impl Default for Scene {
     fn default() -> Self {
@@ -102,7 +102,7 @@ impl Default for Scene {
             seek_cut: false,
             tour: None,
             flights: flight::Flights::default(),
-            status: [0; 7],
+            status: [0; 8],
         }
     }
 }
@@ -246,13 +246,18 @@ fn frame_tour(tour: &mut Tour, walkers: &[Walker], camera: &mut Camera) -> u32 {
                 Some(w) if w.pos.2 > 13. => Some(Shot::Plant(w.patch)),
                 Some(w) if w.pos.2 > -10. && tour.elapsed < 26. => {
                     selected = w.id;
-                    subject = Some(w.pos + Y * if w.loaded { 0.48 } else { 0.24 });
+                    let lead = if w.loaded {
+                        V(0., 0.48, -0.36)
+                    } else {
+                        V(0., 0.24, 0.36)
+                    };
+                    subject = Some(tour.follow(w.pos + lead));
                     None
                 }
                 _ => Some(Shot::Nest),
             }
         }
-        Shot::Nest if tour.elapsed > 9. => Some(Shot::Overview),
+        Shot::Return if tour.elapsed >= 2.7 => Some(Shot::Overview),
         Shot::Launch if tour.elapsed > 10. => Some(Shot::Overview),
         Shot::Overview if tour.elapsed > 9. => {
             // Aim for a real pickup near the end of the camera move.
@@ -409,8 +414,16 @@ impl Scene {
         self.camera.aspect = aspect.clamp(0.2, 6.);
 
         self.walkers.clear();
+        if let Some(tour) = &mut self.tour {
+            tour.advance(dt, now);
+            tour.passage(&mut self.camera, &mut self.surface);
+            tour.observe_launch(self.flights.last_launch(self.side), self.camera);
+        }
         if self.surface.is_some() {
-            if self.fit_chamber {
+            if let Some(tour) = &self.tour {
+                self.fit_chamber = false;
+                tour.compose(&mut self.camera, None);
+            } else if self.fit_chamber {
                 self.camera = Camera::chamber(0, self.camera.aspect);
             }
             self.view = self.camera.frame(now);
@@ -421,7 +434,17 @@ impl Scene {
             // A negative aspect selects the underground lighting rig in
             // both shaders. Projection uses its magnitude as usual.
             self.view[1][3] *= -1.;
-            self.status = [0, 0, 0, 0, 0, 0, 2];
+            self.selected = 0;
+            self.status = [
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+                2 | u32::from(self.tour.is_some()),
+                self.tour.as_ref().map_or(0, Tour::shade),
+            ];
             self.pack();
             return;
         }
@@ -434,8 +457,6 @@ impl Scene {
         }
         locomotion::weave(&mut self.walkers, &self.lanes);
         if let Some(tour) = &mut self.tour {
-            tour.advance(dt, now);
-            tour.observe_launch(self.flights.last_launch(self.side), self.camera);
             self.selected = frame_tour(tour, &self.walkers, &mut self.camera);
         } else {
             if self.seek_cut
@@ -464,6 +485,7 @@ impl Scene {
             self.walkers.len() as u32,
             0,
             u32::from(self.tour.is_some()),
+            self.tour.as_ref().map_or(0, Tour::shade),
         ];
         for b in &mut self.batches[WORKER..] {
             b.clear();
@@ -600,6 +622,21 @@ impl Scene {
                 1..=3 => {
                     self.fit_chamber = false;
                     self.camera.inspect(action, x, y);
+                    return;
+                }
+                10 => {
+                    // Start or stop in place, including a manually chosen bed.
+                    self.fit_chamber = false;
+                    if x > 0. {
+                        let mut tour = Tour::new(self.camera, self.view[2][3]);
+                        tour.transition(
+                            Shot::Garden {
+                                from_surface: false,
+                            },
+                            self.camera,
+                        );
+                        self.tour = Some(tour);
+                    }
                     return;
                 }
                 4 => return, // The indoor paths have no selectable trip IDs.
@@ -793,17 +830,23 @@ mod tests {
         let first = Some([0, 51, 1, 0, 0, 46]);
         observe(&mut s, 200, first);
         s.control(10, 1., 0.);
-        for t in 201..=760 {
+        for t in 201..=937 {
             let trip = match t {
                 ..460 => first,
-                500.. => Some([0, 89, 1, 0, 50, 96]),
+                680.. => Some([0, 89, 1, 0, 68, 114]),
                 _ => None,
             };
             let previous = V::from(&s.view[0]);
+            let before = s.status;
             observe(&mut s, t, trip);
             let motion = V::from(&s.view[0]) - previous;
-            assert!(motion.dot(motion) < 4., "camera jumped at {t}");
-            assert_eq!(s.status[6], 1);
+            if s.status[6] & 2 != before[6] & 2 {
+                assert_eq!((before[7], s.status[7]), (1000, 1000));
+            } else {
+                assert!(motion.dot(motion) < 4., "camera jumped at {t}");
+            }
+            assert_eq!(s.status[6] & 1, 1);
+            assert!(s.status[7].abs_diff(before[7]) <= 105);
             match t {
                 350 => {
                     assert_eq!(s.selected, 51);
@@ -814,15 +857,52 @@ mod tests {
                     }
                 }
                 490 => assert!((s.camera.center.2 + 14.7).abs() < 0.05),
-                730 => assert!((s.camera.center.2 - 14.9).abs() < 0.05),
+                580 => {
+                    assert_eq!(s.status[6..], [3, 0]);
+                    assert_eq!(s.selected, 0);
+                    assert!(s.camera.center.2.abs() < 1.);
+                }
+                907 => assert!((s.camera.center.2 - 14.9).abs() < 0.05),
                 _ => {}
             }
         }
         let view = s.view;
         s.control(10, 0., 0.);
-        observe(&mut s, 760, Some([0, 89, 1, 0, 50, 96]));
+        observe(&mut s, 937, Some([0, 89, 1, 0, 68, 114]));
         assert_eq!(s.view, view);
         assert_eq!(s.status[6], 0);
+    }
+
+    #[test]
+    fn tour_resumes_in_place_and_only_visits_flights_still_taking_off() {
+        for (launch, recent) in [(210, false), (340, true)] {
+            let mut s = crossing();
+            observe(&mut s, 200, None);
+            let outside = s.camera.frame(0.);
+            s.control(13, 1., 0.);
+            observe(&mut s, 200, None);
+            let cuttings = s.view;
+            s.control(10, 1., 0.);
+            observe(&mut s, 200, None);
+            assert_eq!(s.view, cuttings);
+            for t in 201..=370 {
+                if t == launch {
+                    s.input[9] += 1;
+                }
+                observe(&mut s, t, None);
+                if t < 350 {
+                    assert_eq!(s.status[6], 3);
+                    assert_eq!(s.counts[ALATES], 0);
+                } else if t == 352 {
+                    assert_eq!(s.camera.frame(0.), outside);
+                    assert_eq!(s.status[6], 1);
+                }
+            }
+            assert_eq!(
+                s.tour.map(|tour| matches!(tour.shot, Shot::Launch)),
+                Some(recent)
+            );
+        }
     }
 
     #[test]
@@ -861,11 +941,11 @@ mod tests {
         s.frame(0., 0.1, 1.6);
         s.control(6, 0., 0.);
         s.frame(0.1, 0.1, 1.6);
-        assert_eq!(s.status, [52, 1, 1, 0, 1, 1, 0]);
+        assert_eq!(s.status, [52, 1, 1, 0, 1, 1, 0, 0]);
         assert_eq!(s.counts[CARGO..BLADE].iter().sum::<u32>(), 1);
         s.control(7, 1., 0.);
         s.frame(0.1, 0.1, 1.6);
-        assert_eq!(s.status, [0; 7]);
+        assert_eq!(s.status, [0; 8]);
         s.input[SECONDS] = 46;
         assert!(!s.accept(n));
     }
