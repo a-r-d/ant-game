@@ -3,6 +3,7 @@
 <p align="center">
   <strong><a href="https://a-r-d.github.io/ant-game/">Play in your browser</a></strong>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=harvest">Watch a cut</a>
+  &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=nest">Go underground</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?tour">Watch the forest</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?race=1">Race to the canopy</a>
   &nbsp; · &nbsp; <a href="docs/design.md">Project goals</a>
@@ -23,6 +24,14 @@ Leafcutters is an open-source strategy game you can leave running like a screens
 [![Worker 54 lifting a fragment from the edge of a leaf at Vine in Firefox](assets/scene/harvest.jpg)](https://a-r-d.github.io/ant-game/?view=harvest)
 
 Watch [worker 52 cut from the opposite edge](https://a-r-d.github.io/ant-game/?view=harvest&start=1062), press **K** to catch the next cut or **3** to stay with Vine. As both colonies harvest the same plant, gaps open in the crown. When traffic moves elsewhere the plant can recover.
+
+## Under the forest floor
+
+[Look inside the West nest](https://a-r-d.github.io/ant-game/?view=nest). A carrier steps out of the left tunnel. Follow the scraps from the [cuttings pile](https://a-r-d.github.io/ant-game/?view=cuttings) to the folds of the [fungus garden](https://a-r-d.github.io/ant-game/?view=garden). Across the chamber, workers tend the [nursery](https://a-r-d.github.io/ant-game/?view=nursery).
+
+[![Cuttings, a fungus garden and a nursery in the West nest in Firefox](assets/scene/nest.jpg)](https://a-r-d.github.io/ant-game/?view=nest)
+
+Press **C** to compare the colonies from the same angle. The counters show live colony totals. The cutaway illustrates the work with up to twelve ants. Press **N** to return to the surface.
 
 ## Race to the canopy
 
@@ -46,7 +55,8 @@ Replay it and use **? → Foraging preference** to favor Cecropia before she ret
 | Look down from above / reset the view | **O** / **Home** |
 | Switch colonies / open the field guide | **C** / **?** |
 | Inspect trails / choose a race | **T** / **R** |
-| Visit the nest, Guava, Cecropia or Vine | **0**, **1**, **2**, **3** |
+| Enter the nest or return to the surface | **N** |
+| Visit the entrance, Guava, Cecropia or Vine | **0**, **1**, **2**, **3** |
 | Start or stop the camera tour / toggle sound | **V** / **M** |
 | Pause / resume | **Space** |
 | Leave the forest on screen | **F** for full screen, **H** to hide the controls |

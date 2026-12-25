@@ -117,9 +117,13 @@ In live play [stride phase](../crates/ant-client/src/locomotion.rs) follows dist
 - **Ownership.** A task or fragment has one claimant. Release claims on reassignment, death or reset. Keep private nest coordinates scoped to a colony. Route revisions and cached claims expire with the match.
 - **Scent.** Start with traffic reinforcing trail strength. Later test coarse fields for food, home, danger, territorial presence, exploration and construction. Keep authoritative results on the CPU for replay. GPU compute is a candidate for visual diffusion, culling and other work whose output can stay on the GPU.
 
-## Rendering from canopy to ground
+## Rendering from canopy to nest
 
 The [browser meshes](../tools/blender/bake/README.md) include two worker models at 17,986 and 994 triangles. Both use the same walk and loaded walk poses. Rust builds batches of 64-byte transforms for both graphics adapters. The sun and color passes share the poses, leaf motion and harvest geometry.
+
+The [nest cutaway](../crates/ant-client/src/nest.rs) reads the same version 3 snapshot. Control 13 saves the surface camera and selects the whole chamber (0), cuttings (1), garden (2) or nursery (3). Control 14 returns. The last status word identifies manual view (0), tour (1) or cutaway (2). Indoor positions depend on the colony, stocks and simulation time. No simulation events or random draws depend on the camera.
+
+Both views use 16 batches. The chamber, garden, cuttings and brood occupy slots 11 through 14, followed by contact shadows and pollen in slot 15. Rust clears the unused view's batches. A negative aspect in the camera matrix selects warm underground lighting. Both vertex shaders project with the absolute aspect. The chamber wall receives shadows but stays out of the light pass so the roof cannot black out the scene. At most eight of the twelve indoor workers use the detailed rig.
 
 Each trail ends at a blade with four reusable sections. The [client](../crates/ant-client/src/harvest.rs) curves a worker's approach to the selected margin, closes her jaws and lifts the matching section into her grip. Texture coordinates and dew stay with the fragment. Scouts leave it intact. Cut ages, patch fullness and approaching reservations determine when the margin fills in again. Across the crown, leaves and veins recede toward their stems at staggered fullness thresholds, so prolonged harvesting changes the plant's silhouette.
 

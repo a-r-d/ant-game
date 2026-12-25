@@ -28,19 +28,32 @@ The single HTML file embeds both Wasm modules, a dedicated worker, meshes, anima
 | Follow a particular worker | Click her body or leaf |
 | Watch a live pickup | K or **Watch the next cut** in the field guide |
 | Find a carrier and move in close | A or the follow button |
-| Release | Escape |
+| Enter the nest or return to the surface | N or the **Nest** / **Surface** button |
+| Release a worker or leave the cutaway | Escape |
 | Move, rotate, zoom | Drag, right-drag or Shift-drag, wheel or pinch |
 | Overhead or opening camera | O or Home |
 | Switch between nests | C or the colony name |
 | Scout reports, orders and plant cameras | T or Trails |
-| Visit nest, Guava, Cecropia or Vine | 0, 1, 2, 3 |
+| Visit the entrance, Guava, Cecropia or Vine | 0, 1, 2, 3 |
 | Start or stop the camera tour | V |
 | Choose a flight race | R |
 | Toggle creek, foliage and close-up sounds | M |
 | Pause, resume or accelerate | Space or the bottom playback controls |
 | Hide controls, full screen, diagnostics | H, F, D |
 
-The bottom counter shows all loaded workers on that colony's shared routes, including those beyond the camera. Diagnostics show how many workers were submitted to the renderer. The clock stops when the document is hidden. Reloading restarts the world. There is no save file.
+On the surface, the bottom counter shows all loaded workers on that colony's shared routes, including those beyond the camera. Diagnostics show how many workers were submitted to the renderer. The clock stops when the document is hidden. Reloading restarts the world. There is no save file.
+
+## Inside the nest
+
+[Enter at 18:20](https://a-r-d.github.io/ant-game/?view=nest) or press **N** during play to visit the current colony without advancing the clock. Select a bed to move in close. The frame icon restores the wide shot. On a narrow screen the camera starts on the garden so you can pan to either side. **C** changes colonies in place. **N** returns to the previous outdoor camera. Aboveground shortcuts such as **K** also work from inside.
+
+| Camera | What changes |
+| --- | --- |
+| [Cuttings](https://a-r-d.github.io/ant-game/?view=cuttings) | The counter tracks all deliveries. The pile grows with the queue awaiting processing. A layer of trimmings remains after the first delivery. |
+| [Fungus garden](https://a-r-d.github.io/ant-game/?view=garden) | The comb expands with food reserves and persists through shortages. |
+| [Nursery](https://a-r-d.github.io/ant-game/?view=nursery) | The brood count controls the size of the cluster. An empty nursery has no eggs or larvae. |
+
+The counters come from the same world as the foraging trails. The [indoor animation](../crates/ant-client/src/nest.rs) samples up to twelve workers from the number available after subtracting scouts and haulers. Their paths illustrate the work. They have no selectable trip IDs, and individual eggs and larvae stand for groups. The creek and canopy sounds recede underground. Add `&start=0` to any nest link to watch the colony from its first second.
 
 ## Watch the forest
 

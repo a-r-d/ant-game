@@ -40,6 +40,39 @@ impl Camera {
         }
     }
 
+    pub fn chamber(bed: u32, aspect: f32) -> Self {
+        // Look into the open face. On a phone start at the garden and
+        // allow horizontal pans rather than shrinking the ants to dots.
+        let (center, distance, pitch) = match bed {
+            1 => (V(-3.45, 0.30, 0.), 4.25, 0.24),
+            2 => (V(0., 0.91, -0.3), 5.55, 0.145),
+            3 => (V(3.47, 0.30, 0.), 4.25, 0.24),
+            _ => (V(0., 1.10, 0.), (15.8 / aspect).clamp(7.9, 11.2), 0.16),
+        };
+        Self {
+            center,
+            distance,
+            pitch,
+            aspect,
+            yaw: PI * 0.5,
+        }
+    }
+
+    pub fn inspect(&mut self, action: u32, x: f32, y: f32) {
+        match action {
+            1 => {
+                self.yaw = (self.yaw + x).clamp(PI * 0.5 - 0.32, PI * 0.5 + 0.32);
+                self.pitch = (self.pitch + y).clamp(0.025, 0.43);
+            }
+            2 => self.distance = (self.distance * x).clamp(2.8, 11.2),
+            _ => {
+                let speed = self.distance * 2. / 2.65;
+                self.center.0 = (self.center.0 - x * speed).clamp(-4.65, 4.65);
+                self.center.1 = (self.center.1 + y * speed).clamp(0.28, 2.7);
+            }
+        }
+    }
+
     pub fn frame(self, time: f32) -> Matrix {
         let (s, c) = self.yaw.sin_cos();
         // The center can follow an ant down the entrance. Keep the lens

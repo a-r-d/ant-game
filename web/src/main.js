@@ -1,7 +1,8 @@
 const $=id=>document.getElementById(id);
 const fail=e=>{ $('message').hidden=false; $('message').textContent=e.message||String(e);console.error(e.stack||e); };
 const decode=s=>Uint8Array.from(atob(s), c=>c.charCodeAt(0));
-const names=['twig','banks','leaf-low','worker','worker-low','cargo1','cargo2','cargo3','cargo4','leaf','alate'];
+const names=['twig','banks','leaf-low','worker','worker-low','cargo1','cargo2','cargo3','cargo4','leaf','alate',
+  'chamber','garden','cache','brood'];
 const paths=['Searching','Guava','Cecropia','Vine'];
 async function loadMeshes() {
   const bitmap = img => createImageBitmap(new Blob([decode(img)],{type:'image/png'}),{colorSpaceConversion:'none'});
@@ -56,9 +57,10 @@ async function boot(){
     backend='WebGL 2';draw=webgl(canvas,meshes,poses,shaders.vert,shaders.frag);
   }
   for(const mesh of meshes){mesh.texture?.close();mesh.relief?.close()}
+  const batchCount=meshes.length;
   function submit(ptr){
     const memory=api.memory.buffer;
-    const counts=new Uint32Array(memory,api.counts(),meshes.length);
+    const counts=new Uint32Array(memory,api.counts(),batchCount);
     const camera=new Float32Array(memory,api.camera(),16);
     draw(camera,new Float32Array(memory,ptr,counts.reduce((a,b)=>a+16*b,0)),counts);
     return counts;
@@ -68,7 +70,9 @@ async function boot(){
     return runBenchmark({api,canvas,backend,submit,params});
   }
   let side=0,speed=1,paused=false,frame=null,previous=0,elapsed=0,pending=true,rate=0,frames=0,stamp=0;
-  let selected=0,dirty=true,touring=false;
+  let selected=0,dirty=true,touring=false,inside=false;
+  const beds=['nest','cuttings','garden','nursery'];
+  const bed=beds.indexOf(params.get('view'));
   const source=URL.createObjectURL(new Blob([workerSource],{type:'text/javascript'}));
   const worker=new Worker(source);URL.revokeObjectURL(source);
   const race=Number(params.get('race'));
@@ -80,7 +84,7 @@ async function boot(){
     $('storyline').textContent='The default view opens on both colonies after 17 minutes of foraging.';
   }
   const seed=challenge?challenge.seed:fork?15:Number(params.get('seed')??2027)>>>0;
-  const start=challenge?challenge.start:fork?1922:Math.max(0,Math.min(3600,Number(params.get('start')??1066)))|0;
+  const start=challenge?challenge.start:fork?1922:Math.max(0,Math.min(3600,Number(params.get('start')??(bed>=0?1100:1066))))|0;
   const wasm=decode(files['ant_worker.wasm']);
   // Do not retain duplicate base64 payloads after the GPU uploads.
   for(const key of Object.keys(files)) delete files[key];
@@ -96,6 +100,7 @@ async function boot(){
       else if(params.has('tour')){control(10,1);document.body.classList.add('bare')}
       else if(params.get('view')==='carrier')control(6);
       else if(params.get('view')==='harvest')control(12);
+      else if(bed>=0)control(13,bed);
       else if(params.has('view')&&/^[0-4]$/.test(params.get('view')))visit(+params.get('view'));
     }
     if(challenge&&data[65]&&!frame?.[65]){
@@ -109,7 +114,17 @@ async function boot(){
   worker.postMessage({wasm:wasm.buffer,version:api.version(),seed,start,fork,race:!!challenge},[wasm.buffer]);
   const control=(action,x=0,y=0)=>{
     dirty=true;api.control(action,x,y);
-    const location=action===11?sites[x]:action===10&&x?'Camera tour':action===6?'On the trail':action===12?'Harvest':
+    if(action===13 || (inside && ![1,2,3,4,7].includes(action))){
+      inside=action===13;
+      $('beds').hidden=!inside;
+      $('nest').setAttribute('aria-pressed',String(inside));
+      $('nest').querySelector('span').textContent=inside?'Surface':'Nest';
+      $('nest').title=inside?'Return to the surface (N)':'Inside the nest (N)';
+      canvas.setAttribute('aria-label',inside?'Underground nest. Select cuttings, fungus garden or nursery to move closer.':
+        'Live leafcutter ants crossing a fallen twig. Use the follow button to track a carrier.');
+      if(action===13)for(const b of $('beds').children)b.setAttribute('aria-pressed',String(+b.dataset.bed===x));
+    }
+    const location=inside?'Inside the nest':action===11?sites[x]:action===10&&x?'Camera tour':action===6?'On the trail':action===12?'Harvest':
       action===0||action===7||action===8?'Creek crossing':'Forest floor';
     set('place','BELIZE  /  '+location.toUpperCase());
   };
@@ -125,15 +140,23 @@ async function boot(){
   function update(status,counts) {
     const sec=frame[1],n=3+side*10;
     selected=status[0];
-    if(touring!==!!status[6]){
-      touring=!!status[6];
+    if(touring!==(status[6]===1)){
+      touring=status[6]===1;
       $('tour').setAttribute('aria-pressed',String(touring));
     }
     set('clock',[Math.floor(sec/3600),Math.floor(sec/60)%60,sec%60].map(x=>String(x).padStart(2,'0')).slice(sec<3600?1:0).join(':'));
     set('colony',side?'East colony':'West colony');
     set('adults',frame[n]+' adults');
-    set('loads',status[5]+' loaded');
-    set('route',paths[frame[n+7]]);
+    if(inside){
+      set('arrivals',frame[n+5]+' delivered');
+      set('reserve',(frame[n+4]/300).toFixed(1)+' food');
+      set('young',frame[n+9]+' brood');
+      set('loads',Math.max(0,frame[n+1]-frame[n+2]-frame[n+3])+' indoors');
+      set('route',frame[25+side*21]+' queued');
+    }else{
+      set('loads',status[5]+' loaded');
+      set('route',paths[frame[n+7]]);
+    }
     $('focus').hidden=!selected;
     if(selected)set('focus',(status[3]?'Scout':'Worker')+' #'+selected+' · '+paths[status[1]]+(status[2]?' · Carrying':''));
     const label=selected?'Release worker':'Follow a carrier';
@@ -142,7 +165,7 @@ async function boot(){
     $('follow').setAttribute('aria-label',selected?'Release worker':'Follow a carrier');
     book.update(frame,side);
     if(!$('debug').hidden)$('debug').textContent=backend+'   '+rate+' fps   '+canvas.width+' × '+canvas.height+
-      '\nseed '+seed+'   second '+sec+'   '+status[4]+' on shared trails'+
+      '\nseed '+seed+'   second '+sec+'   '+(inside?'underground':status[4]+' on shared trails')+
       '\n'+(counts[3]+counts[4])+' drawn   '+counts[3]+' detailed   '+counts[4]+' low'+
       '\n'+frame[n+5]+' delivered   '+(frame[n+4]/300).toFixed(1)+' food   '+frame[n+6]+' flights';
   }
@@ -189,6 +212,8 @@ async function boot(){
     if(paused)$('pause').click();
   });
   $('harvest').onclick=()=>{guide.close();book.open(false);control(12)};
+  $('nest').onclick=()=>{book.open(false);control(inside?14:13)};
+  for(const b of $('beds').children)b.onclick=()=>control(13,+b.dataset.bed);
   $('home').onclick=()=>control(0);
   $('overhead').onclick=()=>control(8);
   $('colony').onclick=switchSide;
@@ -201,7 +226,7 @@ async function boot(){
     if(guide.open||$('raceMenu').open||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
     if(e.key==='Escape'&&!$('routes').hidden){book.open(false);return}
     if(/^[0-3]$/.test(e.key)){book.open(false);visit(+e.key);return}
-    const action={' ':'pause',home:'home',a:'follow',k:'harvest',c:'colony',o:'overhead',h:'hide',f:'screen','?':'help',v:'tour',r:'races',t:'trails',m:'sound'}[e.key.toLowerCase()];
+    const action={' ':'pause',home:'home',a:'follow',k:'harvest',n:'nest',c:'colony',o:'overhead',h:'hide',f:'screen','?':'help',v:'tour',r:'races',t:'trails',m:'sound'}[e.key.toLowerCase()];
     if(action){e.preventDefault();$(action).click()}
     if(e.key==='Escape')control(5);
     if(e.key.toLowerCase()==='d'){dirty=true;$('debug').hidden=!$('debug').hidden}

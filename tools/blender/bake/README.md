@@ -23,7 +23,7 @@ Output goes to `web/dist/art/`. Regenerate it after changing the [worker](../../
 
 Markers 0 through 26 select a worker joint. The worker uses its two UV components for groove weight and surface class (0 for cuticle, 1 for eyes, 2 for hairs). On hairs, U measures distance from root to tip for backlighting. Only the detailed worker has hairs. [Cuticle shading](cuticle.py) adds soft occlusion at the sockets, mandibles and joints before both meshes are built. Cargo uses joint 27.
 
-The first seven negative markers identify background foliage (-1), vertex-colored scenery (-2), water (-3), transparent quads (-4), textured bark (-5), wing membranes (-6) and the flying body (-7). The browser creates one quad for contact shadows and drifting pollen. A negative tint on a quad encodes pollen opacity. Diffuse PNGs use sRGB. Sample `bark-normal.png` as linear data. The shaders use its relief at three scales on the log and again beneath the moving water.
+The first seven negative markers identify background foliage (-1), vertex-colored scenery (-2), water (-3), transparent quads (-4), textured bark (-5), wing membranes (-6) and the flying body (-7). The browser creates one quad for contact shadows and drifting pollen. A negative tint on a quad encodes pollen opacity. Diffuse PNGs use sRGB. Sample `bark-normal.png` as linear data. The shaders use its relief at three scales on the log and again beneath the moving water. Narrow streaks follow the grain of the wood. Exposed ridges stay matte while water glints in the furrows and on individual droplets.
 
 [Winged ants](alate.py) reuse the reduced worker's index prefix. Each wing uses a local span and chord coordinate for vein shading. Keep the membranes last in the index buffer. Both renderers submit all the bodies first and blend the membranes in a second draw, using the same instance buffer. An ordinary worker procession needs neither draw.
 
@@ -49,6 +49,12 @@ During pickup a negative cargo phase tells both vertex passes to use the client'
 [The food plants](harvest.py) store a crown leaf's attachment point as UV = (X, Z) and marker = -13 − Y. Its veins retract with the blade toward that point as the canopy thins. Flexible stems use marker -2 with the root (X, -Z) in their UVs. Sun and color passes use the same breeze.
 
 [Leaf litter, moss, mushrooms and clods](litter.py) sample the soil triangles. Dry leaves use U along the midrib and V strictly between zero and one across the blade. This keeps the fine veins and decaying edges aligned with each curl. The [twig detail pass](epiphytes.py) rounds the larger lichen cups and folds the moss blades on the log without moving bark vertices. The tests check the walking lanes, winding and triangle budgets of 50,000 for the banks and 80,000 for the twig.
+
+## Underground
+
+[The chamber](chamber.py) builds the cut soil face, ramps, two tunnels, stones and hanging roots in one mesh (marker -101). Keep the ledge ends and tunnel mouths aligned with [the workers' routes](../../../crates/ant-client/src/nest.rs). The walkable floor is at Y = 0. Vertex colors darken the tunnel interiors and the soil under the beds.
+
+[The garden](garden.py) builds three separate meshes. A surface net traces the porous comb (-102), with filaments and small clusters on its ridges. A heap of cut fragments (-103) and a cluster of eggs and curled larvae (-104) sit on either side. Each bed scales about its base in Rust. A negative tint on joint 27 gives the size of an indoor scrap relative to the worker's grip. Both shaders scale the fragment about the bite before animating the jaw.
 
 ## Walk poses
 

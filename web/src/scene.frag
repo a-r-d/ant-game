@@ -151,15 +151,47 @@ void main(){
         fibre*=-sign(tile);
         float exposed=smoothstep(.024,.118,c.r);
         float pores=dot(fibre,vec2(.45,.38));
-        wet=exposed*clamp(.57+pores+slope.y*.87,.1,1.);
+
         vec2 micro=grain*3.1;
         vec2 detailTile=2.*fract(.5*micro)-1.;
         vec2 fine=textureGrad(barkNormal,1.-abs(detailTile),
             du*vec2(21.7,12.4),dv*vec2(21.7,12.4)).rg*2.-1.;
         fine*=-sign(detailTile);
+        // Rain collects in broken furrows. Longitudinal fibres stay
+        // matte on the exposed ridges, even against a gap in the sky.
+        vec2 grainUV = vec2(uv.x * 394.0, uv.y * 75.0);
+        float resolve = 1.0 - smoothstep(0.004, 0.028, grainScale);
+        vec2 split = noise2(grainUV + vec2(3.6 * slope.x + 0.85 * fibre.x, 0.0)) * resolve;
+        float groove = smoothstep(0.08, 0.43, split.x - 0.42 * pores);
+        wet = exposed * smoothstep(0.22, 0.59, groove + 0.42 * slope.y) * (0.4 + 0.6 * resolve);
+        c *= 1.07 - 0.43 * groove + 0.34 * split.y;
+        slope.x += 0.21 * split.x;
         c*=clamp(.57+.37*exposed+1.6*pores+dot(fine,vec2(.49,.46)),.35,1.57);
         slope=slope*1.5+fibre*1.12+fine*.52;
         n=normalize(n+tangent*slope.x+bitangent*slope.y);
+    }
+    bool inside = camera[1].w < 0.0;
+    if (material <= -101) {
+        // Inclined coordinates avoid flattening the texture on the
+        // walls and floor at their join. Keep the pores in object space.
+        vec2 soilUV = rest.xy + rest.z * vec2(-0.39, 0.84);
+        vec2 clump = noise2(soilUV * 5.8);
+        vec2 grit = noise2((rest.xz + vec2(0.63, -0.8) * rest.y) * 23.0 + clump);
+        float resolve = 1.0 - smoothstep(0.004, 0.024, grainScale);
+        vec2 pore = noise2(soilUV * 76.0 + grit) * resolve;
+        vec2 relief = grit + pore * 0.89;
+        if (material == -101) {
+            float layer = sin(rest.y * 26.0 + clump.x * 1.8 + sin(rest.x * 2.2));
+            float grain = dot(relief, vec2(0.74, 0.55)) + clump.y * 0.6;
+            c *= clamp(0.88 + grain + 0.08 * layer, 0.23, 1.74);
+        } else if (material == -102) {
+            c *= 0.87 + 0.58 * grit.x + 0.87 * pore.y;
+        } else if (material == -103) {
+            float rib = 1.0 - smoothstep(0.0, 0.045, abs(uv.y - 0.5));
+            c *= 1.0 + 0.23 * rib + 0.38 * grit.x;
+        }
+        float roughness = 0.045 + 0.46 * smoothstep(-103.0, -101.0, float(material));
+        n = sculpt(n, dx, dy, restDx, restDy, vec3(relief, -grit.y) * roughness);
     }
     bool water=material==-3;
     bool shell=(material>=0&&!leaf)||material==-7;
@@ -250,17 +282,42 @@ void main(){
     vec3 key=vec3(1.61,1.33,.85);
     float back=max(0.,dot(-n,light))*(leaf?1.:greens*.79);
     vec3 result=c*(ambient+direct*(key*diffuseLight+back*vec3(1.58,1.55,.69)))+direct*sunlight;
+    if (inside) {
+        // Soft key through the open face with warm bounce from the floor
+        // and a cool rim along the upper edge of the fungus comb.
+        float vault = 1.0 - smoothstep(2.7, 4.4, P.y);
+        float floorLight = smoothstep(-0.82, 0.14, P.y);
+        float reach = 0.12 + 0.88 * smoothstep(-4.1, -0.2, P.z);
+        float lamp = (0.19 + 0.81 * vault * floorLight) * reach;
+        float fill = 0.32 + 0.68 * max(dot(n, vec3(0.4, 0.32, 0.84)), 0.0);
+        float edge = max(dot(n, vec3(0.69, 0.42, -0.59)), 0.0);
+        direct = lamp * (0.21 + 0.88 * sh);
+        result = c * (vec3(0.024, 0.009, 0.004) + lamp * fill * vec3(0.65, 0.48, 0.33)
+            + vec3(1.12, 0.83, 0.61) * direct * diffuseLight
+            + vec3(0.25, 0.32, 0.31) * edge * lamp);
+    }
     float ndh=max(dot(n,h),0.);
     float rim=pow(1.-clamp(dot(n,v),0.,1.),3.);
     vec3 gloss=vec3(23.,.065,.033);
-    if(water){
+    if (material <= -101) {
+        gloss = vec3(58.0, 0.009, 0.0);
+        if (material == -102) {
+            float glint = smoothstep(2.0, 3.0, uv.y);
+            gloss = vec3(88.0, 0.022 + glint * 0.61, 0.008);
+            result += c * vec3(0.14, 0.16, 0.14) * (rim + 0.3);
+        } else if (material == -103) {
+            result += c * vec3(0.39, 0.45, 0.05);
+        } else if (material == -104) {
+            gloss = vec3(76.0, 0.19, 0.022);
+            result += c * vec3(0.31, 0.22, 0.16) * (0.6 + rim);
+        }
+    } else if(water){
         gloss=vec3(280.,2.4,.012);
         result+=mirror;
     }else if(bark){
-        gloss=vec3(64.+wet*55.,.045+wet*.26,.018+.048*wet);
-        // Broad cool sheen from a gap in the canopy, broken by wet fibres.
-        float reflected=max(0.,dot(n,normalize(v+vec3(.15,1.,.66))));
-        result+=vec3(.084,.11,.12)*wet*pow(reflected,20.)*(.45+.55*direct);
+        gloss = vec3(98.0 + 90.0 * wet, 0.009 + 0.14 * wet, 0.004 + 0.012 * wet);
+        float reflected = max(0.0, dot(n, normalize(v + vec3(0.15, 1.0, 0.66))));
+        result += vec3(0.039, 0.052, 0.065) * wet * pow(reflected, 68.0) * (0.4 + 0.6 * direct);
     }else if(material==-2){
         gloss=vec3(56.+64.*wet,.024+.089*wet,.015+.058*greens);
         result+=c*vec3(.11,.23,.03)*greens;
@@ -332,11 +389,14 @@ void main(){
     float shaft=smoothstep(.68,1.92,gap)*smoothstep(4.,27.,depth);
     float glow=.032+.13*pow(max(dot(-v,light),0.),3.);
     float haze=smoothstep(4.,46.,depth-.73*camera[3].w)*.71;
-    result=mix(result,vec3(.037,.122,.101),haze)+vec3(1.,.86,.49)*shaft*glow;
+    if (!inside) {
+        result=mix(result,vec3(.037,.122,.101),haze)+vec3(1.,.86,.49)*shaft*glow;
+    }
     // Soft shoulder, approximate display transform and lens falloff.
     vec2 pos=gl_FragCoord.xy/screen-.5;
     vec3 mapped=result*(1.30+result*.17)/(1.+result);
     float focus=camera[3].w;
     float blur=clamp((abs(depth-focus)/focus-.115)*2.4,0.,1.)*(1.-smoothstep(12.,24.,focus));
+    if (inside) { blur *= 0.24; }
     pixel=vec4(sqrt(max(mapped,vec3(0.)))*(1.-.39*dot(pos,pos)),blur);
 }

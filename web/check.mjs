@@ -75,7 +75,7 @@ try {
     assert(client.accept(n));
     return frame;
   }
-  const batches=()=>new Uint32Array(client.memory.buffer,client.counts(),12);
+  const batches=()=>new Uint32Array(client.memory.buffer,client.counts(),16);
   function firstFlightAfter(start) {
     const first=flights.find(row=>Number(row[0])>start);
     assert(first);
@@ -139,7 +139,7 @@ try {
         assert.equal(status[4],active.length);
         assert.equal(status[5],active.filter(([,,,scout,start,end])=>scout==='0' && 2*(t+f)>=Number(start)+Number(end)).length);
         // One contact shadow per drawn worker, then up to 60 pollen sprites.
-        const shadows=counts[3]+counts[4], sprites=counts[11];
+        const shadows=counts[3]+counts[4], sprites=counts[15];
         assert(sprites>=shadows && sprites<=Math.min(256,shadows+60));
         const last=values.length-16*sprites;
         for(let i=0;i<sprites;i++)assert.equal(values[last+16*i+3]<0,i>=shadows);
@@ -243,6 +243,39 @@ try {
     if(patch===0)assert.equal(harvestFrame(0,patch,section).weight,1);
   }
   client.control(5,0,0);
+  // The cutaway reads the same packet, without drawing the forest or
+  // mutating the simulation. Exercise both sides at landscape and phone sizes.
+  sim.begin(2027,1100);
+  const packet=advance(0).slice();
+  const camera=()=>new Float32Array(client.memory.buffer,client.camera(),16).slice();
+  client.control(0,0,0);
+  client.render(.5,0,1.6);
+  const outside=camera();
+  for(const side of [0,1]){
+    client.control(13,0,0);
+    client.control(7,side,0);
+    for(const bed of [0,1,2,3]){
+      client.control(13,bed,0);
+      for(const aspect of [1.6,.46]){
+        const ptr=client.render(.5,.016,aspect);
+        const counts=batches(),n=3+side*10;
+        assert.deepEqual([...counts.slice(0,3)],[0,0,0]);
+        assert.deepEqual([...counts.slice(9,15)],[0,0,1,1,1,1]);
+        assert.equal(counts[15],counts[3]+counts[4]);
+        assert(counts[15]>0 && counts[15]<=packet[n+1]-packet[n+2]-packet[n+3]);
+        assert(camera()[7]<0);
+        const models=new Float32Array(client.memory.buffer,ptr,counts.reduce((a,b)=>a+16*b,0));
+        assert(models.every(Number.isFinite));
+      }
+    }
+  }
+  client.control(14,0,0);
+  client.render(.5,0,1.6);
+  assert.deepEqual(camera(),outside);
+  assert.equal(batches()[0],1);
+  assert.equal(batches()[11],0);
+  assert.deepEqual(advance(0),packet);
+  client.control(7,0,0);
   // Race scoring follows event order even when several seconds are batched.
   // The first launch is simultaneous, the next belongs to just one colony.
   for(const start of [840,1200]){

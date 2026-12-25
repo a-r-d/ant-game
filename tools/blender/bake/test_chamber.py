@@ -1,0 +1,72 @@
+"""Check the cutaway in worker coordinates before packing GPU buffers."""
+
+from collections import defaultdict
+from math import floor, hypot, isfinite
+import unittest
+
+from chamber import chamber
+from harvest import cross
+from test_banks import heights
+
+
+class TestChamber(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.vertices, cls.indices = chamber()
+        cls.cells = defaultdict(list)
+        # Bucket the actual triangles so floor probes also catch small clods.
+        for i in range(0, len(cls.indices), 3):
+            tri = tuple(cls.vertices[j][:3] for j in cls.indices[i : i + 3])
+            xs, _, zs = zip(*tri)
+            for x in range(floor(min(xs)), floor(max(xs)) + 1):
+                for z in range(floor(min(zs)), floor(max(zs)) + 1):
+                    cls.cells[x, z].append(tri)
+
+    def test_reproducible_cutaway(self):
+        self.assertEqual(chamber(), (self.vertices, self.indices))
+        self.assertLessEqual(len(self.vertices), 17000)
+        self.assertLessEqual(len(self.indices), 26000 * 3)
+        self.assertEqual({v[10] for v in self.vertices}, {0, 1, 2})
+        for v in self.vertices:
+            self.assertEqual(len(v), 12)
+            self.assertTrue(all(map(isfinite, v)))
+            self.assertEqual(v[11], -101)
+            self.assertAlmostEqual(hypot(*v[3:6]), 1)
+
+    def test_faces_agree_with_normals(self):
+        for i in range(0, len(self.indices), 3):
+            a, b, c = (self.vertices[k] for k in self.indices[i : i + 3])
+            ab = tuple(y - x for x, y in zip(a[:3], b[:3]))
+            ac = tuple(y - x for x, y in zip(a[:3], c[:3]))
+            n = cross(ab, ac)
+            # A collapsed face also fails this strict winding test.
+            self.assertGreater(sum(n[j] * (a[j + 3] + b[j + 3] + c[j + 3]) for j in range(3)), 0, i)
+
+    def check_floor(self, x, y, z, clearance):
+        hits = list(heights(self.cells[floor(x), floor(z)], x, z))
+        self.assertTrue(any(abs(h - y) < 0.02 for h in hits), (x, y, z, hits))
+        self.assertFalse(any(y + 0.02 < h < y + clearance for h in hits), (x, y, z, hits))
+
+    def test_gallery_routes(self):
+        for mouth, shelf in ((-3.85, 1.61), (3.68, 1.36)):
+            sign = -1 if mouth < 0 else 1
+            for i in range(21):
+                t = i / 20
+                self.check_floor(mouth, shelf, -3.6 + 1.42 * t, 0.5)
+                self.check_floor(sign * (3.05 + 1.31 * t), shelf, -2.18, 0.5)
+                self.check_floor(sign * (4.36 + 1.1 * t), shelf * (1 - t), -2.18, 0.5)
+                self.check_floor(sign * 5.46, 0, -2.18 + 0.78 * t, 0.5)
+
+    def test_chamber_keeps_the_working_floor_clear(self):
+        for x in range(-20, 21):
+            for z in range(-17, 19, 5):
+                self.check_floor(x / 4, 0, z / 10, 0.5)
+        for x, z, rx, rz, height in (
+            (0, -0.64, 2.04, 1.19, 2.52),
+            (-3.45, -0.24, 0.95, 0.77, 0.65),
+            (3.47, -0.22, 0.95, 0.77, 0.65),
+        ):
+            for u in range(-5, 6):
+                for v in range(-5, 6):
+                    if u * u + v * v <= 25:
+                        self.check_floor(x + rx * u / 5, 0, z + rz * v / 5, height)

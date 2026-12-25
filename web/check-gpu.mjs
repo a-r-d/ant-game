@@ -61,7 +61,8 @@ const canvas = {
     };
   },
 };
-const draw = await webgpu(canvas, await loadMeshes(), poses, source);
+const meshes = await loadMeshes();
+const draw = await webgpu(canvas, meshes, poses, source);
 const start = Number(Deno.args[1] ?? 1066);
 if (!Number.isInteger(start) || start < 0 || start > 3600) throw Error('Expected a second from 0 to 3600');
 if (sim.begin(2027,start) !== client.version()) throw Error('Wasm versions do not match');
@@ -85,7 +86,7 @@ async function render(width, height, {cut=false, benchmark=null}={}) {
     ? client.render(cut ? 0.21 : 0.44, 0.016, width/height)
     : client.benchmark(benchmark);
   const memory = client.memory.buffer;
-  const counts = new Uint32Array(memory, client.counts(), 12);
+  const counts = new Uint32Array(memory, client.counts(), meshes.length);
   const camera = new Float32Array(memory, client.camera(), 16);
   const models = new Float32Array(memory, ptr, counts.reduce((a,b)=>a+b*16,0));
   if(cut){
@@ -123,6 +124,11 @@ try {
       ['-c:v','png','-f','image2pipe']);
     await Deno.writeFile(Deno.args[0], png, {createNew:true});
   }
+  client.control(13,0,0);
+  await render(768,480);
+  if (new Uint32Array(client.memory.buffer,client.counts(),meshes.length)[11]!==1)
+    throw Error('Missing underground chamber');
+  client.control(14,0,0);
   // Inspect an insert partway through the lift at Vine.
   sim.begin(2027,1063);
   sample(0);
@@ -143,7 +149,7 @@ try {
   sample(3);
   client.control(11,0,0);
   await render(640,400);
-  const counts = new Uint32Array(client.memory.buffer,client.counts(),12);
+  const counts = new Uint32Array(client.memory.buffer,client.counts(),meshes.length);
   if(counts[10]!==16)throw Error('Expected all 16 winged ants at the entrance');
 } finally {
   device.destroy();

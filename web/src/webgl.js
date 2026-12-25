@@ -90,6 +90,7 @@ function webgl(canvas, meshes, poses, vertex, fragment) {
   texture(3,gl.LINEAR_MIPMAP_LINEAR);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,meshes.find(m=>m.name==='twig').relief);
   gl.generateMipmap(gl.TEXTURE_2D);
+  const chamber=meshes.findIndex(m=>m.name==='chamber');
   const batches=meshes.map(mesh=>{
     const vao=gl.createVertexArray();
     gl.bindVertexArray(vao);
@@ -122,7 +123,9 @@ function webgl(canvas, meshes, poses, vertex, fragment) {
     gl.viewport(0,0,isShadow?dim:canvas.width,isShadow?dim:canvas.height);
     gl.clear(gl.DEPTH_BUFFER_BIT|gl.COLOR_BUFFER_BIT);
     for(let i=0;i<batches.length;i++){
-      if(!counts[i] || (isShadow&&i===batches.length-1))continue;
+      // The open face is lit from outside the section. Omit the vault
+      // from the shadow pass so beds and ants can cast onto the floor.
+      if(!counts[i] || (isShadow&&(i===batches.length-1||i===chamber)))continue;
       const b=batches[i];
       if(i===batches.length-1){gl.enable(gl.BLEND);gl.depthMask(false)}
       gl.bindTexture(gl.TEXTURE_2D,b.tex);

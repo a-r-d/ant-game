@@ -13,7 +13,9 @@ const SAMPLES: usize = 185;
 #[path = "locomotion.rs"]
 mod locomotion;
 pub const LANES: usize = locomotion::WORDS;
-pub const MESHES: usize = 12;
+#[path = "nest.rs"]
+mod nest;
+pub const MESHES: usize = 16;
 const TWIG: usize = 0;
 const BANKS: usize = 1;
 const LEAF: usize = 2;
@@ -22,7 +24,11 @@ const LOW: usize = 4;
 const CARGO: usize = 5;
 const BLADE: usize = 9;
 const ALATES: usize = 10;
-const SPRITES: usize = 11;
+const CHAMBER: usize = 11;
+const GARDEN: usize = 12;
+const CACHE: usize = 13;
+const BROOD: usize = 14;
+const SPRITES: usize = 15;
 
 #[derive(Clone, Copy)]
 struct Walker {
@@ -59,6 +65,9 @@ pub struct Scene {
     len: usize,
     pub view: Matrix,
     camera: Camera,
+    // Keep the outdoor composition while inspecting the two nests.
+    surface: Option<Camera>,
+    fit_chamber: bool,
     pub models: Vec<Matrix>,
     pub counts: [u32; MESHES],
     walkers: Vec<Walker>,
@@ -81,6 +90,8 @@ impl Default for Scene {
             len: 0,
             view: Camera::default().frame(0.),
             camera: Camera::default(),
+            surface: None,
+            fit_chamber: false,
             models: Vec::with_capacity(900),
             counts: [0; MESHES],
             walkers: Vec::with_capacity(MAX_TRIPS),
@@ -398,6 +409,22 @@ impl Scene {
         self.camera.aspect = aspect.clamp(0.2, 6.);
 
         self.walkers.clear();
+        if self.surface.is_some() {
+            if self.fit_chamber {
+                self.camera = Camera::chamber(0, self.camera.aspect);
+            }
+            self.view = self.camera.frame(now);
+            for batch in &mut self.batches {
+                batch.clear();
+            }
+            nest::draw(&mut self.batches, &self.input, self.side, now, self.view);
+            // A negative aspect selects the underground lighting rig in
+            // both shaders. Projection uses its magnitude as usual.
+            self.view[1][3] *= -1.;
+            self.status = [0, 0, 0, 0, 0, 0, 2];
+            self.pack();
+            return;
+        }
         for r in self.input[HEADER..self.len].as_chunks::<TRIP>().0.iter() {
             if r[0] == self.side {
                 let mut w = walker(&self.lanes, r, now);
@@ -514,6 +541,9 @@ impl Scene {
         crate::air::pollen(self.view, &mut self.batches[SPRITES]);
         self.flights.draw(self.side, now, &mut self.batches[ALATES]);
         self.status[5] = carrying;
+        self.pack();
+    }
+    fn pack(&mut self) {
         self.models.clear();
         for (count, batch) in self.counts.iter_mut().zip(&self.batches) {
             *count = batch.len() as u32;
@@ -555,6 +585,33 @@ impl Scene {
         self.seek_cut = false;
         if self.tour.take().is_some() {
             self.selected = 0;
+        }
+        // 13 opens a room or one of the three beds. 14 returns to the
+        // previous outdoor camera. Surface shortcuts work from either view.
+        if action == 13 {
+            self.surface.get_or_insert(self.camera);
+            self.selected = 0;
+            self.fit_chamber = x == 0.;
+            self.camera = Camera::chamber(x as u32, self.camera.aspect);
+            return;
+        }
+        if let Some(surface) = self.surface {
+            match action {
+                1..=3 => {
+                    self.fit_chamber = false;
+                    self.camera.inspect(action, x, y);
+                    return;
+                }
+                4 => return, // The indoor paths have no selectable trip IDs.
+                7 => {
+                    self.side = u32::from(x > 0.);
+                    return;
+                }
+                _ => {
+                    self.surface = None;
+                    self.camera = surface;
+                }
+            }
         }
         match action {
             0 => {

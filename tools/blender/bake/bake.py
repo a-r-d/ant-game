@@ -6,6 +6,8 @@ from pathlib import Path
 import struct
 
 from alate import alate
+from chamber import chamber
+from garden import brood, cache, garden
 from banks import Banks
 from cuticle import shade_cuticle
 from epiphytes import refine
@@ -321,6 +323,10 @@ def bake(out):
             index["leaf-low"] = save_mesh(out, "leaf-low", packed, faces)
     banks, faces = Banks().build()
     index["banks"] = save_mesh(out, "banks", b"".join(VERTEX.pack(*v) for v in banks), faces)
+    for build in (chamber, garden, cache, brood):
+        vertices, faces = build()
+        packed = b"".join(VERTEX.pack(*v) for v in vertices)
+        index[build.__name__] = save_mesh(out, build.__name__, packed, faces)
     (out / "index.json").write_text(json.dumps(index, indent=2) + "\n")
 
 

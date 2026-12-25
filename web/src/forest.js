@@ -128,12 +128,14 @@ function forestAudio() {
       lastMix=ctx.currentTime;
       const shore=Math.abs(camera[2]+camera[14]*focus);
       const near=1/(1+(shore/10)**2+(focus/30)**2);
-      water.gain.setTargetAtTime(.13+.9*near,lastMix,.45);
-      air.gain.setTargetAtTime(.98-.42*near,lastMix,.55);
+      // The cutaway has its own local origin. Muffle the distant creek.
+      const underground=camera[7]<0;
+      water.gain.setTargetAtTime(underground ? .055 : .13+.9*near,lastMix,.45);
+      air.gain.setTargetAtTime(underground ? .31 : .98-.42*near,lastMix,.55);
     }
     // Keep only the current trip. A return removes its record and can clear
     // selection in the same tick, so test the old arrival before replacing it.
-    if(paused||focus>10){followed=null;return}
+    if(paused||focus>10||camera[7]<0){followed=null;return}
     if(followed&&followed.side===side&&time>=followed.last&&time-followed.last<=7){
       if(followed.last<followed.end&&time>=followed.end)leaf(true);
       else if(followed.id===selected&&followed.last<followed.cut&&time>=followed.cut)leaf(false);

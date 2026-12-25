@@ -41,6 +41,8 @@ void main(){
         float grip=model[3].w<0.?model[1].w:1.;
         float fold=grip*(1.-smoothstep(.095,.24,aPos.y));
         position-=vec3(aPos.x,.032,.026)*fold;
+        // Indoor scraps shrink about the bite before skeletal animation.
+        if(model[0].w<0.)position*=-model[0].w;
         normal=mix(aN,vec3(sign(aN.x),0.,0.),fold);
         contact=grip*(1.-smoothstep(.03,.094,aPos.y));
     }
@@ -78,7 +80,9 @@ void main(){
             // Sweep both links of each antenna clear of the turning blade.
             if(material>=4&&material!=6){
                 float side=material<6?-1.:1.;
-                float angle=side*1.02*(1.-abs(time-65.));
+                // Indoor attendants fold back to neutral before walking.
+                float sweepWeight=camera[1].w<0. ? .5*sin(3.14159265*clamp(time-64.,0.,1.)) : 1.-abs(time-65.);
+                float angle=side*1.02*sweepWeight;
                 float c=cos(angle),s=sin(angle);
                 mat2 sweep=mat2(c,-s,s,c);
                 vec2 socket=vec2(side*.054-.00326,.348);
@@ -98,7 +102,7 @@ void main(){
             position.yz=neck+pitch*(position.yz-neck);
             normal.yz=pitch*normal.yz;
         }
-    }else if(joint<=-13.){
+    }else if(joint<=-13.&&joint>-100.){
         // Tree leaves retract to their own petioles in staggered order.
         vec3 base=vec3(aUv.x,-joint-13.,aUv.y);
         int tree=base.z<22.?1:(base.z<32.?2:3);
@@ -111,7 +115,7 @@ void main(){
         position.xz+=slope*max(position.y-.8,0.);
         normal.y-=dot(slope,normal.xz);
         material=-2;
-    }else if(joint<=-8.){
+    }else if(joint<=-8.&&joint>-13.){
         if(material<-8)position=mix(aColor,position,model[-material-9].w);
         material=-1;
     }else if(material==-6){
@@ -141,11 +145,11 @@ void main(){
     }else N=normalize(mat3(model)*normal);
     tint=joint<=-8.&&joint>-13.?vec3(1.):aColor*model[0].w;
     // Cargo carries the source leaf position for continuous dew.
-    if(material==27){rest=aColor;tint=vec3(model[0].w*(1.-.62*contact));}
+    if(material==27){rest=aColor;tint=vec3((model[0].w<0.?1.:model[0].w)*(1.-.62*contact));}
     uv=aUv;
     vec3 q=P-camera[0].xyz;
     depth=dot(q,camera[3].xyz);
-    vec2 xy=vec2(dot(q,camera[1].xyz)/camera[1].w,dot(q,camera[2].xyz));
+    vec2 xy=vec2(dot(q,camera[1].xyz)/abs(camera[1].w),dot(q,camera[2].xyz));
     vec2 center=camera[0].xz+camera[3].xz*camera[3].w;
     gl_Position=sun?vec4((P.xz+P.y*vec2(.52,-.68)-floor(center*51.2+.5)/51.2)/20.,-P.y/16.,1.):
         vec4(xy*camera[0].w,depth*1.0012-.12007,depth);

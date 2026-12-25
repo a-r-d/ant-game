@@ -119,6 +119,7 @@ impl Scene {
             }
         }
         self.selected = 1;
+        self.surface = None;
         self.camera = lens(self.walkers[0], t);
         self.draw(t, BODY);
     }

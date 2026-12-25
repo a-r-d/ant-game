@@ -1,5 +1,6 @@
 // The four camera columns are eye, right, up and forward. Their w values
 // hold focal scale, aspect, game time and focus distance respectively.
+// The aspect is signed. Negative values light the underground section.
 @group(0) @binding(0) var<uniform> camera: mat4x4f;
 @group(0) @binding(1) var<storage, read> poses: array<mat4x4f>;
 @group(1) @binding(0) var diffuse: texture_2d<f32>;
@@ -60,7 +61,9 @@ fn crease(v: Vertex) -> f32 {
 
 fn pinched(v: Vertex) -> vec3f {
     if (v.joint != 27.0) { return v.position; }
-    return v.position - vec3f(v.position.x, 0.032, 0.026) * crease(v);
+    // Indoor scraps shrink about the bite before skeletal animation.
+    let scale = select(1.0, -v.right.w, v.right.w < 0.0);
+    return (v.position - vec3f(v.position.x, 0.032, 0.026) * crease(v)) * scale;
 }
 
 // Rotate about the bite corner before applying the animated grip.
@@ -88,7 +91,12 @@ fn pitchHead(v: Vertex, p: vec3f, point: f32) -> vec3f {
     // Sweep both links of each antenna clear of the turning blade.
     if (v.joint >= 4.0 && v.joint != 6.0) {
         let side = select(1.0, -1.0, v.joint < 6.0);
-        let yaw = side * 1.02 * (1.0 - abs(v.origin.w - 65.0));
+        // Indoor attendants fold back to neutral before walking.
+        var sweepWeight = 1.0 - abs(v.origin.w - 65.0);
+        if (camera[1].w < 0.0) {
+            sweepWeight = 0.5 * sin(3.14159265 * clamp(v.origin.w - 64.0, 0.0, 1.0));
+        }
+        let yaw = side * 1.02 * sweepWeight;
         let socket = vec2f(side * 0.054 - 0.00326, 0.348) * point;
         let arm = p.xz - socket;
         let xz = socket + arm * cos(yaw) + vec2f(arm.y, -arm.x) * sin(yaw);
@@ -179,11 +187,11 @@ fn sunVertex(v: Vertex) -> @builtin(position) vec4f {
             p = snip(v, p, 1.0);
         }
         p = pitchHead(v, (animated(v) * vec4f(p, 1.0)).xyz, 1.0);
-    } else if (v.joint <= -13.0) {
+    } else if (v.joint <= -13.0 && v.joint > -100.0) {
         p = canopy(v);
         let slope = canopyWind(p, v.uv.y);
         p += vec3f(slope.x, 0.0, slope.y) * max(p.y - 0.8, 0.0);
-    } else if (v.joint <= -8.0) {
+    } else if (v.joint <= -8.0 && v.joint > -13.0) {
         p = insertPosition(v);
     } else if (v.joint == -6.0) {
         p = wing(v);
@@ -217,12 +225,12 @@ fn sceneVertex(v: Vertex) -> Surface {
         }
         p = pitchHead(v, (skin * vec4f(p, 1.0)).xyz, 1.0);
         n = pitchHead(v, (skin * vec4f(n, 0.0)).xyz, 0.0);
-    } else if (v.joint <= -13.0) {
+    } else if (v.joint <= -13.0 && v.joint > -100.0) {
         p = canopy(v);
         let slope = canopyWind(p, v.uv.y);
         p += vec3f(slope.x, 0.0, slope.y) * max(p.y - 0.8, 0.0);
         n.y -= dot(slope, n.xz);
-    } else if (v.joint <= -8.0) {
+    } else if (v.joint <= -8.0 && v.joint > -13.0) {
         p = insertPosition(v);
     } else if (v.joint == -6.0) {
         p = wing(v);
@@ -251,9 +259,9 @@ fn sceneVertex(v: Vertex) -> Surface {
     out.tint = v.color * v.right.w;
     out.uv = v.uv;
     out.material = i32(v.joint);
-    if (v.joint <= -13.0) {
+    if (v.joint <= -13.0 && v.joint > -100.0) {
         out.material = -2;
-    } else if (v.joint <= -8.0) {
+    } else if (v.joint <= -8.0 && v.joint > -13.0) {
         out.material = -1;
         out.tint = vec3f(1.0);
     }
@@ -262,11 +270,11 @@ fn sceneVertex(v: Vertex) -> Surface {
     if (v.joint == 27.0) {
         out.rest = v.color;
         let contact = crease(v) * (1.0 - smoothstep(0.03, 0.094, v.position.y));
-        out.tint = vec3f(v.right.w * (1.0 - 0.62 * contact));
+        out.tint = vec3f(select(v.right.w, 1.0, v.right.w < 0.0) * (1.0 - 0.62 * contact));
     }
     let q = out.world - camera[0].xyz;
     let z = dot(q, camera[3].xyz);
-    let xy = vec2f(dot(q, camera[1].xyz) / camera[1].w, dot(q, camera[2].xyz));
+    let xy = vec2f(dot(q, camera[1].xyz) / abs(camera[1].w), dot(q, camera[2].xyz));
     // Positive view depth, WebGPU NDC z in [0,1]. Clip at 0.06 to 100 body lengths.
     out.clip = vec4f(xy * camera[0].w, (z - 0.06) * (100.0 / 99.94), z);
     out.depth = z;
@@ -435,15 +443,47 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
         fibre *= -sign(tile);
         let exposed = smoothstep(0.024, 0.118, c.r);
         let pores = dot(fibre, vec2f(0.45, 0.38));
-        wet = exposed * clamp(0.57 + pores + slope.y * 0.87, 0.1, 1.0);
+
         let micro = grain * 3.1;
         let detailTile = 2.0 * fract(0.5 * micro) - 1.0;
         var fine = textureSampleGrad(barkNormal, linearSampler, 1.0 - abs(detailTile),
             du * vec2f(21.7, 12.4), dv * vec2f(21.7, 12.4)).rg * 2.0 - 1.0;
         fine *= -sign(detailTile);
+        // Rain collects in broken furrows. Longitudinal fibres stay
+        // matte on the exposed ridges, even against a gap in the sky.
+        let grainUV = vec2f(s.uv.x * 394.0, s.uv.y * 75.0);
+        let resolve = 1.0 - smoothstep(0.004, 0.028, grainScale);
+        let split = noise2(grainUV + vec2f(3.6 * slope.x + 0.85 * fibre.x, 0.0)) * resolve;
+        let groove = smoothstep(0.08, 0.43, split.x - 0.42 * pores);
+        wet = exposed * smoothstep(0.22, 0.59, groove + 0.42 * slope.y) * (0.4 + 0.6 * resolve);
+        c *= 1.07 - 0.43 * groove + 0.34 * split.y;
+        slope.x += 0.21 * split.x;
         c *= clamp(0.57 + 0.37 * exposed + 1.6 * pores + dot(fine, vec2f(0.49, 0.46)), 0.35, 1.57);
         slope = slope * 1.5 + fibre * 1.12 + fine * 0.52;
         n = normalize(n + tangent * slope.x + bitangent * slope.y);
+    }
+    let inside = camera[1].w < 0.0;
+    if (s.material <= -101) {
+        // Inclined coordinates avoid flattening the texture on the
+        // walls and floor at their join. Keep the pores in object space.
+        let soilUV = s.rest.xy + s.rest.z * vec2f(-0.39, 0.84);
+        let clump = noise2(soilUV * 5.8);
+        let grit = noise2((s.rest.xz + vec2f(0.63, -0.8) * s.rest.y) * 23.0 + clump);
+        let resolve = 1.0 - smoothstep(0.004, 0.024, grainScale);
+        let pore = noise2(soilUV * 76.0 + grit) * resolve;
+        let relief = grit + pore * 0.89;
+        if (s.material == -101) {
+            let layer = sin(s.rest.y * 26.0 + clump.x * 1.8 + sin(s.rest.x * 2.2));
+            let grain = dot(relief, vec2f(0.74, 0.55)) + clump.y * 0.6;
+            c *= clamp(0.88 + grain + 0.08 * layer, 0.23, 1.74);
+        } else if (s.material == -102) {
+            c *= 0.87 + 0.58 * grit.x + 0.87 * pore.y;
+        } else if (s.material == -103) {
+            let rib = 1.0 - smoothstep(0.0, 0.045, abs(s.uv.y - 0.5));
+            c *= 1.0 + 0.23 * rib + 0.38 * grit.x;
+        }
+        let roughness = 0.045 + 0.46 * smoothstep(-103.0, -101.0, f32(s.material));
+        n = sculpt(n, dx, dy, restDx, restDy, vec3f(relief, -grit.y) * roughness);
     }
     let water = s.material == -3;
     let shell = (s.material >= 0 && !leaf) || s.material == -7;
@@ -532,7 +572,8 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
     let canopyUV = sunPlane(s.world) + sway;
     let canopy = smoothstep(0.26, 0.69, clouds(canopyUV) + 0.075 * sin(5.9 * canopyUV.x + 4.5 * canopyUV.y + sin(t * 0.4)));
     let spread = select(1.0, 1.8, s.material == -2);
-    var direct = shade(s.world, ndl, spread) * (0.09 + 1.18 * canopy);
+    let sh = shade(s.world, ndl, spread);
+    var direct = sh * (0.09 + 1.18 * canopy);
     // Large foliage filters stray sunlight through the canopy, lifting
     // shadows without losing the contact silhouette of a passing worker.
     if (s.material == -2) { direct += 0.079 * canopy; }
@@ -541,18 +582,43 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
     let key = vec3f(1.61, 1.33, 0.85);
     let back = max(0.0, dot(-n, light)) * select(greens * 0.79, 1.0, leaf);
     var result = c * (ambient + direct * (key * ndl + back * vec3f(1.58, 1.55, 0.69))) + direct * sunlight;
+    if (inside) {
+        // Soft key through the open face with warm bounce from the floor
+        // and a cool rim along the upper edge of the fungus comb.
+        let vault = 1.0 - smoothstep(2.7, 4.4, s.world.y);
+        let floorLight = smoothstep(-0.82, 0.14, s.world.y);
+        let reach = 0.12 + 0.88 * smoothstep(-4.1, -0.2, s.world.z);
+        let lamp = (0.19 + 0.81 * vault * floorLight) * reach;
+        let fill = 0.32 + 0.68 * max(dot(n, vec3f(0.4, 0.32, 0.84)), 0.0);
+        let edge = max(dot(n, vec3f(0.69, 0.42, -0.59)), 0.0);
+        direct = lamp * (0.21 + 0.88 * sh);
+        result = c * (vec3f(0.024, 0.009, 0.004) + lamp * fill * vec3f(0.65, 0.48, 0.33)
+            + vec3f(1.12, 0.83, 0.61) * direct * ndl
+            + vec3f(0.25, 0.32, 0.31) * edge * lamp);
+    }
     let ndh = max(dot(n, halfVector), 0.0);
     let rim = pow(1.0 - clamp(dot(n, view), 0.0, 1.0), 3.0);
     // Specular exponent, strength and grazing reflection.
     var gloss = vec3f(23.0, 0.065, 0.033);
-    if (water) {
+    if (s.material <= -101) {
+        gloss = vec3f(58.0, 0.009, 0.0);
+        if (s.material == -102) {
+            let glint = smoothstep(2.0, 3.0, s.uv.y);
+            gloss = vec3f(88.0, 0.022 + glint * 0.61, 0.008);
+            result += c * vec3f(0.14, 0.16, 0.14) * (rim + 0.3);
+        } else if (s.material == -103) {
+            result += c * vec3f(0.39, 0.45, 0.05);
+        } else if (s.material == -104) {
+            gloss = vec3f(76.0, 0.19, 0.022);
+            result += c * vec3f(0.31, 0.22, 0.16) * (0.6 + rim);
+        }
+    } else if (water) {
         gloss = vec3f(280.0, 2.4, 0.012);
         result += mirror;
     } else if (bark) {
-        gloss = vec3f(64.0 + wet * 55.0, 0.045 + wet * 0.26, 0.018 + 0.048 * wet);
-        // Broad cool sheen from a gap in the canopy, broken by wet fibres.
+        gloss = vec3f(98.0 + 90.0 * wet, 0.009 + 0.14 * wet, 0.004 + 0.012 * wet);
         let reflected = max(0.0, dot(n, normalize(view + vec3f(0.15, 1.0, 0.66))));
-        result += vec3f(0.084, 0.11, 0.12) * wet * pow(reflected, 20.0) * (0.45 + 0.55 * direct);
+        result += vec3f(0.039, 0.052, 0.065) * wet * pow(reflected, 68.0) * (0.4 + 0.6 * direct);
     } else if (s.material == -2) {
         gloss = vec3f(56.0 + 64.0 * wet, 0.024 + 0.089 * wet, 0.015 + 0.058 * greens);
         result += c * vec3f(0.11, 0.23, 0.03) * greens;
@@ -630,14 +696,17 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
     let shaft = smoothstep(0.68, 1.92, gap) * smoothstep(4.0, 27.0, s.depth);
     let glow = 0.032 + 0.13 * pow(max(dot(-view, light), 0.0), 3.0);
     let haze = smoothstep(4.0, 46.0, s.depth - 0.73 * camera[3].w) * 0.71;
-    result = mix(result, vec3f(0.037, 0.122, 0.101), haze) + vec3f(1.0, 0.86, 0.49) * shaft * glow;
+    if (!inside) {
+        result = mix(result, vec3f(0.037, 0.122, 0.101), haze) + vec3f(1.0, 0.86, 0.49) * shaft * glow;
+    }
     let q = s.world - camera[0].xyz;
-    let pos = vec2f(dot(q, camera[1].xyz) / camera[1].w, dot(q, camera[2].xyz))
+    let pos = vec2f(dot(q, camera[1].xyz) / abs(camera[1].w), dot(q, camera[2].xyz))
         * (camera[0].w * 0.5 / s.depth);
     let mapped = result * (vec3f(1.30) + result * 0.17) / (vec3f(1.0) + result);
     let focus = camera[3].w;
-    let blur = clamp((abs(s.depth - focus) / focus - 0.115) * 2.4, 0.0, 1.0)
+    var blur = clamp((abs(s.depth - focus) / focus - 0.115) * 2.4, 0.0, 1.0)
         * (1.0 - smoothstep(12.0, 24.0, focus));
+    if (inside) { blur *= 0.24; }
     return vec4f(sqrt(max(mapped, vec3f(0.0))) * (1.0 - 0.39 * dot(pos, pos)), blur);
 }
 
