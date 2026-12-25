@@ -56,6 +56,12 @@ impl Camera {
                 let center = V(-0.12, 0.42 + 0.14 * wide, 0.12);
                 (center, (6.32 / aspect).clamp(5.24, 14.2), 0.195)
             }
+            // The left tunnel and far shoulder of the heap frame the handoff.
+            5 => {
+                let wide = ease((aspect - 1.8) / 0.32);
+                let center = V(0., 0.42 + 0.28 * wide, 0.04);
+                (center, (6.38 / aspect).clamp(5.6, 14.2), 0.215)
+            }
             _ => (V(0., 1.10, 0.), (15.8 / aspect).clamp(7.9, 11.2), 0.16),
         };
         Self {
@@ -67,7 +73,7 @@ impl Camera {
         }
     }
 
-    pub fn inspect(&mut self, action: u32, x: f32, y: f32, queen_room: bool) {
+    pub fn inspect(&mut self, action: u32, x: f32, y: f32, side_room: bool) {
         match action {
             1 => {
                 self.yaw = (self.yaw + x).clamp(PI * 0.5 - 0.32, PI * 0.5 + 0.32);
@@ -75,7 +81,7 @@ impl Camera {
             }
             // Allow a portrait camera to zoom back out to its initial framing.
             2 => {
-                let limit = if queen_room { 14.2 } else { 11.2 };
+                let limit = if side_room { 14.2 } else { 11.2 };
                 self.distance = (self.distance * x).clamp(2.8, limit);
             }
             _ => {
@@ -113,6 +119,7 @@ pub enum Shot {
     Nest,
     Delivery,
     Queen,
+    Refuse,
     Garden { from_surface: bool },
     Return,
     Launch,
@@ -190,7 +197,7 @@ impl Tour {
                 *camera = Camera::chamber(0, camera.aspect);
                 self.transition(Shot::Garden { from_surface: true }, *camera);
             }
-            Shot::Garden { .. } | Shot::Queen if self.elapsed >= GARDEN => {
+            Shot::Garden { .. } | Shot::Queen | Shot::Refuse if self.elapsed >= GARDEN => {
                 let aspect = camera.aspect;
                 *camera = surface.take().unwrap_or_else(|| Camera::destination(0));
                 camera.aspect = aspect;
@@ -209,7 +216,8 @@ impl Tour {
             Shot::Garden {
                 from_surface: false,
             }
-            | Shot::Queen => GARDEN - self.elapsed,
+            | Shot::Queen
+            | Shot::Refuse => GARDEN - self.elapsed,
             Shot::Return => self.elapsed,
             _ => return 0,
         };
@@ -221,7 +229,7 @@ impl Tour {
         // its age after the entrance has become visible again.
         if matches!(
             self.shot,
-            Shot::Garden { .. } | Shot::Delivery | Shot::Queen
+            Shot::Garden { .. } | Shot::Delivery | Shot::Queen | Shot::Refuse
         ) || self.shade() > 0
         {
             return;
@@ -279,6 +287,15 @@ impl Tour {
                 queen.pitch = 0.125;
                 queen.distance *= 1. - 0.17 * ease((camera.aspect - 0.7) / 0.8);
                 (queen, 13.)
+            }
+            Shot::Refuse => {
+                // Follow the spent scrap down to the workers at the lip.
+                let mut shot = Camera::chamber(5, camera.aspect);
+                shot.center = V(0.18, 0.32, 0.49);
+                shot.yaw += 0.22;
+                shot.distance *= 0.77;
+                shot.pitch = 0.14;
+                (shot, 12.)
             }
             Shot::Return | Shot::Delivery => return,
             Shot::Launch => (

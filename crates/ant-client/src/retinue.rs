@@ -87,7 +87,7 @@ fn pearl(batches: &mut [Vec<Matrix>; MESHES], pos: V, facing: V, size: f32) {
 pub(super) fn draw(batches: &mut [Vec<Matrix>; MESHES], data: &[u32], side: u32, now: f32) {
     let start = 3 + side as usize * NEST;
     let nest = &data[start..start + NEST];
-    let indoors = nest[1].saturating_sub(nest[2]).saturating_sub(nest[3]);
+    let indoors = nest::indoor_workers(nest);
     let brood = nest[9] > 0;
     let offset = side as f32 * 1.7;
     let clock = now + offset;

@@ -48,7 +48,7 @@ def package():
     files = {}
     for name in ("twig", "banks", "worker", "worker-low", "alate", "leaf-low", "leaf",
                  "cargo1", "cargo2", "cargo3", "cargo4", "chamber", "garden", "cache", "brood",
-                 "queen", "alcove", "egg", "cuts", "poses"):
+                 "queen", "alcove", "egg", "hollow", "midden", "husk", "cuts", "poses"):
         files[name + ".bin"] = enc((ART / (name + ".bin")).read_bytes())
     for name in ("twig", "bark-normal", "leaf", "cargo1", "cargo2", "cargo3", "cargo4"):
         files[name + ".png"] = enc((ART / (name + ".png")).read_bytes())

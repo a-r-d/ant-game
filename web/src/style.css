@@ -182,25 +182,38 @@ body.testing canvas{object-fit:contain;cursor:default}
  #beds{bottom:calc(var(--space) + 132px)}
  #beds button{font-size:16px;padding:6px 12px}
 }
-@media(max-width:585px){
+@media(max-width:615px){
  header{gap:5px}nav{gap:3px}
  #beds button{padding:6px 8px;font-size:15px}
  #beds small{font-size:11px}
  #beds button:first-child{padding:0 9px}
 }
+@media(max-width:520px){
+ #beds .detail{display:none}
+ #beds button>span::first-letter{text-transform:uppercase}
+ #beds button{padding-inline:6px}
+}
 @media(max-width:420px){
  #beds{gap:1px;padding:4px}
- #beds button{padding:6px 5px;font-size:14px}
+ #beds button{padding:6px 4px;font-size:14px}
  #beds button:first-child{padding:0 4px}
  #beds small{font-size:10px}
 }
 @media(max-width:475px){
  header .brand h1{font-size:18px}
 }
-@media(max-height:600px),(max-width:940px) and (max-height:760px){
+@media(max-height:660px),(max-width:940px) and (max-height:760px){
  #beds{top:calc(var(--space) + 51px);bottom:auto}
- #beds button{padding:4px min(9px,1.25vw);font-size:14px}
+ #beds button{padding:4px min(9px,1.1vw);font-size:14px}
  #beds small{font-size:10px}
+}
+@media(max-height:395px){
+ #beds{top:calc(var(--space) + 46px);padding-block:3px}
+ #beds button{padding-block:2px}
+ #beds small{line-height:1.25}
+}
+@media(max-height:395px) and (max-width:640px){
+ #beds{top:calc(var(--space) + 38px)}
 }
 @media(max-width:360px){
  #beds button:first-child{padding:0 3px}

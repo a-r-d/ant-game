@@ -17,9 +17,11 @@ pub const LANES: usize = locomotion::WORDS;
 mod nest;
 #[path = "passage.rs"]
 mod passage;
+#[path = "refuse.rs"]
+mod refuse;
 #[path = "retinue.rs"]
 mod retinue;
-pub const MESHES: usize = 19;
+pub const MESHES: usize = 22;
 const TWIG: usize = 0;
 const BANKS: usize = 1;
 const LEAF: usize = 2;
@@ -35,7 +37,19 @@ const BROOD: usize = 14;
 const QUEEN: usize = 15;
 const ALCOVE: usize = 16;
 const EGG: usize = 17;
-const SPRITES: usize = 18;
+const HOLLOW: usize = 18;
+const MIDDEN: usize = 19;
+const HUSK: usize = 20;
+const SPRITES: usize = 21;
+
+// Each room has its own coordinates. The three beds in Main (1..=3)
+// only move the lens. Other values name the opening camera in that room.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Room {
+    Main = 0,
+    Queen = 4,
+    Refuse = 5,
+}
 
 #[derive(Clone, Copy)]
 struct Walker {
@@ -85,7 +99,7 @@ pub struct Scene {
     // Keep the outdoor composition while inspecting the two nests.
     surface: Option<Camera>,
     fit_chamber: bool,
-    queen_room: bool,
+    room: Room,
     approach: Option<passage::Approach>,
     delivery: Option<passage::Delivery>,
     pub models: Vec<Matrix>,
@@ -113,7 +127,7 @@ impl Default for Scene {
             camera: Camera::default(),
             surface: None,
             fit_chamber: false,
-            queen_room: false,
+            room: Room::Main,
             approach: None,
             delivery: None,
             models: Vec::with_capacity(900),
@@ -450,7 +464,7 @@ impl Scene {
             return;
         }
         self.delivery = None;
-        self.queen_room = false;
+        self.room = Room::Main;
         for r in self.input[HEADER..self.len].as_chunks::<TRIP>().0.iter() {
             if r[0] == self.side {
                 let mut w = walker(&self.lanes, r, now);
@@ -633,24 +647,29 @@ impl Scene {
         if self.tour.take().is_some() || self.surface.is_some() {
             self.selected = 0;
         }
-        // 13 opens the main chamber, a bed or the adjacent queen room. 14 returns to the
+        // 13 opens a room or a bed in the main chamber. 14 returns to the
         // previous outdoor camera. Surface shortcuts work from either view.
         if action == 13 {
             self.surface.get_or_insert(self.camera);
             self.selected = 0;
-            self.queen_room = x == 4.;
-            if self.queen_room {
+            let bed = x as u32;
+            self.room = match bed {
+                4 => Room::Queen,
+                5 => Room::Refuse,
+                _ => Room::Main,
+            };
+            if self.room != Room::Main {
                 self.delivery = None;
             }
-            self.fit_chamber = x == 0. || self.queen_room;
-            self.camera = Camera::chamber(x as u32, self.camera.aspect);
+            self.fit_chamber = bed == self.room as u32;
+            self.camera = Camera::chamber(bed, self.camera.aspect);
             return;
         }
         if let Some(surface) = self.surface {
             match action {
                 1..=3 => {
                     self.fit_chamber = false;
-                    self.camera.inspect(action, x, y, self.queen_room);
+                    self.camera.inspect(action, x, y, self.room != Room::Main);
                     return;
                 }
                 10 => {
@@ -658,12 +677,12 @@ impl Scene {
                     self.fit_chamber = false;
                     if x > 0. {
                         let mut tour = Tour::new(self.camera, self.view[2][3]);
-                        let start = if self.queen_room {
-                            Shot::Queen
-                        } else {
-                            Shot::Garden {
+                        let start = match self.room {
+                            Room::Queen => Shot::Queen,
+                            Room::Refuse => Shot::Refuse,
+                            Room::Main => Shot::Garden {
                                 from_surface: false,
-                            }
+                            },
                         };
                         tour.transition(start, self.camera);
                         self.tour = Some(tour);
@@ -678,7 +697,7 @@ impl Scene {
                 }
                 _ => {
                     self.delivery = None;
-                    self.queen_room = false;
+                    self.room = Room::Main;
                     self.surface = None;
                     self.camera = surface;
                 }
@@ -880,10 +899,19 @@ mod tests {
 
     #[test]
     fn queen_tour_respects_pause_and_leaves_under_a_closed_lens() {
+        check_room_tour(Room::Queen, QUEEN);
+    }
+
+    #[test]
+    fn refuse_tour_respects_pause_and_leaves_under_a_closed_lens() {
+        check_room_tour(Room::Refuse, HOLLOW);
+    }
+
+    fn check_room_tour(room: Room, mesh: usize) {
         let mut s = crossing();
         observe(&mut s, 200, None);
         let surface = s.view;
-        s.control(13, 4., 0.);
+        s.control(13, room as u32 as f32, 0.);
         observe(&mut s, 200, None);
         let opening = s.view;
         s.control(10, 1., 0.);
@@ -897,11 +925,11 @@ mod tests {
                 assert_eq!([shade, s.status[7]], [1000, 1000]);
                 assert_eq!(s.status[6], 1);
                 assert_eq!(&s.view[0][..3], &surface[0][..3]);
-                assert!(!s.queen_room);
-                assert_eq!(s.counts[QUEEN], 0);
+                assert_eq!(s.room, Room::Main);
+                assert_eq!(s.counts[mesh], 0);
                 return;
             }
-            assert_eq!(s.counts[QUEEN], 1);
+            assert_eq!(s.counts[mesh], 1);
             assert_eq!(s.counts[CHAMBER], 0);
             if t == 280 {
                 assert_ne!(s.view[0], opening[0]);
@@ -910,7 +938,7 @@ mod tests {
                 assert_eq!(s.view, mid);
             }
         }
-        panic!("The queen tour never returned to the surface");
+        panic!("The {room:?} tour never returned to the surface");
     }
 
     #[test]
@@ -1028,24 +1056,26 @@ mod tests {
     }
 
     #[test]
-    fn visiting_the_queen_releases_the_delivery_replay() {
-        let mut s = crossing();
-        let trip = Some([0, 52, 1, 0, 0, 46]);
-        observe(&mut s, 405, trip);
-        s.control(9, 52., 0.);
-        observe(&mut s, 459, trip);
-        s.input[REPORTS + REPORT_SUMMARY + 3] += 1;
-        observe(&mut s, 460, None);
-        assert!(s.delivery.is_some());
-        s.control(13, 4., 0.);
-        observe(&mut s, 460, None);
-        assert!(s.delivery.is_none());
-        assert_eq!(s.counts[QUEEN], 1);
-        assert_eq!(s.status, [0, 0, 0, 0, 0, 0, 2, 0]);
-        s.control(13, 3., 0.);
-        observe(&mut s, 460, None);
-        assert_eq!(s.counts[CHAMBER], 1);
-        assert_eq!(s.counts[QUEEN], 0);
+    fn changing_rooms_releases_the_delivery_replay() {
+        for (room, mesh) in [(Room::Queen, QUEEN), (Room::Refuse, HOLLOW)] {
+            let mut s = crossing();
+            let trip = Some([0, 52, 1, 0, 0, 46]);
+            observe(&mut s, 405, trip);
+            s.control(9, 52., 0.);
+            observe(&mut s, 459, trip);
+            s.input[REPORTS + REPORT_SUMMARY + 3] += 1;
+            observe(&mut s, 460, None);
+            assert!(s.delivery.is_some());
+            s.control(13, room as u32 as f32, 0.);
+            observe(&mut s, 460, None);
+            assert!(s.delivery.is_none());
+            assert_eq!(s.counts[mesh], 1);
+            assert_eq!(s.status, [0, 0, 0, 0, 0, 0, 2, 0]);
+            s.control(13, 3., 0.);
+            observe(&mut s, 460, None);
+            assert_eq!(s.counts[CHAMBER], 1);
+            assert_eq!(s.counts[mesh], 0);
+        }
     }
 
     #[test]

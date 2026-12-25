@@ -532,8 +532,26 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
         } else if (s.material == -103) {
             let rib = 1.0 - smoothstep(0.0, 0.045, abs(s.uv.y - 0.5));
             c *= 1.0 + 0.23 * rib + 0.38 * grit.x;
+        } else if (s.material == -105) {
+            // Crumbled comb. The open pits are darkest in the larger folds.
+            let pulp = 0.45 * clump.y + grit.x - 0.64 * grit.y + 0.72 * pore.y;
+            let pit = smoothstep(0.22, 0.46, -pulp);
+            c *= clamp(0.75 + 0.94 * pulp - 0.24 * pit, 0.16, 1.41);
+        } else if (s.material == -106) {
+            // Dried scraps retain the pale midrib. Side veins bend toward
+            // the torn tip, fading as the blade becomes smaller than a pixel.
+            let across = abs(s.uv.y - 0.5);
+            let line = 7.0 * s.uv.x - across * (2.5 + 1.2 * across);
+            let detail = 1.0 - smoothstep(0.04, 0.16, length(du) + length(dv));
+            let mid = 1.0 - smoothstep(0.01, 0.075, across);
+            let lateral = 1.0 - smoothstep(0.018, 0.14, abs(fract(line) - 0.5));
+            let veins = 0.51 * mid + 0.37 * lateral * detail;
+            let decay = smoothstep(0.12, 0.45, grit.x + 0.38 * pore.y);
+            c *= (0.85 + veins + 0.41 * pore.x) * (1.0 - 0.57 * decay);
         }
-        let roughness = 0.045 + 0.46 * smoothstep(-103.0, -101.0, f32(s.material));
+        var roughness = 0.045 + 0.46 * smoothstep(-103.0, -101.0, f32(s.material));
+        if (s.material == -105) { roughness = 0.58; }
+        if (s.material == -106) { roughness = 0.16; }
         n = sculpt(n, dx, dy, restDx, restDy, vec3f(relief, -grit.y) * roughness);
     }
     let water = s.material == -3;
@@ -662,6 +680,11 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
         } else if (s.material == -104) {
             gloss = vec3f(76.0, 0.19, 0.022);
             result += c * vec3f(0.31, 0.22, 0.16) * (0.6 + rim);
+        } else if (s.material == -105 && s.uv.y > 1.5) {
+            // Individual pale fibers pick up light along their free ends.
+            result += c * (0.12 + s.uv.x * (0.36 + 0.44 * rim));
+        } else if (s.material == -106) {
+            result += c * vec3f(0.24, 0.16, 0.05) * (0.6 + rim);
         }
     } else if (water) {
         gloss = vec3f(280.0, 2.4, 0.012);

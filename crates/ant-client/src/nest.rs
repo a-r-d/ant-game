@@ -236,6 +236,12 @@ pub(super) fn tend(pos: V, facing: V, size: f32, time: f32, weight: f32) -> Matr
     m
 }
 
+// The worker count excludes soldiers. Remove *all* haulers and scouts,
+// including trips to the private shrub omitted from the visible trails.
+pub(super) fn indoor_workers(nest: &[u32]) -> u32 {
+    nest[1].saturating_sub(nest[2]).saturating_sub(nest[3])
+}
+
 pub(super) fn draw(
     batches: &mut [Vec<Matrix>; MESHES],
     data: &[u32],
@@ -269,9 +275,7 @@ pub(super) fn draw(
     bed(&mut batches[CACHE], LEAVES, cache);
     bed(&mut batches[BROOD], NURSERY, nursery);
 
-    // The worker count excludes soldiers. Remove *all* haulers and scouts,
-    // including trips to the private shrub omitted from the visible trails.
-    let indoors = nest[1].saturating_sub(nest[2]).saturating_sub(nest[3]);
+    let indoors = indoor_workers(nest);
     let mut assigned = u32::from(delivery.is_some());
     if let Some((w, elapsed)) = delivery {
         let (ant, leaf) = unload(w, elapsed, now, grip, cache);

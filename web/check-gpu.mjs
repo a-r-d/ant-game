@@ -4,7 +4,7 @@
 // Add --allow-write=frame.png before the script and frame.png after it to save a still.
 // A second positional argument selects the starting game second, default 1066.
 // To save the URL views and tour stills, pass --allow-write=shots and use the arguments
-// shots/run views. This creates run-{carrier,harvest,nest,queen,fern,tour-carrier,tour-ramp,tour-drop,tour-garden}.png.
+// shots/run views. This creates run-{carrier,harvest,nest,queen,waste,waste-portrait,fern,tour-carrier,tour-ramp,tour-drop,tour-garden}.png.
 
 import { adapters } from './check-bundle.mjs';
 async function convert(bytes, input, output) {
@@ -85,6 +85,7 @@ const views = {
   harvest: {start:1066, action:12, worker:54, distance:3.7},
   nest: {start:1100, action:13},
   queen: {start:1100, action:13, arg:4},
+  waste: {start:1100, action:13, arg:5},
   fern: {start:1066, action:11, arg:5},
 };
 function prepareView(scene, view, aspect) {
@@ -119,6 +120,10 @@ function prepareView(scene, view, aspect) {
   } else if (view === 'queen') {
     if (status[6]!==2 || camera[7]>=0 || counts[0] || counts[11] || counts[15]!==1 || counts[16]!==1 || !counts[17])
       throw Error('Expected the queen, the adjoining chamber and eggs');
+  } else if (view === 'waste') {
+    if (status[6]!==2 || camera[7]>=0 || counts[0] || counts.slice(5,18).some(Boolean) ||
+        counts[18]!==1 || counts[19]!==1 || !counts[20])
+      throw Error('Expected the waste chamber, heap and carried material');
   } else if (view === 'fern') {
     if (status[0] || camera[7]<=0 || Math.abs(camera[15]-4.82)>0.001 || counts[1]!==1)
       throw Error('Expected the fern beside the crossing');
@@ -172,9 +177,9 @@ async function capture(scene,ptr,width,height,cut=false,benchmark=null) {
   return bytes;
 }
 
-async function save(path, bytes) {
+async function save(path, bytes, width=1280, height=800) {
   const order = format.startsWith('bgra') ? 'bgra' : 'rgba';
-  const png = await convert(bytes, ['-f','rawvideo','-pix_fmt',order,'-s','1280x800'],
+  const png = await convert(bytes, ['-f','rawvideo','-pix_fmt',order,'-s',width+'x'+height],
     ['-c:v','png','-f','image2pipe']);
   await Deno.writeFile(path, png, {createNew:true});
 }
@@ -262,6 +267,14 @@ try {
     const shot = await render(1280,800,{view});
     if (saveViews) await save(Deno.args[0]+'-'+view+'.png',shot);
   }
+  // Copy rows must be 256-byte aligned. Use a 384px phone frame and
+  // advance to the instant the sorter takes the other end of the rib.
+  const portrait = await wasm('client');
+  prepareView(portrait,'waste',384/832);
+  sample(2,portrait);
+  const ptr = portrait.render(0,0,384/832);
+  const closeup = await capture(portrait,ptr,384,832);
+  if (saveViews) await save(Deno.args[0]+'-waste-portrait.png',closeup,384,832);
   await checkTour();
 } finally {
   device.destroy();

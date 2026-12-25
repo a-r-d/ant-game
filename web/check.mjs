@@ -1,5 +1,6 @@
 // End-to-end protocol test without a browser or npm dependencies.
 // Uses a fresh native trace as the reference for the compiled Wasm worker.
+import { checkRefuse } from './check-refuse.mjs';
 import { checkQueen } from './check-queen.mjs';
 import { adapters } from './check-bundle.mjs';
 import { execFileSync } from 'node:child_process';
@@ -77,7 +78,7 @@ try {
     assert(scene.accept(n));
     return frame;
   }
-  const meshCount=19;
+  const meshCount=22;
   const batches=()=>new Uint32Array(client.memory.buffer,client.counts(),meshCount);
   function firstFlightAfter(start) {
     const first=flights.find(row=>Number(row[0])>start);
@@ -443,6 +444,7 @@ try {
   checkDelivery(0,390/844,false,14);
   checkDelivery(1,1.6,true,5);
   checkQueen(load,loadRig,sim,advance);
+  checkRefuse(load,loadRig,sim,advance);
   // Race scoring follows event order even when several seconds are batched.
   // The first launch is simultaneous, the next belongs to just one colony.
   for(const start of [840,1200]){

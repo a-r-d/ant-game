@@ -37,6 +37,10 @@ Watch [worker 52 cut from the opposite edge](https://a-r-d.github.io/ant-game/?v
 
 [![The West queen and an egg carrier at the nursery passage in Firefox](assets/scene/queen.jpg)](https://a-r-d.github.io/ant-game/?view=queen)
 
+[Watch the waste chamber](https://a-r-d.github.io/ant-game/?view=waste). A worker comes through the left tunnel with a scrap of old comb. Watch the next worker grip the far end, back up and turn to tuck it into the heap. The crew depends on how many workers are indoors. The pile illustrates disposal and has no effect on the colony’s food or health.
+
+[![Two leafcutters transferring a scrap beside the heap in Firefox](assets/scene/waste.jpg)](https://a-r-d.github.io/ant-game/?view=waste)
+
 [Follow worker 30 home](https://a-r-d.github.io/ant-game/?view=carrier). At 18:00 on the game clock she disappears into the mound. The cutaway replays her delivery with the same worker and leaf. The colony counts the delivery at the entrance and tracks only totals indoors.
 
 [![A returning worker bringing her blade down the left gallery in Firefox](assets/scene/delivery.jpg)](https://a-r-d.github.io/ant-game/?tour)
@@ -65,7 +69,7 @@ Replay it and use **? → Foraging preference** to favor Cecropia before she ret
 | Look down from above / reset the view | **O** / **Home** |
 | Switch colonies / open the field guide | **C** / **?** |
 | Inspect trails / choose a race | **T** / **R** |
-| Go straight to the queen chamber | **Q** |
+| Visit the queen chamber / waste chamber | **Q** / **W** |
 | Enter the nest or return to the surface | **N** |
 | Visit the entrance, Guava, Cecropia or Vine | **0**, **1**, **2**, **3** |
 | Start or stop the camera tour / toggle sound | **V** / **M** |

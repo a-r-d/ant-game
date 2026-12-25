@@ -33,6 +33,7 @@ The single HTML file embeds both Wasm modules, a dedicated worker, meshes, anima
 | Watch a live pickup | K or **Watch the next cut** in the field guide |
 | Find a carrier and move in close | A or the follow button |
 | Go straight to the queen chamber | Q or **Queen** next to **Nursery** |
+| Watch workers dispose of scraps | W or **Waste** |
 | Enter the nest or return to the surface | N or the **Nest** / **Surface** button |
 | Release a worker or leave the cutaway | Escape |
 | Move, rotate, zoom | Drag, right-drag or Shift-drag, wheel or pinch |
@@ -58,10 +59,15 @@ On the surface, the bottom counter shows all loaded workers on that colony's sha
 | [Fungus garden](https://a-r-d.github.io/ant-game/?view=garden) | The comb expands with food reserves and persists through shortages. |
 | [Nursery](https://a-r-d.github.io/ant-game/?view=nursery) | The brood count controls the size of the cluster. An empty nursery has no eggs or larvae. |
 | [Queen chamber](https://a-r-d.github.io/ant-game/?view=queen) | With brood and a worker available indoors, a nurse carries an egg to the tunnel on the left. |
+| [Waste chamber](https://a-r-d.github.io/ant-game/?view=waste) | Watch for a worker arriving through the left tunnel. A second worker takes the same scrap and pushes it into the heap. |
 
 Press **Q** to visit the queen at the current game time. Watch her antennae sweep past a worker, then zoom in on the wing scars behind her head. Press **V** to orbit for 15 seconds before returning to the surface. **Space** freezes both the camera move and the attendants.
 
 The [queen and her attendants](../crates/ant-client/src/retinue.rs) illustrate life beside the nursery. Up to five workers appear, limited by the number indoors. When the selected colony has no brood, both egg clusters disappear. [Open at 15:42](https://a-r-d.github.io/ant-game/?view=queen&start=942) and press **C** to see the difference between West and East. The transfer repeats without changing the brood count. The simulation has no queen coordinates or individual egg records.
+
+Press **W** to visit the waste chamber. At 18:20, watch the two workers in front of the heap. They take turns gripping opposite ends of the same golden scrap. Press **V** for a closer look or **N** to return to the surface.
+
+The room starts empty. Once total deliveries exceed the leaves still queued, the heap appears. Up to four indoor workers can attend it. With one available, only the carrier appears. The [repeating handoff](../crates/ant-client/src/refuse.rs) illustrates disposal. Pile size is fixed and the simulation tracks neither waste nor disease. Try [starting at 00:31](https://a-r-d.github.io/ant-game/?view=waste&seed=2&start=31), pause immediately and press **C**. West’s first leaf is still queued and East’s has left the queue.
 
 [Follow worker 30](https://a-r-d.github.io/ant-game/?view=carrier) from the creek at 17:46. At 18:00 she reaches the West entrance. The camera swings above the mound and follows her down the left gallery. Watch her angle the blade past the wall and lower it onto the cuttings pile. Follow mode stays there until you choose another view. Press **N** or **Esc** to get back outside.
 

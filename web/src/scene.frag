@@ -214,8 +214,26 @@ void main(){
         } else if (kind == -103) {
             float rib = 1.0 - smoothstep(0.0, 0.045, abs(uv.y - 0.5));
             c *= 1.0 + 0.23 * rib + 0.38 * grit.x;
+        } else if (kind == -105) {
+            // Crumbled comb. The open pits are darkest in the larger folds.
+            float pulp = 0.45 * clump.y + grit.x - 0.64 * grit.y + 0.72 * pore.y;
+            float pit = smoothstep(0.22, 0.46, -pulp);
+            c *= clamp(0.75 + 0.94 * pulp - 0.24 * pit, 0.16, 1.41);
+        } else if (kind == -106) {
+            // Dried scraps retain the pale midrib. Side veins bend toward
+            // the torn tip, fading as the blade becomes smaller than a pixel.
+            float across = abs(uv.y - 0.5);
+            float line = 7.0 * uv.x - across * (2.5 + 1.2 * across);
+            float detail = 1.0 - smoothstep(0.04, 0.16, length(du) + length(dv));
+            float mid = 1.0 - smoothstep(0.01, 0.075, across);
+            float lateral = 1.0 - smoothstep(0.018, 0.14, abs(fract(line) - 0.5));
+            float veins = 0.51 * mid + 0.37 * lateral * detail;
+            float decay = smoothstep(0.12, 0.45, grit.x + 0.38 * pore.y);
+            c *= (0.85 + veins + 0.41 * pore.x) * (1.0 - 0.57 * decay);
         }
         float roughness = 0.045 + 0.46 * smoothstep(-103.0, -101.0, float(kind));
+        if (kind == -105) { roughness = 0.58; }
+        if (kind == -106) { roughness = 0.16; }
         n = sculpt(n, dx, dy, restDx, restDy, vec3(relief, -grit.y) * roughness);
     }
     bool water=kind==-3;
@@ -335,6 +353,11 @@ void main(){
         } else if (kind == -104) {
             gloss = vec3(76.0, 0.19, 0.022);
             result += c * vec3(0.31, 0.22, 0.16) * (0.6 + rim);
+        } else if (kind == -105 && uv.y > 1.5) {
+            // Individual pale fibers pick up light along their free ends.
+            result += c * (0.12 + uv.x * (0.36 + 0.44 * rim));
+        } else if (kind == -106) {
+            result += c * vec3(0.24, 0.16, 0.05) * (0.6 + rim);
         }
     } else if(water){
         gloss=vec3(280.,2.4,.012);

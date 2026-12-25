@@ -101,8 +101,6 @@ function webgl(canvas, meshes, poses, vertex, fragment) {
   texture(3,gl.LINEAR_MIPMAP_LINEAR);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,meshes.find(m=>m.name==='twig').relief);
   gl.generateMipmap(gl.TEXTURE_2D);
-  const chamber=meshes.findIndex(m=>m.name==='chamber');
-  const alcove=meshes.findIndex(m=>m.name==='alcove');
   const batches=meshes.map(mesh=>{
     const vao=gl.createVertexArray();
     gl.bindVertexArray(vao);
@@ -122,7 +120,7 @@ function webgl(canvas, meshes, poses, vertex, fragment) {
     gl.bufferData(gl.ARRAY_BUFFER,1152*64,gl.DYNAMIC_DRAW);
     for(let i=0;i<4;i++){attr(i+5,4,64,16*i);gl.vertexAttribDivisor(i+5,1)}
     const body=mesh.name==='worker'||mesh.name==='worker-low';
-    return {vao,tex,instances,size:mesh.indices.length,solid:mesh.solid,body};
+    return {vao,tex,instances,size:mesh.indices.length,solid:mesh.solid,vault:mesh.vault,body};
   });
   gl.enable(gl.DEPTH_TEST);
   gl.clearColor(.078,.194,.127,1);
@@ -135,7 +133,7 @@ function webgl(canvas, meshes, poses, vertex, fragment) {
     for(let i=0;i<batches.length;i++){
       // The open face is lit from outside the section. Omit the vault
       // from the shadow pass so beds and ants can cast onto the floor.
-      if(!counts[i] || (isShadow&&(i===batches.length-1||i===chamber||i===alcove)))continue;
+      if(!counts[i] || (isShadow&&(i===batches.length-1||batches[i].vault)))continue;
       const b=batches[i];
       // Only the two adjacent outdoor worker batches use the shell variant.
       // Cargo, alates and contact shadows retain the full scene materials.
