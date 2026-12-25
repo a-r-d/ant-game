@@ -3,6 +3,9 @@
 use super::*;
 use locomotion::ease;
 
+#[path = "feeding.rs"]
+mod feeding;
+
 const FUNGUS: V = V(0., 0., -0.64);
 const LEAVES: V = V(-3.45, 0., -0.24);
 const NURSERY: V = V(3.47, 0., -0.22);
@@ -217,6 +220,32 @@ fn shuttle(points: [V; 6], now: f32, period: f32, size: f32, scrap: f32) -> (Mat
     (m, scrap * grip)
 }
 
+// Planted indoor workers use the same neck pivot and Walk[0] to
+// LoadedWalk[0] jaw blend as the vertex shaders. Return the bite in
+// chamber coordinates so even a turning head keeps the leaf attached.
+pub(super) fn brace(pos: V, facing: V, size: f32, hold: f32, dip: f32) -> (Matrix, V) {
+    let mut ant = model(pos, facing, Y, V(size, size, size), 64. + hold, 1.);
+    ant[1][3] = -0.23 * (PI * hold).sin();
+    ant[2][3] = dip;
+    let (s, c) = dip.sin_cos();
+    let y = 0.158 - 0.021 * hold - 0.202;
+    let z = 0.473 - 0.002 * hold - 0.149;
+    let bite =
+        pos + facing * (size * (0.149 + z * c + y * s)) + Y * (size * (0.202 + y * c - z * s));
+    (ant, bite)
+}
+
+pub(super) fn walk(pos: V, facing: V, size: f32, cycles: f32, loaded: bool) -> (Matrix, V) {
+    let phase = 24. * cycles.rem_euclid(1.) + if loaded { 24. } else { 0. };
+    let ant = model(pos, facing, Y, V(size, size, size), phase, 1.);
+    // The loaded walk rocks laterally and lifts the mouth twice per stride.
+    let rock = (cycles * 2. * PI).sin();
+    let bite = pos
+        + (facing * 0.471 + Y * (0.137 + 0.010 * rock * rock) + Y.cross(facing) * (0.013 * rock))
+            * size;
+    (ant, bite)
+}
+
 pub(super) fn tend(pos: V, facing: V, size: f32, time: f32, weight: f32) -> Matrix {
     // Reuse the braced harvesting pose to work the mandibles, dip the
     // head and probe with both antennae while keeping the feet planted.
@@ -290,6 +319,11 @@ pub(super) fn draw(
             1.,
         ));
     }
+    // Reuse the cache shuttle and left gardener. The delivery replay
+    // remains first, with its original leaf section and outdoor identity.
+    let clock = now + side as f32 * 3.7;
+    let feed = nest[5] > 0 && indoors >= assigned + 2;
+    let pair = feed.then(|| feeding::draw(batches, clock, garden));
     let mut show = |id: u32, mut ant: Matrix, scrap: f32| {
         if assigned >= indoors {
             return;
@@ -326,8 +360,10 @@ pub(super) fn draw(
             1.,
         ));
     };
-    let clock = now + side as f32 * 3.7;
-    if cache > 0. {
+    if let Some([courier, gardener]) = pair {
+        show(1, courier, 0.);
+        show(5, gardener, 0.);
+    } else if cache > 0. {
         let (ant, scrap) = shuttle(floor(-1.), clock + 10.1, 17., 0.84, 0.39);
         show(1, ant, scrap);
     }
@@ -346,7 +382,7 @@ pub(super) fn draw(
     // Separate the feeding stations from the paths above. Station IDs stay
     // fixed even if a bed empties, so the other workers keep their rhythm.
     for (id, x, z, dx, dz, size, active) in [
-        (5, -1.58, 0.53, 0.58, -0.82, 0.82, true),
+        (5, -1.58, 0.53, 0.58, -0.82, 0.82, !feed),
         (6, 1.49, 0.56, -0.86, -0.62, 0.77, true),
         (7, -2.62, 0.42, -0.86, -0.57, 0.78, cache > 0.),
         (8, 2.59, 0.43, 0.85, -0.60, 0.81, nursery > 0.),
@@ -486,6 +522,33 @@ mod tests {
     }
 
     #[test]
+    fn feeding_needs_a_delivery_and_two_workers_free_after_the_replay() {
+        let mut data = [0; HEADER];
+        data[4..7].copy_from_slice(&[8, 4, 2]);
+        let now = 1100.;
+        let parts =
+            |groups: &[Vec<Matrix>; MESHES]| [RATION, FLAKE, TIP].map(|slot| groups[slot].len());
+        assert_eq!(parts(&capture(&data, 0, now)), [0; 3]);
+        data[8] = 1;
+        assert_eq!(parts(&capture(&data, 0, now)), [1; 3]);
+        for (workers, expected) in [(8, 0), (9, 1)] {
+            data[4] = workers;
+            let mut groups = std::array::from_fn(|_| Vec::new());
+            draw(
+                &mut groups,
+                &data,
+                0,
+                now,
+                Camera::chamber(0, 1.6).frame(now),
+                Some((delivery(returning(5), 0.), 0.)),
+                &socket(),
+            );
+            assert_eq!(parts(&groups), [expected; 3]);
+            assert_eq!(groups[SPRITES].len(), workers as usize - 6);
+        }
+    }
+
+    #[test]
     fn crew_and_loads_replay_without_frame_history() {
         let mut data = [0; HEADER];
         data[4] = 90;
@@ -507,7 +570,10 @@ mod tests {
             );
             loads += 1;
         }
-        assert_eq!(loads, 2);
+        assert_eq!(loads, 1);
+        for part in [RATION, FLAKE, TIP] {
+            assert_eq!(scene[part].len(), 1);
+        }
         for frame in 0..480 {
             let scene = capture(&data, 0, frame as f32 * 0.05);
             assert!(scene[WORKER].len() <= 8);

@@ -8,6 +8,7 @@ import struct
 from alate import alate
 from chamber import chamber
 from midden import hollow, husk, midden
+from feed import flake, ration, tip
 from queen import queen
 from royal import alcove, egg
 from garden import brood, cache, garden
@@ -354,7 +355,7 @@ def bake(out):
             index["leaf-low"] = save_mesh(out, "leaf-low", packed, faces)
     banks, faces = Banks().build()
     index["banks"] = save_mesh(out, "banks", b"".join(VERTEX.pack(*v) for v in banks), faces)
-    for build in (chamber, garden, cache, brood, queen, alcove, egg, hollow, midden, husk):
+    for build in (chamber, garden, cache, brood, queen, alcove, egg, hollow, midden, husk, ration, flake, tip):
         vertices, faces = build()
         packed = b"".join(VERTEX.pack(*v) for v in vertices)
         index[build.__name__] = save_mesh(out, build.__name__, packed, faces)

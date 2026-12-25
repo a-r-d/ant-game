@@ -21,7 +21,7 @@ mod passage;
 mod refuse;
 #[path = "retinue.rs"]
 mod retinue;
-pub const MESHES: usize = 22;
+pub const MESHES: usize = 25;
 const TWIG: usize = 0;
 const BANKS: usize = 1;
 const LEAF: usize = 2;
@@ -40,7 +40,10 @@ const EGG: usize = 17;
 const HOLLOW: usize = 18;
 const MIDDEN: usize = 19;
 const HUSK: usize = 20;
-const SPRITES: usize = 21;
+const RATION: usize = 21;
+const FLAKE: usize = 22;
+const TIP: usize = 23;
+const SPRITES: usize = 24;
 
 // Each room has its own coordinates. The three beds in Main (1..=3)
 // only move the lens. Other values name the opening camera in that room.
@@ -98,7 +101,7 @@ pub struct Scene {
     camera: Camera,
     // Keep the outdoor composition while inspecting the two nests.
     surface: Option<Camera>,
-    fit_chamber: bool,
+    fit_chamber: Option<u32>,
     room: Room,
     approach: Option<passage::Approach>,
     delivery: Option<passage::Delivery>,
@@ -126,7 +129,7 @@ impl Default for Scene {
             view: Camera::default().frame(0.),
             camera: Camera::default(),
             surface: None,
-            fit_chamber: false,
+            fit_chamber: None,
             room: Room::Main,
             approach: None,
             delivery: None,
@@ -661,20 +664,21 @@ impl Scene {
             if self.room != Room::Main {
                 self.delivery = None;
             }
-            self.fit_chamber = bed == self.room as u32;
+            // A direct link opens before the first frame supplies its aspect.
+            self.fit_chamber = Some(bed);
             self.camera = Camera::chamber(bed, self.camera.aspect);
             return;
         }
         if let Some(surface) = self.surface {
             match action {
                 1..=3 => {
-                    self.fit_chamber = false;
+                    self.fit_chamber = None;
                     self.camera.inspect(action, x, y, self.room != Room::Main);
                     return;
                 }
                 10 => {
                     // Start or stop in place, including a manually chosen bed.
-                    self.fit_chamber = false;
+                    self.fit_chamber = None;
                     if x > 0. {
                         let mut tour = Tour::new(self.camera, self.view[2][3]);
                         let start = match self.room {
@@ -898,6 +902,25 @@ mod tests {
     }
 
     #[test]
+    fn garden_fits_the_first_frame_and_rotation_until_the_player_moves_it() {
+        let mut s = crossing();
+        s.control(13, 2., 0.);
+        observe(&mut s, 200, None);
+        let wide = s.view;
+        let portrait = 390. / 844.;
+        s.frame(0., 0., portrait);
+        assert_eq!(s.camera.distance, Camera::chamber(2, portrait).distance);
+        assert!(s.view[3][3] > wide[3][3]);
+        s.frame(0., 0., 1.6);
+        assert_eq!(s.view, wide);
+        s.control(2, 0.85, 0.);
+        let manual = s.camera.distance;
+        s.frame(0., 0., portrait);
+        assert_eq!(s.camera.distance, manual);
+        assert!(manual < wide[3][3]);
+    }
+
+    #[test]
     fn queen_tour_respects_pause_and_leaves_under_a_closed_lens() {
         check_room_tour(Room::Queen, QUEEN);
     }
@@ -947,10 +970,10 @@ mod tests {
         let first = Some([0, 51, 1, 0, 0, 46]);
         observe(&mut s, 200, first);
         s.control(10, 1., 0.);
-        for t in 201..=965 {
+        for t in 201..=1045 {
             let trip = match t {
                 ..460 => first,
-                710.. => Some([0, 89, 1, 0, 71, 117]),
+                790.. => Some([0, 89, 1, 0, 79, 125]),
                 _ => None,
             };
             if t == 460 {
@@ -987,20 +1010,27 @@ mod tests {
                     assert_eq!(s.selected, 0);
                     assert!(s.camera.center.2.abs() < 1.);
                 }
-                945 => assert!((s.camera.center.2 - 14.9).abs() < 0.05),
+                750 => {
+                    assert_eq!(s.status[6..], [3, 0]);
+                    assert!((s.camera.center.0 + 0.77).abs() < 0.01);
+                    assert!(s.camera.distance < 3.6);
+                }
+                1025 => assert!((s.camera.center.2 - 14.9).abs() < 0.05),
                 _ => {}
             }
         }
         let view = s.view;
         s.control(10, 0., 0.);
-        observe(&mut s, 965, Some([0, 89, 1, 0, 71, 117]));
+        observe(&mut s, 1045, Some([0, 89, 1, 0, 79, 125]));
         assert_eq!(s.view, view);
         assert_eq!(s.status[6], 0);
     }
 
     #[test]
     fn tour_resumes_in_place_and_only_visits_flights_still_taking_off() {
-        for (launch, recent) in [(210, false), (340, true)] {
+        // At 10 frames per second a 23-second visit ends on frame 430.
+        const RETURN: u32 = 200 + 230;
+        for (launch, recent) in [(210, false), (RETURN - 10, true)] {
             let mut s = crossing();
             observe(&mut s, 200, None);
             let outside = s.camera.frame(0.);
@@ -1010,15 +1040,15 @@ mod tests {
             s.control(10, 1., 0.);
             observe(&mut s, 200, None);
             assert_eq!(s.view, cuttings);
-            for t in 201..=370 {
+            for t in 201..=RETURN + 20 {
                 if t == launch {
                     s.input[9] += 1;
                 }
                 observe(&mut s, t, None);
-                if t < 350 {
+                if t < RETURN {
                     assert_eq!(s.status[6], 3);
                     assert_eq!(s.counts[ALATES], 0);
-                } else if t == 352 {
+                } else if t == RETURN + 2 {
                     assert_eq!(s.camera.frame(0.), outside);
                     assert_eq!(s.status[6], 1);
                 }

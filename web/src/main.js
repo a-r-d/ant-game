@@ -2,7 +2,7 @@ const $=id=>document.getElementById(id);
 const fail=e=>{ $('message').hidden=false; $('message').textContent=e.message||String(e);console.error(e.stack||e); };
 const decode=s=>Uint8Array.from(atob(s), c=>c.charCodeAt(0));
 const names=['twig','banks','leaf-low','worker','worker-low','cargo1','cargo2','cargo3','cargo4','leaf','alate',
-  'chamber','garden','cache','brood','queen','alcove','egg','hollow','midden','husk'];
+  'chamber','garden','cache','brood','queen','alcove','egg','hollow','midden','husk','ration','flake','tip'];
 const paths=['Searching','Guava','Cecropia','Vine'];
 async function loadMeshes() {
   const bitmap = img => createImageBitmap(new Blob([decode(img)],{type:'image/png'}),{colorSpaceConversion:'none'});
@@ -116,9 +116,9 @@ async function boot(){
   };
   worker.postMessage({wasm:wasm.buffer,version:api.version(),seed,start,fork,race:!!challenge},[wasm.buffer]);
   const passage=$('passage');
-  let shade=0,sideRoom='';
+  let shade=0,focusBed='';
   function room(value,bed=-1){
-    sideRoom=value && bed>=4 ? beds[bed] : '';
+    focusBed=value && (bed===2 || bed>=4) ? beds[bed] : '';
     if(value!==inside){
       inside=value;
       $('beds').hidden=!inside;
@@ -134,8 +134,8 @@ async function boot(){
     dirty=true;api.control(action,x,y);
     if(action===13)room(true,x);
     else if(inside && ![1,2,3,4,7,10].includes(action))room(false);
-    else if(inside && action===10 && x && !sideRoom)room(true);
-    const location=sideRoom?sideRoom+' chamber':inside?'Inside the nest':action===11?sites[x]:action===10&&x?'Camera tour':action===6?'On the trail':action===12?'Harvest':
+    else if(inside && action===10 && x && !focusBed)room(true);
+    const location=focusBed==='garden'?'Fungus garden':focusBed?focusBed+' chamber':inside?'Inside the nest':action===11?sites[x]:action===10&&x?'Camera tour':action===6?'On the trail':action===12?'Harvest':
       action===0||action===7||action===8?'Creek crossing':'Forest floor';
     set('place','BELIZE  /  '+location.toUpperCase());
   };
@@ -194,7 +194,7 @@ async function boot(){
   const guide=$('guide');
   const help=()=>{
     if(guide.open)return guide.close();
-    for(const name of ['crossing','queen','waste'])$(name+'Guide').hidden=name!==(sideRoom||'crossing');
+    for(const name of ['crossing','garden','queen','waste'])$(name+'Guide').hidden=name!==(focusBed||'crossing');
     guide.showModal();
   };
   $('help').onclick=help;$('close').onclick=help;
@@ -252,9 +252,8 @@ async function boot(){
     if(guide.open||$('raceMenu').open||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
     if(e.key==='Escape'&&!$('routes').hidden){book.open(false);return}
     if(/^[0-3]$/.test(e.key)){book.open(false);visit(+e.key);return}
-    if(/^[qw]$/i.test(e.key)){
-      book.open(false);control(13,e.key.toLowerCase()==='q'?4:5);return;
-    }
+    const chamber={g:2,q:4,w:5}[e.key.toLowerCase()];
+    if(chamber){book.open(false);control(13,chamber);return}
     const action={' ':'pause',home:'home',a:'follow',k:'harvest',n:'nest',c:'colony',o:'overhead',h:'hide',f:'screen','?':'help',v:'tour',r:'races',t:'trails',m:'sound'}[e.key.toLowerCase()];
     if(action){e.preventDefault();$(action).click()}
     if(e.key==='Escape')control(5);

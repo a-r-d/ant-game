@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 export function checkRefuse(load, loadRig, sim, advance) {
   const scene=load('client');
   loadRig(scene);
-  const hollow=18, midden=19, husk=20, sprites=21;
+  const hollow=18, midden=19, husk=20, sprites=24;
   function render(aspect,dt=0){
     const ptr=scene.render(0,dt,aspect), mem=scene.memory.buffer;
     const counts=new Uint32Array(mem,scene.counts(),sprites+1).slice();
@@ -24,6 +24,7 @@ export function checkRefuse(load, loadRig, sim, advance) {
     assert(counts.slice(0,3).every(n=>!n) && counts.slice(5,hollow).every(n=>!n),
       'Waste chamber retained another room or an outdoor load');
     assert.equal(counts[hollow],1);
+    assert(counts.slice(husk+1,sprites).every(n=>!n));
     assert.equal(counts[midden],Number(active));
     assert(crew<=indoors);
     assert.equal(crew>0,active && indoors>0);
@@ -54,7 +55,7 @@ export function checkRefuse(load, loadRig, sim, advance) {
       scene.control(13,bed,0);
       const {counts}=render(aspect);
       assert.equal(counts[mesh],1);
-      assert(counts.slice(hollow,sprites).every(n=>!n));
+      assert(counts.slice(hollow,husk+1).every(n=>!n));
       scene.control(13,5,0);
       assert.deepEqual(render(aspect),room);
     }

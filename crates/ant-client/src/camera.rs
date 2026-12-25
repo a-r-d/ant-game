@@ -47,7 +47,8 @@ impl Camera {
         // allow horizontal pans rather than shrinking the ants to dots.
         let (center, distance, pitch) = match bed {
             1 => (V(-3.45, 0.30, 0.), 4.25, 0.24),
-            2 => (V(0., 0.91, -0.3), 5.55, 0.145),
+            // Keep the bites in front of the comb and above the camera rail.
+            2 => (V(-0.77, 0.43, 0.93), (3.18 / aspect).clamp(3.95, 9.6), 0.23),
             3 => (V(3.47, 0.30, 0.), 4.25, 0.24),
             // Frame the queen and the nurse's path to the left arch. Leave
             // some clear soil at the bottom for the chamber controls.
@@ -128,7 +129,9 @@ pub enum Shot {
 }
 
 const ENTRANCE: f32 = 9.;
-const GARDEN: f32 = 15.;
+const SIDE_ROOM: f32 = 15.;
+// Allow time for a 17-second cutting cycle plus the approach and fade.
+const GARDEN: f32 = 23.;
 const FADE: f32 = 1.45;
 
 fn ease(t: f32) -> f32 {
@@ -197,13 +200,21 @@ impl Tour {
                 *camera = Camera::chamber(0, camera.aspect);
                 self.transition(Shot::Garden { from_surface: true }, *camera);
             }
-            Shot::Garden { .. } | Shot::Queen | Shot::Refuse if self.elapsed >= GARDEN => {
+            Shot::Garden { .. } | Shot::Queen | Shot::Refuse if self.elapsed >= self.visit() => {
                 let aspect = camera.aspect;
                 *camera = surface.take().unwrap_or_else(|| Camera::destination(0));
                 camera.aspect = aspect;
                 self.transition(Shot::Return, *camera);
             }
             _ => {}
+        }
+    }
+
+    fn visit(&self) -> f32 {
+        if matches!(self.shot, Shot::Garden { .. }) {
+            GARDEN
+        } else {
+            SIDE_ROOM
         }
     }
 
@@ -217,7 +228,7 @@ impl Tour {
                 from_surface: false,
             }
             | Shot::Queen
-            | Shot::Refuse => GARDEN - self.elapsed,
+            | Shot::Refuse => self.visit() - self.elapsed,
             Shot::Return => self.elapsed,
             _ => return 0,
         };
@@ -270,15 +281,17 @@ impl Tour {
                 } else {
                     self.start
                 };
-                let w = ease((self.elapsed - 1.6) / 10.8);
+                let w = ease((self.elapsed - 1.6) / 13.);
                 let to = Camera::chamber(2, camera.aspect);
-                // The tending workers sit left of the comb. Keep them
-                // within the portrait frame even when the pile crops out.
-                let x = -1.58 + 0.40 * ease(camera.aspect - 0.5);
-                camera.center = from.center.lerp(V(x, 0.71, 0.09), w);
-                camera.yaw = from.yaw + (to.yaw + 0.115 - from.yaw) * w;
-                camera.distance = from.distance + (to.distance - from.distance) * w;
-                camera.pitch = from.pitch + (0.18 - from.pitch) * w;
+                // Arc toward the gardener's side so the lifted tip stands
+                // clear of her head as she presses it into the comb.
+                let arc = ease((self.elapsed - 9.) / 13.);
+                camera.center = from.center.lerp(to.center, w);
+                camera.yaw = from.yaw + (to.yaw - from.yaw) * w + 0.24 * arc;
+                let push = 0.16 * ease((camera.aspect - 0.72) / 0.68) * arc;
+                camera.distance =
+                    from.distance + (to.distance - from.distance) * w - to.distance * push;
+                camera.pitch = from.pitch + (to.pitch - from.pitch) * w + 0.065 * arc;
                 return;
             }
             Shot::Queen => {

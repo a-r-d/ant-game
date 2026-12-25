@@ -56,10 +56,14 @@ On the surface, the bottom counter shows all loaded workers on that colony's sha
 | Camera | What changes |
 | --- | --- |
 | [Cuttings](https://a-r-d.github.io/ant-game/?view=cuttings) | The counter tracks all deliveries. The pile grows with the queue awaiting processing. A layer of trimmings remains after the first delivery. |
-| [Fungus garden](https://a-r-d.github.io/ant-game/?view=garden) | The comb expands with food reserves and persists through shortages. |
+| [Fungus garden](https://a-r-d.github.io/ant-game/?view=garden) | Two workers break down a cutting at the foot of the comb. The comb expands with food reserves and persists through shortages. |
 | [Nursery](https://a-r-d.github.io/ant-game/?view=nursery) | The brood count controls the size of the cluster. An empty nursery has no eggs or larvae. |
 | [Queen chamber](https://a-r-d.github.io/ant-game/?view=queen) | With brood and a worker available indoors, a nurse carries an egg to the tunnel on the left. |
 | [Waste chamber](https://a-r-d.github.io/ant-game/?view=waste) | Watch for a worker arriving through the left tunnel. A second worker takes the same scrap and pushes it into the heap. |
+
+Press **G** to watch the [gardeners](../assets/scene/feeding.jpg). At 18:20 in the West nest, look for the vein running between the workers’ jaws. The worker on the right takes the tip, then the middle, then the last piece. She lifts each one edge up and presses it into the comb. The carrier heads back to the pile for another cutting.
+
+The [17-second sequence](../crates/ant-client/src/feeding.rs) starts appearing after the first delivery, when two workers are available indoors. It illustrates how workers prepare a cutting. It can repeat even when the queue reads zero. The simulation accounts for each leaf independently, so the bites never add food. [Start before the first delivery](https://a-r-d.github.io/ant-game/?view=garden&start=20) to see the difference.
 
 Press **Q** to visit the queen at the current game time. Watch her antennae sweep past a worker, then zoom in on the wing scars behind her head. Press **V** to orbit for 15 seconds before returning to the surface. **Space** freezes both the camera move and the attendants.
 
@@ -79,9 +83,9 @@ The counters come from the same world as the foraging trails. The [indoor animat
 
 [Start a tour](https://a-r-d.github.io/ant-game/?tour) with the controls hidden. At normal speed the opening follows a leaf over the creek and down to the nest. The opening tour normally reaches the entrance at about 18:12 on the game clock. Watch the carrier emerge in the cutaway, unload her leaf and begin working on the pile. The camera then moves toward the comb.
 
-[![Workers between the leaf pile and the comb about 45 seconds into the tour](../assets/scene/tour.jpg)](https://a-r-d.github.io/ant-game/?tour)
+[![A worker lifting the tip to the comb about 52 seconds into the tour](../assets/scene/tour.jpg)](https://a-r-d.github.io/ant-game/?tour)
 
-After the delivery and 15 seconds watching the garden the camera returns to the entrance and rises to look for the next harvest. A mating flight can draw the camera back to the entrance while you are above ground. The tour finishes its underground visit before checking for a flight still taking off.
+The garden stop lasts 23 seconds. At about 52 seconds into the opening tour, look for the gardener lifting a green tip in front of the comb. The camera then returns to the entrance and rises to look for the next harvest. A mating flight can draw the camera back to the entrance while you are above ground. The tour finishes its underground visit before checking for a flight still taking off.
 
 Press **V** to stop where you are or start a tour from the current view, even in the nursery. Click, drag or zoom to take over. Press **N** to get back outside, or **H** to show the controls. On a phone, tap the faint eye in the upper right.
 

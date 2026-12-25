@@ -29,9 +29,13 @@ Watch [worker 52 cut from the opposite edge](https://a-r-d.github.io/ant-game/?v
 
 ## Under the forest floor
 
-[Look inside the West nest](https://a-r-d.github.io/ant-game/?view=nest). A carrier steps out of the left tunnel. Follow the scraps from the [cuttings pile](https://a-r-d.github.io/ant-game/?view=cuttings) to the folds of the [fungus garden](https://a-r-d.github.io/ant-game/?view=garden). Across the chamber, workers tend the [nursery](https://a-r-d.github.io/ant-game/?view=nursery).
+[Look inside the West nest](https://a-r-d.github.io/ant-game/?view=nest). A carrier steps out of the left tunnel above the [cuttings pile](https://a-r-d.github.io/ant-game/?view=cuttings). Across the chamber, workers tend the [nursery](https://a-r-d.github.io/ant-game/?view=nursery).
 
 [![Cuttings, a fungus garden and a nursery in the West nest in Firefox](assets/scene/nest.jpg)](https://a-r-d.github.io/ant-game/?view=nest)
+
+[Watch two workers feed the fungus garden](https://a-r-d.github.io/ant-game/?view=garden). One braces a cutting between her jaws. The gardener grips the other end, nips off a piece and turns to press it into the comb. Watch the exposed edge move back toward the carrier with each bite. Press **G** during play to visit your colony’s garden.
+
+[![A gardener lifting the tip of a fresh cutting as a carrier holds the rest in Firefox](assets/scene/feeding.jpg)](https://a-r-d.github.io/ant-game/?view=garden)
 
 [Visit the queen](https://a-r-d.github.io/ant-game/?view=queen) beside the nursery. Watch the worker in front of her lift an egg, turn around the queen’s hind legs and carry it toward the passage on the left. Press **V** for a slow look around before the camera returns to the forest.
 
@@ -69,7 +73,7 @@ Replay it and use **? → Foraging preference** to favor Cecropia before she ret
 | Look down from above / reset the view | **O** / **Home** |
 | Switch colonies / open the field guide | **C** / **?** |
 | Inspect trails / choose a race | **T** / **R** |
-| Visit the queen chamber / waste chamber | **Q** / **W** |
+| Visit the fungus garden, queen or waste chamber | **G**, **Q**, **W** |
 | Enter the nest or return to the surface | **N** |
 | Visit the entrance, Guava, Cecropia or Vine | **0**, **1**, **2**, **3** |
 | Start or stop the camera tour / toggle sound | **V** / **M** |

@@ -64,6 +64,8 @@ A [fan maidenhair](maidenhair.py) grows from the moss on the rock below the cros
 
 [The adjacent alcove and egg](royal.py) reuse the soil and brood markers. The egg is centered on the bite, with its long axis across the jaws. Align the arch on the left and the two egg groups with the [nurse’s route](../../../crates/ant-client/src/retinue.rs).
 
+[The fresh cutting](feed.py) uses marker -107. The stem, middle and tip share one coordinate system. The carrier grips the origin and the gardener bites at Z = 0.62, 0.45 and 0.27, in that order. The three closed meshes share skin vertices along the two scalloped seams. A single UV field keeps the veins continuous, with U along the midrib and V = 0.5 at its center. Pale tissue lines each exposed edge. [The mesh tests](test_feed.py) check both skins, winding, sockets and seams independently of the animated poses.
+
 [The waste chamber](midden.py) has three meshes. The hollow uses the soil marker (-101). The heap and the loose husk both mix crumbling pulp, fibers and stems (-105) with curled leaves (-106). V = 2 marks fibers. On the leaf scraps U runs along the blade and V = 0.5 marks the midrib. Keep the loose husk’s rib centered on the carrier’s bite at Z = 0 and the sorter’s at Z = 0.245. The [workers](../../../crates/ant-client/src/refuse.rs) grasp the same mesh from opposite directions. The room floor stays at Y = 0 and the heap’s lower edge sinks just below it.
 
 ## Walk poses

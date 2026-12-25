@@ -548,6 +548,19 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
             let veins = 0.51 * mid + 0.37 * lateral * detail;
             let decay = smoothstep(0.12, 0.45, grit.x + 0.38 * pore.y);
             c *= (0.85 + veins + 0.41 * pore.x) * (1.0 - 0.57 * decay);
+        } else if (s.material == -107) {
+            // One UV field spans all three pieces, even after they separate.
+            // The oblique veins fork on either side of the raised midrib.
+            let across = abs(s.uv.y - 0.5);
+            let phase = 7.0 * s.uv.x - 1.8 * across + 0.5 * across * across
+                + 0.18 * (1.0 - step(0.5, s.uv.y));
+            let aa = length(du) + length(dv);
+            let rib = 1.0 - smoothstep(0.012, 0.057 + aa, abs(fract(phase) - 0.5));
+            let fork = 1.0 - smoothstep(0.014, 0.09, abs(fract(phase * 3.0 - 3.7 * across) - 0.5));
+            let veins = (0.49 * rib + 0.21 * fork * smoothstep(0.05, 0.18, across))
+                * (1.0 - smoothstep(0.022, 0.08, aa));
+            c *= 0.91 + veins + 0.22 * grit.y + 0.19 * pore.x;
+            c += vec3f(0.17, 0.08, 0.01) * veins;
         }
         var roughness = 0.045 + 0.46 * smoothstep(-103.0, -101.0, f32(s.material));
         if (s.material == -105) { roughness = 0.58; }
@@ -685,6 +698,9 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
             result += c * (0.12 + s.uv.x * (0.36 + 0.44 * rim));
         } else if (s.material == -106) {
             result += c * vec3f(0.24, 0.16, 0.05) * (0.6 + rim);
+        } else if (s.material == -107) {
+            gloss = vec3f(68.0, 0.086, 0.016);
+            result += c * vec3f(0.36, 0.51, 0.07) * (0.82 + 0.42 * rim);
         }
     } else if (water) {
         gloss = vec3f(280.0, 2.4, 0.012);

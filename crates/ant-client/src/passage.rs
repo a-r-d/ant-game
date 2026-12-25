@@ -132,7 +132,7 @@ impl Scene {
             ..Camera::destination(0)
         });
         self.auto = false;
-        self.fit_chamber = false;
+        self.fit_chamber = None;
         self.delivery = Some(Delivery {
             source: a.source,
             elapsed: 0.,
@@ -147,10 +147,10 @@ impl Scene {
         let mut shade = self.tour.as_ref().map_or(0, Tour::shade);
         let mut subject = [0; 3];
         if let Some(tour) = &self.tour {
-            self.fit_chamber = false;
+            self.fit_chamber = None;
             tour.compose(&mut self.camera, None);
-        } else if self.fit_chamber {
-            self.camera = Camera::chamber(self.room as u32, self.camera.aspect);
+        } else if let Some(bed) = self.fit_chamber {
+            self.camera = Camera::chamber(bed, self.camera.aspect);
         }
         let delivery = self.delivery.as_mut().map(|d| {
             if now > d.clock {

@@ -4,7 +4,7 @@
 // Add --allow-write=frame.png before the script and frame.png after it to save a still.
 // A second positional argument selects the starting game second, default 1066.
 // To save the URL views and tour stills, pass --allow-write=shots and use the arguments
-// shots/run views. This creates run-{carrier,harvest,nest,queen,waste,waste-portrait,fern,tour-carrier,tour-ramp,tour-drop,tour-garden}.png.
+// shots/run views. This creates run-{carrier,harvest,nest,garden,garden-portrait,queen,waste,waste-portrait,fern,tour-carrier,tour-ramp,tour-drop,tour-garden,tour-bite,tour-press}.png.
 
 import { adapters } from './check-bundle.mjs';
 async function convert(bytes, input, output) {
@@ -84,6 +84,7 @@ const views = {
   carrier: {start:1066, action:6, worker:30, distance:4.9072},
   harvest: {start:1066, action:12, worker:54, distance:3.7},
   nest: {start:1100, action:13},
+  garden: {start:1100, action:13, arg:2},
   queen: {start:1100, action:13, arg:4},
   waste: {start:1100, action:13, arg:5},
   fern: {start:1066, action:11, arg:5},
@@ -117,6 +118,9 @@ function prepareView(scene, view, aspect) {
   if (view === 'nest') {
     if (status[6]!==2 || camera[7]>=0 || counts[0] || !counts.slice(11,15).every(n=>n===1))
       throw Error('Expected the chamber, cuttings, garden and nursery');
+  } else if (view === 'garden') {
+    if (status[6]!==2 || camera[7]>=0 || counts[0] || !counts[12] || !counts[21] ||
+        counts.slice(15,21).some(Boolean)) throw Error('Expected the garden and fresh cutting');
   } else if (view === 'queen') {
     if (status[6]!==2 || camera[7]>=0 || counts[0] || counts[11] || counts[15]!==1 || counts[16]!==1 || !counts[17])
       throw Error('Expected the queen, the adjoining chamber and eggs');
@@ -202,9 +206,9 @@ async function checkTour() {
     if (status[6]===3) {
       if (!ride) throw Error('Tour entered without a carrier');
       if (entered<0) entered=tick;
-      name = ({14:'tour-ramp',60:'tour-drop',190:'tour-garden'})[tick-entered];
+      name = ({14:'tour-ramp',60:'tour-drop',190:'tour-garden',255:'tour-bite',264:'tour-press'})[tick-entered];
       if (!name) continue;
-      if (name==='tour-garden' ? status[0] : status[0]!==worker || !status[2])
+      if (tick-entered>60 ? status[0] : status[0]!==worker || !status[2])
         throw Error('Incorrect delivery subject in '+name);
     } else {
       const target = status[2] && !status[3] ? status[0] : 0;
@@ -221,13 +225,17 @@ async function checkTour() {
     if (status[6]===3) {
       if (camera[7]>=0 || counts[0] || !counts[11] || !counts[12])
         throw Error('Expected the chamber and garden');
+      if (name==='tour-bite' || name==='tour-press') {
+        if (camera[15]>=3.95 || !counts.slice(21,24).every(n=>n===1))
+          throw Error('Expected a close view of the gardener and all three pieces');
+      }
     } else if (status[6]!==1 || camera[7]<=0 || !counts[0] || !counts.slice(5,9).some(Boolean)) {
       throw Error('Expected the crossing and a leaf carrier');
     }
     console.log(name,'elapsed',tick/10,'worker',status[0],'distance',camera[15]);
     const bytes = await capture(scene,ptr,1280,800);
     if (saveViews) await save(Deno.args[0]+'-'+name+'.png',bytes);
-    if (name==='tour-garden') return;
+    if (name==='tour-press') return;
   }
   throw Error('Tour failed to visit a carrier and the garden');
 }
@@ -275,6 +283,8 @@ try {
   const ptr = portrait.render(0,0,384/832);
   const closeup = await capture(portrait,ptr,384,832);
   if (saveViews) await save(Deno.args[0]+'-waste-portrait.png',closeup,384,832);
+  const feeding = await render(384,832,{view:'garden'});
+  if (saveViews) await save(Deno.args[0]+'-garden-portrait.png',feeding,384,832);
   await checkTour();
 } finally {
   device.destroy();

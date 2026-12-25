@@ -2,6 +2,7 @@
 //! workers have no persistent positions or effect on the colony's accounts.
 use super::*;
 use locomotion::ease;
+use nest::{brace, walk};
 
 const HEAP: V = V(0.94, 0., -0.46);
 const DROP: V = V(-0.14, 0., 0.82);
@@ -31,20 +32,6 @@ fn path(distance: f32) -> (V, V) {
     }
 }
 
-// Both workers use the same planted bite. The pitch rotates the mouth
-// around the shader's neck pivot until the husk rests on the soil.
-fn brace(pos: V, facing: V, size: f32, hold: f32, dip: f32) -> (Matrix, V) {
-    let mut ant = model(pos, facing, Y, ONE * size, 64. + hold, 1.);
-    ant[1][3] = -0.23 * (PI * hold).sin();
-    ant[2][3] = dip;
-    let (s, c) = dip.sin_cos();
-    let y = 0.158 - 0.021 * hold - 0.202;
-    let z = 0.473 - 0.002 * hold - 0.149;
-    let bite =
-        pos + facing * (size * (0.149 + z * c + y * s)) + Y * (size * (0.202 + y * c - z * s));
-    (ant, bite)
-}
-
 fn carrier(t: f32) -> (Matrix, V) {
     if (ARRIVE..RELEASE + 0.25).contains(&t) {
         let release = ease((t - ARRIVE) / (RELEASE - ARRIVE));
@@ -69,17 +56,6 @@ fn carrier(t: f32) -> (Matrix, V) {
     };
     let (mut ant, bite) = walk(pos, facing, 1., cycles, loaded);
     ant[0][3] = 0.09 + 0.91 * ease((pos.2 + 3.2) / 1.95);
-    (ant, bite)
-}
-
-fn walk(pos: V, facing: V, size: f32, cycles: f32, loaded: bool) -> (Matrix, V) {
-    let phase = 24. * cycles.rem_euclid(1.) + if loaded { 24. } else { 0. };
-    let ant = model(pos, facing, Y, ONE * size, phase, 1.);
-    // The loaded walk rocks laterally and lifts the mouth twice per stride.
-    let rock = (cycles * 2. * PI).sin();
-    let bite = pos
-        + (facing * 0.471 + Y * (0.137 + 0.010 * rock * rock) + Y.cross(facing) * (0.013 * rock))
-            * size;
     (ant, bite)
 }
 
