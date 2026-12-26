@@ -17,6 +17,8 @@ pub const USAGE: &str = "Run two autonomous leafcutter colonies in accelerated g
                                     Add --trips and --out to record visits.csv every second
   --cultivation                     Carry stored leaves to fungus beds (includes --visits)
                                     Add --trips and --out to record cultivation.csv every second
+  --sanitation                      Carry scraps to the compost pile (includes --cultivation)
+                                    Add --trips and --out to record sanitation.csv every second
   --interior                        Follow haulers through real storage slots (includes --range)
   --range                           Start with finite Guava and Vine, no home shrub (includes --frontier)
   --no-dig                          Suspend all excavation in both frontier colonies
@@ -48,6 +50,7 @@ pub struct Options {
     pub wilds: bool,
     pub visits: bool,
     pub cultivation: bool,
+    pub sanitation: bool,
     pub no_dig: bool,
     pub store_first: bool,
     pub garden_first: bool,
@@ -93,6 +96,7 @@ impl Options {
         let mut wilds = false;
         let mut visits = false;
         let mut cultivation = false;
+        let mut sanitation = false;
         let mut no_dig = false;
         let mut store_first = false;
         let mut garden_first = false;
@@ -112,8 +116,10 @@ impl Options {
                     frontier = true;
                     continue;
                 }
-                "--range" | "--interior" | "--wilds" | "--visits" | "--cultivation" => {
-                    cultivation |= flag == "--cultivation";
+                "--range" | "--interior" | "--wilds" | "--visits" | "--cultivation"
+                | "--sanitation" => {
+                    sanitation |= flag == "--sanitation";
+                    cultivation |= sanitation || flag == "--cultivation";
                     visits |= cultivation || flag == "--visits";
                     wilds |= visits || flag == "--wilds";
                     interior |= flag != "--range";
@@ -246,6 +252,7 @@ impl Options {
             wilds,
             visits,
             cultivation,
+            sanitation,
             no_dig,
             store_first,
             garden_first,

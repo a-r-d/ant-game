@@ -6,6 +6,7 @@
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=inga">Explore the forest</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=harvest">Watch a cut</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=cutting">Follow a cutting</a>
+  &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=scrap">Follow a scrap</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=nurse">Follow a nurse</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=dig">Watch the nursery grow</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=annex">Dig a second garden</a>
@@ -40,6 +41,8 @@ Press **B** for the colony map. Select a plant to visit it, or select the captio
 
 ## From a cutting to food
 
+These replays keep the garden timing from before workers started carrying out spent material.
+
 [Watch West receive its first cutting](https://a-r-d.github.io/ant-game/?view=cutting&seed=2027&start=76&cutting=1). Worker 3 deposits it at **01:16**. Worker 19 picks it up a second later. Watch the empty slot fill again while she is still carrying her leaf. The garden gets its first food at **01:22** when she finishes pressing the cutting into the comb.
 
 Press **L** or **I**, then **Follow a cutting**. If the gardeners have caught up, the camera waits for the next delivery. A backlog prompts the colony to dig a second fungus garden.
@@ -50,9 +53,21 @@ Press **L** or **I**, then **Follow a cutting**. If the gardeners have caught up
 
 [![The gardener approaching the starter comb in the new chamber in Firefox](assets/scene/gardener.jpg)](https://a-r-d.github.io/ant-game/?view=cutting&seed=2027&cutting=104&start=481)
 
+## Leaving the garden
+
+[Follow West worker 25](https://a-r-d.github.io/ant-game/?view=scrap&seed=2027&start=153&scrap=1). As a gardener brings in a bright green cutting, another worker lifts the dry remains of old comb. Watch her turn past the nursery and disappear through the roots.
+
+[![Worker 25 lifting a scrap while a gardener brings a cutting to the comb in Firefox](assets/scene/scrap.jpg)](https://a-r-d.github.io/ant-game/?view=scrap&seed=2027&start=153&scrap=1)
+
+Press **W** and choose **Follow a scrap**. The count stays at zero until the first worker sets the scrap down at **02:42**. She walks back empty. At **03:25** the first scrap finishes composting.
+
+[Visit a full heap](https://a-r-d.github.io/ant-game/?sanitation=lush&view=waste&seed=2027&start=2697) in a forest with five times the normal regrowth. Choose **Follow a scrap** to see number 61 waiting at the garden. When the oldest scrap breaks down, the next worker can leave. [See what happens to every scrap](docs/living-world.md#taking-out-spent-comb).
+
+[![Worker 11 lowering scrap 61 onto the heap after space opens in the waste chamber in Firefox](assets/scene/heap.jpg)](https://a-r-d.github.io/ant-game/?sanitation=lush&view=scrap&seed=2027&start=2703&scrap=61)
+
 ## Inside the nursery
 
-The following nurse links preserve the earlier forest timing. Free play now includes both individual nurse visits and garden trips.
+The following nurse links preserve the earlier forest timing. Free play includes nurse visits, garden trips and waste collection.
 
 [Walk with West nurse 30](https://a-r-d.github.io/ant-game/?view=nurse&seed=2027&start=2155&bed=11). Follow her past the main nursery and up the clay sill into a room the workers dug. A soldier egg is waiting in bed 11. The counter stays at zero until her first contact at **36:00**. At **36:17** the larva hatches.
 
@@ -172,7 +187,7 @@ The nursery, leaf store and second garden share **two diggers**. [Start at 01:43
 
 [![The West queen and an egg carrier at the nursery passage in Firefox](assets/scene/queen.jpg)](https://a-r-d.github.io/ant-game/?view=queen)
 
-[Watch the waste chamber](https://a-r-d.github.io/ant-game/?view=waste). A worker comes through the left tunnel with a scrap of old comb. Watch the next worker grip the far end, back up and turn to tuck it into the heap. The crew depends on how many workers are indoors. The pile illustrates disposal and has no effect on the colony’s food or health.
+[Replay the original waste chamber](https://a-r-d.github.io/ant-game/?view=waste). A worker comes through the left tunnel with a scrap of old comb. Watch the next worker grip the far end, back up and turn to tuck it into the heap. The crew depends on how many workers are indoors. This older view illustrates a handoff. In free play, [one worker carries each scrap](#leaving-the-garden).
 
 [![Two leafcutters transferring a scrap beside the heap in Firefox](assets/scene/waste.jpg)](https://a-r-d.github.io/ant-game/?view=waste)
 
@@ -246,7 +261,7 @@ A Web Worker runs the simulation. A second Rust module builds the scene and cont
 The same simulation runs natively without a browser or GPU. Run a full day, then record six shorter experiments in a fresh directory.
 
 ```sh
-cargo run --release -p simulator -- --hours 24 --scout-detours --cultivation
+cargo run --release -p simulator -- --hours 24 --scout-detours --sanitation
 cargo run --release -p simulator -- --tour runs/first-look
 ```
 

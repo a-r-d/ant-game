@@ -354,5 +354,30 @@ fn report_is_reproducible_and_cannot_overwrite_an_earlier_run() -> io::Result<()
     assert!(log.starts_with("second,side,ant,cutting,slot,bed,since\n77,West,19,1,0,0,77\n"));
     assert_eq!(log.matches(",West,19,1,0,0,77\n").count(), 8);
     assert_eq!(log.matches(",West,6,104,20,1,476\n").count(), 12);
+    assert!(!garden.join("sanitation.csv").exists());
+    let waste = root.join("sanitation");
+    let result = simulator()
+        .args([
+            "--sanitation",
+            "--scout-detours",
+            "--minutes",
+            "4",
+            "--trips",
+            "--out",
+        ])
+        .arg(&waste)
+        .output()?;
+    assert!(result.status.success(), "{result:?}");
+    let stdout = String::from_utf8_lossy(&result.stdout);
+    for side in ["West", "East"] {
+        assert!(stdout.contains(&format!("{side} sanitation · 1 generated")));
+    }
+    let log = fs::read_to_string(waste.join("sanitation.csv"))?;
+    assert_eq!(log.lines().count(), 1 + 2 * 241);
+    assert!(log.lines().all(|row| row.split(',').count() == 22));
+    assert!(log.contains("154,West,1,1,0,0,0,0,25,1,154,1,0,0,0,0,0,0,0,0,0,0\n"));
+    assert!(log.contains("162,West,1,0,1,0,0,205,25,1,154,0,0,0,1,0,0,0,0,0,0,0\n"));
+    let summary = fs::read_to_string(waste.join("colonies.csv"))?;
+    assert!(summary.lines().all(|row| row.split(',').count() == 67));
     fs::remove_dir_all(root)
 }

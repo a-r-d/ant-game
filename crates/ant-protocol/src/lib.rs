@@ -27,6 +27,11 @@ pub const STORE_LIMIT: u32 = 36;
 pub const STORE_WORK: u32 = 180;
 /// Worker-seconds to dig the second fungus chamber.
 pub const GARDEN_WORK: u32 = 240;
+/// Processed cuttings per scrap, and simulation seconds for one disposal.
+pub const SCRAP_INTERVAL: u32 = 24;
+pub const COMPOST_SECONDS: u32 = 43;
+pub const DISPOSE_AGE: u32 = 8;
+pub const DISPOSAL_HOME: u32 = 16;
 /// Age of an individual cutting assignment, measured from pickup.
 /// The second garden is two seconds farther along the gallery.
 pub const fn press_age(bed: u32) -> u32 {
@@ -188,7 +193,7 @@ mod tests {
 /// Browser snapshots are explicitly laid out little-endian u32 words.
 /// A trip carries its timing, so the client interpolates without per-frame IPC.
 pub mod snapshot {
-    pub const VERSION: u32 = 15;
+    pub const VERSION: u32 = 16;
     pub const PATCHES: usize = super::Patch::ALL.len();
     pub const NEST: usize = 10;
     pub const REPORTS: usize = 3 + 2 * NEST;
@@ -274,7 +279,10 @@ pub mod snapshot {
     // Each bed accepts one assignment every two seconds.
     pub const MAX_CULTIVATE: usize = (super::home_age(0) + super::home_age(1)) as usize / 2;
     pub const CULTIVATE_STRIDE: usize = SLOT_COUNT + 1 + MAX_CULTIVATE * CULTIVATE_WORDS;
-    pub const HEADER: usize = CULTIVATE_AT + 2 * CULTIVATE_STRIDE;
+    pub const SANITATION: usize = CULTIVATE_AT + 2 * CULTIVATE_STRIDE;
+    pub const SANITATION_AT: usize = SANITATION + 1;
+    pub const SANITATION_STRIDE: usize = 19;
+    pub const HEADER: usize = SANITATION_AT + 2 * SANITATION_STRIDE;
     pub const WALK_TO_BED: u32 = 1;
     pub const TEND: u32 = 2;
     pub const WALK_BACK: u32 = 3;
@@ -309,6 +317,40 @@ pub mod snapshot {
         data[at + 1..at + 1 + count * CULTIVATE_WORDS]
             .as_chunks::<CULTIVATE_WORDS>()
             .0
+    }
+
+    /// Each FIFO holds colony-local scrap IDs, oldest first and zero-padded.
+    /// At age zero the job reserves pending[0]. After release the same ID
+    /// appears in the heap while the porter returns with empty jaws.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub struct Waste {
+        pub generated: u32,
+        pub delivered: u32,
+        pub composted: u32,
+        pub crumbled: u32,
+        pub next_compost: u32,
+        pub pending: [u32; 3],
+        pub ant: u32,
+        pub scrap: u32,
+        pub since: u32,
+        pub pile: [u32; 8],
+    }
+
+    pub fn sanitation(data: &[u32], side: u32) -> Waste {
+        let at = SANITATION_AT + side as usize * SANITATION_STRIDE;
+        let r = &data[at..at + SANITATION_STRIDE];
+        Waste {
+            generated: r[0],
+            delivered: r[1],
+            composted: r[2],
+            crumbled: r[3],
+            next_compost: r[4],
+            pending: core::array::from_fn(|i| r[5 + i]),
+            ant: r[8],
+            scrap: r[9],
+            since: r[10],
+            pile: core::array::from_fn(|i| r[11 + i]),
+        }
     }
 
     pub fn passengers(data: &[u32], side: u32) -> &[[u32; TRANSIT]] {
@@ -513,6 +555,70 @@ pub mod snapshot {
         data[PROCESSED + i].checked_add(mask.count_ones() + carried) == Some(delivered)
     }
 
+    fn valid_waste(data: &[u32], side: u32) -> bool {
+        let i = side as usize;
+        if data[SANITATION] == 0 {
+            let at = SANITATION_AT + i * SANITATION_STRIDE;
+            return data[at..at + SANITATION_STRIDE].iter().all(|&v| v == 0);
+        }
+        let w = sanitation(data, side);
+        let now = data[SECONDS];
+        let pending = w.pending.partition_point(|&v| v != 0);
+        let size = w.pile.partition_point(|&v| v != 0);
+        if w.generated != data[PROCESSED + i] / super::SCRAP_INTERVAL
+            || w.delivered.checked_sub(w.composted) != Some(size as u32)
+            || (size == 0 && w.next_compost != 0)
+            || (size > 0
+                && !(1..=super::COMPOST_SECONDS).contains(&w.next_compost.saturating_sub(now)))
+            || w.pending[pending..]
+                .iter()
+                .chain(&w.pile[size..])
+                .any(|&v| v != 0)
+        {
+            return false;
+        }
+        let Some(age) = now.checked_sub(w.since) else {
+            return false;
+        };
+        let carrying = w.ant != 0 && (1..super::DISPOSE_AGE).contains(&age);
+        let accounted =
+            u64::from(w.delivered) + u64::from(w.crumbled) + pending as u64 + u64::from(carrying);
+        if accounted != u64::from(w.generated) {
+            return false;
+        }
+        // Scraps that crumbled can leave holes in the ID sequence, but an
+        // older one can never overtake another or be in two places at once.
+        let mut last = w.composted;
+        for &id in w.pile[..size]
+            .iter()
+            .chain(carrying.then_some(&w.scrap))
+            .chain(&w.pending[..pending])
+        {
+            if id <= last || id > w.generated {
+                return false;
+            }
+            last = id;
+        }
+        if w.ant == 0 {
+            return w.scrap == 0 && w.since == 0;
+        }
+        let id = w.ant;
+        id <= super::FOUNDING_WORKERS.saturating_add(data[NURSERY_WORK + i])
+            && w.scrap != 0
+            && age < super::DISPOSAL_HOME
+            && (age != 0 || w.pending[0] == w.scrap)
+            && (age >= super::DISPOSE_AGE || size < w.pile.len())
+            && (age < super::DISPOSE_AGE || w.pile[..size].last() == Some(&w.scrap))
+            && !cultivation(data, side).iter().any(|r| r[0] == id)
+            && !visits(data, side).iter().any(|r| r[0] == id)
+            && !passengers(data, side).iter().any(|r| r[0] == id)
+            && !data[HEADER..]
+                .as_chunks::<TRIP>()
+                .0
+                .iter()
+                .any(|r| r[0] == side && r[1] == id)
+    }
+
     pub fn valid(data: &[u32]) -> bool {
         if data.len() < HEADER
             || data[VERSION_INDEX] != VERSION
@@ -521,6 +627,7 @@ pub mod snapshot {
             || data[WILDS] > data[INTERIOR]
             || data[VISITS] > data[WILDS]
             || data[CULTIVATION] > data[VISITS]
+            || data[SANITATION] > data[CULTIVATION]
             || data[RACE_WINNER] > 3
             || data[LENGTH] as usize != data.len()
             || data.len() > CAPACITY
@@ -555,6 +662,7 @@ pub mod snapshot {
                 || (data[INTERIOR] == 0 && data[p] != 0)
                 || !valid_nursery(data, side)
                 || !valid_cultivation(data, side)
+                || !valid_waste(data, side)
             {
                 return false;
             }

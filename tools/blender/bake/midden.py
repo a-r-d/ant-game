@@ -75,7 +75,8 @@ def gallery(mesh, rng):
                 for idx in (j, k, m):
                     normals[idx] = shift(normals[idx], face, 1)
     for p, n, c in zip(points, normals, colors):
-        mesh.vertex(p, normal(*n), c, -101)
+        # Mark only the gallery clay for the fine silt and damp seams.
+        mesh.vertex(p, normal(*n), c, -101, (5, 0))
 
 
 def root_mat(mesh, rng):
@@ -320,20 +321,16 @@ def husk():
         n = normal(*difference(shift(center, UP, 0.032), p))
         crumble(mesh, rng, center, n, 0.061, rng.choice((color("b57535"), color("cd9a59"))))
         tuft(mesh, rng, shift(center, n, 0.027), n, 0.052)
-    for i in range(5):
-        along = radial((1, 0, 0), (0, 0, 1), tau * i / 5)
-        n = normal(*shift(UP, along, 0.42))
+    # Fold an uneven stack of papery remnants around the comb. Leave
+    # patches of dark pulp and the separate bare ends of the stalk visible.
+    for i, tint in enumerate(("c68e32", "72591f", "9b4925", "d2a342", "796127")):
+        along = radial((1, 0, 0), (0, 0, 1), tau * i / 5 + rng.uniform(-0.32, 0.32))
+        n = normal(*shift(UP, along, rng.uniform(0.18, 0.76)))
         along = normal(*cross(cross(n, along), n))
-        shard(
-            mesh,
-            rng,
-            shift(p, n, 0.044),
-            n,
-            along,
-            0.26,
-            0.072,
-            color("efa92d") if i % 2 else color("ae7826"),
-        )
+        base = shift(shift(p, n, 0.021 + 0.009 * i), along, rng.uniform(-0.018, 0.026))
+        shard(mesh, rng, base, n, along, rng.uniform(0.15, 0.31),
+              rng.uniform(0.043, 0.083), color(tint))
+        tuft(mesh, rng, base, n, 0.055)
     verts, indices = mesh.finish(0.31, 0.19, 0.244)
     mesh.vertices = [(x, y - 0.02, z + 0.122, *row) for x, y, z, *row in verts]
     stem(mesh, (0, 0, -0.03), (0, 0, 1), 0.045, 0.299)

@@ -1,10 +1,11 @@
-use crate::{AntId, Cultivation, Seconds, Transit, Trip, Visit, draw};
+use crate::{AntId, Cultivation, Seconds, Transit, Trip, Visit, WasteRun, draw};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Task {
     Rest,
     TendGarden,
     Cultivate(Cultivation),
+    Waste(WasteRun),
     Nurse,
     Visit(Visit),
     Excavate,

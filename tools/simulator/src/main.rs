@@ -28,6 +28,10 @@ fn run(options: Options, mut report: Option<Report<'_>>) -> Result<(), Box<dyn s
         world = world.with_cultivation();
         println!("Gardeners carry stored cuttings to the fungus beds before they yield food");
     }
+    if options.sanitation {
+        world = world.with_sanitation();
+        println!("A worker collects garden scraps and carries them to the compost pile");
+    }
     if options.frontier {
         world = world.with_frontier();
         println!("Scouts can search beyond the crossing for Heliconia");
@@ -83,7 +87,6 @@ fn run(options: Options, mut report: Option<Report<'_>>) -> Result<(), Box<dyn s
                 for &event in events {
                     r.event(second, event)?;
                 }
-                r.departures(&world)?;
             }
             if !world.balanced() {
                 return Err(format!("accounting mismatch at second {second}").into());
@@ -97,6 +100,9 @@ fn run(options: Options, mut report: Option<Report<'_>>) -> Result<(), Box<dyn s
                 waiting[i] += u64::from(c.queue);
                 over_twenty[i] += u64::from(c.queue > 20);
             }
+        }
+        if let Some(r) = &mut report {
+            r.departures(&world)?;
         }
         // Minute snapshots close the preceding interval before any new orders.
         if second % 60 == 0
@@ -142,6 +148,20 @@ fn run(options: Options, mut report: Option<Report<'_>>) -> Result<(), Box<dyn s
                 c.annex_processed,
                 waiting[i] as f64 / world.seconds() as f64,
                 over_twenty[i]
+            );
+        }
+        if options.sanitation {
+            let waste = world.sanitation(side);
+            let carried = waste.job.is_some_and(|job| job.carrying(world.seconds()));
+            println!(
+                "{side} sanitation · {} generated, {} waiting, {} carried, {} delivered, {} composted, {} on pile, {} crumbled",
+                waste.generated,
+                waste.waiting,
+                u8::from(carried),
+                waste.delivered,
+                waste.composted,
+                waste.delivered - waste.composted,
+                waste.crumbled
             );
         }
     }

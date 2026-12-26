@@ -59,7 +59,7 @@ The single HTML file embeds both Wasm modules, a dedicated worker, meshes, anima
 | Visit the second garden in free play | X or **Annex** in the cutaway |
 | Visit the nursery and manage excavation | U or **Nursery** in the cutaway |
 | Go straight to the queen chamber | Q or **Queen** next to **Nursery** |
-| Watch workers dispose of scraps | W or **Waste** |
+| Watch a worker take spent comb to the heap | **W** or **Waste**, then **Follow a scrap** |
 | Enter the nest or return to the surface | N or the **Nest** / **Surface** button |
 | Release a worker or leave the cutaway | Escape |
 | Move, rotate, zoom | Drag, right-drag or Shift-drag, wheel or pinch |
@@ -97,7 +97,7 @@ The panel counts haulers traveling in either direction and completed root delive
 | [Nursing replay](https://a-r-d.github.io/ant-game/?visits&view=wing&side=east&start=6015) | The ten original places and the three in the new chamber have individual occupants. The [earlier gallery](https://a-r-d.github.io/ant-game/?view=nursery) still scales a single cluster. |
 | [Inspect a bed](https://a-r-d.github.io/ant-game/?visits&view=brood&bed=11&start=2191) | Tap an egg, larva or pupa, or choose **Inspect**. Press ← and → or use the two buttons to visit other occupied beds. Press Escape to return to the room. |
 | [Queen chamber](https://a-r-d.github.io/ant-game/?view=queen) | With brood and a worker available indoors, a nurse carries an egg to the tunnel on the left. |
-| [Waste chamber](https://a-r-d.github.io/ant-game/?view=waste) | Watch for a worker arriving through the left tunnel. A second worker takes the same scrap and pushes it into the heap. |
+| [Waste chamber](https://a-r-d.github.io/ant-game/?view=scrap&seed=2027&start=153&scrap=1) | Stay with West worker 25 from the garden to the heap. The count changes as she releases the stalk at 02:42. |
 
 Press **L** in free play. At [07:20 on seed 2027](https://a-r-d.github.io/ant-game/?view=store), two diggers are deepening a bay behind the pile. At **07:53** the queue limit increases from 20 to 36. [Jump to 47:49](https://a-r-d.github.io/ant-game/?view=store&start=2869) and watch the last three cuttings disappear from the bay as the garden catches up.
 
@@ -115,9 +115,11 @@ Press **Q** to visit the queen at the current game time. Watch her antennae swee
 
 The [queen and her attendants](../crates/ant-client/src/retinue.rs) illustrate life beside the nursery. Up to five workers appear, limited by the number indoors. When the selected colony has no brood, both egg clusters disappear. [Open at 15:42](https://a-r-d.github.io/ant-game/?view=queen&start=942) and press **C** to see the difference between West and East. The transfer repeats without changing the brood count. The queen has no simulated coordinates. The handoff animation is separate from the individual nursery records.
 
-Press **W** to visit the waste chamber. At 18:20, watch the two workers in front of the heap. They take turns gripping opposite ends of the same golden scrap. Press **V** for a closer look or **N** to return to the surface.
+Press **W** to see the heap and the number of scraps waiting at the garden. Choose **Follow a scrap**. If no worker is carrying a load, the camera waits for the oldest scrap or the next one to form. While following, **Back to heap** shows the chamber again. Once the worker deposits the scrap, stay with her on the empty return or choose **Follow next scrap**. **C** changes colonies and releases the selected scrap.
 
-The room starts empty. Once total deliveries exceed the leaves still queued, the heap appears. Up to four indoor workers can attend it. With one available, only the carrier appears. The [repeating handoff](../crates/ant-client/src/refuse.rs) illustrates disposal. Pile size is fixed and the simulation tracks neither waste nor disease. Try [starting at 00:31](https://a-r-d.github.io/ant-game/?view=waste&seed=2&start=31), pause immediately and press **C**. West’s first leaf is still queued and East’s has left the queue.
+[Open the high-regrowth case](https://a-r-d.github.io/ant-game/?sanitation=lush&view=waste&seed=2027&start=2697) to see a full chamber. Watch the countdown until one scrap composts and another worker can leave the garden. [The ledger](living-world.md#taking-out-spent-comb) explains why one scrap crumbles before collection can resume.
+
+The [earlier waste chamber](https://a-r-d.github.io/ant-game/?view=waste) retains its illustrative two-worker handoff and fixed mound.
 
 **Reference gallery.** [Follow worker 30](https://a-r-d.github.io/ant-game/?view=carrier) from the creek at 17:46. At 18:00 she reaches the West entrance. The camera swings above the mound and follows her down the left gallery. Watch her angle the blade past the wall and lower it onto the cuttings pile. Follow mode stays there until you choose another view. Press **N** or **Esc** to get back outside.
 
@@ -168,7 +170,9 @@ The default opening uses seed 2027 after 85 simulated seconds. **New colony** re
 
 | Scene | Query |
 | --- | --- |
-| Free play with individual nursing and garden trips | Bare game URL or `?cultivation`. Add `&map` to show the colony map. Add `&cultivation` to an earlier forest view to use these rules. |
+| Free play with waste collection, garden trips and nursing | Bare URL or `?sanitation`. Add `&map` for the colony map. Use `?sanitation=lush` for five times the normal regrowth. |
+| Follow the first scrap | `?view=scrap&seed=2027&start=153&scrap=1`. Add `&side=east` for East. |
+| Individual garden trips before waste duty | `?cultivation` or `?view=cutting` |
 | Trace a stored leaf | `?view=cutting&seed=2027&cutting=1&start=76`. Use `&side=east` to inspect the other colony. An unavailable number falls back to the next available cutting. |
 | Individual nursing with earlier garden timing | `?visits` or `?view=nurse` |
 | Follow West nurse 30 to bed 11 | `?view=nurse&seed=2027&start=2155&bed=11`. Add `&side=east` to see the other colony. |
@@ -183,7 +187,7 @@ The default opening uses seed 2027 after 85 simulated seconds. **New colony** re
 Use `&seed=42&start=0` to try another seed. Expanding forest and annex links accept starts through 7,200 seconds. Other lenses accept up to 3,600. Native comparisons use the same scout policy.
 
 ```sh
-cargo run --locked --release -p simulator -- --scout-detours --cultivation --seed 2027 --minutes 60 --trips --out runs/live-check
+cargo run --locked --release -p simulator -- --scout-detours --sanitation --seed 2027 --minutes 60 --trips --out runs/live-check
 cargo run --locked --release -p simulator -- --scout-detours --seed 15 --growth 200 --prefer west:cecropia:30:1 --minutes 34 --trips --out runs/scout-check
 ```
 
@@ -191,7 +195,7 @@ The original native policy remains the default without `--scout-detours`. In the
 
 ## From a trip to a draw
 
-1. The [worker](../crates/ant-worker/src/lib.rs) owns an `ant-sim` world and advances whole simulated seconds. The [version 15 snapshot](architecture.md#moving-data-to-the-screen) includes both nest summaries, scout reports, the first race result, six plant slots, processing and adult emergence totals, nursery and store capacities, digging progress and priority, twelve plant histories, two additional route records, two second garden records, both storage masks, indoor carrier assignments, seeded site records, the care and caste of each occupant, nurse assignments, care credits, stored cutting IDs, active gardener trips and up to 256 shared trips. A claim reserves food at dispatch. The visible plant keeps that food until pickup.
+1. The [worker](../crates/ant-worker/src/lib.rs) owns an `ant-sim` world and advances whole simulated seconds. The [version 16 snapshot](architecture.md#moving-data-to-the-screen) includes both nest summaries, scout reports, the first race result, six plant slots, processing and adult emergence totals, nursery and store capacities, digging progress and priority, twelve plant histories, two additional route records, two second garden records, both storage masks, indoor carrier assignments, seeded site records, the care and caste of each occupant, nurse assignments, care credits, stored cutting IDs, active gardener trips, both waste ledgers and up to 256 shared trips. A claim reserves food at dispatch. The visible plant keeps that food until pickup.
 2. The [Rust client](../crates/ant-client/src/scene.rs) derives gait, direction and pose from the trip clock. [Passing workers](../crates/ant-client/src/locomotion.rs) make room for each other on the twig. Each worker samples the bark under all six feet, crouching over hollows and rising over ridges. On a slope a carrier steadies her thorax and tips the leaf uphill around the bite. Deep creases and crowded legs can still clip. Picking keeps the same worker ID across mesh detail changes.
 3. The [asset baker](../tools/blender/bake/README.md) stores the four removable pieces and their original transforms. [Foragers](../crates/ant-client/src/harvest.rs) approach one of the two margins, brace and snip. At the trip midpoint a matching fragment takes the place of the missing section. The head pitches to reach the edge while the feet stay planted. The cutting jaws reach past the margin before closing. A strip of leaf folds between their overlapping edges during the 430 ms lift. Veins and droplets stay with the fragment as the worker turns. Scouts check the tip and return empty.
 4. The [WebGPU](../web/src/webgpu.js) and [WebGL 2](../web/src/webgl.js) adapters submit the same Rust batches. Each renders sunlight and shadows, the instanced scene and a depth-of-field pass. At close range the light picks out irregular grooves on the face, small pits on the plates and individual lenses on the eyes. These details stay fixed to the cuticle as it moves and fade with distance. The [detailed worker](../assets/scene/mandibles.jpg) has 550 tapered hairs on the body and limbs. The crowd mesh omits them. JavaScript also supplies the DOM controls, clock, worker messages and resource uploads. The target architecture still calls for the Rust wgpu crate. The current build uses direct browser GPU calls, which kept it buildable with the locally available offline toolchain.
@@ -204,7 +208,7 @@ The two views reuse the same stretch of forest. Guava is closer for West, Vine f
 
 - Run `cargo test --locked --workspace` for the clock, model, adapter, picking data and playback rules.
 - Run `python3 -B -m unittest discover -s tools/blender/bake` for the geometry and pose checks.
-- After building, run `node web/check.mjs`. The packaged worker and native simulator must match across 19 traces and twelve full days. The [expedition checks](../web/check-wilds.mjs) compare generated positions, first reports, claims, every actual handoff, both nursery rooms, reloads and pauses. A high-growth control must avoid both expeditions during the comparison. The [brood checks](../web/check-brood.mjs) reconstruct care, emergence and bed reuse. The [visit checks](../web/check-visits.mjs) compare exclusive assignments, walking times, food shortages, care and emergence with native logs. The [garden checks](../web/check-cultivation.mjs) reconstruct pickups, food reservations and presses, compare slot reuse and follow the same worker at 1× and 8×. The [GPU checks](../web/check-gpu.mjs) measure visibility of the harvest blades and all three stages of brood.
+- After building, run `node web/check.mjs`. The packaged worker and native simulator must match across 22 traces and thirteen full days. The [expedition checks](../web/check-wilds.mjs) compare generated positions, first reports, claims, every actual handoff, both nursery rooms, reloads and pauses. A high-growth control must avoid both expeditions during the comparison. The [brood checks](../web/check-brood.mjs) reconstruct care, emergence and bed reuse. The [visit checks](../web/check-visits.mjs) compare exclusive assignments, walking times, food shortages, care and emergence with native logs. The [garden checks](../web/check-cultivation.mjs) reconstruct pickups, food reservations and presses, compare slot reuse and follow the same worker at 1× and 8×. The [sanitation checks](../web/check-sanitation.mjs) reconstruct the queue, worker assignment, deposit and composting clock, then compare grip and camera at 1× and 8×. The [GPU checks](../web/check-gpu.mjs) measure visibility of the harvest blades and all three stages of brood.
 - The [hitchhiker checks](../web/check-rider.mjs) measure the distance from each planted claw to the animated blade and check the step onto bark and the subsequent delivery replay.
 - The same command runs the [footing check](../web/check-footing.mjs). It reconstructs the detailed rig on the CPU, compares claw and ankle heights with the original bark triangles and measures horizontal slip over 1/60 second while the same feet remain planted. It reports loaded and empty workers separately. The close-pair count measures crowding and cannot detect individual leg intersections.
 - For an optional WebGPU smoke test with Deno and FFmpeg, see [check-gpu.mjs](../web/check-gpu.mjs). It uses offscreen targets and replaces the browser's image upload with decoded RGBA. It exercises shader compilation, the two Wasm modules, a resize, a Vine pickup, two crowd views and a winning flight with translucent wings. It can also save 1280 × 800 frames of the carrier close-up, the lift at Vine, the rider and dismount, young and mature nests, both excavation sites in portrait and landscape, the stocked bay, the completed nursery, the fern, the grove and the fork in portrait and landscape and six stages of the tour. Validate browser presentation separately.

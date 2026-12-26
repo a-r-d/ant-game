@@ -94,7 +94,7 @@ export function trackWilds(sites,trips,events,deposits){
   }
   function replay(sim,advance,seed,mode){
     const [piper,inga]=stands;
-    if(mode==='lush'){
+    if(mode==='lush' || mode==='lush_sanitation'){
       assert(!sites.length && !snapshots.size,'Ample food still triggered the expeditions');
       return;
     }

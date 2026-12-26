@@ -1,5 +1,5 @@
-//! One illustrative transfer, reconstructed from the clock. The pile and
-//! workers have no persistent positions or effect on the colony's accounts.
+//! The original refuse gallery. Individual sanitation trips use this
+//! same chamber, with a heap and porter drawn from the live ledger.
 use super::*;
 use locomotion::ease;
 use nest::{brace, walk};
@@ -104,6 +104,10 @@ fn worker(groups: &mut [Vec<Matrix>; MESHES], ant: Matrix) {
 
 pub(super) fn draw(groups: &mut [Vec<Matrix>; MESHES], data: &[u32], side: u32, now: f32) {
     groups[HOLLOW].push(model(V::default(), Z, Y, ONE, 0., 1.));
+    if data[SANITATION] != 0 {
+        disposal::waste_room(groups, sanitation(data, side), side, now);
+        return;
+    }
     let offset = 3 + side as usize * NEST;
     let nest = &data[offset..offset + NEST];
     let queued = data[REPORTS + side as usize * REPORT + 2];

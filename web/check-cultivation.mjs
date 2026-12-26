@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { GARDEN, GARDEN_STRIDE, PORT, PORT_STRIDE, TRANSIT, PROCESSED,
   CULTIVATION, CULTIVATE_STRIDE, HEADER, gardenWork, gardeners, visits, credit, home, gardenScene,
-  matchesNurse, meshCount, storeLeaf, vault } from './check-bundle.mjs';
+  matchesNurse, meshCount, storeLeaf, vault, sanitation } from './check-bundle.mjs';
 
 // Deposits that are no longer in storage but have not yet become food.
 export function checkCuttings(frame,side){
@@ -14,6 +14,11 @@ export function checkCuttings(frame,side){
   const busy=new Set(visits(frame,side).filter((id,i)=>i%3===1 && id));
   for(let i=0;i<frame[port];i++)busy.add(frame[port+4+i*TRANSIT]);
   for(let i=HEADER;i<frame.length;i+=6)if(frame[i]===side)busy.add(frame[i+1]);
+  const cleaner=sanitation(frame,side)[8];
+  if(cleaner){
+    assert(!busy.has(cleaner),'Refuse carrier still assigned elsewhere');
+    busy.add(cleaner);
+  }
   assert.equal(record[36],frame[GARDEN+side*GARDEN_STRIDE+5]);
   let committed=0;
   for(const [id,cutting,slot,bed,since] of gardeners(frame,side)){
@@ -28,13 +33,14 @@ export function checkCuttings(frame,side){
 // Share the worker census reconstructed for the nursery. Returning
 // gardeners keep their job until the same worker arrives home. New
 // dispatches precede this tick's nursing requests and new departures.
-export function trackCultivation(log){
+export function trackCultivation(log,waste){
   let cursor=0;
   const nests=['West','East'].map(name=>({
     name,active:new Map(),queue:[],next:1,served:[0,0],starts:[-2,-2],food:7200,
     open:false,reused:0,peak:0,
   }));
   function retain(side,t,busy){
+    waste?.retain(side,t,busy);
     const {active}=nests[side];
     for(const [id,[,,,bed,since]] of active){
       if(t===since+home(bed))active.delete(id);
@@ -68,6 +74,7 @@ export function trackCultivation(log){
     }
     assert(n.food+300*reserved<=18000);
     assert.equal(frame[PROCESSED+side],n.served[0]+n.served[1]);
+    waste?.assign(frame,side,workers,busy,n.served[0]+n.served[1]);
     assert.equal(frame[at+4],n.served[1]);
     assert.equal(checkCuttings(frame,side),reserved);
     n.food=frame[7+10*side];
@@ -113,18 +120,20 @@ const point=(m,[x,y,z])=>[0,1,2].map(i=>m[12+i]+x*m[i]+y*m[4+i]+z*m[8+i]);
 const distance=(a,b)=>Math.hypot(...[0,1,2].map(i=>a[i]-b[i]));
 const position=m=>m.subarray(12,15);
 
-// Reconstruct the mouth from the articulation channels. Either edge of
-// the stored blade may be closer when the worker reaches the shelf.
-function checkGrip(m,leaf){
-  let jaw;
+// Reconstruct the mouth from the articulation channels.
+export function jawPosition(m){
   if(m[15]>=64){
     const hold=m[15]-64,s=Math.sin(m[11]),c=Math.cos(m[11]);
     const y=.158-.021*hold-.202,z=.473-.002*hold-.149;
-    jaw=point(m,[0,.202+y*c-z*s,.149+z*c+y*s]);
-  }else{
-    const rock=Math.sin(2*Math.PI*m[15]/24);
-    jaw=point(m,[.013*rock,.137+.01*rock*rock,.471]);
+    return point(m,[0,.202+y*c-z*s,.149+z*c+y*s]);
   }
+  const rock=Math.sin(2*Math.PI*m[15]/24);
+  return point(m,[.013*rock,.137+.01*rock*rock,.471]);
+}
+
+// Either edge of the stored blade may be closer at the shelf.
+function checkGrip(m,leaf){
+  const jaw=jawPosition(m);
   const rims=[[-.01092548,.0391097,.1881927],[.07863596,.0588257,-.18698285]];
   const gap=Math.min(...rims.map(v=>distance(point(leaf,v),jaw)));
   assert(gap<.01,'Cutting escaped the jaws by '+gap);

@@ -226,8 +226,9 @@ void main(){
         // the shelf under the leaves and transform the sloping normals.
         position.x=.74+.235*(aPos.x-.74);
         normal.x/=.235;
-    }else if(joint==-101.&&aUv.x==3.&&model[0].w<0.){
-        // A second passage opens behind the comb on the last dig.
+    }else if(joint==-101.&&((aUv.x==3.&&(model[0].w==-1.||model[0].w==-3.))||
+                             (aUv.x==4.&&model[0].w<=-2.))){
+        // Independent openings for the annex (left) and waste chamber (right).
         position.z-=1.79;
     }else if(joint==-101.&&aUv.x==2.&&model[2].w<0.){
         position.z-=.31-1.55*model[2].w;

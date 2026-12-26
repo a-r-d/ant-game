@@ -4,6 +4,7 @@ import { trackWilds, checkWildViews } from './check-wilds.mjs';
 import { trackBrood, checkNurses } from './check-brood.mjs';
 import { checkVisitViews } from './check-visits.mjs';
 import { checkCuttings, trackCultivation, checkCultivationViews } from './check-cultivation.mjs';
+import { checkSanitation, trackSanitation, checkSanitationViews } from './check-sanitation.mjs';
 import { checkInterior, trackInterior, checkPort } from './check-interior.mjs';
 import { checkEntrance } from './check-entrance.mjs';
 import { checkRange, checkRangeStock, trackRange } from './check-range.mjs';
@@ -16,7 +17,7 @@ import { checkRefuse } from './check-refuse.mjs';
 import { checkQueen } from './check-queen.mjs';
 import { adapters, REPORTS, REPORT, PATCH_REPORT, HELICONIA, WINNER, CANOPY, PROCESSED, NURSERY_WORK,
   DIG, DIG_STRIDE, STORE, STORE_STRIDE, ROOT, ROOT_STRIDE, GARDEN, GARDEN_STRIDE, RANGE, STOCK, STOCK_STRIDE,
-  INTERIOR, PORT, PORT_STRIDE, WILDS, WING, WING_STRIDE, VISITS, CULTIVATION, HEADER, meshCount, glade } from './check-bundle.mjs';
+  INTERIOR, PORT, PORT_STRIDE, WILDS, WING, WING_STRIDE, VISITS, CULTIVATION, SANITATION, HEADER, meshCount, glade } from './check-bundle.mjs';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -36,12 +37,14 @@ function load(name) {
 }
 try {
   const sim=load('worker'),client=load('client');
-  assert.equal(client.version(),15);
+  assert.equal(client.version(),16);
   assert.equal(sim.begin(2027,0),client.version());
   const {loadRig}=adapters(bundle);
   const poses=loadRig(client);
   const routes=['Home','Guava','Cecropia','Vine','Heliconia','Piper','Inga'];
-  const visits=mode=>mode==='visits'||mode==='cultivation';
+  const cleans=mode=>mode==='sanitation'||mode==='lush_sanitation';
+  const cultivates=mode=>mode==='cultivation'||cleans(mode);
+  const visits=mode=>mode==='visits'||cultivates(mode);
   const wild=mode=>mode==='wilds'||mode==='lush'||visits(mode);
   const patchCount=mode=>wild(mode)?6:mode==='classic'?3:4;
   function advance(seconds,scene=client){
@@ -107,7 +110,8 @@ try {
     checkNurses(frame,row,side);
     const excavators=dig[1]+store[1]+garden[1]+wing[1];
     assert(excavators<=2);
-    assert.equal(frame[j+1]-frame[j+2]-frame[j+3],Number(row[5])+Number(row[6])+Number(row[7])+excavators+transiting);
+    const cleaning=checkSanitation(frame,row,side);
+    assert.equal(frame[j+1]-frame[j+2]-frame[j+3],Number(row[5])+Number(row[6])+Number(row[7])+excavators+transiting+cleaning);
     assert(frame[j+9]<=dig[0],'Brood exceeded the excavated space');
     assert(frame[report+2]<=store[0],'Leaf queue exceeded storage capacity');
     const committed=checkCuttings(frame,side);
@@ -119,7 +123,8 @@ try {
   function startRun(run,seed,mode,duration){
     const frontier=mode!=='classic';
     const options=mode==='classic'?[]:mode==='lush'?['--wilds','--growth','500']:
-      ['range','interior','wilds','visits','cultivation','frontier'].includes(mode)?['--'+mode]:['--frontier','--'+mode];
+      mode==='lush_sanitation'?['--sanitation','--growth','500']:
+      ['range','interior','frontier'].includes(mode)||wild(mode)?['--'+mode]:['--frontier','--'+mode];
     execFileSync('cargo',['run','--locked','--release','-p','simulator','--',
       ...duration,'--seed',String(seed),'--scout-detours',
       ...options,'--out',join(dir,run)],{cwd:root,stdio:'inherit'});
@@ -139,7 +144,7 @@ try {
     const run=mode==='classic'?'trace':mode+'-'+seed,patches=patchCount(mode);
     // Include the first simultaneous entrance and both unloading routes.
     // Allow the new nursery to fill after a nurse walks back from a bed.
-    const minutes=mode==='cultivation' && seed===2027?120:
+    const minutes=mode==='lush_sanitation'?46:cultivates(mode) && seed===2027?120:
       mode==='visits' && seed===2027?90:mode==='interior'||wild(mode)?45:30;
     const colonies=startRun(run,seed,mode,['--minutes',String(minutes),'--trips']);
     const raw=csv('trips',run);
@@ -157,7 +162,8 @@ try {
     const indoor=mode==='interior'||wild(mode)?trackInterior(trips,csv('transit',run),routes):null;
     const events=wild(mode)?csv('events',run):null;
     const expedition=wild(mode)?trackWilds(csv('sites',run),trips,events,indoor.deposits):null;
-    const cultivation=mode==='cultivation'?trackCultivation(csv('cultivation',run)):null;
+    const waste=cleans(mode)?trackSanitation(csv('sanitation',run)):null;
+    const cultivation=cultivates(mode)?trackCultivation(csv('cultivation',run),waste):null;
     const brood=wild(mode)?trackBrood(colonies,visits(mode)?csv('visits',run):null,events,seed,cultivation):null;
     if(checkStock)checkRangeStock(colonies,plants);
     const lastCut=Array.from({length:2*patches},()=>Array(4).fill(-Infinity));
@@ -167,7 +173,8 @@ try {
       assert.equal(frame[INTERIOR],Number(!!indoor));
       assert.equal(frame[WILDS],Number(wild(mode)));
       assert.equal(frame[VISITS],Number(visits(mode)));
-      assert.equal(frame[CULTIVATION],Number(mode==='cultivation'));
+      assert.equal(frame[CULTIVATION],Number(cultivates(mode)));
+      assert.equal(frame[SANITATION],Number(cleans(mode)));
       indoor?.step(frame);
       expedition?.step(frame);
       brood?.step(frame);
@@ -262,8 +269,9 @@ try {
     }
     assert.equal(cursor,trips.length);
     indoor?.finish();
-    brood?.finish(mode!=='lush' && seed===2027);
-    cultivation?.finish(seed===2027);
+    brood?.finish(!mode.startsWith('lush') && seed===2027);
+    cultivation?.finish(!mode.startsWith('lush') && seed===2027);
+    waste?.finish(mode==='lush_sanitation');
     expedition?.replay(sim,advance,seed,mode);
     console.log('Native and Wasm match for '+run+' across '+(60*minutes)+' seconds and '+cursor+' shared trips.');
     return harvests;
@@ -738,11 +746,11 @@ try {
     const cuts=checkTrace(seed,'interior');
     checkInterior(load,loadRig,sim,advance,seed,cuts);
   }
-  for(const mode of ['wilds','lush','visits','cultivation']){
+  for(const mode of ['wilds','lush','visits','cultivation','sanitation']){
     checkTrace(2027,mode);
     const lush=mode==='lush';
     await send({wasm:asset('ant_worker.wasm'),version:client.version(),seed:2027,start:0,
-      frontier:true,range:true,interior:true,wilds:true,lush,visits:visits(mode),cultivation:mode==='cultivation'});
+      frontier:true,range:true,interior:true,wilds:true,lush,visits:visits(mode),cultivation:cultivates(mode),sanitation:mode==='sanitation'});
     sim['begin_'+mode](2027,0);
     for(let i=0;i<30;i++){
       await send({seconds:60});
@@ -752,9 +760,12 @@ try {
   checkTrace(2,'wilds');
   checkTrace(2,'visits');
   checkTrace(2,'cultivation');
+  checkTrace(2,'sanitation');
+  checkTrace(2027,'lush_sanitation');
   checkWildViews(load,loadRig,sim,advance);
   checkVisitViews(load,loadRig,sim,advance);
   checkCultivationViews(load,loadRig,sim,advance);
+  checkSanitationViews(load,loadRig,sim,advance);
   assert.notDeepEqual(csv('sites','wilds-2027'),csv('sites','wilds-2'));
   const detours=checkTrace(2027,'close-soil');
   checkRoot(load,loadRig,sim,advance,detours,checkPickup);
@@ -762,7 +773,7 @@ try {
 
   // Keep the full day cheap by omitting the trip log and advancing by the
   // browser's maximum batch. Compare both colonies at every minute boundary.
-  for(const mode of ['classic','frontier','no-dig','store-first','garden-first','no-annex','close-soil','range','interior','wilds','visits','cultivation']){
+  for(const mode of ['classic','frontier','no-dig','store-first','garden-first','no-annex','close-soil','range','interior','wilds','visits','cultivation','sanitation']){
     const run=mode+'-day',frontier=mode!=='classic',noDig=mode==='no-dig';
     const day=startRun(run,2027,mode,['--hours','24']);
     assert.equal(day.length,2*(1440+1));

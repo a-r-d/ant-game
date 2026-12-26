@@ -151,8 +151,8 @@ def hollow(mesh, rng):
             door = 2
         # The garden passage straddles the foot of the shelf and the
         # central wall. Clear the shelf and the wall above it together.
-        if -2.5 <= p[0] <= -1.5 and row >= 29 and p[1] <= 1.09:
-            door = 3
+        if 1.5 <= abs(p[0]) <= 2.5 and row >= 29 and p[1] <= 1.09:
+            door = 3 if p[0] < 0 else 4  # annex on the left, waste on the right
         mesh.vertex(p, n, mul(tints[i], 1 / (1 + 1.25 * cavity)), -101, (door, 0))
 
 
@@ -183,7 +183,7 @@ def clods(mesh, rng):
         phase = rng.random() * tau
         facets = 5
         # Inclusions on either passage must recede with their host clay.
-        door = v[9] if v[9] in (2, 3) else 0
+        door = v[9] if v[9] in (2, 3, 4) else 0
         for j in range(facets):
             t = phase + j * tau / facets
             out = shift(mul(u, cos(t)), w, sin(t))

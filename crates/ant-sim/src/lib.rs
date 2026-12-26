@@ -8,7 +8,8 @@ pub use ant_protocol::*;
 pub use interior::{DESCENT, RETURN, Transit, TransitPhase, UNLOAD};
 use nest::Nest;
 pub use nest::{
-    Census, Cultivation, Exploration, Kind as BroodKind, Occupant, Root, Totals, Visit, VisitPhase,
+    Census, Cultivation, Exploration, Kind as BroodKind, Occupant, Root, Sanitation, Totals, Visit,
+    VisitPhase, WasteRun,
 };
 pub use wilds::Site;
 pub use workers::Task;
@@ -296,6 +297,29 @@ impl World {
     }
     pub fn cultivation_enabled(&self) -> bool {
         self.nests[0].cultivation_enabled
+    }
+    /// Collect scraps from both fungus gardens and compost them in the
+    /// waste chamber. Includes cultivation and all its prerequisites.
+    ///
+    /// # Panics
+    /// Select sanitation before advancing the world.
+    #[must_use]
+    pub fn with_sanitation(mut self) -> Self {
+        if !self.sanitation_enabled() {
+            assert_eq!(self.tick, 0, "choose sanitation before advancing");
+            self = self.with_cultivation();
+            for nest in &mut self.nests {
+                nest.sanitation = Some(Sanitation::default());
+            }
+        }
+        self
+    }
+    pub fn sanitation_enabled(&self) -> bool {
+        self.nests[0].sanitation.is_some()
+    }
+    /// Earlier scenarios have no waste ledger and return empty records.
+    pub fn sanitation(&self, side: Side) -> Sanitation {
+        self.nests[side.index()].sanitation.unwrap_or_default()
     }
     /// Garden workers from pickup through the empty walk back.
     pub fn cultivation(&self, side: Side) -> impl Iterator<Item = Cultivation> + '_ {

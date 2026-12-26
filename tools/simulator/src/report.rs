@@ -17,6 +17,7 @@ pub struct Report<'a> {
     transit: Option<Writer>,
     visits: Option<Writer>,
     cultivation: Option<Writer>,
+    sanitation: Option<Writer>,
     html: &'a mut Writer,
     previous: [Totals; 2],
 }
@@ -84,6 +85,9 @@ impl<'a> Report<'a> {
             opt.minutes, opt.settings, opt.commands
         )?;
         writeln!(settings, "scout_detours = {}", opt.scout_detours)?;
+        if opt.sanitation {
+            writeln!(settings, "sanitation = true")?;
+        }
         if opt.cultivation {
             writeln!(settings, "cultivation = true")?;
         }
@@ -111,7 +115,7 @@ impl<'a> Report<'a> {
         let mut minutes = open("colonies.csv")?;
         writeln!(
             minutes,
-            "minute,side,adults,workers,soldiers,resting,gardeners,nurses,scouts,hauling,food,queue,brood,winged,target,preference,home,guava,cecropia,vine,processed,overflow,lost,workers_born,soldiers_born,alates,flights,hunger_deaths,age_deaths,hungry_seconds,changes{}{}{}",
+            "minute,side,adults,workers,soldiers,resting,gardeners,nurses,scouts,hauling,food,queue,brood,winged,target,preference,home,guava,cecropia,vine,processed,overflow,lost,workers_born,soldiers_born,alates,flights,hunger_deaths,age_deaths,hungry_seconds,changes{}{}{}{}",
             if opt.frontier {
                 ",heliconia,nursery_capacity,diggers,excavated,digging_allowed,store_capacity,store_diggers,store_work,store_first,root_departed,root_sighted,root_reported,root_recruited,root_delivered,soil_closed,garden_work,garden_diggers,garden_first,garden_needed,annex_processed,garden_progress"
             } else {
@@ -124,6 +128,11 @@ impl<'a> Report<'a> {
             },
             if opt.wilds {
                 ",piper,inga,wing_work,wing_diggers,wing_mask"
+            } else {
+                ""
+            },
+            if opt.sanitation {
+                ",sanitation_workers,scraps_generated,scraps_waiting,scraps_delivered,scraps_composted,scraps_crumbled,next_compost"
             } else {
                 ""
             }
@@ -149,6 +158,15 @@ impl<'a> Report<'a> {
             transit = Some(file);
         }
         let mut visits = None;
+        let mut sanitation = None;
+        if opt.sanitation && opt.trips {
+            let mut file = open("sanitation.csv")?;
+            writeln!(
+                file,
+                "second,side,generated,waiting,delivered,composted,crumbled,next_compost,ant,scrap,since,pending0,pending1,pending2,pile0,pile1,pile2,pile3,pile4,pile5,pile6,pile7"
+            )?;
+            sanitation = Some(file);
+        }
         let mut cultivation = None;
         if opt.cultivation && opt.trips {
             let mut file = open("cultivation.csv")?;
@@ -182,6 +200,9 @@ impl<'a> Report<'a> {
             }
             if opt.cultivation {
                 details.push_str(" · Garden transport");
+            }
+            if opt.sanitation {
+                details.push_str(" · Waste collection");
             }
             if opt.close_soil {
                 details.push_str(" · Soil path closed");
@@ -233,6 +254,7 @@ impl<'a> Report<'a> {
             transit,
             visits,
             cultivation,
+            sanitation,
             html,
             previous: [Totals::default(); 2],
         })
@@ -255,6 +277,27 @@ impl<'a> Report<'a> {
             return Ok(());
         };
         for s in Side::ALL {
+            if let Some(file) = &mut self.sanitation {
+                let waste = world.sanitation(s);
+                let (ant, scrap, since) = waste
+                    .job
+                    .map_or((0, 0, 0), |job| (job.ant, job.scrap, job.since));
+                write!(
+                    file,
+                    "{},{s},{},{},{},{},{},{},{ant},{scrap},{since}",
+                    world.seconds(),
+                    waste.generated,
+                    waste.waiting,
+                    waste.delivered,
+                    waste.composted,
+                    waste.crumbled,
+                    waste.next_compost
+                )?;
+                for id in waste.pending.into_iter().chain(waste.pile) {
+                    write!(file, ",{id}")?;
+                }
+                writeln!(file)?;
+            }
             if let Some(file) = &mut self.cultivation {
                 for job in world.cultivation(s) {
                     writeln!(
@@ -417,6 +460,20 @@ impl<'a> Report<'a> {
                     c.wing_work, c.wing_diggers, c.wing_mask
                 )?;
             }
+            if world.sanitation_enabled() {
+                let waste = world.sanitation(side);
+                write!(
+                    line,
+                    ",{},{},{},{},{},{},{}",
+                    c.sanitation_workers,
+                    waste.generated,
+                    waste.waiting,
+                    waste.delivered,
+                    waste.composted,
+                    waste.crumbled,
+                    waste.next_compost
+                )?;
+            }
             writeln!(line)?;
             // One compact record per minute in the offline viewer. Derive
             // traffic rates from exact counters, not from sampled workers.
@@ -492,6 +549,9 @@ impl<'a> Report<'a> {
         }
         if let Some(mut cultivation) = self.cultivation {
             cultivation.flush()?;
+        }
+        if let Some(mut sanitation) = self.sanitation {
+            sanitation.flush()?;
         }
         self.minutes.flush()?;
         self.plants.flush()?;

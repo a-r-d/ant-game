@@ -63,7 +63,7 @@ fn floor(sign: f32) -> [V; 6] {
 
 // Smooth each corner over a stance. The tangent is the derivative of
 // the rounded path, so the feet, head and cargo all follow the same bend.
-fn path(points: &[V; 6], progress: f32) -> (V, V, f32) {
+pub(super) fn path(points: &[V; 6], progress: f32) -> (V, V, f32) {
     let edges: [V; 5] = std::array::from_fn(|i| points[i + 1] - points[i]);
     let lengths = edges.map(|v| v.dot(v).sqrt());
     let total = lengths.iter().sum::<f32>();
@@ -353,6 +353,7 @@ pub(super) fn draw(
     let indoors = indoor_workers(nest)
         .saturating_sub(digging)
         .saturating_sub(cultivation(data, side).len() as u32)
+        .saturating_sub(u32::from(sanitation(data, side).ant != 0))
         .saturating_sub(data[port(side)]);
     let mut assigned = u32::from(delivery.is_some());
     let [dig, store] =
@@ -405,6 +406,9 @@ pub(super) fn draw(
             cultivation::portal(batches);
         }
         cultivation::draw(batches, data, side, now, false, garden);
+        if data[SANITATION] != 0 {
+            disposal::main_room(batches, sanitation(data, side), side, now);
+        }
     }
 
     if let Some((w, elapsed)) = delivery {

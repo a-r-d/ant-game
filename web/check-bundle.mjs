@@ -1,4 +1,4 @@
-// Independent word offsets and batch slots for the v15 Wasm contract.
+// Independent word offsets and batch slots for the v16 Wasm contract.
 // All scenarios use six rows per nest. Heliconia remains the fourth row.
 export const PATCHES=6, REPORTS=23, REPORT=36, PATCH_REPORT=5, HELICONIA=21, WINNER=95, CANOPY=96;
 export const PROCESSED=114, EXPLORATION=116, NURSERY_WORK=188;
@@ -8,7 +8,18 @@ export const RANGE=230, STOCK=231, STOCK_STRIDE=3, CUTS=255;
 export const INTERIOR=335, PORT=336, PORT_STRIDE=900, TRANSIT=7;
 export const WILDS=2136, SITES=2137, SITE_STRIDE=4, WING=2145, WING_STRIDE=3;
 export const BROOD_AT=2151, BROOD_STRIDE=18, VISITS=2187, VISIT_AT=2188, VISIT_STRIDE=40;
-export const CULTIVATION=2268, CULTIVATE_AT=2269, CULTIVATE_STRIDE=87, HEADER=2443;
+export const CULTIVATION=2268, CULTIVATE_AT=2269, CULTIVATE_STRIDE=87;
+export const SANITATION=2443, SANITATION_AT=2444, SANITATION_STRIDE=19, HEADER=2482;
+export const hollow=18, midden=19, husk=20;
+export const sanitation=(frame,side)=>frame.subarray(SANITATION_AT+side*SANITATION_STRIDE,SANITATION_AT+(side+1)*SANITATION_STRIDE);
+export function wasteScene(frame,side,room){
+  const state=sanitation(frame,side),[id,scrap,start]=state.subarray(8);
+  const age=frame[1]-start;
+  const index=!id || (age>=3 && age<13)!==room ? -1 : room?0:gardenScene(frame,side,false).workers.length;
+  const scraps=[...(room?state.subarray(11):state.subarray(5,8))].filter(Boolean);
+  if(index>=0 && age>=1 && age<8)scraps.push(scrap);
+  return {id,index,scraps};
+}
 export const glade=25, clod=26, annex=27, storeLeaf=28, vault=29, mycelium=30;
 export const reach=31, piper=32, inga=33, tuft=34, backdrop=35, wing=36;
 export const egg=17, larva=37, pupa=38, lining=39, sprites=40, meshCount=sprites+1;

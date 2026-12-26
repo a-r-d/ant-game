@@ -8,6 +8,7 @@ const garden=(frame,side)=>frame.subarray(GARDEN+GARDEN_STRIDE*side,GARDEN+GARDE
 // either the total processed count or the annex's second-leaf counter.
 export function trackGarden(mode){
   const allowed=mode!=='classic' && mode!=='no-annex';
+  const live=mode==='cultivation' || mode==='sanitation' || mode==='lush_sanitation';
   const nests=Array.from({length:2},()=>({
     built:0,demand:0,arrived:0,served:0,extra:0,queue:0,capacity:20,food:24*300,
   }));
@@ -17,7 +18,7 @@ export function trackGarden(mode){
       const [work,crew,first,needed,extra,tending]=garden(frame,side);
       const n=3+10*side,dig=DIG+side*DIG_STRIDE,store=STORE+side*STORE_STRIDE;
       const arrived=frame[n+5],queue=frame[REPORTS+REPORT*side+2];
-      if(mode==='cultivation'){
+      if(live){
         // check-cultivation predicts each asynchronous completion.
         nest.served=frame[PROCESSED+side];
       }else{
@@ -50,7 +51,7 @@ export function trackGarden(mode){
           const phase=frame[port+4+i*TRANSIT+4];
           if(phase===1 || phase===2)pressure++;
         }
-        const ready=allowed && pressure>=2 && (mode==='cultivation' || first || nest.served>=2500);
+        const ready=allowed && pressure>=2 && (live || first || nest.served>=2500);
         nest.demand=ready?nest.demand+1:0;
       }
       assert.equal(needed,Number(nest.demand===6));

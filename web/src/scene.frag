@@ -285,6 +285,18 @@ void main(){
             float layer = sin(rest.y * 26.0 + clump.x * 1.8 + sin(rest.x * 2.2));
             float grain = dot(relief, vec2(0.74, 0.55)) + clump.y * 0.6;
             c *= clamp(0.88 + grain + 0.08 * layer, 0.23, 1.74);
+            if (uv.x == 5.0) {
+                // Damp streaks in the low gallery follow the sediment,
+                // exposing flecks of pale sand between dark clay grains.
+                vec2 seam = noise2(soilUV * vec2(1.85, 4.7) + 0.68 * clump);
+                vec2 speck = noise2(soilUV * 128.0 + 0.72 * grit) * resolve;
+                float quartz = smoothstep(0.30, 0.50, speck.x + 0.34 * pore.y);
+                wet = smoothstep(0.03, 0.46, seam.x + 0.23 * clump.x - 0.21 * grit.y);
+                c *= mix(vec3(1.0), vec3(0.51, 0.59, 0.70), wet);
+                c *= 1.0 + 0.72 * speck.y + 0.24 * seam.y;
+                c += vec3(0.31, 0.20, 0.086) * quartz * smoothstep(0.01, 0.19, tint.r);
+                relief += 0.78 * speck;
+            }
             if (uv.x < 0.0) {
                 // Light falls off as the face recedes. Curved scratches
                 // break up the two bite zones in the newly exposed clay.
@@ -485,7 +497,7 @@ void main(){
         result+=c*vec3(.50,.37,.14)*(.85+.55*rim+.38*max(0.,dot(-n,light)));
     vec3 gloss=vec3(23.,.065,.033);
     if (inside && kind <= -101) {
-        gloss = vec3(58.0, 0.009, 0.0);
+        gloss = vec3(58.0 + 53.0 * wet, 0.009 + 0.14 * wet, 0.011 * wet);
         if (kind == -102) {
             float glint = smoothstep(2.0, 3.0, uv.y);
             gloss = vec3(88.0, 0.022 + glint * 0.61, 0.008);

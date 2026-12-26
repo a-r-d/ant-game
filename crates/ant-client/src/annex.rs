@@ -38,6 +38,7 @@ pub(in crate::scene) fn draw(
     let base = 3 + side as usize * NEST;
     let indoor = indoor_workers(&data[base..])
         .saturating_sub(data[port(side)])
+        .saturating_sub(u32::from(sanitation(data, side).ant != 0))
         .saturating_sub(cultivation(data, side).len() as u32);
     let at = SECOND_BED + side as usize * SECOND_BED_STRIDE;
     let work = data[at].min(GARDEN_WORK);

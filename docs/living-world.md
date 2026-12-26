@@ -1,8 +1,41 @@
 # Beyond the Vine trail
 
+## Taking out spent comb
+
+In free play (`--sanitation --scout-detours`) both beds send residue to one collection point in the main garden. Every 24 completed cuttings yield a numbered scrap there. This ratio and the fast composting clock are gameplay choices. Collecting scraps costs worker time. The game keeps these accounts separate from leaves, food and health.
+
+[Watch the first scrap in West](https://a-r-d.github.io/ant-game/?view=scrap&seed=2027&start=153&scrap=1).
+
+| Time | Event on seed 2027 |
+| --- | --- |
+| 02:33 | The 24th cutting finishes. Scrap 1 appears beside the garden. |
+| 02:34 | Worker 25 reserves the scrap and one place on the heap. |
+| 02:35 | The worker lifts the scrap, freeing its spot in the garden. |
+| 02:37 | The worker enters the waste chamber through the tunnel. |
+| 02:42 | Scrap 1 lands. The heap count rises to one and its 43-second clock starts. |
+| 02:47 | The worker returns through the tunnel with empty jaws. |
+| 02:50 | Worker 25 can take a new job. |
+| 03:25 | The scrap finishes composting. The heap is empty. |
+
+The colony assigns one available worker at a time after garden pickups and before new nursing assignments. Existing assignments continue. With three spots at the garden and eight at the heap, the colony can have at most eleven scraps waiting or deposited, plus one in transit. If the heap is full, no new worker starts. The oldest scrap composts every 43 seconds while the heap is occupied. Excess scraps at a full collection point crumble in place. This keeps the queue finite even when the garden produces scraps faster than they break down.
+
+[Start at 44:57 with five times normal regrowth](https://a-r-d.github.io/ant-game/?sanitation=lush&view=waste&seed=2027&start=2697). West has scraps 53 through 60 on the heap and 61 through 63 at the garden. Number 64 crumbles at 44:58. At 45:03 number 53 finishes composting, freeing a spot for 61. [Follow worker 11](https://a-r-d.github.io/ant-game/?sanitation=lush&view=scrap&seed=2027&start=2703&scrap=61) and watch the count reach eight at 45:11. The next three pickups are 62, 63 and 65.
+
+| Seed 2027 at 24 hours | West | East | West at 5× regrowth | East at 5× regrowth |
+| --- | ---: | ---: | ---: | ---: |
+| Cuttings processed | 45,021 | 45,327 | 60,127 | 47,257 |
+| Scraps generated | 1,875 | 1,888 | 2,505 | 1,969 |
+| At collection point | 0 | 0 | 3 | 0 |
+| In transit | 0 | 0 | 0 | 1 |
+| On heap | 2 | 2 | 8 | 1 |
+| Composted | 1,873 | 1,886 | 1,999 | 1,967 |
+| Crumbled at source | 0 | 0 | 495 | 0 |
+
+The last five rows sum to scraps generated. Cumulative deposits equal the number still on the heap plus the number composted. Both colonies had zero hungry seconds and zero leaf overflow in these two runs. Across seven seeds at ordinary regrowth, West on seed 12345 went hungry at 43:13, resumed feeding nine seconds later and lost no workers to hunger. The same seed without waste duty had no hungry seconds. Putting another worker on a job can change later foraging decisions.
+
 ## One cutting, two gardens
 
-Free play uses `--cultivation --scout-detours`. Each deposit gets a number within its colony. The number stays with the cutting even when another leaf takes its place on the shelf. [Start with West cutting 1](https://a-r-d.github.io/ant-game/?view=cutting&seed=2027&start=76&cutting=1).
+This comparison uses the earlier `--cultivation --scout-detours` replay without waste duty. Each deposit gets a number within its colony. The number stays with the cutting even when another leaf takes its place on the shelf. [Start with West cutting 1](https://a-r-d.github.io/ant-game/?view=cutting&seed=2027&start=76&cutting=1).
 
 | Clock on seed 2027 | West |
 | --- | --- |
@@ -25,7 +58,7 @@ Two or more cuttings in storage, waiting to unload or being unloaded for six con
 | Hungry seconds | 0 | 0 | 0 | 0 |
 | Overflow | 0 | 0 | 0 | 0 |
 
-Run the [headless comparison](headless.md#reproduce-the-default-game) with and without `--no-annex`. Both colonies survive on one bed here, but only with two beds do they raise enough winged ants to launch. With both beds open West ends at 106 adults and East at 103. West has received 44,957 cuttings and East 45,227. At the last tick the two remaining West and three remaining East cuttings are either in storage or on their way to a bed. Six more seeds (1, 2, 15, 77, 331 and 12345) also ran a day with both gardens and no hunger or overflow. Other policies can change the outcome.
+Run the [headless comparison](headless.md#replay-the-gardens-without-waste-duty) with and without `--no-annex`. Both colonies survive on one bed here, but only with two beds do they raise enough winged ants to launch. With both beds open West ends at 106 adults and East at 103. West has received 44,957 cuttings and East 45,227. At the last tick the two remaining West and three remaining East cuttings are either in storage or on their way to a bed. Six more seeds (1, 2, 15, 77, 331 and 12345) also ran a day with both gardens and no hunger or overflow. Other policies can change the outcome.
 
 The worker, deposit ID, slot, destination, travel time and food credit come from the simulation. The walk begins at the shelf. The approach to that shelf before a pickup, the individual jaw movements and the route through the two cutaways are artistic choices. A short fade joins the passages. The same job continues on the far side.
 

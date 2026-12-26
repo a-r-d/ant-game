@@ -11,6 +11,8 @@ enum Scenario {
     Wilds,
     Visits,
     Cultivation,
+    Sanitation,
+    LushSanitation,
     Lush,
 }
 
@@ -37,7 +39,7 @@ impl Driver {
     fn start(seed: u32, start: u32, scenario: Scenario) -> Self {
         let world = World::new(Settings {
             seed: u64::from(seed),
-            regrowth_percent: if matches!(scenario, Scenario::Lush) {
+            regrowth_percent: if matches!(scenario, Scenario::Lush | Scenario::LushSanitation) {
                 500
             } else {
                 100
@@ -50,6 +52,7 @@ impl Driver {
             Scenario::Frontier => (world.with_frontier(), 7200),
             Scenario::Range => (world.with_range(), 7200),
             Scenario::Interior => (world.with_interior(), 7200),
+            Scenario::Sanitation | Scenario::LushSanitation => (world.with_sanitation(), 7200),
             Scenario::Cultivation => (world.with_cultivation(), 7200),
             Scenario::Visits => (world.with_visits(), 7200),
             Scenario::Wilds | Scenario::Lush => (world.with_wilds(), 7200),
@@ -130,6 +133,7 @@ impl Driver {
         words[RANGE] = u32::from(w.in_range());
         words[INTERIOR] = u32::from(w.in_interior());
         words[WILDS] = u32::from(w.wilds());
+        words[SANITATION] = u32::from(w.sanitation_enabled());
         words[CULTIVATION] = u32::from(w.cultivation_enabled());
         words[VISITS] = u32::from(w.visits_enabled());
         for (i, patch) in Patch::GENERATED.into_iter().enumerate() {
@@ -198,6 +202,23 @@ impl Driver {
                         *dst = id as u32;
                     }
                 }
+            }
+            if w.sanitation_enabled() {
+                let at = SANITATION_AT + side.index() * SANITATION_STRIDE;
+                let record = &mut words[at..at + SANITATION_STRIDE];
+                let waste = w.sanitation(side);
+                record[..5].copy_from_slice(&[
+                    waste.generated as u32,
+                    waste.delivered as u32,
+                    waste.composted as u32,
+                    waste.crumbled as u32,
+                    waste.next_compost as u32,
+                ]);
+                record[5..8].copy_from_slice(&waste.pending.map(|id| id as u32));
+                record[8..11].copy_from_slice(&waste.job.map_or([0; 3], |job| {
+                    [job.ant as u32, job.scrap as u32, job.since as u32]
+                }));
+                record[11..].copy_from_slice(&waste.pile.map(|id| id as u32));
             }
             if w.cultivation_enabled() {
                 let at = CULTIVATE_AT + side.index() * CULTIVATE_STRIDE;
@@ -417,6 +438,16 @@ pub extern "C" fn begin_wilds(seed: u32, start: u32) -> u32 {
     VERSION
 }
 #[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
+pub extern "C" fn begin_lush_sanitation(seed: u32, start: u32) -> u32 {
+    DRIVER.with_borrow_mut(|d| *d = Driver::start(seed, start, Scenario::LushSanitation));
+    VERSION
+}
+#[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
+pub extern "C" fn begin_sanitation(seed: u32, start: u32) -> u32 {
+    DRIVER.with_borrow_mut(|d| *d = Driver::start(seed, start, Scenario::Sanitation));
+    VERSION
+}
+#[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
 pub extern "C" fn begin_cultivation(seed: u32, start: u32) -> u32 {
     DRIVER.with_borrow_mut(|d| *d = Driver::start(seed, start, Scenario::Cultivation));
     VERSION
@@ -527,8 +558,106 @@ mod tests {
     use super::*;
 
     #[test]
+    fn waste_is_reserved_then_carried_then_composted_once() {
+        assert_eq!(
+            (VERSION, SANITATION_AT, SANITATION_STRIDE, HEADER),
+            (16, 2444, 19, 2482)
+        );
+        let mut driver = Driver::start(2027, 151, Scenario::Sanitation);
+        for t in 152..=206 {
+            driver.advance(1);
+            let n = driver.snapshot();
+            let data = &driver.words[..n];
+            assert!(valid(data), "at {t}");
+            let s = sanitation(data, 0);
+            let crew = (154..170).contains(&t);
+            assert_eq!(
+                (s.ant, s.scrap, s.since),
+                if crew { (25, 1, 154) } else { (0, 0, 0) }
+            );
+            assert_eq!(s.generated, u32::from(t >= 153));
+            assert_eq!(s.pending[0], u32::from((153..155).contains(&t)));
+            assert_eq!(s.pile[0], u32::from((162..205).contains(&t)));
+            assert_eq!(s.next_compost, 205 * s.pile[0]);
+            assert_eq!(s.delivered, u32::from(t >= 162));
+            assert_eq!(s.composted, u32::from(t >= 205));
+        }
+    }
+
+    #[test]
+    fn reject_waste_duplicates_lost_scraps_and_double_bookings() {
+        let mut driver = Driver::start(2027, 154, Scenario::Sanitation);
+        let mut conflicts = 0;
+        for t in 154..=169 {
+            let n = driver.snapshot();
+            let data = &driver.words[..n];
+            assert!(valid(data));
+            let w = sanitation(data, 0);
+            let at = SANITATION_AT;
+            let reject = |idx, value| {
+                let mut altered = data.to_vec();
+                altered[idx] = value;
+                assert!(!valid(&altered), "accepted {idx}={value} at {t}");
+            };
+            reject(SANITATION, 0);
+            reject(CULTIVATION, 0);
+            reject(at + 3, u32::MAX);
+            reject(at + 8, 0);
+            reject(at + 9, 0);
+            reject(at + 10, t + 1);
+            reject(at + 5, 1 - w.pending[0]);
+            reject(at + 11, 1 - w.pile[0]);
+            reject(at + 4, t);
+            for (i, other) in [
+                cultivation(data, 0).first().map(|r| r[0]),
+                visits(data, 0).iter().find(|r| r[0] > 0).map(|r| r[0]),
+                passengers(data, 0).first().map(|r| r[0]),
+                data[HEADER..]
+                    .as_chunks::<TRIP>()
+                    .0
+                    .iter()
+                    .find(|r| r[0] == 0)
+                    .map(|r| r[1]),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                if let Some(id) = other {
+                    reject(at + 8, id);
+                    conflicts |= 1 << i;
+                }
+            }
+            driver.advance(1);
+        }
+        assert_eq!(conflicts, 15);
+    }
+
+    #[test]
+    fn an_overloaded_heap_reopens_in_the_worker_snapshot() {
+        let mut driver = Driver::start(2027, 2697, Scenario::LushSanitation);
+        for t in 2698..=2711 {
+            driver.advance(1);
+            let n = driver.snapshot();
+            let data = &driver.words[..n];
+            assert!(valid(data));
+            let w = sanitation(data, 0);
+            assert_eq!(w.crumbled, 1);
+            if t < 2703 {
+                assert_eq!(w.ant, 0);
+                assert!(w.pending.iter().chain(&w.pile).all(|&v| v != 0));
+            } else {
+                assert_eq!(w.since, 2703);
+                assert_eq!(w.pile[7], if t < 2711 { 0 } else { w.scrap });
+            }
+        }
+    }
+
+    #[test]
     fn following_a_cutting_survives_slot_reuse_and_only_pays_at_the_comb() {
-        assert_eq!((CULTIVATION, CULTIVATE_STRIDE, HEADER), (2268, 87, 2443));
+        assert_eq!(
+            (CULTIVATION, CULTIVATE_STRIDE, SANITATION),
+            (2268, 87, 2443)
+        );
         let mut driver = Driver::start(2027, 75, Scenario::Cultivation);
         let mut reused = false;
         for t in 76..=85 {

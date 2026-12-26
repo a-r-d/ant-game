@@ -15,6 +15,8 @@ mod locomotion;
 #[path = "root.rs"]
 mod root;
 pub const LANES: usize = locomotion::WORDS;
+#[path = "sanitation.rs"]
+mod disposal;
 #[path = "nest.rs"]
 mod nest;
 #[path = "passage.rs"]
@@ -159,6 +161,7 @@ pub struct Scene {
     follow_visit: bool,
     // Deposit numbers are local to one nest, independent of slot reuse.
     follow_cutting: Option<u32>,
+    follow_scrap: Option<u32>,
     far_lens: Option<u32>,
     room: Room,
     approach: Option<passage::Approach>,
@@ -196,6 +199,7 @@ impl Default for Scene {
             fit_chamber: None,
             follow_visit: false,
             follow_cutting: None,
+            follow_scrap: None,
             far_lens: None,
             room: Room::Main,
             approach: None,
@@ -1018,7 +1022,21 @@ impl Scene {
         {
             return;
         }
+        // Zero returns to the waste chamber. The next scrap can be
+        // selected before the gardener finishes the last cutting.
+        if action == 18
+            && (self.input[SANITATION] == 0
+                || x.fract() != 0.
+                || x < 0.
+                || x as u32
+                    > sanitation(&self.input, self.side)
+                        .generated
+                        .saturating_add(1))
+        {
+            return;
+        }
         self.follow_cutting = (action == 17).then_some(x as u32);
+        self.follow_scrap = (action == 18 && x > 0.).then_some(x as u32);
         self.far_lens = (action == 11 && matches!(x as u32, 0 | 6..=9)).then_some(x as u32);
         self.auto = false;
         self.seek_cut = false;
@@ -1033,13 +1051,14 @@ impl Scene {
         }
         // 13 opens a room or a bed in the main chamber. 14 returns to the
         // previous outdoor camera. Surface shortcuts work from either view.
-        if matches!(action, 13 | 16 | 17) {
+        if matches!(action, 13 | 16..=18) {
             self.surface.get_or_insert(self.camera);
             self.selected = 0;
             self.follow_visit = action == 16;
             let bed = match action {
                 16 => x as u32 + 7,
                 17 => 1,
+                18 => 5,
                 _ => x as u32,
             };
             self.room = match bed {
@@ -1087,6 +1106,9 @@ impl Scene {
                     self.side = u32::from(x > 0.);
                     if self.fit_chamber == Some(1) {
                         self.room = Room::Main;
+                    }
+                    if self.fit_chamber == Some(5) {
+                        self.room = Room::Refuse;
                     }
                     if self.fit_chamber.is_some_and(|bed| bed >= 7) {
                         self.fit_chamber = Some(3);

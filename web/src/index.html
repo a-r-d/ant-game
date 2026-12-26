@@ -43,6 +43,7 @@
   <div id="stockDetail"></div>
   <div id="stockFlow" hidden></div>
   <div id="stockTotal"></div>
+  <button id="watchScrap" hidden>Follow a scrap</button>
   <button id="watchCutting" hidden>Follow a cutting</button>
   <button id="watchNurse" hidden aria-pressed="false">Follow nurse</button>
   <div id="bedNav" hidden>
@@ -119,7 +120,7 @@
   <button data-bed="3" title="Nursery (U)">Nursery<small id="young"></small></button>
   <button data-bed="4" title="Queen chamber (Q)">Queen<small class="detail">Chamber</small></button>
   <button id="secondGarden" hidden data-bed="6" title="Second fungus garden (X)">Annex<small id="gardenStage"></small></button>
-  <button data-bed="5" title="Waste chamber (W)">Waste<small class="detail">Chamber</small></button>
+  <button data-bed="5" title="Waste chamber (W)">Waste<small id="heapCount"><span class="detail">Chamber</span></small></button>
 </section>
 <aside id="earthworks" class="hud" hidden aria-label="Nest excavation">
   <div class="flex spread"><button id="places" title="Switch colony (C)"></button><button id="digToggle"></button></div>
@@ -203,7 +204,10 @@
   </div>
   <div id="wasteGuide" hidden>
     <h2>Beyond the garden</h2>
-    <p>Watch a worker bring spent material through the left tunnel. Follow her to the heap and look for workers sorting scraps at the edge. The heap illustrates disposal. The colony tracks deliveries and queued leaves, with no separate waste tally.</p>
+    <p>In free play, every 24 cuttings worked into the fungus leave one scrap. Choose <b>Follow a scrap</b> to walk with the worker who lifts it from the garden. The heap count changes when she lets go.</p>
+    <p>The heap holds eight scraps. The oldest composts every 43 seconds while the heap has material. When full, the next worker waits for an opening. Three scraps fit at the garden. Excess material crumbles there.</p>
+    <p>Earlier replays show a looping handoff in this chamber.</p>
+    <a href="?view=scrap&amp;seed=2027&amp;start=153&amp;scrap=1">Follow the first scrap ↗</a>
   </div>
   <div class="flex spread">
     <button class="textAction" id="harvest">Watch the next cut · K</button>

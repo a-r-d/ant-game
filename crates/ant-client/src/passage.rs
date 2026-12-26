@@ -242,8 +242,22 @@ impl Scene {
             tour.compose(&mut self.camera, None, None);
         } else if let Some(id) = self.follow_cutting {
             self.follow_crop(id, now, &mut shade);
+        } else if let Some(id) = self.follow_scrap {
+            let w = sanitation(&self.input, self.side);
+            if id == w.scrap {
+                (self.camera, self.room, shade) = disposal::follow(w, now, self.camera.aspect);
+            } else if w.pending.contains(&id) || id > w.generated {
+                self.room = Room::Main;
+                self.camera = disposal::collection(w, id, self.camera.aspect);
+            } else {
+                self.follow_scrap = None;
+                self.room = Room::Refuse;
+                self.camera = disposal::overview(w, now, self.camera.aspect);
+            }
         } else if let Some(bed) = self.fit_chamber {
-            self.camera = if self.follow_visit && bed >= 7 && self.input[VISITS] != 0 {
+            self.camera = if bed == 5 && self.input[SANITATION] != 0 {
+                disposal::overview(sanitation(&self.input, self.side), now, self.camera.aspect)
+            } else if self.follow_visit && bed >= 7 && self.input[VISITS] != 0 {
                 nest::young::visit_camera(
                     &self.input,
                     self.side,
@@ -315,7 +329,9 @@ impl Scene {
             subject[0],
             subject[1],
             subject[2],
-            self.follow_cutting.unwrap_or_default(),
+            self.follow_cutting
+                .or(self.follow_scrap)
+                .unwrap_or_default(),
             0,
             0,
             2 | u32::from(self.tour.is_some()),

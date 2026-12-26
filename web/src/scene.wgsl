@@ -368,8 +368,9 @@ fn sceneVertex(v: Vertex) -> Surface {
         // Trim only the pantry apron adjacent to the new bore.
         p.x = 0.74 + 0.235 * (v.position.x - 0.74);
         n.x /= 0.235;
-    } else if (v.joint == -101.0 && v.uv.x == 3.0 && v.right.w < 0.0) {
-        // A second passage opens behind the comb on the last dig.
+    } else if (v.joint == -101.0 && ((v.uv.x == 3.0 && (v.right.w == -1.0 || v.right.w == -3.0)) ||
+                                     (v.uv.x == 4.0 && v.right.w <= -2.0))) {
+        // Independent openings for the annex (left) and waste chamber (right).
         p.z -= 1.79;
     } else if (v.joint == -101.0 && v.uv.x == 2.0 && v.forward.w < 0.0) {
         // The primary nursery uses the positive half of forward.w.
@@ -761,6 +762,18 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
             let layer = sin(s.rest.y * 26.0 + clump.x * 1.8 + sin(s.rest.x * 2.2));
             let grain = dot(relief, vec2f(0.74, 0.55)) + clump.y * 0.6;
             c *= clamp(0.88 + grain + 0.08 * layer, 0.23, 1.74);
+            if (s.uv.x == 5.0) {
+                // Damp streaks in the low gallery follow the sediment,
+                // exposing flecks of pale sand between dark clay grains.
+                let seam = noise2(soilUV * vec2f(1.85, 4.7) + 0.68 * clump);
+                let speck = noise2(soilUV * 128.0 + 0.72 * grit) * resolve;
+                let quartz = smoothstep(0.30, 0.50, speck.x + 0.34 * pore.y);
+                wet = smoothstep(0.03, 0.46, seam.x + 0.23 * clump.x - 0.21 * grit.y);
+                c *= mix(vec3f(1.0), vec3f(0.51, 0.59, 0.70), wet);
+                c *= 1.0 + 0.72 * speck.y + 0.24 * seam.y;
+                c += vec3f(0.31, 0.20, 0.086) * quartz * smoothstep(0.01, 0.19, s.tint.r);
+                relief += 0.78 * speck;
+            }
             if (s.uv.x < 0.0) {
                 // Light falls off as the face recedes. Curved scratches
                 // break up the two bite zones in the newly exposed clay.
@@ -970,7 +983,7 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
     // Specular exponent, strength and grazing reflection.
     var gloss = vec3f(23.0, 0.065, 0.033);
     if (s.material <= -101) {
-        gloss = vec3f(58.0, 0.009, 0.0);
+        gloss = vec3f(58.0 + 53.0 * wet, 0.009 + 0.14 * wet, 0.011 * wet);
         if (s.material == -102) {
             let glint = smoothstep(2.0, 3.0, s.uv.y);
             gloss = vec3f(88.0, 0.022 + glint * 0.61, 0.008);

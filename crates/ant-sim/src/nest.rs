@@ -1,6 +1,8 @@
 use crate::{workers::Workers, *};
 mod cultivation;
 pub use cultivation::Cultivation;
+mod sanitation;
+pub use sanitation::{Sanitation, WasteRun};
 mod visits;
 pub use visits::{Visit, VisitPhase};
 
@@ -68,6 +70,8 @@ pub struct Census {
     pub soldiers: u32,
     pub resting: u32,
     pub gardeners: u32,
+    /// Includes the walk back from the waste chamber.
+    pub sanitation_workers: u32,
     pub nurses: u32,
     /// All nursing assignments, including walks. Zero follows the last ID.
     pub nurse_ids: [AntId; NURSERY_BEDS as usize],
@@ -209,6 +213,7 @@ pub(crate) struct Nest {
     pub(super) wilds: bool,
     pub(super) visits_enabled: bool,
     pub(super) cultivation_enabled: bool,
+    pub(super) sanitation: Option<Sanitation>,
     /// Lifted from storage, still awaiting food credit.
     cultivating: u32,
     care_mask: u32,
@@ -271,6 +276,7 @@ impl Nest {
             wilds: false,
             visits_enabled: false,
             cultivation_enabled: false,
+            sanitation: None,
             cultivating: 0,
             care_mask: 0,
             unopposed_returns: 0,
@@ -332,6 +338,7 @@ impl Nest {
             soldiers: self.guards.len() as u32,
             resting: 0,
             gardeners: 0,
+            sanitation_workers: 0,
             nurses: 0,
             nurse_ids: [0; NURSERY_BEDS as usize],
             visits: [None; NURSERY_BEDS as usize],
@@ -381,6 +388,7 @@ impl Nest {
             match job {
                 Task::Rest => c.resting += 1,
                 Task::TendGarden | Task::Cultivate(_) => c.gardeners += 1,
+                Task::Waste(_) => c.sanitation_workers += 1,
                 Task::Nurse | Task::Visit(_) => {
                     if let Task::Visit(visit) = *job {
                         c.visits[visit.slot as usize] = Some(visit);
@@ -500,6 +508,11 @@ impl Nest {
     ) -> [bool; Patch::ALL.len()] {
         let mut reports = [false; Patch::ALL.len()];
         for i in (0..self.workers.task.len()).rev() {
+            if let Task::Waste(run) = self.workers.task[i]
+                && !run.finished(t)
+            {
+                continue;
+            }
             if let Task::Cultivate(job) = self.workers.task[i]
                 && t < job.home()
             {
@@ -652,7 +665,7 @@ impl Nest {
             // Never leave a scheduled cut with no worker to make it.
             let candidate = jobs.iter().position(|job| *job == Task::Rest).or_else(|| {
                 jobs.iter().position(|job| {
-                    !matches!(job, Task::Transit(_) | Task::Cultivate(_))
+                    !matches!(job, Task::Transit(_) | Task::Cultivate(_) | Task::Waste(_))
                         && !matches!(job, Task::Travel(tr)
                         if !tr.scout && tr.patch.is_some_and(|p| self.finite(p))
                             && !tr.carrying(now * HZ))
@@ -987,6 +1000,9 @@ impl Nest {
         let reports = self.returns(t, plants, events);
         if self.cultivation_enabled {
             self.cultivate(t);
+            if let Some(waste) = &mut self.sanitation {
+                waste.advance(t, self.totals.processed, &mut self.workers);
+            }
         } else {
             self.tend_garden();
         }
@@ -1347,6 +1363,10 @@ impl Nest {
         self.home.valid()
             && (!self.visits_enabled || self.visits_valid(now))
             && (!self.cultivation_enabled || self.cultivation_valid(now))
+            && self
+                .sanitation
+                .as_ref()
+                .is_none_or(|waste| waste.valid(now, total.processed, &self.workers))
             && self.interior.as_ref().is_none_or(|i| {
                 i.valid(&self.workers, self.queue, self.store.capacity()) && total.overflow == 0
             })
