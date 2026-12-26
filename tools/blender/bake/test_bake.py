@@ -84,6 +84,8 @@ class TestBake(unittest.TestCase):
                 "butterfly",
                 "perch",
                 "beetle",
+                "blossom",
+                "midge",
                 "tuft",
                 "duff",
                 "wing",
@@ -156,13 +158,21 @@ class TestBake(unittest.TestCase):
                     self.assertEqual(vertices[index][-1], -7 if i < body else -6)
                 self.assertLess(self.index[name]["indices"] // 3, 1600)
                 self.assertEqual(sum(v[11] == -6 for v in vertices), 4 * 13 * 6)
-            elif name in ("butterfly", "perch", "beetle"):
+            elif name in ("butterfly", "perch", "beetle", "blossom", "midge"):
                 markers, budget = {
                     "butterfly": ({-112, -114}, 3500),
                     "perch": ({-2}, 2200),
                     "beetle": ({-113}, 3000),
+                    "blossom": ({-2, -115}, 8000),
+                    "midge": ({-117, -118}, 3200),
                 }[name]
                 self.assertEqual(tags, markers)
+                if name == "midge":
+                    solid = self.index[name]["solid"]
+                    self.assertEqual(solid % 3, 0)
+                    faces = (self.out / "midge.bin").read_bytes()[len(vertices) * 48:]
+                    for i, (index,) in enumerate(struct.iter_unpack("<I", faces)):
+                        self.assertEqual(vertices[index][-1], -117 if i < solid else -118)
                 self.assertLessEqual(self.index[name]["indices"] // 3, budget)
             elif name == "groundcover":
                 self.assertEqual(tags, {-2})
@@ -191,10 +201,15 @@ class TestBake(unittest.TestCase):
             elif name in ("piper", "inga", "cacao"):
                 self.assertTrue(any(tag < -13 for tag in tags))
                 self.assertEqual({tag for tag in tags if tag > -13}, {-2})
+                self.assertEqual({tag for tag in tags if tag <= -100}, {-116, -119} if name == "cacao" else set())
                 ranks = 16 if name == "cacao" else 8
-                self.assertEqual({int(v[6] / 2) for v in vertices if v[11] < -13}, set(range(ranks)))
+                self.assertEqual({int(v[6] / 2) for v in vertices if -100 < v[11] < -13}, set(range(ranks)))
                 self.assertLess(self.index[name]["indices"] // 3, 6600 if name == "cacao" else 5400)
             elif name in ("banks", "glade"):
+                if name == "banks":
+                    # Scene::pack relies on the last row being static soil.
+                    self.assertLessEqual(max(abs(v[2]) for v in vertices), 72)
+                    self.assertEqual({v[10:] for v in vertices if v[2] > 60}, {(4., -2.)})
                 self.assertEqual({t for t in tags if t > -13}, {-2, -3} if name == "banks" else {-2})
                 self.assertTrue(any(t < -13 for t in tags))
                 self.assertLess(self.index[name]["indices"] // 3, 50000 if name == "banks" else 20500)
@@ -256,7 +271,7 @@ class TestBake(unittest.TestCase):
         self.assertEqual(len([v for v in pods if v[9] == 1]), 40 * 3)
         self.assertGreater(min(v[1] for v in pods), 0.1)
         for rank in range(16):
-            attached = [v for v in vertices if v[-1] < -13 and int(v[6] / 2) == rank]
+            attached = [v for v in vertices if -100 < v[-1] < -13 and int(v[6] / 2) == rank]
             self.assertEqual(len({v[9:] for v in attached}), 1)
             self.assertGreater(len(attached), 80)
             self.assertEqual({int(v[8] / 2) for v in attached}, {0, 1})

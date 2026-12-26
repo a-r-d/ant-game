@@ -174,7 +174,7 @@ impl Camera {
         // The center can follow an ant down the entrance. Keep the lens
         // above the soil, even at minimum distance and maximum downward pan.
         let min_pitch = ((0.55 - self.center.1) / self.distance)
-            .clamp(0., 1.)
+            .clamp(-1., 1.)
             .asin();
         let (b, a) = self.pitch.max(min_pitch).sin_cos();
         let front = V(-c * a, -b, -s * a);

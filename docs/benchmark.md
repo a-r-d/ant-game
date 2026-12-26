@@ -159,3 +159,24 @@ Times give the median and nearest-rank p95 in milliseconds. Geometry columns giv
 In each forest shot, the ground cover, flower and butterfly add three draws in color and three in shadow. The desktop Grove median changed by less than 1%, but its p95 rose by 94 ms. The three portrait medians rose by 8% to 12%. The Roots camera can still submit the flower and butterfly outside the visible clearing because its culling bounds allow room for motion and shadows. The two passes sample a short part of each route. Run-to-run variation was large on some views. For example, the old portrait Roots medians were 145.5 and 258.5 ms on successive passes.
 
 The creek measurements use the final correction for a Guava leaf shading error found in the first crowd run. The six forest timings precede that change. Their last frames matched byte for byte on replay after the fix.
+
+### Cacao flowers and grove visibility
+
+This run compares [f32ddcc](https://github.com/a-r-d/ant-game/commit/f32ddcc3641709933d3c6c43e942138579d82185) with the close flower and the tighter grove bounds. Firefox 157 ran WebGL 2 on Mesa llvmpipe, Linux, Core i7-10700, device scale 1. Both sizes use desktop software rendering. Each sample includes one moving frame and a synchronous one-pixel readback. It excludes display presentation.
+
+The four paired views use seed 2027. Each pass warms up for five frames, then samples 12 consecutive phases spaced 1/60 second apart in colony time. The pages alternate which one renders first, and the second pass reverses page creation order. The camera, clock, selected worker, visible worker count and worker transform hash matched across all 96 pairs. Flower has no preceding view, so it runs once at each size.
+
+Times show median / nearest-rank p95 in milliseconds. The paired change is the median of the 24 individual differences, current minus previous. A positive change means the frame took longer. Draw and triangle counts include the shadow and final screen passes.
+
+| View | Pixels | Previous ms | Current ms | Paired change, ms | Draws | Triangles |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Grove, 27:39 | 390 × 844 | 255 / 431 | 255 / 410 | +12.5 | 35 → 33 | 639,351 → 464,695 |
+| Roots, 27:39 | 390 × 844 | 148.5 / 179 | 144 / 180 | +4 | 31 → 31 | 509,989 → 432,809 |
+| Cacao, 27:24 | 390 × 844 | 259 / 356 | 280.5 / 343 | +13 | 31 → 31 | 648,789 → 571,609 |
+| Flower, 27:39 | 390 × 844 | n/a | 188 / 214 | n/a | 31 | 414,791 |
+| Cacao, 27:24 | 1280 × 800 | 375.5 / 435 | 388.5 / 447 | +9.5 | 31 → 31 | 690,679 → 613,499 |
+| Flower, 27:39 | 1280 × 800 | n/a | 329.5 / 357 | n/a | 31 | 415,219 |
+
+At 390 × 844 the Grove camera drops the bank behind it and four distant cutting blades. That saves 174,656 submitted triangles, or 27.3%, across both passes. Wider views keep the simple blossoms. Only a close view of the trunk submits the detailed flower cluster and its visitor.
+
+The portrait timings show no consistent speedup. In Roots the pooled median fell, yet the median of the matched frame differences rose by 4 ms. The portrait Cacao camera took longer in both passes. Its previous and current medians were 226 and 235 ms on the first pass and 307.5 and 314.5 ms on the second. This variation limits what the short run can tell us. Physical GPU performance and phone frame rates remain unmeasured.

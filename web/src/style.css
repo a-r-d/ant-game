@@ -37,9 +37,10 @@ time{font-variant-numeric:tabular-nums;letter-spacing:.04em;font-weight:500}
 #follow:hover{background:#edffc8}
 #fieldViews{display:flex;gap:2px;width:max-content;padding:3px;margin-bottom:10px;background:var(--glass);backdrop-filter:blur(14px);border:1px solid #f1ffe02e;border-radius:30px}
 #fieldViews button{border-radius:22px;min-height:33px;padding:0 14px;font-size:13px;font-weight:600}
-@media(max-width:420px){#fieldViews button{padding:0 10px}}
+@media(max-width:440px){#fieldViews button{padding:0 9px}}
+@media(max-width:371px){#fieldViews button{padding:0 5px;font-size:12px}}
 #fieldViews button:hover{background:#55673f}
-#fieldViews [aria-pressed=true]{color:#17291a;background:var(--leaf)}
+#fieldViews button[aria-pressed=true]{color:#17291a;background:var(--leaf)}
 #readout{text-shadow:0 1px 6px #08190c}
 #colony{font-size:26px;text-shadow:inherit}
 #dot{border-radius:50%;background:var(--leaf);box-shadow:0 0 10px #cced9880;width:8px;height:8px;margin-right:10px}
@@ -303,8 +304,8 @@ body.testing canvas{object-fit:contain;cursor:default}
 #priority button{border-radius:16px;padding:6px 4px;background:#fff1c614;color:#ffedc5;font:inherit}
 #priority button:hover{background:#fff1c62a}
 #priority [aria-pressed=true]{background:#d3e69230;color:var(--leaf);box-shadow:inset 0 0 0 1px #d3e69277}
-#strideStart,#passingStart,#groveStart,#butterflyStart,#beetleStart,#wasteBayStart,#cacaoStart,#cuttingStart,#deliveryStart,#entranceStart,#bayStart,#digStart,#storeStart,#stockStart{display:block;color:var(--leaf);font-weight:600;margin-top:16px;text-decoration:none}
-#strideStart:hover,#passingStart:hover,#groveStart:hover,#butterflyStart:hover,#beetleStart:hover,#wasteBayStart:hover,#cacaoStart:hover,#cuttingStart:hover,#deliveryStart:hover,#entranceStart:hover,#bayStart:hover,#digStart:hover,#storeStart:hover,#stockStart:hover{text-decoration:underline}
+#strideStart,#passingStart,#groveStart,#flowerStart,#butterflyStart,#beetleStart,#wasteBayStart,#cacaoStart,#cuttingStart,#deliveryStart,#entranceStart,#bayStart,#digStart,#storeStart,#stockStart{display:block;color:var(--leaf);font-weight:600;margin-top:16px;text-decoration:none}
+#strideStart:hover,#passingStart:hover,#groveStart:hover,#flowerStart:hover,#butterflyStart:hover,#beetleStart:hover,#wasteBayStart:hover,#cacaoStart:hover,#cuttingStart:hover,#deliveryStart:hover,#entranceStart:hover,#bayStart:hover,#digStart:hover,#storeStart:hover,#stockStart:hover{text-decoration:underline}
 @media(max-width:640px){
  #earthworks{top:calc(var(--space) + 46px);font-size:11px;padding:9px 13px}
 }

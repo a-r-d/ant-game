@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { HEADER, outdoor, SITES, SITE_STRIDE, STOCK, STOCK_STRIDE, REPORTS, REPORT, PATCH_REPORT, PORT, PORT_STRIDE,
-  TRANSIT, meshCount, workerTone, cacao, reach, tuft, duff, understory, buttress, rainforest, groundcover, butterfly, perch, beetle, gardenWork } from './check-bundle.mjs';
+  TRANSIT, meshCount, workerTone, cacao, reach, tuft, duff, understory, buttress, rainforest, groundcover, butterfly, perch, beetle, blossom, midge, gardenWork } from './check-bundle.mjs';
 
 const site=SITES+2*SITE_STRIDE,stock=STOCK+6*STOCK_STRIDE;
 
@@ -85,10 +85,10 @@ export function checkCanopyViews(load,loadRig,sim,advance,chart,territory){
           }
           scene.control(11,10,0);
           const {counts,camera,batch}=draw(aspect);
-          assert(counts[cacao]===1 && counts[9]===7 && counts[tuft]);
+          assert(counts[cacao]===1 && counts[9]===3 && !counts[blossom] && !counts[midge] && counts[tuft]);
           assert(counts[understory]===1 && counts[duff]>0 && counts[groundcover]>0);
           assert(counts.reduce((a,b)=>a+b,0)<=3584 && Math.max(...counts)<=1152);
-          const crown=batch(cacao)[0].slice(),blade=batch(9)[6].slice();
+          const crown=batch(cacao)[0].slice(),blade=batch(9)[2].slice();
           assert.deepEqual(batch(understory)[0].slice(12,15),crown.slice(12,15));
           assert.deepEqual([crown[12],crown[14]],[frame[site+1],frame[site+2]]);
           const held=frame[stock+1],capacity=frame[stock+2];
@@ -130,7 +130,7 @@ export function checkCanopyViews(load,loadRig,sim,advance,chart,territory){
 
   // A visitor is a pure function of colony time. This catches using the
   // real-time delta for flapping and stale transforms after a lens switch.
-  for(const [lens,mesh,time] of [[15,butterfly,1666],[16,beetle,2946]]){
+  for(const [lens,mesh,time] of [[15,butterfly,1666],[16,beetle,2946],[17,midge,1659]]){
     sim.begin_waste_bay(2027,time);
     advance(0,scene);
     scene.control(11,lens,0);
@@ -146,6 +146,20 @@ export function checkCanopyViews(load,loadRig,sim,advance,chart,territory){
     draw(1.6);
     scene.control(11,lens,0);
     assert.deepEqual(pose(.44,0),a);
+  }
+
+  // A paused flower opens before any of the new loads reach the creek.
+  // Follow must find a carrier on the approach and leave the macro lens.
+  sim.begin_waste_bay(2027,1659);
+  scene.control(7,0,0);
+  advance(0,scene);
+  for(const aspect of [1.6,390/844]){
+    scene.control(11,17,0);
+    assert.equal(draw(aspect).counts[blossom],1);
+    scene.control(6,0,0);
+    const {counts,camera,status}=draw(aspect);
+    assert(status[0] && status[2] && counts[3] && !counts[blossom] && !counts[midge]);
+    assert(camera[15]>=4.9);
   }
 
   // Replay first recruits at identical simulation times. Check their

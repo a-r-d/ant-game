@@ -10,7 +10,7 @@ import { adapters, vault, mycelium, sprites, GARDEN, RANGE, STOCK, PORT, STORE, 
   HEADER, VISITS, wing, piper, reach, tuft, storeLeaf, beds, stage, egg, larva, pupa, lining,
   nurse, matchesNurse, bedInstance, CULTIVATION, gardenScene,
   SANITATION, sanitation, wasteScene, hollow, midden, husk, CANOPY_ROUTE,
-  workerTone, cacao, duff, understory, buttress, rainforest, groundcover, butterfly, perch, beetle, STOCK_STRIDE, WASTE_BAY, bay, recess } from './check-bundle.mjs';
+  workerTone, cacao, duff, understory, buttress, rainforest, groundcover, butterfly, perch, beetle, blossom, midge, STOCK_STRIDE, WASTE_BAY, bay, recess } from './check-bundle.mjs';
 async function convert(bytes, input, output) {
   const process = new Deno.Command('ffmpeg', {
     args:['-loglevel','error',...input,'-i','pipe:0','-frames:v','1',...output,'pipe:1'],
@@ -97,6 +97,7 @@ const views = {
   entrance: {start:3439, side:1, action:11, arg:0, fraction:.25, wilds:true},
   passing: {start:1162, action:11, arg:11, wilds:true},
   stride: {start:2945, action:11, arg:14, wilds:true},
+  flower: {start:1659, action:11, arg:17, visitor:midge},
   butterfly: {start:1659, action:11, arg:15, visitor:butterfly},
   'butterfly-flight': {start:1666, fraction:.23, action:11, arg:15, visitor:butterfly},
   beetle: {start:2945, action:11, arg:16, visitor:beetle},
@@ -202,6 +203,9 @@ function prepareView(scene, view, aspect) {
   } else if(view==='stride'){
     if(status[0] || status[1]!==70 || status[2]!==77 || counts[3]<4 || counts[buttress] || counts[rainforest])
       throw Error('Expected both directions on the twig and no distant trees');
+  } else if(shot.visitor===midge){
+    if(status[0] || counts[blossom]!==1 || counts[midge]!==1 || counts[cacao]!==1)
+      throw Error('Missing flower or midge');
   } else if(shot.visitor){
     if(status[0] || counts[shot.visitor]!==1 || counts[perch]!==Number(shot.visitor===butterfly) ||
        counts[shot.visitor===butterfly?beetle:butterfly])
@@ -214,7 +218,7 @@ function prepareView(scene, view, aspect) {
     const at=SITES+index*SITE_STRIDE;
     const state=new Uint32Array(memory,scene.input()+4*at,SITE_STRIDE);
     if(!state[0] || !counts[reach] || !counts[tuft] || counts[shot.canopy?cacao:piper+index]!==1 ||
-       counts[9]!==5+index || Math.abs(camera[2]+camera[14]*camera[15]-state[2])>=6)
+       counts[9]!== (shot.canopy?3:5+index) || Math.abs(camera[2]+camera[14]*camera[15]-state[2])>=6)
       throw Error('Missing generated landscape for '+view);
     if(shot.canopy){
       const input=new Uint32Array(memory,scene.input(),HEADER);
@@ -398,7 +402,8 @@ async function render(width, height, {cut=false, benchmark=null, view=null}={}) 
   if(width===1280 && (view==='piper'||view==='inga'))await requireVisible(9,view==='piper'?4:5,1,.02);
   if(views[view]?.visitor){
     const mesh=views[view].visitor;
-    await requireVisible(mesh,0,1,view==='butterfly-flight'?.003:.008);
+    await requireVisible(mesh,0,1,mesh===midge?.0007:view==='butterfly-flight'?.003:.008);
+    if(mesh===midge)await requireVisible(blossom,0,1,.035);
     if(view==='butterfly')await requireVisible(perch,0,1,.012);
   }
   if(views[view]?.landscape){
@@ -438,7 +443,7 @@ async function render(width, height, {cut=false, benchmark=null, view=null}={}) 
       const workers=Array.from({length:counts[3]+counts[4]},(_,i)=>new Float32Array(mem,ptr+64*(first+i),16));
       const index=workers.findIndex(m=>m[3]===workerTone(shot.id??shot.arg));
       if(index<0)throw Error('Missing first Cacao worker at '+view);
-      if(view!=='cacao-approach')await requireVisible(9,6,1,.025);
+      if(view!=='cacao-approach')await requireVisible(9,counts[9]-1,1,.025);
       const area=shot.action===9 ? (width===1280 ? .007 : .022) : .001;
       if(index<counts[3])await requireVisible(3,index,1,area);
       else await requireVisible(4,index-counts[3],1,area);
@@ -713,7 +718,7 @@ try {
   if(saveViews)await save(Deno.args[0]+'-upper-portrait.png',upper,384,832);
   const annex = await render(384,832,{view:'store'});
   if (saveViews) await save(Deno.args[0]+'-store-portrait.png',annex,384,832);
-  for (const view of ['entrance','passing','stride','butterfly','butterfly-flight','beetle','grove','grove-east','buttress','buttress-east','piper','inga','cacao','cacao-east','cacao-bare','cacao-approach','cacao-lift','wing-dig','wing','nurse','nurse-wing',
+  for (const view of ['entrance','passing','stride','flower','butterfly','butterfly-flight','beetle','grove','grove-east','buttress','buttress-east','piper','inga','cacao','cacao-east','cacao-bare','cacao-approach','cacao-lift','wing-dig','wing','nurse','nurse-wing',
     'cutting','cutting-pickup','cutting-press','cutting-fed','scrap-pickup','scrap','scrap-drop',
     'pile','compost','bay','bay-drop','bay-full','annex-dig','annex']) {
     const shot=await render(384,832,{view});

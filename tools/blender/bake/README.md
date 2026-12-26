@@ -78,7 +78,11 @@ Beyond Heliconia, [eight-length soil tiles](wilds.py) meet on level edges. The [
 
 [butterfly.py](butterfly.py) exports separate butterfly and perch meshes. The wing fans use marker −112 with U increasing from hinge to fringe and V distinguishing the two fans. The body uses −114. The top of the landing cup is 3.8 units above the root. Keep the four supporting feet on the cup at 1.58× scale. V from 17 to 18 distinguishes the folded scarlet bracts from soil. [beetle.py](beetle.py) uses marker −113. Negative V selects moving tripods or antennae, with U weighting motion from the fixed socket to the tip. The convex wing cases each carry a full UV field for the fine pits.
 
-The three generated crowns use local coordinates. The third matrix column’s W = 2 selects finite harvesting. The second column’s W scales the fraction of remaining crown stock by 8/20 for Piper and Inga or 16/20 for Cacao. Cacao also sets the fourth column’s W = 12 for the leaf material. Below 40 attached pieces the crown is bare and the four sections of the low cutting blade recede together. Its stem meets the plant at local (0, 0.128, 0).
+[blossom.py](blossom.py) places three open flowers and a set of buds on mature cacao wood. [Kew’s account of cacao](https://www.kew.org/read-and-watch/chocolate-cacao-kew-gardens) describes the flowers on the trunk and the midges that visit them. The morpho has a separate perch.
+
+The flower center is (−2.19, 2.655, −0.282) relative to the site. Keep the outer sepal registered to the landing point (−2.078, 2.655, −0.303) in the Rust client. Marker −115 carries the detailed flowers. The three simple flowers use −116 and collapse inside the trunk when the crown’s fourth column ends in 13. The trunk uses −119. Dew retains material −2 and V = 8 on disk. Instance marker 43 keeps it still and selects the close reflection in the vertex shader. [midge.py](midge.py) uses −117 for the body and moving mouthparts and −118 for the hinged wings. Run the blossom and midge tests together after editing the landing surface.
+
+The three generated crowns use local coordinates. The third matrix column’s W = 2 selects finite harvesting. The second column’s W scales the fraction of remaining crown stock by 8/20 for Piper and Inga or 16/20 for Cacao. The distant Cacao crown sets the fourth column’s W = 12 for the leaf material. Below 40 attached pieces the crown is bare and the four sections of the low cutting blade recede together. Its stem meets the plant at local (0, 0.128, 0).
 
 ## Underground
 

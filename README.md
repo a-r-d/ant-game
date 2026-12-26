@@ -81,9 +81,13 @@ Tap a leaf or [ride with worker 37](https://a-r-d.github.io/ant-game/?view=passi
 
 ## Beyond Inga
 
-[Look across the grove](https://a-r-d.github.io/ant-game/?view=grove&seed=2027&start=1659). Find the moving scrap of green below the pods. Select **Blade** to see the worker cutting there or **Roots** to inspect the bracket fungi climbing the buttress behind her. Choose **Butterfly** to follow a blue morpho as it lifts off from the flowers.
+[Look across the grove](https://a-r-d.github.io/ant-game/?view=grove&seed=2027&start=1659). Find the moving scrap of green below the pods. Select **Blade** to see the worker cutting there or **Roots** to inspect the bracket fungi climbing the buttress behind her. Choose **Butterfly** to follow a blue morpho as it lifts off from the red bracts.
 
 [![A blue morpho banks above a worker carrying a leaf across the Cacao clearing in Firefox](assets/scene/grove.jpg)](https://a-r-d.github.io/ant-game/?view=grove&seed=2027&start=1666)
+
+[Look closely at the cacao trunk](https://a-r-d.github.io/ant-game/?view=flower). A midge is standing on one of the pale flowers. Watch its wings fold over its back, then [rewind two seconds at quarter speed](https://a-r-d.github.io/ant-game/?view=flower&start=1657&slow) to catch the approach. Select **Follow a carrier** to drop back to the workers below.
+
+[![A midge rests on a cream cacao flower beside drops of dew in Firefox](assets/scene/flower.jpg)](https://a-r-d.github.io/ant-game/?view=flower)
 
 [![A blue morpho basking above the Cacao grove in Firefox](assets/scene/butterfly.jpg)](https://a-r-d.github.io/ant-game/?view=butterfly)
 

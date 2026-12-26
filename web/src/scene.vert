@@ -31,6 +31,16 @@ vec3 foldWing(vec3 p,float point){
     vec2 d=p.xy-hinge;
     return vec3(hinge+d*cos(angle)+vec2(-d.y,d.x)*sin(angle),p.z);
 }
+// Fold the membrane behind the shoulder after the stroke.
+vec3 midgeWing(vec3 p,float point){
+    float side=sign(aPos.x);
+    vec3 hinge=point*vec3(.075*side,.37,.09);
+    vec3 d=p-hinge;
+    float beat=side*model[1].w, sweep=side*model[2].w;
+    d.xy=d.xy*cos(beat)+vec2(-d.y,d.x)*sin(beat);
+    d.xz=d.xz*cos(sweep)+vec2(d.z,-d.x)*sin(sweep);
+    return d+hinge;
+}
 vec3 probeBark(){
     float side=sign(aPos.x);
     if(aUv.y==-3.){
@@ -189,6 +199,7 @@ vec4 blade(){
 void main(){
     material=int(joint);
     rest=aPos;
+    if(material==-115)rest.z=model[1].w;
     // Unit clods are drawn at jaw scale. Match their soil grain to the bank.
     if(joint==-108.)rest*=.086;
     vec3 position=aPos, normal=aN;
@@ -329,6 +340,14 @@ void main(){
             crop=(position.x-aPos.x)*(128./549.);
         }
         material=-1;
+    }else if(material==-116){
+        if(model[3].w==13.)position=vec3(0.);
+        material=-2;
+    }else if(material==-118){
+        position=midgeWing(position,1.);
+        normal=midgeWing(normal,0.);
+    }else if(material==-117&&aUv.y>0.){
+        position.y-=aUv.x*model[3].w;
     }else if(material==-112){
         position=foldWing(position,1.);
         normal=foldWing(normal,0.);
@@ -347,7 +366,7 @@ void main(){
         float slope=bend(model[3].xz)*position.z;
         position.y+=slope*position.z;
         normal.z-=2.*slope*normal.y;
-    }else if(material==-2&&(aUv.y<0.||(aUv.y>5.5&&aUv.y<8.5&&aPos.y>.8))){
+    }else if(material==-2&&(aUv.y<0.||(aUv.y>5.5&&aUv.y<8.5&&aPos.y>.8&&model[3].w!=43.))){
         // Share the root's gust with a slight delay across the crown.
         vec2 origin=mix(aUv.y>5.5?vec2(12.4,55.7):vec2(aUv.x,-aUv.y),aPos.xz,.18);
         vec2 slope=vec2(6.,2.5)*bend(origin);
@@ -388,10 +407,13 @@ void main(){
     }
     if(joint<=-13.&&joint>-100.){
         // Generated crowns can select their own cuticle after decoding the petiole.
-        if(model[2].w==2. && model[3].w==12.)uv.y=12.;
+        if(model[2].w==2. && (model[3].w==12.||model[3].w==13.))uv.y=12.;
         tint.rb-=2.*floor(aColor.rb*.5);
         tint=mix(tint,vec3(.45,.23,.035),.77*crownEdge);
     }
+    // The distant blossoms have decoded to bark. Reuse their tag for
+    // the close flower's curved droplets, separate from the glade dew.
+    if(joint==-2.&&model[3].w==43.&&aUv.y==8.)material=-116;
     vec3 q=P-camera[0].xyz;
     depth=dot(q,camera[3].xyz);
     vec2 xy=vec2(dot(q,camera[1].xyz)/abs(camera[1].w),dot(q,camera[2].xyz));

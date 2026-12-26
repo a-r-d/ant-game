@@ -10,7 +10,11 @@
 
 **From the clearing to the canopy.** [Start at Cacao](https://a-r-d.github.io/ant-game/?view=grove). Look for the amber pods below the vines. The workers and the leaf they cut give the trunks their scale. Select **Roots** and look up the shelves to the red bromeliad. Compare the [eastern approach](https://a-r-d.github.io/ant-game/?view=buttress&seed=2&side=east) on a phone. The large foreground leaves should leave the shelves clear.
 
-**Two smaller visitors.** [Follow the butterfly](https://a-r-d.github.io/ant-game/?view=butterfly) for an entire 18-second cycle. Look for a clean separation between the wings and the red bracts at takeoff. Switch back to Grove to see the flight in context. The prayer plants should flex at their tips while the cutting blade stays registered to the worker. At [the creek](https://a-r-d.github.io/ant-game/?view=beetle&slow), follow a claw against a bark ridge as the opposite tripod advances. Pause, rotate the display and check that the animal holds its pose.
+**On the cacao trunk.** [Watch the approach at quarter speed](https://a-r-d.github.io/ant-game/?view=flower&start=1657&slow). The midge should clear the outer tip, plant its feet on the pale sepal and fold its wings. Look for the shadow gathering under its body. Orbit to check that the drops stay seated while their highlights move. Switch to Grove and back while paused. The same animal should be in the same pose, and the simple flowers on the trunk should never show through the detailed ones.
+
+[![A midge at rest on a cacao flower, captured in Firefox](../assets/scene/flower.jpg)](https://a-r-d.github.io/ant-game/?view=flower)
+
+**Over the clearing and by the creek.** [Follow the butterfly](https://a-r-d.github.io/ant-game/?view=butterfly) for an entire 18-second cycle. Look for a clean separation between the wings and the red bracts at takeoff. Switch back to Grove to see the flight in context. The prayer plants should flex at their tips while the cutting blade stays registered to the worker. At [the creek](https://a-r-d.github.io/ant-game/?view=beetle&slow), follow a claw against a bark ridge as the opposite tripod advances. Pause, rotate the display and check that the animal holds its pose.
 
 [![Banded fungi on the fluted buttress above the clearing, captured in Firefox](../assets/scene/buttress.jpg)](https://a-r-d.github.io/ant-game/?view=buttress)
 

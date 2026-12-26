@@ -15,6 +15,8 @@ from queen import queen
 from royal import alcove, egg
 from lining import lining
 from beetle import beetle
+from blossom import blossom
+from midge import midge
 from butterfly import butterfly, perch
 from groundcover import groundcover
 from cacao import cacao
@@ -413,7 +415,7 @@ def bake(out):
     index["glade"] = save_mesh(out, "glade", b"".join(VERTEX.pack(*v) for v in grove), faces)
     for build in (
         reach, piper, inga, tuft, cacao, duff, understory, buttress, rainforest, groundcover,
-        butterfly, perch, beetle,
+        butterfly, perch, beetle, blossom, midge,
         chamber, garden, cache, brood, queen, alcove, egg, hollow, midden, husk,
         ration, flake, tip, clod, annex, store_leaf, vault, mycelium, wing, larva, pupa, lining, recess,
     ):
@@ -421,6 +423,8 @@ def bake(out):
         packed = b"".join(VERTEX.pack(*v) for v in vertices)
         name = build.__name__.replace("_", "-")
         index[name] = save_mesh(out, name, packed, faces)
+        if build is midge:
+            index[name]["solid"] = next(i for i, v in enumerate(faces) if vertices[v][-1] == -118)
     (out / "index.json").write_text(json.dumps(index, indent=2) + "\n")
 
 

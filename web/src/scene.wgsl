@@ -260,6 +260,18 @@ fn foldWing(v: Vertex, p: vec3f, point: f32) -> vec3f {
     let d = p.xy - hinge;
     return vec3f(hinge + d * cos(angle) + vec2f(-d.y,d.x) * sin(angle), p.z);
 }
+// Fold the membrane behind the shoulder after the stroke.
+fn midgeWing(v: Vertex, p: vec3f, point: f32) -> vec3f {
+    let side = sign(v.position.x);
+    let hinge = point * vec3f(0.075 * side, 0.37, 0.09);
+    let d = p - hinge;
+    let beat = side * v.up.w;
+    let sweep = side * v.forward.w;
+    let xy = d.xy * cos(beat) + vec2f(-d.y, d.x) * sin(beat);
+    let xz = vec2f(xy.x, d.z) * cos(sweep) + vec2f(d.z, -xy.x) * sin(sweep);
+    return vec3f(xz.x, xy.y, xz.y) + hinge;
+}
+
 fn probeBark(v: Vertex) -> vec3f {
     if (v.uv.y == -3.0) {
         let t = camera[2].w;
@@ -369,6 +381,12 @@ fn sunVertex(v: Vertex) -> @builtin(position) vec4f {
         p += vec3f(slope.x, 0.0, slope.y) * max(p.y - 0.8, 0.0);
     } else if (v.joint <= -8.0 && v.joint > -13.0) {
         p = insertPosition(v).xyz;
+    } else if (v.joint == -116.0 && v.origin.w == 13.0) {
+        p = vec3f(0.0);
+    } else if (v.joint == -118.0) {
+        p = midgeWing(v, p, 1.0);
+    } else if (v.joint == -117.0 && v.uv.y > 0.0) {
+        p.y -= v.uv.x * v.origin.w;
     } else if (v.joint == -112.0) {
         p = foldWing(v, p, 1.0);
     } else if (v.joint == -113.0 && v.uv.y < 0.0) {
@@ -380,7 +398,7 @@ fn sunVertex(v: Vertex) -> @builtin(position) vec4f {
         p = wing(v);
     } else if (v.joint == -1.0) {
         p.y += bend(v.origin.xyz) * p.z * p.z;
-    } else if (v.joint == -2.0 && (v.uv.y < 0.0 || (v.uv.y > 5.5 && v.uv.y < 8.5 && v.position.y > 0.8))) {
+    } else if (v.joint == -2.0 && (v.uv.y < 0.0 || (v.uv.y > 5.5 && v.uv.y < 8.5 && v.position.y > 0.8 && v.origin.w != 43.0))) {
         let slope = crownSlope(v);
         p += vec3f(slope.x, 0.0, slope.y) * (p.y - 0.8);
     }
@@ -453,6 +471,12 @@ fn sceneVertex(v: Vertex) -> Surface {
         let sheet = insertPosition(v);
         p = sheet.xyz;
         scar = sheet.w;
+    } else if (v.joint == -116.0 && v.origin.w == 13.0) {
+        p = vec3f(0.0);
+    } else if (v.joint == -118.0) {
+        p = midgeWing(v, p, 1.0);
+    } else if (v.joint == -117.0 && v.uv.y > 0.0) {
+        p.y -= v.uv.x * v.origin.w;
     } else if (v.joint == -112.0) {
         p = foldWing(v, p, 1.0);
         n = foldWing(v, n, 0.0);
@@ -469,11 +493,12 @@ fn sceneVertex(v: Vertex) -> Surface {
         let slope = bend(v.origin.xyz) * p.z;
         p.y += slope * p.z;
         n.z -= 2.0 * slope * n.y;
-    } else if (v.joint == -2.0 && (v.uv.y < 0.0 || (v.uv.y > 5.5 && v.uv.y < 8.5 && v.position.y > 0.8))) {
+    } else if (v.joint == -2.0 && (v.uv.y < 0.0 || (v.uv.y > 5.5 && v.uv.y < 8.5 && v.position.y > 0.8 && v.origin.w != 43.0))) {
         let slope = crownSlope(v);
         p += vec3f(slope.x, 0.0, slope.y) * (p.y - 0.8);
         n.y -= dot(slope, n.xz);
     }
+    if (v.joint == -118.0) { n = midgeWing(v, n, 0.0); }
     var out: Surface;
     out.world = basis(v) * p + v.origin.xyz;
     out.world += footLift(v);
@@ -496,7 +521,9 @@ fn sceneVertex(v: Vertex) -> Surface {
     }
     if (v.joint == -101.0 && v.uv.x < 0.0) { out.uv.y = 1.0 - v.origin.w; }
     if (v.joint == -2.0 && v.uv.y == 9.0) { out.uv.y += 0.32 * v.origin.w; }
-    out.material = i32(v.joint);
+    out.material = select(i32(v.joint), -2, v.joint == -116.0);
+    // Distant blossom tags are free after decoding. Use one for macro dew.
+    if (v.joint == -2.0 && v.origin.w == 43.0 && v.uv.y == 8.0) { out.material = -116; }
     if (v.joint <= -120.0) {
         out.material = select(0, 1, v.joint == -121.0);
     }
@@ -522,11 +549,12 @@ fn sceneVertex(v: Vertex) -> Surface {
     }
     if (v.joint <= -13.0 && v.joint > -100.0) {
         // Generated crowns can select their own cuticle after decoding the petiole.
-        if (v.forward.w == 2.0 && v.origin.w == 12.0) { out.uv.y = 12.0; }
+        if (v.forward.w == 2.0 && (v.origin.w == 12.0 || v.origin.w == 13.0)) { out.uv.y = 12.0; }
         let code = floor(v.color.rb * 0.5) * 2.0;
         out.tint = mix(out.tint - vec3f(code.x, 0.0, code.y), vec3f(0.45,0.23,0.035), 0.77*crownEdge);
     }
     out.rest = v.position;
+    if (v.joint == -115.0) { out.rest.z = v.up.w; }
     if (v.joint == -101.0 && v.origin.w == 41.0) { out.rest.z = p.z; }
     if (v.joint <= -8.0 && v.joint > -13.0 && v.right.w < 0.0) { out.rest = p; }
     // Unit clods are drawn at jaw scale. Match their soil grain to the bank.
@@ -689,7 +717,17 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
     }
     // Only the grove encodes bracts here. Guava stores petiole Z in this range.
     let bract = s.material == -2 && s.uv.y >= 17.0 && s.uv.y <= 18.0 && s.world.z > 85.0;
-    if (bract) {
+    if (s.material == -119) {
+        // Narrow, broken longitudinal fissures, with lichen in the damp hollows.
+        let wood = vec2f(s.rest.x + 0.74*s.rest.z, s.rest.y);
+        let flakes = noise2(wood * vec2f(25.0, 8.0));
+        let grain = noise2(wood * vec2f(108.0, 28.0) + flakes);
+        let crack = smoothstep(0.21, 0.39, grain.x + 0.24*flakes.x);
+        let moss = smoothstep(0.13, 0.42, flakes.y + 0.44*grain.y);
+        c = mix(c * (1.74 + 1.16*flakes.x), vec3f(0.145, 0.205, 0.047), moss);
+        c *= (1.0 - 0.39 * crack) * (1.0 + 0.66 * grain.y);
+        n = sculpt(n, dx, dy, restDx, restDy, vec3f(grain, flakes.x) * 0.68);
+    } else if (bract) {
         let vein = abs(2.0 * s.uv.y - 35.0);
         let grain = noise2(vec2f(vein * 21.0, s.uv.x * 2.8));
         c *= 0.85 + 0.33 * vein + 0.27 * grain.x;
@@ -1141,7 +1179,8 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
         let leaves = noise2(vec2f(canopyUV.x + 0.41 * canopyUV.y, canopyUV.y - 0.56 * canopyUV.x)
             * vec2f(0.83, 1.37) + vec2f(0.37 * canopy));
         let gap = smoothstep(0.23, 0.53, 0.48 * canopy + 0.63 * leaves.x + 0.34 * leaves.y);
-        canopy = mix(canopy, 0.14 * canopy + 1.16 * gap, grove);
+        let penumbra = smoothstep(-0.32, 0.38, leaves.y + 0.52 * leaves.x + 0.18 * sin(t * 0.39));
+        canopy = mix(canopy, 0.14 * canopy + (0.89 + 0.32 * penumbra) * gap + 0.045, grove);
     }
     let spread = select(1.0, 1.8, s.material == -2);
     let sh = shade(s.world, ndl, spread);
@@ -1181,7 +1220,60 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
     }
     // Specular exponent, strength and grazing reflection.
     var gloss = vec3f(23.0, 0.065, 0.033);
-    if (s.material == -112) {
+    if (s.material == -116) {
+        // A canopy gap reflects above a warm, magnified patch of sepal.
+        // Light gathers on the lower lip opposite the sky.
+        let env = reflect(-view, n);
+        let sky = smoothstep(0.33, 0.78, env.y - 0.31 * env.x - 0.58 * abs(env.x + 0.22));
+        let spark = pow(max(0.0, dot(n, normalize(view + vec3f(-0.54, 0.72, -0.33)))), 74.0);
+        let lens = smoothstep(0.18, 0.94, s.uv.x);
+        let lip = smoothstep(0.34, 0.97, -env.y + 0.26 * env.x) * smoothstep(0.12, 0.55, s.uv.x);
+        result = mix(vec3f(0.059, 0.082, 0.037), vec3f(0.71, 0.59, 0.42), lens);
+        result += vec3f(0.77, 0.91, 1.0) * (sky * 0.48 + 2.1 * spark);
+        result += vec3f(0.88, 0.78, 0.47) * lip;
+        gloss = vec3f(128.0, 1.4, 0.16);
+    } else if (s.material == -115) {
+        // Pale sepals transmit warm light. Three crimson veins converge
+        // inside each hood before it narrows into a golden tongue.
+        let u = s.uv.x;
+        let rib = fract(s.uv.y);
+        let hood = s.uv.y > 1.5 && s.uv.y < 3.5;
+        let tissue = noise2(s.rest.xy * 254.0);
+        let soft = max(0.0, dot(n, normalize(view + vec3f(0.43, 0.72, -0.36))));
+        let through = 0.24 * max(0.0, -dot(n, light));
+        result += c * vec3f(0.57, 0.49, 0.38) * (0.68 + through + 0.28 * canopy);
+        if (s.uv.y < 3.5) {
+            let filament = abs(rib - 0.5);
+            let vein = 1.0 - smoothstep(0.018, 0.068, filament);
+            let parallel = 1.0 - smoothstep(0.012, 0.052, abs(filament - 0.25 + 0.06*u));
+            let line = smoothstep(0.015, 0.09, u) * (1.0 - smoothstep(0.28, 0.5, u));
+            if (hood) {
+                result *= mix(vec3f(1.0), vec3f(0.46, 0.046, 0.13), max(vein, parallel) * line);
+            } else {
+                result *= mix(vec3f(1.0), vec3f(1.05, 0.58, 0.62), vein * (1.0 - u));
+            }
+            result += vec3f(0.23, 0.19, 0.13) * pow(soft, 14.0);
+        }
+        let wash = smoothstep(-0.38, 0.35, dot(n, vec3f(-0.29, 0.63, -0.53)));
+        result *= (0.64 + 0.45 * wash) * (1.0 + 0.095 * tissue.x + 0.04 * tissue.y);
+        if (s.uv.y < 1.5) {
+            let local = (s.rest.xy - vec2f(-2.078, 2.655)) * vec2f(25.0, 59.0);
+            result *= 1.0 - 0.56 * s.rest.z * exp(-dot(local, local));
+            let pin = vec2f(1.0, 0.8);
+            result = mix(result, dewdrop(result, face, view, halfVector, direct,
+                s.rest.xy * pin, restDx.xy * pin, restDy.xy * pin, dx, dy, 32.0), 0.68);
+        }
+        gloss = vec3f(78.0, 0.14, 0.043);
+    } else if (s.material == -117) {
+        // A reflected opening on the eye catches as the head dips.
+        let glint = max(0.0, dot(n, normalize(view + vec3f(-0.52, 0.74, -0.46))));
+        result += c * vec3f(0.5, 0.32, 0.19);
+        result += vec3f(0.22, 0.19, 0.13) * pow(glint, 25.0);
+        if (s.uv.y == 1.0) {
+            result += vec3f(0.7, 0.9, 1.0) * pow(glint, 66.0);
+        }
+        gloss = vec3f(115.0, 0.62, 0.039);
+    } else if (s.material == -112) {
         // The dorsal scales change hue as the wings turn. Subdivide
         // each pigmented fan along its baked veins, fading below pixel size.
         let fore = step(0.47, s.uv.y);
@@ -1303,7 +1395,7 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
         }
         let glint = max(0.0, dot(n, normalize(view + vec3f(0.23, 1.0, 0.3))));
         result += vec3f(0.021, 0.025, 0.029) * wet * pow(glint, 20.0);
-    } else if (s.material == -6) {
+    } else if (s.material == -6 || s.material == -118) {
         // The costa and two branching veins thicken the amber membrane.
         let u = s.uv.x;
         let w = s.uv.y;

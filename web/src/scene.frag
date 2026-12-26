@@ -138,7 +138,17 @@ void main(){
     }
     // Only the grove encodes bracts here. Guava stores petiole Z in this range.
     bool bract=kind==-2 && uv.y>=17. && uv.y<=18. && P.z>85.;
-    if(bract){
+    if (kind == -119) {
+        // Narrow, broken longitudinal fissures, with lichen in the damp hollows.
+        vec2 wood = vec2(rest.x + 0.74*rest.z, rest.y);
+        vec2 flakes = noise2(wood * vec2(25.0, 8.0));
+        vec2 grain = noise2(wood * vec2(108.0, 28.0) + flakes);
+        float crack = smoothstep(0.21, 0.39, grain.x + 0.24*flakes.x);
+        float moss = smoothstep(0.13, 0.42, flakes.y + 0.44*grain.y);
+        c = mix(c * (1.74 + 1.16*flakes.x), vec3(0.145, 0.205, 0.047), moss);
+        c *= (1.0 - 0.39 * crack) * (1.0 + 0.66 * grain.y);
+        n = sculpt(n, dx, dy, restDx, restDy, vec3(grain, flakes.x) * 0.68);
+    } else if (bract) {
         float vein=abs(2.*uv.y-35.);
         vec2 grain=noise2(vec2(vein*21.,uv.x*2.8));
         c*=.85+.33*vein+.27*grain.x;
@@ -586,7 +596,8 @@ void main(){
         vec2 leaves=noise2(vec2(canopyUV.x+.41*canopyUV.y,canopyUV.y-.56*canopyUV.x)
                           *vec2(.83,1.37)+.37*canopy);
         float gap=smoothstep(.23,.53,.48*canopy+.63*leaves.x+.34*leaves.y);
-        canopy=mix(canopy,.14*canopy+1.16*gap,grove);
+        float penumbra=smoothstep(-.32,.38,leaves.y+.52*leaves.x+.18*sin(time*.39));
+        canopy=mix(canopy,.14*canopy+(.89+.32*penumbra)*gap+.045,grove);
     }
     float direct=sh*(.09+1.18*canopy);
     // Large foliage filters stray sunlight through the canopy, lifting
@@ -621,7 +632,60 @@ void main(){
     if(kind==-2&&uv.y>5.5&&uv.y<7.5)
         result+=c*vec3(.50,.37,.14)*(.85+.55*rim+.38*max(0.,dot(-n,light)));
     vec3 gloss=vec3(23.,.065,.033);
-    if (kind == -112) {
+    if (kind == -116) {
+        // A canopy gap reflects above a warm, magnified patch of sepal.
+        // Light gathers on the lower lip opposite the sky.
+        vec3 env = reflect(-v, n);
+        float sky = smoothstep(0.33, 0.78, env.y - 0.31 * env.x - 0.58 * abs(env.x + 0.22));
+        float spark = pow(max(0.0, dot(n, normalize(v + vec3(-0.54, 0.72, -0.33)))), 74.0);
+        float lens = smoothstep(0.18, 0.94, uv.x);
+        float lip = smoothstep(0.34, 0.97, -env.y + 0.26 * env.x) * smoothstep(0.12, 0.55, uv.x);
+        result = mix(vec3(0.059, 0.082, 0.037), vec3(0.71, 0.59, 0.42), lens);
+        result += vec3(0.77, 0.91, 1.0) * (sky * 0.48 + 2.1 * spark);
+        result += vec3(0.88, 0.78, 0.47) * lip;
+        gloss = vec3(128.0, 1.4, 0.16);
+    } else if (kind == -115) {
+        // Pale sepals transmit warm light. Three crimson veins converge
+        // inside each hood before it narrows into a golden tongue.
+        float u = uv.x;
+        float rib = fract(uv.y);
+        bool hood = uv.y > 1.5 && uv.y < 3.5;
+        vec2 tissue = noise2(rest.xy * 254.0);
+        float soft = max(0.0, dot(n, normalize(v + vec3(0.43, 0.72, -0.36))));
+        float through = 0.24 * max(0.0, -dot(n, light));
+        result += c * vec3(0.57, 0.49, 0.38) * (0.68 + through + 0.28 * canopy);
+        if (uv.y < 3.5) {
+            float filament = abs(rib - 0.5);
+            float vein = 1.0 - smoothstep(0.018, 0.068, filament);
+            float parallel = 1.0 - smoothstep(0.012, 0.052, abs(filament - 0.25 + 0.06*u));
+            float line = smoothstep(0.015, 0.09, u) * (1.0 - smoothstep(0.28, 0.5, u));
+            if (hood) {
+                result *= mix(vec3(1.0), vec3(0.46, 0.046, 0.13), max(vein, parallel) * line);
+            } else {
+                result *= mix(vec3(1.0), vec3(1.05, 0.58, 0.62), vein * (1.0 - u));
+            }
+            result += vec3(0.23, 0.19, 0.13) * pow(soft, 14.0);
+        }
+        float wash = smoothstep(-0.38, 0.35, dot(n, vec3(-0.29, 0.63, -0.53)));
+        result *= (0.64 + 0.45 * wash) * (1.0 + 0.095 * tissue.x + 0.04 * tissue.y);
+        if (uv.y < 1.5) {
+            vec2 local = (rest.xy - vec2(-2.078, 2.655)) * vec2(25.0, 59.0);
+            result *= 1.0 - 0.56 * rest.z * exp(-dot(local, local));
+            vec2 pin = vec2(1.0, 0.8);
+            result = mix(result, dewdrop(result, face, v, h, direct,
+                rest.xy * pin, restDx.xy * pin, restDy.xy * pin, dx, dy, 32.0), 0.68);
+        }
+        gloss = vec3(78.0, 0.14, 0.043);
+    } else if (kind == -117) {
+        // A reflected opening on the eye catches as the head dips.
+        float glint = max(0.0, dot(n, normalize(v + vec3(-0.52, 0.74, -0.46))));
+        result += c * vec3(0.5, 0.32, 0.19);
+        result += vec3(0.22, 0.19, 0.13) * pow(glint, 25.0);
+        if (uv.y == 1.0) {
+            result += vec3(0.7, 0.9, 1.0) * pow(glint, 66.0);
+        }
+        gloss = vec3(115.0, 0.62, 0.039);
+    } else if (kind == -112) {
         // The dorsal scales change hue as the wings turn. Subdivide
         // each pigmented fan along its baked veins, fading below pixel size.
         float fore = step(0.47, uv.y);
@@ -742,7 +806,7 @@ void main(){
             result += c * vec3(0.38, 0.29, 0.12) * fill;
         }
         result+=vec3(.021,.025,.029)*wet*pow(max(0.,dot(n,normalize(v+vec3(.23,1.,.3)))),20.);
-    }else if(kind==-6){
+    }else if(kind==-6||kind==-118){
         // The costa and two branching veins thicken the amber membrane.
         float u=uv.x,w=uv.y;
         float fine=min(min(w,1.-w),abs(w-.71+.16*u));

@@ -21,6 +21,8 @@ pub const LANES: usize = locomotion::WORDS;
 mod beetle;
 #[path = "sanitation.rs"]
 mod disposal;
+#[path = "midge.rs"]
+mod midge;
 #[path = "morpho.rs"]
 mod morpho;
 #[path = "nest.rs"]
@@ -37,7 +39,7 @@ mod rider;
 mod rider_view;
 #[path = "wilds.rs"]
 mod wilds;
-pub const MESHES: usize = 51;
+pub const MESHES: usize = 53;
 const TWIG: usize = 0;
 const BANKS: usize = 1;
 const LEAF: usize = 2;
@@ -74,6 +76,8 @@ const RECESS: usize = 41;
 const BUTTERFLY: usize = 47;
 const PERCH: usize = 48;
 const BEETLE: usize = 49;
+const BLOSSOM: usize = 50;
+const MIDGE: usize = 51;
 const SPRITES: usize = MESHES - 1;
 
 #[derive(Clone, Copy)]
@@ -737,6 +741,7 @@ impl Scene {
             14 => Camera::stride(aspect),
             15 => morpho::camera(&self.trails, aspect, now).unwrap_or(self.camera),
             16 => beetle::camera(aspect),
+            17 => wilds::flower_camera(&self.trails, aspect).unwrap_or(self.camera),
             _ => Camera::destination(site),
         }
     }
@@ -932,6 +937,17 @@ impl Scene {
                 self.batches[GLADE].push(glade);
                 wilds::draw(&mut self.batches, &self.trails, glade, &self.input, lens);
                 morpho::draw(&mut self.batches, &self.trails, lens, now);
+                if !self.batches[BLOSSOM].is_empty()
+                    && let Some(trail) = &self.trails[2]
+                {
+                    midge::draw(&mut self.batches[MIDGE], trail.site, now);
+                    // The fly is smaller than two shadow texels. Fade a
+                    // contact patch with distance to the landing surface.
+                    let tip = V::from(&self.batches[MIDGE][0][3]) - trail.site.pos;
+                    let separation = tip - midge::LANDING;
+                    self.batches[BLOSSOM][0][1][3] =
+                        (1. - separation.dot(separation) * 420.).clamp(0., 1.);
+                }
             }
             if self.input[WASTE_BAY] != 0 {
                 beetle::draw(&mut self.batches[BEETLE], now, lens);
@@ -1059,7 +1075,9 @@ impl Scene {
         let twig = omit(V::default(), V(5., 6., 13.));
         // The high canopy rises above the bank. Its lower edge determines
         // how far the projected shadow can extend toward Cacao.
-        let bank = omit(V(0., 7., 0.), V(44., 12.5, 72.5));
+        // The last bank row is static soil at Z=72. The portrait lens
+        // can sit only a fraction of a worker beyond it.
+        let bank = omit(V(0., 7., 0.), V(44., 12.5, 72.01));
         let fronds = omit(V::default(), V(60., 26., 57.));
         let glade = omit(V::default(), V(44., 6., 61.));
         for (i, (count, batch)) in self.counts.iter_mut().zip(&self.batches).enumerate() {
@@ -1067,6 +1085,9 @@ impl Scene {
                 TWIG if twig => &[][..],
                 BANKS if bank => &[],
                 GLADE if glade => &[],
+                // The first four blades share the glade bounds. Leave
+                // the source batches intact for stock picking and grips.
+                BLADE if glade && batch.len() == 7 => &batch[4..],
                 LEAF if fronds => &batch[self.evergreen..],
                 _ => batch.as_slice(),
             };
@@ -1112,6 +1133,30 @@ impl Scene {
         }
     }
     fn follow(&mut self) {
+        // Leave the grove on the closest carrier. During a new harvest
+        // the first loads can still be a minute away from the creek.
+        if self.camera.center.2 > 85. && self.trails[2].is_some() {
+            let distance = |p: V| {
+                let d = p - self.camera.center;
+                d.dot(d)
+            };
+            if let Some(w) = self
+                .walkers
+                .iter()
+                .filter(|w| w.loaded)
+                .min_by(|a, b| distance(a.pos).total_cmp(&distance(b.pos)))
+            {
+                self.selected = w.id;
+                // Reframe even on pause, before leaving the macro lens.
+                self.camera = Camera {
+                    center: w.pos + Y * 0.48,
+                    distance: 4.9 + 1.32 * locomotion::ease((1. - self.camera.aspect) / 0.58),
+                    aspect: self.camera.aspect,
+                    ..Camera::default()
+                };
+            }
+            return;
+        }
         // Prefer a loaded carrier with a full visible crossing ahead of it.
         if let Some(w) = self
             .walkers
@@ -1161,7 +1206,7 @@ impl Scene {
         }
         self.follow_cutting = (action == 17).then_some(x as u32);
         self.follow_scrap = (action == 18 && x > 0.).then_some(x as u32);
-        self.far_lens = (action == 11 && matches!(x as u32, 0 | 6..=16)).then_some(x as u32);
+        self.far_lens = (action == 11 && matches!(x as u32, 0 | 6..=17)).then_some(x as u32);
         self.auto = false;
         self.seek_cut = false;
         if let RideView::Following(lens) = self.ride {
@@ -1254,10 +1299,20 @@ impl Scene {
             }
             1 => {
                 self.camera.yaw += x;
-                self.camera.pitch = (self.camera.pitch + y).clamp(0.08, 1.54);
+                let low = if wilds::at_flower(&self.trails, self.camera) {
+                    -0.68
+                } else {
+                    0.08
+                };
+                self.camera.pitch = (self.camera.pitch + y).clamp(low, 1.54);
             }
             2 => {
-                self.camera.distance = (self.camera.distance * x).clamp(2.6, 48.);
+                let near = if wilds::at_flower(&self.trails, self.camera) {
+                    0.42
+                } else {
+                    2.6
+                };
+                self.camera.distance = (self.camera.distance * x).clamp(near, 48.);
             }
             3 => {
                 self.selected = 0;

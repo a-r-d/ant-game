@@ -5,7 +5,7 @@ const races = [
   {name:'Across the creek', seed:24, start:540},
   {name:'A dwindling harvest', seed:43, start:540},
 ];
-const sites = ['Nest entrance', 'Guava', 'Cecropia', 'Vine', 'Creek crossing', 'Fan maidenhair','Heliconia','Root crossing','Piper','Inga','Cacao','Creek crossing','Cacao grove','Buttress roots','On the twig','Blue morpho','Creek beetle'];
+const sites = ['Nest entrance', 'Guava', 'Cecropia', 'Vine', 'Creek crossing', 'Fan maidenhair','Heliconia','Root crossing','Piper','Inga','Cacao','Creek crossing','Cacao grove','Buttress roots','On the twig','Blue morpho','Creek beetle','Cacao flower'];
 // Site 4 is the original crossing bookmark and 5 is the fern.
 const plantCamera=id=>id>4?id+3:id===4?6:id;
 const plants = [

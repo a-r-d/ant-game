@@ -4,7 +4,7 @@ const decode=s=>Uint8Array.from(atob(s), c=>c.charCodeAt(0));
 const names=['twig','banks','leaf-low','worker','worker-low','cargo1','cargo2','cargo3','cargo4','leaf','alate',
   'chamber','garden','cache','brood','queen','alcove','egg','hollow','midden','husk','ration','flake','tip','glade','clod','annex','store-leaf','vault','mycelium',
   'reach','piper','inga','tuft','backdrop','wing','larva','pupa','lining','cacao','recess','duff','understory','buttress','rainforest','groundcover',
-  'butterfly','perch','beetle'];
+  'butterfly','perch','beetle','blossom','midge'];
 // Match ant_protocol::snapshot. Inactive or ungenerated destinations
 // have zero travel time. Only home reports enable orders.
 const PATCHES=7, REPORT=6+PATCHES*5, WINNER=23+2*REPORT;
@@ -59,7 +59,7 @@ async function loadMeshes() {
     const [texture,relief]=await Promise.all([img?bitmap(img):null,name==='twig'?bitmap(files['bark-normal.png']):null]);
     // The flying ant reuses the low worker's index prefix. Draw its
     // transparent membranes only once all the opaque bodies have depth.
-    const solid=name==='alate'?info['worker-low'].indices:indices.length;
+    const solid=name==='alate'?info['worker-low'].indices:(info[name].solid??indices.length);
     // Each roof receives shadows but must leave the cutaway open to light.
     const noShadow=['chamber','alcove','hollow','annex','vault','wing','rainforest'].includes(name);
     return {name,vertices,indices,solid,texture,relief,noShadow};
@@ -143,7 +143,7 @@ async function boot(){
   const wingView=params.get('view')==='wing'||broodView;
   const wildCamera=['piper','inga','cacao'].indexOf(params.get('view'));
   const passingView=params.get('view')==='passing';
-  const groveView=({grove:12,buttress:13,butterfly:15})[params.get('view')]??-1;
+  const groveView=({grove:12,buttress:13,butterfly:15,flower:17})[params.get('view')]??-1;
   const beetleView=params.get('view')==='beetle';
   const strideView=params.get('view')==='stride';
   const bayView=params.get('view')==='bay';
@@ -601,9 +601,9 @@ async function boot(){
     const creek=id=>id===11||id===14||id===16;
     twigLens=creek(site)?site:0;
     const group=$('fieldViews');
-    group.hidden=twigLens?!wasteBay:!canopy||![10,12,13,15].includes(site);
+    group.hidden=twigLens?!wasteBay:!canopy||![10,12,13,15,17].includes(site);
     if(group.hidden)return;
-    if(twigLens||site===15)$('quarter').hidden=false;
+    if(twigLens||site===15||site===17)$('quarter').hidden=false;
     for(const b of group.children){
       const lens=+b.dataset.lens;
       b.hidden=creek(lens)!==!!twigLens;

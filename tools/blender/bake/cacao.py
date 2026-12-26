@@ -3,6 +3,7 @@
 from math import cos, sin, tau
 
 from banks import Banks
+from blossom import proxy
 from cacao_grove import root_garden
 from glade import dew
 from harvest import cross, leaf, stem
@@ -114,8 +115,11 @@ def cacao():
     knee = footing(mesh, -2.24, bark)
     shoulder = (-2.28, 2.33, 0.13)
     top = (-2.06, 3.48, 0.27)
+    first = len(mesh.vertices)
     stem(mesh, knee, shoulder, 0.247, bark, 12)
     stem(mesh, shoulder, top, 0.169, bark, 9)
+    for i in range(first, len(mesh.vertices)):
+        mesh.vertices[i] = (*mesh.vertices[i][:11], -119)
     for i in range(9):
         ray = angle(tau * i / 9)
         base = shift((-2.24, 0.011, 0.16), ray, 0.43)
@@ -131,17 +135,7 @@ def cacao():
     pod(mesh, mix(knee, shoulder, 0.48), (-1.71, 1.29, 0.27), (0.78, -1, 0.31),
         0.94, 0.278, "40531c", "c3ae20")
 
-    # Cacao flowers straight out of the trunk below the leafy branches.
-    for j in range(4):
-        origin = mix(shoulder, top, 0.17 + 0.083 * j)
-        center = shift(origin, angle(4.15 + 0.52 * j), 0.41, -0.032 * (j % 2))
-        stem(mesh, origin, center, 0.021, color("cc703f"))
-        for k in range(5):
-            a = tau * k / 5 + 0.81 * j
-            d = (cos(a), sin(a), -0.17)
-            mesh.blade(center, shift(center, d, 0.124), 0.044, color("ffedbd"))
-            stem(mesh, center, shift(center, (d[0], d[1], -1.08), 0.058),
-                 0.012, color("820d2c"), 3)
+    proxy(mesh)
 
     for i, az in enumerate((0.38, 2.84, 1.67, -0.31, 3.52)):
         origin = mix(shoulder, top, 0.45 + 0.13 * i)

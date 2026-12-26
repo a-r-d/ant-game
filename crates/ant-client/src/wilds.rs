@@ -595,6 +595,27 @@ fn cacao_edge(site: Site, inga: V, path: &[Sample]) -> Vec<(usize, Matrix)> {
     edge
 }
 
+// Registered to the nearest open flower on the trunk in blossom.py.
+const FLOWER: V = V(-2.19, 2.655, -0.282);
+
+pub(super) fn at_flower(trails: &Trails, camera: Camera) -> bool {
+    trails[2].as_ref().is_some_and(|trail| {
+        let target = camera.center - (trail.site.pos + FLOWER);
+        camera.distance < 3.5 && target.dot(target) < 1.
+    })
+}
+
+pub(super) fn flower_camera(trails: &Trails, aspect: f32) -> Option<Camera> {
+    let site = trails[2].as_ref()?.site;
+    Some(Camera {
+        center: site.pos + FLOWER + V(0.035, 0.008, -0.024),
+        yaw: -1.29,
+        pitch: 0.,
+        distance: (0.563 / aspect).max(0.65),
+        aspect,
+    })
+}
+
 // The two render passes share instance lists. A plant may cast a shadow
 // onto the path even when the lens looks away from it.
 pub(super) fn visible_in_grove(camera: Camera) -> impl Fn(V, V) -> bool {
@@ -674,7 +695,13 @@ pub(super) fn draw(
         crown[1][3] = (ranks / 20.) * held.saturating_sub(40) as f32 / (capacity - 40) as f32;
         crown[2][3] = 2.;
         if site.species == Patch::Cacao {
-            crown[3][3] = 12.;
+            let close = at_flower(trails, camera);
+            // 13 folds the simple flowers back into the trunk in both
+            // passes so only the close mesh occupies this spot.
+            crown[3][3] = if close { 13. } else { 12. };
+            if close {
+                batches[BLOSSOM].push(model(site.pos, Z, Y, V(1., 1., 1.), 43., 1.));
+            }
         }
         batches[STANDS[i]].push(crown);
         if site.species == Patch::Cacao {
@@ -853,6 +880,31 @@ mod tests {
     }
 
     #[test]
+    fn flower_lens_keeps_contact_and_switches_to_distant_blossoms_on_exit() {
+        let mut s = scene(3);
+        s.input[SECONDS] = 1659;
+        s.control(11, 17., 0.);
+        s.frame(0., 0., 1.6);
+        let m = s.batches[MIDGE][0];
+        let distance = s.camera.distance;
+        s.frame(0., 0.25, 390. / 844.);
+        assert_eq!(s.batches[MIDGE][0], m);
+        assert!(s.camera.distance > distance);
+        s.frame(0., 0., 1.6);
+        s.control(2, 0.9, 0.);
+        s.control(1, 0.02, -0.01);
+        s.frame(0., 0., 1.6);
+        assert!(s.camera.distance < distance);
+        assert!(s.view[3][1] > 0.009);
+        assert_eq!(s.batches[CACAO][0][3][3], 13.);
+        assert_eq!((s.counts[BLOSSOM], s.counts[MIDGE]), (1, 1));
+        s.control(11, 12., 0.);
+        s.frame(0., 0., 1.6);
+        assert_eq!((s.counts[BLOSSOM], s.counts[MIDGE]), (0, 0));
+        assert_eq!(s.batches[CACAO][0][3][3], 12.);
+    }
+
+    #[test]
     fn butterfly_tracks_the_clock_through_pause_and_rotation() {
         let mut s = scene(3);
         s.input[SECONDS] = 1665;
@@ -1025,7 +1077,8 @@ mod tests {
             let report = REPORTS + REPORT_SUMMARY + (4 + i) * PATCH_REPORT;
             for aspect in [1.6, 390. / 844.] {
                 s.frame(0., 0., aspect);
-                assert_eq!(s.counts[BLADE], 7);
+                assert_eq!(s.batches[BLADE].len(), 7);
+                assert_eq!(s.counts[BLADE], if s.counts[GLADE] == 0 { 3 } else { 7 });
                 assert_eq!(s.stock_at(0., -0.19), id);
                 s.input[report] = u32::MAX;
                 assert_eq!(s.stock_at(0., -0.19), 0);
