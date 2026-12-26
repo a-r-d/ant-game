@@ -7,11 +7,52 @@ from harvest import cross, stem
 from terrain import UP, angle, clamp, color, mix, mul, normal, shift
 
 
+def lamina(mesh, base, azimuth, length, width, rise, drop, tint):
+    """A rolling shade leaf. U follows the vein, V crosses the blade."""
+    d = angle(azimuth)
+    across = (d[2], 0, -d[0])
+    roll = .46 * sin(azimuth + base[0] * 3)
+
+    def face(t):
+        slope = 2 * drop * t - rise
+        return normal(d[0] * slope, length, d[2] * slope)
+
+    root = mesh.vertex(base, face(0), mul(tint, .34), uv=(0, 14.5))
+    for j, (t, w) in enumerate(((.14, .75), (.35, 1), (.62, .74), (.83, .37))):
+        row = len(mesh.vertices)
+        n = face(t)
+        p = shift(base, d, length * t, t * (rise - drop * t))
+        p = shift(p, across, roll * width * t * t)
+        for side in (-1, 0, 1):
+            tilt = roll * (1.4 * t - .32) - .32 * side
+            span = side * w * width * (1 + .12 * sin(t * 7 + azimuth * side))
+            edge = shift(shift(p, across, span), n, span * tilt)
+            shade = (.54 + .65 * t) * (1.16 if not side else .87 + .1 * side)
+            mesh.vertex(edge, normal(*shift(n, across, -tilt)), mul(tint, shade),
+                        uv=(t, 14.5 + .5 * side))
+        if j:
+            mesh.surface(row - 3, 3)
+        else:
+            mesh.triangle(root, row, row + 1)
+            mesh.triangle(root, row + 1, row + 2)
+    end = shift(shift(base, d, length, rise - drop), across, roll * width)
+    tip = mesh.vertex(end, face(1), mul(tint, 1.22), uv=(1, 14.5))
+    mesh.triangle(row, tip, row + 1)
+    mesh.triangle(row + 1, tip, row + 2)
+
+
 def flutes(mesh):
     """One continuous sweep from the five splayed roots up into the canopy."""
     r = mesh.rng
     count = 88
     ribs = [(-2.01, 4.45), (-0.96, 3.97), (-0.1, 3.14), (1.48, 3.24), (2.83, 4.13)]
+
+    # A healed split snakes between the roots. The brackets fan out
+    # from this raised seam, young ochre wood showing at its edges.
+    def scar(k, h):
+        ridge = 69.5 - h * 1.32 + .76 * sin(3 * h)
+        return clamp(1 - ((k - ridge) / 3.48) ** 2) * clamp(h) * clamp(5.1 - h)
+
     rings = []
     for h, radius, flare in (
         (-0.52, 2.91, 1.0), (0.28, 2.47, 0.98), (0.63, 2.24, 0.89),
@@ -27,7 +68,7 @@ def flutes(mesh):
             d = angle(a + .044 * sin(h * 1.25 + 2 * a) + .022 * h)
             grain = sin(11 * a + .22 * h) + .65 * sin(24 * a - .31 * h)
             base = (-9 - .09 * h, h, 11 + .12 * h)
-            row.append(shift(base, d, radius + flare * fold + .053 * grain))
+            row.append(shift(base, d, radius + flare * fold + .053 * grain + .4 * scar(i, h)))
         rings.append(row)
     # Shared seams in position, separate vertices where the bark UV wraps.
     for j, row in enumerate(rings):
@@ -38,6 +79,7 @@ def flutes(mesh):
             n = normal(*cross(rise, tangent))
             patch = clamp(0.4 + 0.37 * sin(k * .94 + p[1]) + .22 * cos(k * 2.4))
             ink = mix(color("48312a"), color("a48355"), patch)
+            ink = mix(ink, color("ba6830"), scar(k, p[1]) * .84)
             green = clamp(.84 * n[1] + .46 - .24 * p[1] + .54 * sin(k * 1.21 + p[1]))
             shade = (1 - .66 * clamp(1 - p[1] * .68)) * r.uniform(.68, 1.06)
             mesh.vertex(p, n, mul(mix(ink, color("616e1d"), green), shade), uv=(11 * k / count, 13))
@@ -50,22 +92,22 @@ def flutes(mesh):
 
 def shelf(mesh, root, radius, a):
     """An ochre bracket with several growth bands curling under a cream lip."""
-    length = 14
+    length = 14 if radius > .55 else 10
     for j, (w, lift, slope, shade) in enumerate((
-        (.025, -.45, -1, "4c2718"), (.36, -.27, -.72, "aa5832"),
-        (.78, -.14, -.67, "f7d8a0"),
-        (.996, -.05, -.16, "ffe2a6"), (1, .024, .5, "ffe885"),
-        (.89, .037, 1, "d66b15"), (.75, .07, 1, "fca840"),
-        (.62, .078, 1, "aa3510"), (.45, .113, 1, "eb6f14"),
-        (.022, .14, 1, "773012"),
+        (.025, -.46, -1, "76351a"), (.49, -.29, -.78, "cd6f32"),
+        (.78, -.14, -.67, "f9bc6c"),
+        (.996, -.05, -.16, "ffe2a6"), (1, .03, .5, "fff0bb"),
+        (.89, .056, 1, "d86111"), (.75, .082, 1, "ffa63b"),
+        (.62, .12, 1, "aa3611"), (.45, .15, 1, "fa7010"),
+        (.022, .25, 1, "713017"),
     )):
         start = len(mesh.vertices)
         for i in range(length + 1):
-            spread = (i / length - .5) * 3.34
+            spread = (i / length - .5) * 3.98
             d = angle(a + spread)
             brim = .94 + .044 * sin(6 * spread + a) + .09 * cos(2 * spread + root[0])
-            ripple = w * (.029 * sin(7 * spread + root[0]) + .045 * cos(spread)
-                          - .17 * cos(spread + 3 * a + root[1]))
+            ripple = w * (.036 * sin(7 * spread + root[0]) + .045 * cos(spread)
+                          - .15 * cos(spread + 3 * a + root[1]))
             p = shift(root, d, radius * w * brim, radius * (lift + ripple))
             mesh.vertex(p, normal(*shift(mul(d, .28), UP, slope)), mul(color(shade), brim * (.36 + 1.35 * w)))
         if j:
@@ -76,29 +118,33 @@ def buttress():
     mesh = Banks()
     r = mesh.rng
     rings = flutes(mesh)
-    for j, i, size in (
-        (3, 69, .48), (4, 70, .7), (4, 65, .86), (5, 67, 1.14),
-        (6, 65, .77), (6, 70, .42), (7, 63, .42), (8, 64, .26),
+    for j, i, size, offset in (
+        (3, 69, .48, .19), (4, 70, .67, 0), (4, 65, .89, .21), (5, 67, 1.25, .04),
+        (6, 65, .76, 0), (6, 71, .46, .13), (7, 63, .53, .09),
+        (7, 66, .35, .21), (7, 65, .27, .79),
     ):
         d = tau * i / len(rings[j]) + (.2 if i < 67 else -.21)
-        base = shift(rings[j][i], angle(d), -.14 * size)
+        point = mix(rings[j][i], rings[j + 1][i], offset)
+        base = shift(point, angle(d), -.18 * size)
         # Dark wood under the fruiting lip anchors each fan to its crease.
-        for row in (j - 1, j):
-            for k in range(i - 1, i + 2):
-                v = row * (len(rings[j]) + 1) + k
-                point = mesh.vertices[v]
-                mesh.vertices[v] = (*point[:6], *mul(point[6:9], .48 if k == i else .74), *point[9:])
+        for k in range(i - 1, i + 2):
+            v = j * (len(rings[j]) + 1) + k
+            skin = mesh.vertices[v]
+            mesh.vertices[v] = (*skin[:6], *mul(skin[6:9], .54 if k == i else .84), *skin[9:])
         shelf(mesh, base, size, d)
     for col in (60, 72, 75):
         prev = rings[1][col]
-        for row in rings[2:12]:
-            p = row[col]
-            stem(mesh, prev, p, .05, color("5c6122"), 4)
+        for j, row in enumerate(rings[2:12]):
+            p = shift(row[col], angle(4.68), .062)
+            stem(mesh, prev, p, .044, color("b0aa49"), 4)
             prev = p
-            for sign in (-1, 1):
-                tip = shift(p, angle(-1.45 + sign * r.uniform(.55, 1.43)), r.uniform(.38, .8),
-                            r.uniform(-.26, .41))
-                mesh.blade(p, tip, .19, color(r.choice(("39662c", "71982b", "9bba52"))))
+            # Alternate broad leaves, turning the drip tips down around
+            # the trunk. The occasional young pair is still unrolling.
+            for sign in ((1, -1) if j in (0, 2, 5) else ((-1) ** j,)):
+                a = -1.45 + sign * r.uniform(.29, 1.32)
+                size = r.uniform(.41, .91)
+                lamina(mesh, p, a, size, size * .38, .53 * size, r.uniform(.41, 1.38) * size,
+                       color(r.choice(("2a7438", "6ca22b", "a7c958", "388456"))))
     for j, i, size in [(5, 58, .86), (8, 60, 1.26), (7, 72, 1.1), (10, 74, 1.56)]:
         mesh.rosette(rings[j][i], size, j == 8)
 
@@ -125,10 +171,11 @@ def buttress():
             for k in range(4):
                 mesh.mushroom(shift(p, angle(2 * k), .4, .52), .31 + .12 * k, angle(k * 1.92))
         else:
-            mesh.fern(shift(p, UP, .74 * size), size * 1.7)
+            for j in range(3):
+                palm(mesh, shift(p, UP, .74 * size), j * 2.39 + x, size * (2.23 - .25 * j), .29)
     for i in (60, 73):
         for j in (5, 7):
-            palm(mesh, rings[j][i], -1.95 if i == 60 else -.91, .94 + .14 * j)
+            palm(mesh, rings[j][i], -2.32 if i == 60 else -.66, 1.42 + .14 * j, -.51)
     # Keep the aerial links to the nearer tree in these local meshes.
     # The hills and tall trees behind them can vary with the site seed.
     high_limb(mesh, (-10.21, 13, 12.56), (-2.45, 16, 10.8))
@@ -159,39 +206,83 @@ def ravine(mesh):
             mesh.surface(row - cols, cols)
 
 
-def umbrella(mesh, p, size):
-    """A scalloped canopy tier instead of individual leaves at distance."""
+def crown(mesh, p, size, lobes):
+    """Clustered shoots cast a broken silhouette against the sky."""
     r = mesh.rng
     ink = color(r.choice(("2f6747", "466f36", "688740", "446829", "234937")))
-    center = mesh.vertex(shift(p, UP, size * .37), UP, mul(ink, 1.68))
-    start = len(mesh.vertices)
-    count = 10
+    center = mesh.vertex(p, UP, mul(ink, 1.23))
+    count = 2 * lobes
     offset = r.random() * tau
     for i in range(count):
         ray = angle(offset + tau * i / count)
-        q = shift(p, ray, size * r.uniform(.53, 1.16), size * r.uniform(-.31, .14))
-        mesh.vertex(q, normal(*shift(UP, ray, .65)), mul(ink, r.uniform(.42, 1.13)))
+        spread = r.uniform(.81, 1.19) if i % 2 else r.uniform(.37, .68)
+        rise = r.uniform(-.43, -.08) if i % 2 else r.uniform(-.12, .19)
+        q = shift(p, ray, size * spread, size * rise)
+        shade = r.uniform(.43, .88) if i % 2 else r.uniform(.91, 1.46)
+        mesh.vertex(q, normal(*shift(UP, ray, .51)), mul(ink, shade))
     for i in range(count):
-        mesh.triangle(center, start + (i + 1) % count, start + i)
+        mesh.triangle(center, center + 1 + (i + 1) % count, center + 1 + i)
 
 
-def palm(mesh, p, a, length):
-    """A feathered spray with paired pinnae shading a thin arched rachis."""
+def fork(mesh, origin, end, size, tone, azimuth):
+    """One bough forks into overlapping, unevenly lit leaf masses."""
+    r = mesh.rng
+    elbow = shift(mix(origin, end, .58), angle(azimuth + 1.67), r.uniform(-.4, .6), -.48)
+    stem(mesh, origin, elbow, size * .35, tone, 3)
+    for side in (-1, 1):
+        d = angle(azimuth + side * r.uniform(1.27, 1.86))
+        tip = shift(end, d, r.uniform(1.35, 2.31), r.uniform(-.82, 1.2))
+        stem(mesh, elbow, tip, size * .19, tone, 3)
+        crown(mesh, tip, r.uniform(2.27, 4.72), 6)
+
+
+def palm(mesh, p, a, length, lift=-.16):
+    """Taper the rachis through the junctions of eight paired leaflets."""
     ray = angle(a)
-
-    def node(t):
-        return shift(p, ray, length * t, length * t * (1.53 - 1.69 * t))
-
-    tint = color(mesh.rng.choice(("488922", "97c52e", "5f9a1e", "91ab29")))
-    for i in range(4):
-        mesh.blade(node(i * .25), node((i + 1) * .25), .013 * length, tint)
-    for i in range(9):
-        t = .12 + .096 * i
+    across = (ray[2], 0, -ray[0])
+    bend = .12 * sin(5 * a)
+    tint = color(mesh.rng.choice(("47992e", "a2c831", "5aaa44", "97bf34")))
+    # Each pinna starts on its own rib edge. The outer pairs diminish
+    # sharply and turn forward over the end of the arch.
+    first = len(mesh.vertices)
+    for i in range(10):
+        t = i / 9
+        height = t * (1.86 * (1 - t) + lift)
+        node = shift(shift(p, ray, length * t, length * height), across, length * bend * t**2)
+        row = len(mesh.vertices)
+        slope = 1.86 * (2 * t - 1) - lift
+        n = normal(ray[0] * slope, 1, ray[2] * slope)
         for side in (-1, 1):
-            offset = angle(a + side * (1.36 - .68 * t))
-            width = length * (.26 - .11 * t) * (1 - .42 * t**4)
-            tip = shift(node(t), offset, width, -width * (.17 + .68 * t))
-            mesh.blade(node(t), tip, width * .156, mul(tint, .53 + .67 * t))
+            base = shift(node, across, side * length * (.013 - .01 * t))
+            mesh.vertex(base, n, mul(tint, .66 + .47 * t))
+        if i:
+            mesh.surface(row - 2, 2)
+    for i in range(1, 9):
+        row = first + 2 * i
+        t = i / 9
+        for k, side in enumerate((-1, 1)):
+            d = angle(a - side * (1.58 - .89 * t))
+            span = length * (.27 + .05 * sin(6 * t) + .026 * sin(i + a * side)) * (1 - .65 * t**4)
+            root = mesh.vertices[row + k]
+            start = root[:3]
+            along = (d[2], 0, -d[0])
+            leaf = len(mesh.vertices)
+            shade = mul(tint, .59 + .62 * t + .14 * sin(2 * i + side))
+            fall = .63 + .65 * t
+            mesh.vertex(start, root[3:6], mul(shade, .61), uv=(0, 14.5))
+            for u, width in ((.28, .16), (.7, .095)):
+                mid = shift(start, d, span * u, span * u * (.37 - fall * u))
+                tilt = 2 * fall * u - .37
+                for sign in (-1, 1):
+                    q = shift(mid, along, width * span * sign)
+                    face = normal(*shift((d[0] * tilt, 1, d[2] * tilt), along, .18 * sign))
+                    mesh.vertex(q, face, mul(shade, 1 + .11 * sign), uv=(u, 14.5 + .5 * sign))
+            tip = shift(start, d, span, span * (.37 - fall))
+            face = normal(d[0] * fall, .5, d[2] * fall)
+            mesh.vertex(tip, face, mul(shade, 1.19), uv=(1, 14.5))
+            mesh.triangle(leaf, leaf + 1, leaf + 2)
+            mesh.surface(leaf + 1, 2)
+            mesh.triangle(leaf + 3, leaf + 5, leaf + 4)
 
 
 def liana(mesh, left, right, drop, width):
@@ -205,11 +296,11 @@ def liana(mesh, left, right, drop, width):
                   .77 * sin(a) * cos(3 * a), -drop * sin(a) * (1 + .11 * sin(2 * a)))
         stem(mesh, last, p, width, color("4a4d19"), 3)
         last = p
-        if i % 3:
-            for _ in range(2):
-                ray = angle(r.uniform(-2.95, -.2))
-                tip = shift(p, ray, r.uniform(.26, .84), r.uniform(-.71, .21))
-                mesh.blade(p, tip, .19, color(r.choice(("427121", "88ad3f", "677341"))))
+        if i % 2 == 1:
+            a = r.uniform(-1.97, -.59) + (-1) ** (i // 2) * .86
+            size = r.uniform(.48, 1.04)
+            lamina(mesh, p, a, size, .38 * size, .17 * size, size * r.uniform(.38, 1.15),
+                   color(r.choice(("427121", "88ad3f", "678741"))))
 
 
 def rainforest():
@@ -228,24 +319,21 @@ def rainforest():
             p = (x, -.41, z + r.uniform(-2, 4))
             q = shift(p, angle(2.37 * i), r.uniform(1, 5), h)
             tone = color(r.choice(("2f4239", "4b5742", "66573b", "304337")))
-            stem(mesh, p, q, size, tone, 6 if j < 2 else 4)
-            umbrella(mesh, q, r.uniform(4, 8))
+            stem(mesh, p, q, size, tone, 5 if j < 2 else 4)
+            # The closest crown tips must also stay beyond the culling plane.
+            crown(mesh, q, min(r.uniform(4, 8), (q[2] - 6) / 1.19), 6 if j < 2 else 5)
             for k in range(3):
-                d = angle(2.4 * k + x)
+                a = 2.4 * k + x
                 origin = mix(p, q, .22 + .24 * k)
-                end = shift(origin, d, r.uniform(3, 9), r.uniform(1, 5))
+                end = shift(origin, angle(a), r.uniform(3, 9), r.uniform(1, 5))
                 # Keep the closest crowns behind the living fronds and
                 # away from the edges of the pan range, including on a bend.
                 if j < 2:
                     end = (end[0], end[1], max(end[2], 20))
-                stem(mesh, origin, end, size * .26, tone, 3)
-                umbrella(mesh, end, r.uniform(2.6, 6.3))
-                if j >= 2:
-                    continue
-                for b in range(4):
-                    shade = color(r.choice(("33683d", "255939", "527c3d", "91b441", "174133")))
-                    tip = shift(end, angle(2.38 * b + x), r.uniform(2.6, 6.4), r.uniform(-1, 2.2))
-                    mesh.blade(end, tip, r.uniform(.6, 1.7), shade)
+                    fork(mesh, origin, end, size, tone, a)
+                else:
+                    stem(mesh, origin, end, size * .26, tone, 3)
+                    crown(mesh, end, r.uniform(2.6, 6.3), 5)
     return mesh.vertices, mesh.indices
 
 

@@ -260,6 +260,8 @@ The default opening uses seed 2027 after 85 simulated seconds. **New colony** re
 | Follow the first deposit into the bay | `?bay=busy&view=scrap&seed=2027&start=2343&scrap=53`. Change the start to 2702 to catch its last second on the heap. |
 | Earlier forest with Cacao and a fixed heap | `?canopy` or `?canopy=lush` |
 | [Pull back to the grove](https://a-r-d.github.io/ant-game/?view=grove) or [look at the roots](https://a-r-d.github.io/ant-game/?view=buttress) | `?view=grove` and `?view=buttress` start at 27:39. After the scout reports Cacao, use **7**, **8** or **9** for Blade, Grove or Roots. Tap the cutting blade for the current stock. |
+| [Follow a blue morpho](https://a-r-d.github.io/ant-game/?view=butterfly) | Choose **Butterfly** from Blade, Grove or Roots. The camera follows one butterfly through takeoff, a banked turn and landing. The direct link starts at 27:39. Before the report, both Grove and Butterfly look for the scout or open the map. |
+| [Find the creek beetle](https://a-r-d.github.io/ant-game/?view=beetle) | Press **Z** in free play and choose **Beetle**. The direct link starts at 49:05. Add `&slow` to either wildlife link to start at **¼×**. Pausing holds the animals, plants and workers still. Both animals are scenery and have no effect on colony decisions. |
 | Visit Cacao | `?view=cacao` opens at 27:24 on seed 2027. Add `&map` to see the branch. An early link follows the colony’s scout if she is still out. |
 | Waste collection with the earlier two expeditions | `?sanitation` or `?sanitation=lush` |
 | Follow the first scrap | `?view=scrap&seed=2027&start=153&scrap=1`. Add `&side=east` for East. |

@@ -36,7 +36,7 @@ class TestBake(unittest.TestCase):
         self.assertEqual(len(indices) % 3, 0)
         self.assertLess(max(indices), len(vertices))
         if name in ("worker", "worker-low", "leaf-low", "banks", "glade", "clod", "annex", "store-leaf",
-                    "wing", "lining", "cacao", "understory", "buttress", "rainforest", "recess"):
+                    "wing", "lining", "cacao", "understory", "buttress", "rainforest", "groundcover", "recess"):
             # Sparse resampling must neither duplicate a point on a triangle
             # nor reverse its winding relative to the original normals.
             for triangle in struct.iter_unpack("<3I", data[split:]):
@@ -80,6 +80,10 @@ class TestBake(unittest.TestCase):
                 "understory",
                 "buttress",
                 "rainforest",
+                "groundcover",
+                "butterfly",
+                "perch",
+                "beetle",
                 "tuft",
                 "duff",
                 "wing",
@@ -152,6 +156,21 @@ class TestBake(unittest.TestCase):
                     self.assertEqual(vertices[index][-1], -7 if i < body else -6)
                 self.assertLess(self.index[name]["indices"] // 3, 1600)
                 self.assertEqual(sum(v[11] == -6 for v in vertices), 4 * 13 * 6)
+            elif name in ("butterfly", "perch", "beetle"):
+                markers, budget = {
+                    "butterfly": ({-112, -114}, 3500),
+                    "perch": ({-2}, 2200),
+                    "beetle": ({-113}, 3000),
+                }[name]
+                self.assertEqual(tags, markers)
+                self.assertLessEqual(self.index[name]["indices"] // 3, budget)
+            elif name == "groundcover":
+                self.assertEqual(tags, {-2})
+                self.assertLessEqual(self.index[name]["indices"] // 3, 450)
+                self.assertLessEqual(max(math.hypot(v[0], v[2]) for v in vertices), 1.5)
+                self.assertLessEqual(max(v[1] for v in vertices), 2.1)
+                self.assertGreaterEqual(min(v[1] for v in vertices), -0.2)
+                self.assertTrue(any(14 <= v[10] <= 15 for v in vertices))
             elif name == "duff":
                 self.assertEqual(tags, {-2})
                 self.assertLess(self.index[name]["indices"] // 3, 161)

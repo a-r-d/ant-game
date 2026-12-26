@@ -25,7 +25,8 @@ export function wasteScene(frame,side,room){
 }
 export const glade=25, clod=26, annex=27, storeLeaf=28, vault=29, mycelium=30;
 export const reach=31, piper=32, inga=33, tuft=34, backdrop=35, wing=36;
-export const egg=17, larva=37, pupa=38, lining=39, cacao=40, recess=41, duff=42, understory=43, buttress=44, rainforest=45, sprites=46, meshCount=sprites+1;
+export const egg=17, larva=37, pupa=38, lining=39, cacao=40, recess=41, duff=42, understory=43, buttress=44, rainforest=45, groundcover=46;
+export const butterfly=47, perch=48, beetle=49, sprites=50, meshCount=sprites+1;
 export const beds=(frame,side)=>frame.subarray(BROOD_AT+side*BROOD_STRIDE,BROOD_AT+side*BROOD_STRIDE+13);
 export const visits=(frame,side)=>frame.subarray(VISIT_AT+side*VISIT_STRIDE,VISIT_AT+(side+1)*VISIT_STRIDE);
 export const nurse=(frame,side,slot)=>visits(frame,side).subarray(1+slot*3,4+slot*3);

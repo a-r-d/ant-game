@@ -10,9 +10,13 @@ const TUFT: usize = 34;
 const BACKDROP: usize = 35;
 const CACAO: usize = 40;
 const DUFF: usize = 42;
+// Only the thin curled sheet moves in a gust. Signal the litter
+// instance separately from soil and vegetation that share its UVs.
+const DRY_LEAF: f32 = 42.;
 const UNDERSTORY: usize = 43;
 const BUTTRESS: usize = 44;
 const RAINFOREST: usize = 45;
+const GROUNDCOVER: usize = 46;
 const STANDS: [usize; Patch::GENERATED.len()] = [PIPER, INGA, CACAO];
 pub(super) type Trails = [Option<Trail>; Patch::GENERATED.len()];
 use ant_protocol::approach::{LEAD, STEPS, trace};
@@ -22,7 +26,7 @@ const FIRST_EDGE: f32 = 56. + 8. * FIRST_ROWS as f32;
 #[derive(Clone, Copy)]
 pub(super) struct Site {
     pub pos: V,
-    key: u32,
+    pub key: u32,
     species: Patch,
 }
 
@@ -352,6 +356,11 @@ fn cover(batches: &mut [Vec<Matrix>; MESHES], trails: &Trails, key: u32, center:
         // Larger, overlapping foliage closes the distant horizon. Keep the
         // entire length of an arching frond out of the walking corridor.
         let climb = 0.7 + 2.1 * r(12);
+        // On the grove floor, break up the wall of parallel blades.
+        // Scatter narrow emerging leaves among the arching older ones.
+        let grove = canopy && p.2 > 92.;
+        let climb = if grove { 0.35 + r(11) * climb } else { climb };
+        let width = if grove { 0.46 + r(15) * 0.41 } else { 0.87 };
         let front = V(c, climb, s).unit();
         // Low young growth on the two shoulders leaves sightlines
         // over Inga into either future clearing, even before discovery.
@@ -368,9 +377,13 @@ fn cover(batches: &mut [Vec<Matrix>; MESHES], trails: &Trails, key: u32, center:
             p - Y * 0.23,
             front,
             normal,
-            V(size * 0.87, size, size),
+            V(size * width, size, size),
             0.,
-            0.24 + r(17) * 0.42,
+            if grove {
+                0.15 + r(17) * 0.34
+            } else {
+                0.24 + r(17) * 0.42
+            },
         ));
     }
 }
@@ -441,11 +454,30 @@ fn cacao_edge(site: Site, inga: V, path: &[Sample]) -> Vec<(usize, Matrix)> {
     }
     // Litter catches against mossy humps in irregular drifts. Independent
     // width, height and tone keep the youngest clumps close to the soil.
-    let mut drift = |p: V, key: u32, scale: f32, leaves: u32| {
+    let mut drift = |p: V, key: u32, scale: f32, planted: bool| {
         let r = |i| noise(key.wrapping_add(i));
         let room = cacao_room(p, site, inga, path);
         let size = scale.min(room / 1.26);
-        if size > 0.31 {
+        // Clonal groups at the transition from damp soil to deep shade.
+        // Replace the old repeated tufts here, retaining their litter.
+        let rosette = planted || (room > 0.7 && r(8) < 0.33);
+        if rosette {
+            let (s, c) = (r(72) * 2. * PI).sin_cos();
+            let k = (scale * (1.15 + 0.27 * r(73))).min(room / 1.5);
+            if k > 0.27 {
+                edge.push((
+                    GROUNDCOVER,
+                    model(
+                        p,
+                        V(s, 0., c),
+                        Y,
+                        V(k, k * (0.44 + 0.53 * r(74)), k),
+                        0.,
+                        0.74 + 0.44 * r(75),
+                    ),
+                ));
+            }
+        } else if size > 0.31 {
             let (s, c) = (2. * PI * r(1)).sin_cos();
             edge.push((
                 TUFT,
@@ -463,22 +495,14 @@ fn cacao_edge(site: Site, inga: V, path: &[Sample]) -> Vec<(usize, Matrix)> {
                 ),
             ));
         }
-        if room > 1.45 && leaves > 0 {
+        if room > 1.45 && planted && r(76) > 0.48 {
             let angle = (p.0 - site.pos.0).signum() * 1.63;
-            for j in 0..leaves {
-                let a = angle + 0.76 * (j as f32 - 1.) + 0.33 * r(85 + j);
-                let size = (0.18 + 0.25 * r(90 + j)).min(room / 8.9);
-                edge.push((
-                    LEAF,
-                    leaf(
-                        p - Y * 0.06,
-                        a,
-                        0.42 + r(97 + j),
-                        size,
-                        0.37 + 0.48 * r(102 + j),
-                    ),
-                ));
-            }
+            let a = angle + 0.96 * (r(85) - 0.5);
+            let size = (0.18 + 0.25 * r(90)).min(room / 8.9);
+            edge.push((
+                LEAF,
+                leaf(p - Y * 0.06, a, 0.42 + r(97), size, 0.37 + 0.48 * r(102)),
+            ));
         }
         for j in 0..4 {
             let k = 12 * j + 7;
@@ -494,30 +518,35 @@ fn cacao_edge(site: Site, inga: V, path: &[Sample]) -> Vec<(usize, Matrix)> {
                         V(s, 0., c),
                         Y,
                         V(size * (0.57 + 0.43 * r(k + 4)), 0.6 + 0.65 * r(k + 5), size),
-                        0.,
+                        DRY_LEAF,
                         0.54 + 0.69 * r(k + 6),
                     ),
                 ));
             }
         }
     };
-    for (i, (x, z, size, leaves)) in [
-        (-7.6, 2.3, 1.4, 3),
-        (-5.4, 0.1, 0.78, 2),
-        (-4.4, -1.7, 0.41, 0),
-        (-6.8, -2.9, 0.91, 3),
-        (-5.7, -4.9, 0.45, 0),
-        (-3.5, -8.1, 0.61, 0),
-        (-2.5, 2.2, 0.82, 0),
-        (0.4, 1.75, 0.53, 0),
-        (2.1, 2.35, 1.21, 3),
-        (4.4, 0.51, 1.13, 3),
-        (3.4, -1.2, 0.58, 0),
-        (5.3, -2.2, 0.73, 0),
-        (6.3, -3.52, 1.07, 3),
-        (5.43, -5.2, 0.49, 0),
-        (4.7, -6.1, 0.36, 0),
-        (7.3, -6.9, 0.77, 2),
+    for (i, (x, z, size, planted)) in [
+        (-7.6, 2.3, 1.4, true),
+        (-5.4, 0.1, 0.78, true),
+        (-4.4, -1.7, 0.41, false),
+        (-6.8, -2.9, 0.91, true),
+        (-5.7, -4.9, 0.45, false),
+        (-3.5, -8.1, 0.61, false),
+        (-2.5, 2.2, 0.82, false),
+        (0.4, 1.75, 0.53, false),
+        (2.1, 2.35, 1.21, true),
+        (4.4, 0.51, 1.13, true),
+        (3.4, -1.2, 0.58, false),
+        (5.3, -2.2, 0.73, false),
+        (6.3, -3.52, 1.07, true),
+        (5.43, -5.2, 0.49, false),
+        (4.7, -6.1, 0.36, false),
+        (7.3, -6.9, 0.77, true),
+        (-11.4, 5.2, 1.38, true),
+        (-5.6, 5.9, 1.24, true),
+        (7.8, 3.2, 1.65, true),
+        (-9.4, -4.1, 1.51, true),
+        (-6.8, -7.4, 0.89, true),
     ]
     .into_iter()
     .enumerate()
@@ -529,14 +558,14 @@ fn cacao_edge(site: Site, inga: V, path: &[Sample]) -> Vec<(usize, Matrix)> {
                 0.,
                 z + noise(key.wrapping_add(81)) - 0.5,
             );
-        drift(p, key, size, leaves);
+        drift(p, key, size, planted);
     }
     for (i, step) in path.iter().rev().take(STEPS).enumerate().step_by(3) {
         for side in 0..2 {
             let key = site.key.wrapping_add(5003 + i as u32 * 251 + side * 116);
             let bank = if side == 0 { -1. } else { 1. };
             let p = step.center + Y.cross(step.forward) * (bank * (3.12 + noise(key) * 1.48));
-            drift(p, key, 0.42 + noise(key.wrapping_add(67)) * 0.86, 0);
+            drift(p, key, 0.42 + noise(key.wrapping_add(67)) * 0.86, false);
         }
     }
     // Windrows of the smallest scraps sit closer to the trail than the
@@ -557,7 +586,7 @@ fn cacao_edge(site: Site, inga: V, path: &[Sample]) -> Vec<(usize, Matrix)> {
                     step.forward * c + across * s,
                     Y,
                     V(size * 0.82, 0.51 + 0.29 * r(5), size),
-                    0.,
+                    DRY_LEAF,
                     0.73 + 0.56 * r(6),
                 ),
             ));
@@ -733,6 +762,14 @@ pub(super) fn draw(
         ] {
             batches[mesh].retain(|m| visible(V::from(&m[3]), half));
         }
+        batches[GROUNDCOVER].retain(|m| {
+            let axis = V::from(&m[2]);
+            let radius = axis.dot(axis).sqrt() * 1.5;
+            visible(
+                V::from(&m[3]) + Y * m[1][1],
+                V(radius, 1.21 * m[1][1], radius),
+            )
+        });
         batches[TUFT].retain(|m| {
             let axis = V::from(&m[2]);
             let extent = axis.dot(axis).sqrt() * 1.3;
@@ -816,6 +853,30 @@ mod tests {
     }
 
     #[test]
+    fn butterfly_tracks_the_clock_through_pause_and_rotation() {
+        let mut s = scene(3);
+        s.input[SECONDS] = 1665;
+        s.control(11, 15., 0.);
+        s.frame(0.25, 0., 1.6);
+        assert_eq!((s.counts[BUTTERFLY], s.counts[PERCH]), (1, 1));
+        let m = s.batches[BUTTERFLY][0];
+        let camera = s.view;
+        s.frame(0.25, 0.6, 1.6);
+        assert_eq!(s.view, camera);
+        s.frame(0.25, 0., 390. / 844.);
+        assert!(s.view[3][3] > camera[3][3]);
+        assert_eq!(s.batches[BUTTERFLY][0], m);
+        s.frame(0.35, 0.1, 1.6);
+        assert_ne!(s.batches[BUTTERFLY][0], m);
+        s.control(11, 14., 0.);
+        s.frame(0.35, 0., 1.6);
+        assert_eq!((s.counts[BUTTERFLY], s.counts[PERCH]), (0, 0));
+        s.control(11, 15., 0.);
+        s.frame(0.25, 0., 1.6);
+        assert_eq!(s.batches[BUTTERFLY][0], m);
+    }
+
+    #[test]
     fn grove_views_follow_discovery_and_the_distant_forest_stays_out_of_close_shots() {
         for count in [2, 3] {
             let mut s = scene(count);
@@ -895,6 +956,7 @@ mod tests {
                 let (extent, cost) = match mesh {
                     LEAF => (8.9, 282),
                     TUFT => (1.26, 798),
+                    GROUNDCOVER => (1.5, 450),
                     DUFF => {
                         litter += 1;
                         (1.15, 160)
@@ -915,6 +977,12 @@ mod tests {
                     assert!(turn.dot(turn).sqrt() > radius + 0.95);
                 }
             }
+            let plants = trail
+                .understory
+                .iter()
+                .filter(|(mesh, _)| *mesh == GROUNDCOVER)
+                .count();
+            assert!((6..=40).contains(&plants), "{plants} plants");
             assert!(litter >= 45);
             assert!(triangles < 69000, "{triangles} triangles");
         }
@@ -943,7 +1011,10 @@ mod tests {
         s.control(0, 0., 0.);
         s.frame(0., 0., 1.6);
         assert_eq!(s.counts[TWIG], 1);
-        assert_eq!(s.counts[UNDERSTORY] + s.counts[DUFF], 0);
+        assert_eq!(
+            s.counts[UNDERSTORY] + s.counts[DUFF] + s.counts[GROUNDCOVER],
+            0
+        );
     }
 
     #[test]

@@ -3,7 +3,8 @@ const fail=e=>{ $('message').hidden=false; $('message').textContent=e.message||S
 const decode=s=>Uint8Array.from(atob(s), c=>c.charCodeAt(0));
 const names=['twig','banks','leaf-low','worker','worker-low','cargo1','cargo2','cargo3','cargo4','leaf','alate',
   'chamber','garden','cache','brood','queen','alcove','egg','hollow','midden','husk','ration','flake','tip','glade','clod','annex','store-leaf','vault','mycelium',
-  'reach','piper','inga','tuft','backdrop','wing','larva','pupa','lining','cacao','recess','duff','understory','buttress','rainforest'];
+  'reach','piper','inga','tuft','backdrop','wing','larva','pupa','lining','cacao','recess','duff','understory','buttress','rainforest','groundcover',
+  'butterfly','perch','beetle'];
 // Match ant_protocol::snapshot. Inactive or ungenerated destinations
 // have zero travel time. Only home reports enable orders.
 const PATCHES=7, REPORT=6+PATCHES*5, WINNER=23+2*REPORT;
@@ -142,7 +143,8 @@ async function boot(){
   const wingView=params.get('view')==='wing'||broodView;
   const wildCamera=['piper','inga','cacao'].indexOf(params.get('view'));
   const passingView=params.get('view')==='passing';
-  const groveView=['grove','buttress'].indexOf(params.get('view'));
+  const groveView=({grove:12,buttress:13,butterfly:15})[params.get('view')]??-1;
+  const beetleView=params.get('view')==='beetle';
   const strideView=params.get('view')==='stride';
   const bayView=params.get('view')==='bay';
   const bed=bayView?5:storeView?1:digging||wingView?3:beds.indexOf(params.get('view'));
@@ -166,7 +168,7 @@ async function boot(){
   const crossing=!params.has('view')&&!params.has('tour');
   const deliveryView=params.get('view')==='delivery';
   const entranceView=!challenge&&!fork&&params.get('view')==='entrance';
-  const wasteBay=!challenge&&!fork&&(strideView||groveView>=0||bayView||params.has('bay')||(passingView&&!params.has('canopy'))||
+  const wasteBay=!challenge&&!fork&&(strideView||beetleView||groveView>=0||bayView||params.has('bay')||(passingView&&!params.has('canopy'))||
     (crossing&&!['frontier','range','wilds','visits','cultivation','sanitation','canopy'].some(key=>params.has(key))));
   const canopy=wasteBay||(!challenge&&!fork&&(wildCamera===2||params.has('canopy')));
   const sanitation=canopy||(!challenge&&!fork&&(scrapView||params.has('sanitation')));
@@ -183,7 +185,7 @@ async function boot(){
   const interior=range && params.get('range')!=='surface';
   const frontier=!challenge&&!fork&&(range||glade||rootView||annexView||digging||storeView||crossing||params.has('frontier'));
   $('secondGarden').hidden=!frontier;
-  const opening=strideView?2945:groveView>=0?1659:passingView?1162:bayView?2337:scrapView?153:cuttingView?76:nurseView?2155:entranceView?3439:deliveryView?67:broodView?1824:wingView?1850:wildCamera===0?449:wildCamera===1?915:wildCamera===2?1644:range?85:annexView?3554:rootView?3385:storeView?440:digging?103:bed>=0?1100:rider?1068:glade?710:crossing?812:1066;
+  const opening=strideView||beetleView?2945:groveView>=0?1659:passingView?1162:bayView?2337:scrapView?153:cuttingView?76:nurseView?2155:entranceView?3439:deliveryView?67:broodView?1824:wingView?1850:wildCamera===0?449:wildCamera===1?915:wildCamera===2?1644:range?85:annexView?3554:rootView?3385:storeView?440:digging?103:bed>=0?1100:rider?1068:glade?710:crossing?812:1066;
   const start=challenge?challenge.start:fork?1922:Math.max(0,Math.min(annexView||wilds?7200:3600,Number(params.get('start')??opening)))|0;
   const map=territory({
     visit:id=>visit(id),track:id=>control(9,id),nest:()=>control(13),
@@ -231,8 +233,8 @@ async function boot(){
       if(fork)control(9,64);
       else if(challenge)book.open(innerWidth>760);
       else if(params.has('tour')){control(10,1);document.body.classList.add('bare')}
-      else if(strideView||passingView){
-        visit(strideView?14:11);
+      else if(strideView||passingView||beetleView){
+        visit(beetleView?16:strideView?14:11);
         if(params.has('slow'))changeSpeed(0.25);
         if(params.has('ant')){
           // Cross to the carrier's side for a profile of the load.
@@ -248,7 +250,10 @@ async function boot(){
       else if(deliveryView)control(9,Number(params.get('ant')??2)>>>0);
       else if(wildCamera>=0||groveView>=0){
         const patch=groveView>=0?7:wildCamera+5;
-        if(trailKnown(data,side,patch-1))visit(groveView>=0?12+groveView:plantCamera(patch));
+        if(trailKnown(data,side,patch-1)){
+          visit(groveView>=0?groveView:plantCamera(patch));
+          if(params.has('slow'))changeSpeed(0.25);
+        }
         else {
           // An early link follows this colony’s real scout where possible.
           let scout=0;
@@ -593,14 +598,15 @@ async function boot(){
   $('stockClose').onclick=closeCard;
   let atFork=false,twigLens=0,nearby=0;
   function fieldViews(site){
-    twigLens=site===11||site===14?site:0;
+    const creek=id=>id===11||id===14||id===16;
+    twigLens=creek(site)?site:0;
     const group=$('fieldViews');
-    group.hidden=twigLens?!wasteBay:!canopy||![10,12,13].includes(site);
+    group.hidden=twigLens?!wasteBay:!canopy||![10,12,13,15].includes(site);
     if(group.hidden)return;
-    if(twigLens)$('quarter').hidden=false;
+    if(twigLens||site===15)$('quarter').hidden=false;
     for(const b of group.children){
       const lens=+b.dataset.lens;
-      b.hidden=(lens===11||lens===14)!==!!twigLens;
+      b.hidden=creek(lens)!==!!twigLens;
       b.setAttribute('aria-pressed',String(lens===site));
     }
   }

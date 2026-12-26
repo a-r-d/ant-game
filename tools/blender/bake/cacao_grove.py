@@ -4,7 +4,7 @@ from math import cos, sin, tau
 
 from banks import Banks
 from harvest import stem
-from rainforest import high_limb, liana, palm
+from rainforest import high_limb, lamina, liana, palm
 from terrain import UP, angle, color, mix, mul, normal, shift
 
 
@@ -82,10 +82,11 @@ def vine(mesh, base, top, radius, phase):
                                           radius * (0.9 + 0.56 * sin(j * 1.2)))
         stem(mesh, last, point, 0.046, color("526123"), 3)
         last = point
-        if j % 3:
-            b = a + (-1 if j % 2 else 1)
-            tip = shift(point, angle(b), r.uniform(0.45, 0.92), r.uniform(-0.36, 0.31))
-            mesh.blade(point, tip, 0.21, color("7e9b40"))
+        if j % 2:
+            b = a + (-1) ** (j // 2)
+            length = r.uniform(.51, .93)
+            lamina(mesh, point, b, length, .38 * length, length * .43, r.uniform(.33, .92),
+                   color("87af42"))
 
 
 def grove(mesh):
@@ -113,7 +114,7 @@ def grove(mesh):
         trunk = shift(base, lean, 6.5, 6.5)
         trunks.append(trunk)
         vine(mesh, base, trunk, size * 0.33, i * 2.7)
-        for k in range(2):
+        for k in range(1 if i in (0, 4) else 2):
             tip = shift(mix(base, trunk, 0.26 + 0.41 * k + 0.16 * r.random()),
                         angle(-0.7 - 1.56 * k), size * 0.18)
             mesh.rosette(tip, r.uniform(0.85, 1.61))
@@ -125,15 +126,17 @@ def grove(mesh):
                        (0.3, 7.1, 2.55), (2.6, 6.25, 1.6), (6.2, 7.7, 2.32)):
         p = (x, -0.09, z)
         mesh.rock(p, size * 0.69, size * 0.33, color("493827"), 5, 0.71)
-        for k in range(7):
-            ray = angle(k * 2.4 + x)
-            tint = mix(color("12433a"), color("93b434"), r.random() ** 2)
+        for k in range(5):
+            a = k * 2.4 + x
+            ray = angle(a)
+            tint = mix(color("146653"), color("b2c434"), r.random() ** 2)
             s = size * r.uniform(0.79, 1.17)
             start = shift(p, ray, 0.16 * s, 0.26 * size)
-            mesh.strap(start, ray, s * (0.88 - 0.06 * k), 1.78 * s, (1.58 - 0.14 * k) * s,
-                       r.uniform(0.135, 0.22) * size, tint)
+            lamina(mesh, start, a, s * (.86 - .07 * k), r.uniform(.21, .34) * size,
+                   1.8 * s, (1.58 - .2 * k) * s, tint)
     for x, z, size in ((-10, 5.78, 1.48), (-6.3, 6.18, 1.6), (-0.7, 5.69, 1.34), (3.4, 6.31, 1.71)):
-        mesh.fern((x, 0.04, z), size)
+        for j in range(2 if x < -5 else 3):
+            palm(mesh, (x, .04, z), x + j * 2.4, size * (1.04 - .12 * j), .53)
     vine(mesh, (-11.6, 0, 6.2), trunks[1], 0.68, 1.5)
     vine(mesh, (3.17, 0, 5.71), trunks[2], 0.64, 3.1)
 
@@ -146,5 +149,5 @@ def understory():
     liana(mesh, (-9.89, 10.84, 12.33), tip, 3.58, .031)
     for x, z in ((3.3, 7.2), (-4.4, 7.2)):
         for i in range(3):
-            palm(mesh, (x, -.08, z), 2.36 * i + x, 1.85 + .48 * i)
+            palm(mesh, (x, -.08, z), 2.36 * i + x, 2.24 + .45 * i, .5 + .34 * i)
     return mesh.vertices, mesh.indices

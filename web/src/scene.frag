@@ -114,6 +114,8 @@ void main(){
         c*=texel*texel;
     }
     float wet=0.;
+    bool foliage=kind==-2 && uv.y>13.75 && uv.y<15.25 && P.z>85.;
+    float transmission=0.;
     float greens=kind==-2?smoothstep(.025,.17,(c.g-c.r)/(.1+c.g)):0.;
     vec3 face=n;
     float grainScale=max(footprint.x,max(footprint.y,footprint.z));
@@ -134,7 +136,37 @@ void main(){
         vec2 fleck=noise2(rest.xz*82.);
         c*=1.+detail*(.32*fleck.x+.17*fleck.y);
     }
-    if(kind==-2&&uv.y>1.5&&uv.y<3.5){
+    // Only the grove encodes bracts here. Guava stores petiole Z in this range.
+    bool bract=kind==-2 && uv.y>=17. && uv.y<=18. && P.z>85.;
+    if(bract){
+        float vein=abs(2.*uv.y-35.);
+        vec2 grain=noise2(vec2(vein*21.,uv.x*2.8));
+        c*=.85+.33*vein+.27*grain.x;
+        wet=.36+.3*grain.y;
+    }else if(foliage){
+        // Follow the folded leaf surface. Veins turn toward the drip
+        // tip on both sides of the midrib, fading below pixel scale.
+        float side = 2.0 * (uv.y - 14.5);
+        float edge = abs(side);
+        vec2 stepUV = abs(du) + abs(dv);
+        float width = stepUV.x + 0.52 * stepUV.y;
+        float fine = 1.0 - smoothstep(0.009, 0.046, width);
+        vec2 patchy = noise2(rest.xz * 3.6 + rest.y * vec2(2.1, -3.9));
+        float row = 8.2 * uv.x - edge * (1.0 + 0.83 * edge) + 0.12 * patchy.x;
+        float band = abs(fract(row + 0.5) - 0.5);
+        float rib = (1.0 - smoothstep(0.008, 0.06 + stepUV.y, edge)) * (1.0 - uv.x * 0.76);
+        float vein = (1.0 - smoothstep(0.008, 0.061 + width, band)) * (1.0 - edge) * fine;
+        float blotch = smoothstep(0.19, 0.42, band + 0.11 * patchy.x) * smoothstep(0.0, 0.4, edge);
+        float bars = blotch * (1.0 - smoothstep(0.66, 1.0, edge)) * (1.0 - smoothstep(0.035, 0.1, width));
+        vec2 pores = noise2(rest.xz * 37.0 + rest.y * vec2(15.0, 21.0)) * fine;
+        float scar = smoothstep(0.67, 0.88, 0.5 * edge + 0.85 * patchy.x + 0.45 * pores.x);
+        c *= 1.07 - 0.4 * bars + 0.33 * patchy.y + 0.19 * pores.y;
+        c += vec3(0.23, 0.25, 0.048) * (rib + 0.39 * vein);
+        c = mix(c, vec3(0.28, 0.118, 0.027), 0.74 * scar);
+        n = sculpt(n, dx, dy, restDx, restDy, vec3(pores, patchy.x) * 0.12);
+        wet = smoothstep(-0.23, 0.39, patchy.y - 0.24 * bars + 0.19 * pores.x);
+        transmission = (1.0 - 0.76 * rib - 0.32 * vein) * (1.0 - 0.78 * scar);
+    }else if(kind==-2&&uv.y>1.5&&uv.y<3.5){
         // Fan maidenhair. U spreads outward from the stalk with V.
         float radius=max(uv.y-2.,.04);
         float ray=uv.x/radius;
@@ -589,7 +621,72 @@ void main(){
     if(kind==-2&&uv.y>5.5&&uv.y<7.5)
         result+=c*vec3(.50,.37,.14)*(.85+.55*rim+.38*max(0.,dot(-n,light)));
     vec3 gloss=vec3(23.,.065,.033);
-    if (inside && kind <= -101) {
+    if (kind == -112) {
+        // The dorsal scales change hue as the wings turn. Subdivide
+        // each pigmented fan along its baked veins, fading below pixel size.
+        float fore = step(0.47, uv.y);
+        float fan = (uv.y - 0.5 * fore) * mix(20.45455, 20.0, fore);
+        float radius = uv.x;
+        float span = abs(du.x) + abs(dv.x);
+        float arc = 20.0 * (abs(du.y) + abs(dv.y));
+        float rib = abs(fract(fan + 0.5) - 0.5);
+        float channel = 1.0 - smoothstep(0.006, 0.056 + arc, rib);
+        float vein = channel * (1.0 - smoothstep(0.075, 0.39, arc)) * (1.0 - smoothstep(0.76, 0.92, radius));
+        float teeth = sin(390.0 * radius - 6.0 * rib) * (1.0 - smoothstep(0.002, 0.009, span));
+        vec2 dust = noise2(rest.xz * vec2(186.0, 320.0)) * (1.0 - smoothstep(0.002, 0.012, grainScale));
+        float sheen = clamp(dot(n,v),0.0,1.0);
+        if (dot(N,v) > 0.0) {
+            float scales = smoothstep(0.05, 0.44, c.b - c.r);
+            vec3 skyBlue = vec3(0.014, 0.68, 0.97);
+            vec3 indigo = vec3(0.095, 0.016, 0.43);
+            vec3 flash = mix(indigo, skyBlue, smoothstep(0.25,0.91,sheen - 0.13 * rib + 0.09 * dust.x));
+            result = c * (0.54 + 0.52 * direct + 0.35 * sheen) + scales * (0.31 * flash + 0.075 * c);
+            result += vec3(0.016,0.014,0.01) * (1.0 - scales);
+        } else {
+            // Bark-coloured underside with concentric ocelli between veins.
+            float row = fan * 0.5 + 0.25 * fore;
+            float d = length(vec2((radius - 0.71 + 0.033 * sin(2.5 * fan)) * 8.5, fract(row) - 0.5));
+            float ring = 1.0 - smoothstep(0.028,0.061 + span * 4.0,abs(d - 0.29));
+            float pupil = 1.0 - smoothstep(0.074,0.107 + span * 3.0,d);
+            float line = abs(sin(13.0 * radius + 0.23 * cos(3.0 * fan) + 0.31 * dust.x));
+            vec3 umber = mix(vec3(0.28,0.094,0.033),vec3(0.078,0.022,0.013),smoothstep(0.45,0.68,radius));
+            result = umber * (0.65 + line) + vec3(0.68,0.38,0.11) * ring + vec3(0.94,0.75,0.45) * pupil;
+            result *= 0.65 + 0.6 * direct;
+        }
+        result *= (1.0 - 0.66 * vein + 0.11 * teeth + 0.31 * dust.y) * (0.52 + 0.48 * smoothstep(0.01,0.36,radius));
+        gloss = vec3(41.0, 0.074, 0.027);
+    } else if (kind == -113 || kind == -114) {
+        // Bright windows in a canopy reflected in curved, polished cuticle.
+        float incidence = clamp(dot(n, v), 0.0, 1.0);
+        vec3 reflection = reflect(-v,n);
+        float window = smoothstep(0.25,0.86,reflection.y) * smoothstep(-0.23,0.11,reflection.x);
+        float strip = exp(-18.0 * abs(dot(reflection,vec3(0.32,0.61,0.52)) - 0.39));
+        float catchlight = pow(max(0.0,dot(n,normalize(v + vec3(-0.36,1.0,-0.46)))),93.0);
+        float eye = step(2.9, uv.y) * (1.0 - step(3.5, uv.y));
+        float polish = 1.0;
+        if (kind == -113 && uv.y >= 0.0 && uv.y <= 2.0) {
+            float edge = (1.0 - incidence) * (1.0 - incidence);
+            float metal = smoothstep(0.01,0.34,c.g - c.r);
+            vec2 dots = noise2(rest.xz * 153.0 + rest.y * vec2(68.0,92.0));
+            vec3 deep = mix(vec3(0.008,0.042,0.13),vec3(0.035,0.39,0.26),incidence);
+            result = result * (0.42 + 0.32 * incidence) + (0.11 + 0.32 * metal) * deep;
+            result += metal * (vec3(0.09,0.18,0.45)*edge + vec3(0.59,0.38,0.037)*window);
+            result *= 0.92 + 0.21 * dots.x;
+            if (uv.y <= 1.0) {
+                // Paired longitudinal rows of small impressed punctures.
+                vec2 q = uv * vec2(8.0, 19.0);
+                vec2 pit = fract(q + vec2(0.0, 0.17 * sin(q.x))) - 0.5;
+                float resolve = 1.0 - smoothstep(0.05,0.31,length((abs(du) + abs(dv)) * vec2(8.0,19.0)));
+                float depthPit = (1.0 - smoothstep(0.085,0.25,length(pit))) * resolve;
+                float furrow = exp(-14.0 * abs(pit.x)) * resolve;
+                polish = 1.0 - 0.77 * depthPit - 0.24 * furrow;
+                result *= polish * (0.53 + 0.46 * smoothstep(0.0,0.10,uv.x));
+                result += vec3(0.066,0.16,0.083) * depthPit * max(0.0, -pit.y * 8.0);
+            }
+        }
+        result += vec3(0.63,0.86,0.92) * (0.063 * window + 0.096 * strip + (0.56 + eye) * catchlight) * polish;
+        gloss = vec3(79.0 + 42.0 * eye, 0.38 * polish, 0.061);
+    } else if (inside && kind <= -101) {
         gloss = vec3(58.0 + 53.0 * wet, 0.009 + 0.14 * wet, 0.011 * wet);
         if (kind == -102) {
             float glint = smoothstep(2.0, 3.0, uv.y);
@@ -625,6 +722,18 @@ void main(){
         gloss = vec3(98.0 + 90.0 * wet, 0.009 + 0.14 * wet, 0.004 + 0.012 * wet);
         float reflected = max(0.0, dot(n, normalize(v + vec3(0.15, 1.0, 0.66))));
         result += vec3(0.039, 0.052, 0.065) * wet * pow(reflected, 68.0) * (0.4 + 0.6 * direct);
+    }else if(bract){
+        result+=c*vec3(.57,.43,.22)*(.56+.55*uv.x+.35*rim);
+        gloss=vec3(48.,.23*wet,.036);
+    }else if(foliage){
+        // A leaf filters sunlight without making the route behind it
+        // visible. Thick ribs and dry margins transmit less light.
+        float through = max(0.0, dot(-face, light));
+        float radiance = (0.19 + direct * (0.27 + 0.86 * through)) * transmission;
+        result += c * vec3(1.43, 1.05, 0.37) * radiance;
+        gloss = vec3(78.0 + 90.0 * wet, 0.054 + 0.26 * wet, 0.041 + 0.058 * wet);
+        float gleam = max(0.0, dot(n, normalize(v + vec3(0.23, 1.0, 0.3))));
+        result += vec3(0.071, 0.092, 0.11) * wet * pow(gleam, 26.0);
     }else if(kind==-2){
         gloss=vec3(56.+64.*wet,.024+.089*wet,.015+.058*greens);
         result+=c*vec3(.11,.23,.03)*greens;
@@ -688,7 +797,7 @@ void main(){
     result+=rim*sky*gloss.z*vec3(.82,1.,.84);
     // More dew remains on the shoulders of the log than on the trail.
     bool crown=kind==-2&&uv.y>1.&&uv.y<8.5&&greens>.7;
-    if((bark||leaf||crown)&&grainScale<.033){
+    if((bark||leaf||crown||foliage)&&grainScale<.033){
         vec2 coords=rest.xz,ux=restDx.xz,uy=restDy.xz;
         float frequency=3.9;
         if(bark){
@@ -697,6 +806,12 @@ void main(){
             frequency=4.6;
         }
         float density=1.-smoothstep(.009,.033,grainScale);
+        if(foliage){
+            coords=rest.xz+vec2(.44,-.68)*rest.y;
+            ux=restDx.xz+vec2(.44,-.68)*restDx.y;
+            uy=restDy.xz+vec2(.44,-.68)*restDy.y;
+            density*=wet;
+        }
         if(bark)density*=.25+.56*smoothstep(.68,1.4,abs(P.x));
         result=mix(result,dewdrop(result,face,v,h,direct,coords,ux,uy,dx,dy,frequency),density);
     }
@@ -718,6 +833,8 @@ void main(){
         float skylight=smoothstep(1.,27.,P.y);
         vec3 air=mix(vec3(.11,.25,.208),vec3(.61,.81,.62),skylight);
         result=mix(result,air+vec3(.35,.31,.16)*shaft,farMist*(.44+.33*skylight));
+        float canopyRay = smoothstep(0.15,0.93,shaft) * mist * smoothstep(2.0, 9.0, P.y);
+        result += vec3(0.095,0.103,0.056) * canopyRay;
     }
     // Soft shoulder, approximate display transform and lens falloff.
     vec2 pos=gl_FragCoord.xy/screen-.5;

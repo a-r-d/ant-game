@@ -22,6 +22,32 @@ float bend(vec2 origin){
     float phase=camera[2].w*.72-dot(origin,vec2(.37,.19));
     return .0031*sin(phase)+.0011*sin(phase*2.7+origin.y);
 }
+// The shadow program uses the same vertex shader. Keep both fans
+// attached to the thorax along a single longitudinal hinge.
+vec3 foldWing(vec3 p,float point){
+    float side=sign(aPos.x);
+    float angle=model[1].w*side;
+    vec2 hinge=vec2(.045*side,.15)*point;
+    vec2 d=p.xy-hinge;
+    return vec3(hinge+d*cos(angle)+vec2(-d.y,d.x)*sin(angle),p.z);
+}
+vec3 probeBark(){
+    float side=sign(aPos.x);
+    if(aUv.y==-3.){
+        float t=camera[2].w;
+        return aUv.x*vec3(.055*sin(t*4.9+side),.046*sin(t*3.8-1.8*side),0.);
+    }
+    side=aUv.y==-1.?1.:-1.;
+    return aUv.x*vec3(0.,max(0.,side*model[2].w),side*model[1].w);
+}
+// Quiver at the thin outer edges. No motion at the petiole or
+// at the snapped twigs lying alongside the dead leaves.
+vec3 flutter(){
+    float gust=bend(model[3].xz+.46*aPos.xz);
+    if(aUv.y>=14.)return vec3(4.,17.,4.)*gust*aUv.x*aUv.x;
+    float edge=abs(2.*aUv.y-1.);
+    return vec3(0.,7.,0.)*(gust+.0018)*aUv.x*edge;
+}
 // Outdoor support from gait.rs. Keep the hip and knee fixed, reach
 // along the local travel arc in stance and fan out on the return stroke.
 vec3 footLift(int j){
@@ -303,6 +329,14 @@ void main(){
             crop=(position.x-aPos.x)*(128./549.);
         }
         material=-1;
+    }else if(material==-112){
+        position=foldWing(position,1.);
+        normal=foldWing(normal,0.);
+    }else if(material==-113&&aUv.y<0.){
+        position+=probeBark();
+    }else if(material==-2&&((aUv.y>=14.&&aUv.y<=15.)||
+             (model[3].w==42.&&aUv.y>0.&&aUv.y<1.))){
+        position+=flutter();
     }else if(material==-6){
         float angle=model[1].w*sign(aPos.x);
         vec2 hinge=vec2(.035*sign(aPos.x),.242);

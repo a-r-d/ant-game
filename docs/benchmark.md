@@ -136,3 +136,26 @@ The table shows median / p95 milliseconds on Firefox 157, Mesa llvmpipe, Linux, 
 Separate page loads gave mixed results. In one A, B, B, A run, the lift median rose from 130 to 136.5 ms even as p95 fell from 156 to 151 ms. To control for drift, the three-build run above loaded each build in its own page, drew one page at a time and cycled through all six possible orders. Starting at the listed second, the probe advanced 140 ms on the first warm-up frame, then 1/60 second per frame for five more warm-ups and 24 measurements. Each measurement waited for GL completion and a one-pixel read. It checked the camera and worker state at each step. The two grove builds also matched per-batch instance counts, draw counts and triangle counts.
 
 Culling won all 96 matched comparisons against the grove release. A separate check toggling only the culling state on the same frozen frame won 70 of 72 pairs. The paired mode above provides a simpler two-build check at a fixed instant. These measurements cover software WebGL 2. They give no estimate of speed on a physical GPU or on WebGPU.
+
+### Grove wildlife and ground cover
+
+This run compares [f2823cd](https://github.com/a-r-d/ant-game/commit/f2823cd9a2bd8b657a815971175f9b42c584725f) with the animated grove and creek beetle. Firefox 157 ran WebGL 2 on Mesa llvmpipe, Linux, Core i7-10700, device scale 1. The portrait runs use the same desktop machine. Each time includes the animation callback and a synchronous one-pixel readback. These are software rendering measurements. They exclude presentation and cannot predict a phone or graphics card's frame rate.
+
+The two builds ran in separate pages, alternating which page drew first on each frame. A second pass reversed the page creation order. Both passes used seed 2027 and advanced the scene by 1/60 second per frame. After five warm-up frames per pass, each build contributed 24 samples per row, covering the same 12 moving phases twice. The creek rows sample the scripted 1,000-worker route at 1 and 30 seconds. Camera values, worker counts and worker transform hashes matched in all 192 pairs.
+
+Times give the median and nearest-rank p95 in milliseconds. Geometry columns give medians for the previous and new builds, including the shadow and lens passes.
+
+| View | Pixels | Previous ms | Wildlife ms | Draws | Triangles |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Grove, 27:39 | 1280 × 800 | 512.5 / 568 | 514.5 / 662 | 29 → 35 | 739,349 → 749,633 |
+| Roots, 27:39 | 1280 × 800 | 291.5 / 361 | 318.5 / 418 | 20 → 26 | 464,327 → 474,047 |
+| Cacao, 27:24 | 1280 × 800 | 441 / 598 | 464 / 562 | 25 → 31 | 680,395 → 690,679 |
+| Grove, 27:39 | 390 × 844 | 319.5 / 412 | 345.5 / 425 | 29 → 35 | 629,631 → 639,351 |
+| Roots, 27:39 | 390 × 844 | 175.5 / 317 | 194.5 / 332 | 25 → 31 | 500,269 → 509,989 |
+| Cacao, 27:24 | 390 × 844 | 186.5 / 232 | 209 / 258 | 25 → 31 | 638,505 → 648,789 |
+| Creek overview, 0:01 | 960 × 540 | 933.5 / 1336 | 939 / 1427 | 20 → 20 | 2,647,429 → 2,647,429 |
+| Creek tracking, 0:30 | 960 × 540 | 732.5 / 838 | 746.5 / 1027 | 20 → 20 | 2,871,045 → 2,871,045 |
+
+In each forest shot, the ground cover, flower and butterfly add three draws in color and three in shadow. The desktop Grove median changed by less than 1%, but its p95 rose by 94 ms. The three portrait medians rose by 8% to 12%. The Roots camera can still submit the flower and butterfly outside the visible clearing because its culling bounds allow room for motion and shadows. The two passes sample a short part of each route. Run-to-run variation was large on some views. For example, the old portrait Roots medians were 145.5 and 258.5 ms on successive passes.
+
+The creek measurements use the final correction for a Guava leaf shading error found in the first crowd run. The six forest timings precede that change. Their last frames matched byte for byte on replay after the fix.

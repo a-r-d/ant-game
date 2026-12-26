@@ -17,8 +17,12 @@ mod locomotion;
 #[path = "root.rs"]
 mod root;
 pub const LANES: usize = locomotion::WORDS;
+#[path = "beetle.rs"]
+mod beetle;
 #[path = "sanitation.rs"]
 mod disposal;
+#[path = "morpho.rs"]
+mod morpho;
 #[path = "nest.rs"]
 mod nest;
 #[path = "passage.rs"]
@@ -33,7 +37,7 @@ mod rider;
 mod rider_view;
 #[path = "wilds.rs"]
 mod wilds;
-pub const MESHES: usize = 47;
+pub const MESHES: usize = 51;
 const TWIG: usize = 0;
 const BANKS: usize = 1;
 const LEAF: usize = 2;
@@ -67,6 +71,9 @@ const LARVA: usize = 37;
 const PUPA: usize = 38;
 const LINING: usize = 39;
 const RECESS: usize = 41;
+const BUTTERFLY: usize = 47;
+const PERCH: usize = 48;
+const BEETLE: usize = 49;
 const SPRITES: usize = MESHES - 1;
 
 #[derive(Clone, Copy)]
@@ -718,7 +725,7 @@ impl Scene {
     }
     // Bookmark IDs belong to the browser. Refit at the first frame
     // and after rotation, until the viewer takes the camera manually.
-    fn bookmark(&self, site: u32) -> Camera {
+    fn bookmark(&self, site: u32, now: f32) -> Camera {
         let aspect = self.camera.aspect;
         match site {
             0 => Camera::entrance(aspect),
@@ -728,6 +735,8 @@ impl Scene {
             11 => Camera::passing(aspect),
             12 | 13 => wilds::overlook(&self.trails, site, aspect).unwrap_or(self.camera),
             14 => Camera::stride(aspect),
+            15 => morpho::camera(&self.trails, aspect, now).unwrap_or(self.camera),
+            16 => beetle::camera(aspect),
             _ => Camera::destination(site),
         }
     }
@@ -744,7 +753,7 @@ impl Scene {
         self.camera.aspect = aspect.clamp(0.2, 6.);
 
         if let Some(site) = self.far_lens {
-            self.camera = self.bookmark(site);
+            self.camera = self.bookmark(site, now);
         }
         self.walkers.clear();
         if let Some(tour) = &mut self.tour {
@@ -922,6 +931,10 @@ impl Scene {
                 glade[3][3] = self.input[root + 4].min(50) as f32 / 50.;
                 self.batches[GLADE].push(glade);
                 wilds::draw(&mut self.batches, &self.trails, glade, &self.input, lens);
+                morpho::draw(&mut self.batches, &self.trails, lens, now);
+            }
+            if self.input[WASTE_BAY] != 0 {
+                beetle::draw(&mut self.batches[BEETLE], now, lens);
             }
             harvest::decorate(
                 &mut self.batches,
@@ -1148,7 +1161,7 @@ impl Scene {
         }
         self.follow_cutting = (action == 17).then_some(x as u32);
         self.follow_scrap = (action == 18 && x > 0.).then_some(x as u32);
-        self.far_lens = (action == 11 && matches!(x as u32, 0 | 6..=14)).then_some(x as u32);
+        self.far_lens = (action == 11 && matches!(x as u32, 0 | 6..=16)).then_some(x as u32);
         self.auto = false;
         self.seek_cut = false;
         if let RideView::Following(lens) = self.ride {
@@ -1342,7 +1355,7 @@ impl Scene {
                 self.camera = if x < 8. {
                     Camera::destination(x as u32)
                 } else {
-                    self.bookmark(x as u32)
+                    self.bookmark(x as u32, self.view[2][3])
                 };
             }
             12 => {

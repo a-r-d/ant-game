@@ -81,9 +81,15 @@ Tap a leaf or [ride with worker 37](https://a-r-d.github.io/ant-game/?view=passi
 
 ## Beyond Inga
 
-[Look across the grove](https://a-r-d.github.io/ant-game/?view=grove&seed=2027&start=1659). Find the moving scrap of green below the pods. Select **Blade** to see the worker cutting there or **Roots** to inspect the bracket fungi climbing the buttress behind her.
+[Look across the grove](https://a-r-d.github.io/ant-game/?view=grove&seed=2027&start=1659). Find the moving scrap of green below the pods. Select **Blade** to see the worker cutting there or **Roots** to inspect the bracket fungi climbing the buttress behind her. Choose **Butterfly** to follow a blue morpho as it lifts off from the flowers.
 
-[![A worker returning across the Cacao clearing below the canopy in Firefox](assets/scene/grove.jpg)](https://a-r-d.github.io/ant-game/?view=grove&seed=2027&start=1659)
+[![A blue morpho banks above a worker carrying a leaf across the Cacao clearing in Firefox](assets/scene/grove.jpg)](https://a-r-d.github.io/ant-game/?view=grove&seed=2027&start=1666)
+
+[![A blue morpho basking above the Cacao grove in Firefox](assets/scene/butterfly.jpg)](https://a-r-d.github.io/ant-game/?view=butterfly)
+
+[Follow the butterfly](https://a-r-d.github.io/ant-game/?view=butterfly) and watch the wings change color as it banks. Back at the creek, [find the little beetle](https://a-r-d.github.io/ant-game/?view=beetle) working its way along a wet furrow in the bark. At **¼×** you can see which three legs hold it steady as the others move.
+
+[![Green beetle on damp bark beside the crossing in Firefox](assets/scene/beetle.jpg)](https://a-r-d.github.io/ant-game/?view=beetle)
 
 [Follow scout 51](https://a-r-d.github.io/ant-game/?canopy&view=delivery&ant=51&seed=2027&start=1508). Inga has run out. Watch her reach a tree with ribbed yellow pods growing straight from the trunk. She turns for home without a leaf. Until she gets back at **25:57**, West cannot send anyone to cut there.
 
@@ -93,7 +99,7 @@ Tap a leaf or [ride with worker 37](https://a-r-d.github.io/ant-game/?view=passi
 
 [Ride with East worker 53](https://a-r-d.github.io/ant-game/?view=delivery&bay&side=east&seed=2027&ant=53&start=1673). She lifts her cutting at **27:54**. Watch worker 59 take the outside of the bend to reach the same bite five seconds later. [Stay with 53 into the store](https://a-r-d.github.io/ant-game/?view=delivery&bay&side=east&seed=2027&ant=53&start=1758) to see her put away cutting 556 at **29:25**.
 
-[![Worker 59 passes East carrier 53 under the yellow pods in Firefox](assets/scene/cacao-turn.jpg)](https://a-r-d.github.io/ant-game/?view=delivery&bay&side=east&seed=2027&ant=53&start=1675)
+[![East worker 53 carries a fresh cutting past two workers beside the Cacao blade in Firefox](assets/scene/cacao-turn.jpg)](https://a-r-d.github.io/ant-game/?view=delivery&bay&side=east&seed=2027&ant=53&start=1675)
 
 Press **B** for the map, **T** for reports or **7** to visit Cacao after a report. Tap the blade at [30:05](https://a-r-d.github.io/ant-game/?view=cacao&seed=2027&start=1805). All 42 remaining pieces already belong to workers on their way. [By 31:31](https://a-r-d.github.io/ant-game/?view=cacao&seed=2027&start=1891) the last blade is down to its midrib.
 

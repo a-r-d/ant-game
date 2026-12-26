@@ -10,6 +10,8 @@
 
 **From the clearing to the canopy.** [Start at Cacao](https://a-r-d.github.io/ant-game/?view=grove). Look for the amber pods below the vines. The workers and the leaf they cut give the trunks their scale. Select **Roots** and look up the shelves to the red bromeliad. Compare the [eastern approach](https://a-r-d.github.io/ant-game/?view=buttress&seed=2&side=east) on a phone. The large foreground leaves should leave the shelves clear.
 
+**Two smaller visitors.** [Follow the butterfly](https://a-r-d.github.io/ant-game/?view=butterfly) for an entire 18-second cycle. Look for a clean separation between the wings and the red bracts at takeoff. Switch back to Grove to see the flight in context. The prayer plants should flex at their tips while the cutting blade stays registered to the worker. At [the creek](https://a-r-d.github.io/ant-game/?view=beetle&slow), follow a claw against a bark ridge as the opposite tripod advances. Pause, rotate the display and check that the animal holds its pose.
+
 [![Banded fungi on the fluted buttress above the clearing, captured in Firefox](../assets/scene/buttress.jpg)](https://a-r-d.github.io/ant-game/?view=buttress)
 
 **Room for two.** [Watch the rush at 36:42](https://a-r-d.github.io/ant-game/?view=passing&start=2202). Follow the grain down to the lower shoulder. Look for veins catching light as the leaf rolls and a warm reflection under the blade on the carrier. On a phone, check that the view runs along the trail and leaves both lines visible above the controls. Follow [worker 37](https://a-r-d.github.io/ant-game/?view=passing&ant=37) and check the outside feet against the bark as she comes off the shoulder.

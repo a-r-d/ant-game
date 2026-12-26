@@ -251,6 +251,31 @@ fn canopyWind(p: vec3f, z: f32) -> vec2f {
     return vec2f(6.0, 2.5) * bend(vec3f(origin.x, 0.0, origin.y));
 }
 
+// Hinge both fans to the thorax. The same transform with point=0
+// rotates normals without translating them.
+fn foldWing(v: Vertex, p: vec3f, point: f32) -> vec3f {
+    let side = sign(v.position.x);
+    let angle = v.up.w * side;
+    let hinge = vec2f(0.045 * side, 0.15) * point;
+    let d = p.xy - hinge;
+    return vec3f(hinge + d * cos(angle) + vec2f(-d.y,d.x) * sin(angle), p.z);
+}
+fn probeBark(v: Vertex) -> vec3f {
+    if (v.uv.y == -3.0) {
+        let t = camera[2].w;
+        let side = sign(v.position.x);
+        return v.uv.x * vec3f(0.055*sin(t*4.9+side),0.046*sin(t*3.8-1.8*side),0.0);
+    }
+    let side = select(-1.0,1.0,v.uv.y == -1.0);
+    return v.uv.x * vec3f(0.0, max(0.0,side*v.forward.w), side*v.up.w);
+}
+fn flutter(v: Vertex) -> vec3f {
+    let gust = bend(v.origin.xyz + 0.46 * v.position);
+    if (v.uv.y >= 14.0) { return vec3f(4.0,17.0,4.0) * gust * v.uv.x * v.uv.x; }
+    let edge = abs(2.0 * v.uv.y - 1.0);
+    return vec3f(0.0,7.0,0.0) * (gust + 0.0018) * v.uv.x * edge;
+}
+
 fn wing(v: Vertex) -> vec3f {
     let angle = v.up.w * sign(v.position.x);
     let hinge = vec2f(0.035 * sign(v.position.x), 0.242);
@@ -344,6 +369,13 @@ fn sunVertex(v: Vertex) -> @builtin(position) vec4f {
         p += vec3f(slope.x, 0.0, slope.y) * max(p.y - 0.8, 0.0);
     } else if (v.joint <= -8.0 && v.joint > -13.0) {
         p = insertPosition(v).xyz;
+    } else if (v.joint == -112.0) {
+        p = foldWing(v, p, 1.0);
+    } else if (v.joint == -113.0 && v.uv.y < 0.0) {
+        p += probeBark(v);
+    } else if (v.joint == -2.0 && ((v.uv.y >= 14.0 && v.uv.y <= 15.0) ||
+            (v.origin.w == 42.0 && v.uv.y > 0.0 && v.uv.y < 1.0))) {
+        p += flutter(v);
     } else if (v.joint == -6.0) {
         p = wing(v);
     } else if (v.joint == -1.0) {
@@ -421,6 +453,14 @@ fn sceneVertex(v: Vertex) -> Surface {
         let sheet = insertPosition(v);
         p = sheet.xyz;
         scar = sheet.w;
+    } else if (v.joint == -112.0) {
+        p = foldWing(v, p, 1.0);
+        n = foldWing(v, n, 0.0);
+    } else if (v.joint == -113.0 && v.uv.y < 0.0) {
+        p += probeBark(v);
+    } else if (v.joint == -2.0 && ((v.uv.y >= 14.0 && v.uv.y <= 15.0) ||
+            (v.origin.w == 42.0 && v.uv.y > 0.0 && v.uv.y < 1.0))) {
+        p += flutter(v);
     } else if (v.joint == -6.0) {
         p = wing(v);
         let angle = v.up.w * sign(p.x);
@@ -623,6 +663,8 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
         c *= texel * texel;
     }
     var wet = 0.0;
+    let foliage = s.material == -2 && s.uv.y > 13.75 && s.uv.y < 15.25 && s.world.z > 85.0;
+    var transmission = 0.0;
     let greens = select(0.0, smoothstep(0.025, 0.17, (c.g - c.r) / (0.1 + c.g)), s.material == -2);
     let face = n;
     let grainScale = max(footprint.x, max(footprint.y, footprint.z));
@@ -645,7 +687,37 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
         let fleck = noise2(s.rest.xz * 82.0);
         c *= 1.0 + detail * (0.32 * fleck.x + 0.17 * fleck.y);
     }
-    if (s.material == -2 && s.uv.y > 1.5 && s.uv.y < 3.5) {
+    // Only the grove encodes bracts here. Guava stores petiole Z in this range.
+    let bract = s.material == -2 && s.uv.y >= 17.0 && s.uv.y <= 18.0 && s.world.z > 85.0;
+    if (bract) {
+        let vein = abs(2.0 * s.uv.y - 35.0);
+        let grain = noise2(vec2f(vein * 21.0, s.uv.x * 2.8));
+        c *= 0.85 + 0.33 * vein + 0.27 * grain.x;
+        wet = 0.36 + 0.3 * grain.y;
+    } else if (foliage) {
+        // Follow the folded leaf surface. Veins turn toward the drip
+        // tip on both sides of the midrib, fading below pixel scale.
+        let side = 2.0 * (s.uv.y - 14.5);
+        let edge = abs(side);
+        let stepUV = abs(du) + abs(dv);
+        let width = stepUV.x + 0.52 * stepUV.y;
+        let fine = 1.0 - smoothstep(0.009, 0.046, width);
+        let patchy = noise2(s.rest.xz * 3.6 + s.rest.y * vec2f(2.1, -3.9));
+        let row = 8.2 * s.uv.x - edge * (1.0 + 0.83 * edge) + 0.12 * patchy.x;
+        let band = abs(fract(row + 0.5) - 0.5);
+        let rib = (1.0 - smoothstep(0.008, 0.06 + stepUV.y, edge)) * (1.0 - s.uv.x * 0.76);
+        let vein = (1.0 - smoothstep(0.008, 0.061 + width, band)) * (1.0 - edge) * fine;
+        let blotch = smoothstep(0.19, 0.42, band + 0.11 * patchy.x) * smoothstep(0.0, 0.4, edge);
+        let bars = blotch * (1.0 - smoothstep(0.66, 1.0, edge)) * (1.0 - smoothstep(0.035, 0.1, width));
+        let pores = noise2(s.rest.xz * 37.0 + s.rest.y * vec2f(15.0, 21.0)) * fine;
+        let scar = smoothstep(0.67, 0.88, 0.5 * edge + 0.85 * patchy.x + 0.45 * pores.x);
+        c *= 1.07 - 0.4 * bars + 0.33 * patchy.y + 0.19 * pores.y;
+        c += vec3f(0.23, 0.25, 0.048) * (rib + 0.39 * vein);
+        c = mix(c, vec3f(0.28, 0.118, 0.027), 0.74 * scar);
+        n = sculpt(n, dx, dy, restDx, restDy, vec3f(pores, patchy.x) * 0.12);
+        wet = smoothstep(-0.23, 0.39, patchy.y - 0.24 * bars + 0.19 * pores.x);
+        transmission = (1.0 - 0.76 * rib - 0.32 * vein) * (1.0 - 0.78 * scar);
+    } else if (s.material == -2 && s.uv.y > 1.5 && s.uv.y < 3.5) {
         // Fan maidenhair. U spreads outward from the stalk with V.
         let radius = max(s.uv.y - 2.0, 0.04);
         let ray = s.uv.x / radius;
@@ -840,7 +912,7 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
         n = normalize(n + tangent * slope.x + bitangent * slope.y);
     }
     let inside = camera[1].w < 0.0;
-    if (s.material <= -101) {
+    if (inside && s.material <= -101) {
         // Inclined coordinates avoid flattening the texture on the
         // walls and floor at their join. Keep the pores in object space.
         let tilt = select(vec2f(-0.39, 0.84), vec2f(0.81, 0.73), s.material == -109 && s.uv.x == 41.0);
@@ -1109,7 +1181,72 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
     }
     // Specular exponent, strength and grazing reflection.
     var gloss = vec3f(23.0, 0.065, 0.033);
-    if (s.material <= -101) {
+    if (s.material == -112) {
+        // The dorsal scales change hue as the wings turn. Subdivide
+        // each pigmented fan along its baked veins, fading below pixel size.
+        let fore = step(0.47, s.uv.y);
+        let fan = (s.uv.y - 0.5 * fore) * mix(20.45455, 20.0, fore);
+        let radius = s.uv.x;
+        let span = abs(du.x) + abs(dv.x);
+        let arc = 20.0 * (abs(du.y) + abs(dv.y));
+        let rib = abs(fract(fan + 0.5) - 0.5);
+        let channel = 1.0 - smoothstep(0.006, 0.056 + arc, rib);
+        let vein = channel * (1.0 - smoothstep(0.075, 0.39, arc)) * (1.0 - smoothstep(0.76, 0.92, radius));
+        let teeth = sin(390.0 * radius - 6.0 * rib) * (1.0 - smoothstep(0.002, 0.009, span));
+        let dust = noise2(s.rest.xz * vec2f(186.0, 320.0)) * (1.0 - smoothstep(0.002, 0.012, grainScale));
+        let sheen = clamp(dot(n,view),0.0,1.0);
+        if (dot(s.normal,view) > 0.0) {
+            let scales = smoothstep(0.05, 0.44, c.b - c.r);
+            let skyBlue = vec3f(0.014, 0.68, 0.97);
+            let indigo = vec3f(0.095, 0.016, 0.43);
+            let flash = mix(indigo, skyBlue, smoothstep(0.25,0.91,sheen - 0.13 * rib + 0.09 * dust.x));
+            result = c * (0.54 + 0.52 * direct + 0.35 * sheen) + scales * (0.31 * flash + 0.075 * c);
+            result += vec3f(0.016,0.014,0.01) * (1.0 - scales);
+        } else {
+            // Bark-coloured underside with concentric ocelli between veins.
+            let row = fan * 0.5 + 0.25 * fore;
+            let d = length(vec2f((radius - 0.71 + 0.033 * sin(2.5 * fan)) * 8.5, fract(row) - 0.5));
+            let ring = 1.0 - smoothstep(0.028,0.061 + span * 4.0,abs(d - 0.29));
+            let pupil = 1.0 - smoothstep(0.074,0.107 + span * 3.0,d);
+            let line = abs(sin(13.0 * radius + 0.23 * cos(3.0 * fan) + 0.31 * dust.x));
+            let umber = mix(vec3f(0.28,0.094,0.033),vec3f(0.078,0.022,0.013),smoothstep(0.45,0.68,radius));
+            result = umber * (0.65 + line) + vec3f(0.68,0.38,0.11) * ring + vec3f(0.94,0.75,0.45) * pupil;
+            result *= 0.65 + 0.6 * direct;
+        }
+        result *= (1.0 - 0.66 * vein + 0.11 * teeth + 0.31 * dust.y) * (0.52 + 0.48 * smoothstep(0.01,0.36,radius));
+        gloss = vec3f(41.0, 0.074, 0.027);
+    } else if (s.material == -113 || s.material == -114) {
+        // Bright windows in a canopy reflected in curved, polished cuticle.
+        let incidence = clamp(dot(n, view), 0.0, 1.0);
+        let reflection = reflect(-view,n);
+        let window = smoothstep(0.25,0.86,reflection.y) * smoothstep(-0.23,0.11,reflection.x);
+        let strip = exp(-18.0 * abs(dot(reflection,vec3f(0.32,0.61,0.52)) - 0.39));
+        let catchlight = pow(max(0.0,dot(n,normalize(view + vec3f(-0.36,1.0,-0.46)))),93.0);
+        let eye = step(2.9, s.uv.y) * (1.0 - step(3.5, s.uv.y));
+        var polish = 1.0;
+        if (s.material == -113 && s.uv.y >= 0.0 && s.uv.y <= 2.0) {
+            let edge = (1.0 - incidence) * (1.0 - incidence);
+            let metal = smoothstep(0.01,0.34,c.g - c.r);
+            let dots = noise2(s.rest.xz * 153.0 + s.rest.y * vec2f(68.0,92.0));
+            let deep = mix(vec3f(0.008,0.042,0.13),vec3f(0.035,0.39,0.26),incidence);
+            result = result * (0.42 + 0.32 * incidence) + (0.11 + 0.32 * metal) * deep;
+            result += metal * (vec3f(0.09,0.18,0.45)*edge + vec3f(0.59,0.38,0.037)*window);
+            result *= 0.92 + 0.21 * dots.x;
+            if (s.uv.y <= 1.0) {
+                // Paired longitudinal rows of small impressed punctures.
+                let q = s.uv * vec2f(8.0, 19.0);
+                let pit = fract(q + vec2f(0.0, 0.17 * sin(q.x))) - 0.5;
+                let resolve = 1.0 - smoothstep(0.05,0.31,length((abs(du) + abs(dv)) * vec2f(8.0,19.0)));
+                let depthPit = (1.0 - smoothstep(0.085,0.25,length(pit))) * resolve;
+                let furrow = exp(-14.0 * abs(pit.x)) * resolve;
+                polish = 1.0 - 0.77 * depthPit - 0.24 * furrow;
+                result *= polish * (0.53 + 0.46 * smoothstep(0.0,0.10,s.uv.x));
+                result += vec3f(0.066,0.16,0.083) * depthPit * max(0.0, -pit.y * 8.0);
+            }
+        }
+        result += vec3f(0.63,0.86,0.92) * (0.063 * window + 0.096 * strip + (0.56 + eye) * catchlight) * polish;
+        gloss = vec3f(79.0 + 42.0 * eye, 0.38 * polish, 0.061);
+    } else if (inside && s.material <= -101) {
         gloss = vec3f(58.0 + 53.0 * wet, 0.009 + 0.14 * wet, 0.011 * wet);
         if (s.material == -102) {
             let glint = smoothstep(2.0, 3.0, s.uv.y);
@@ -1145,6 +1282,18 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
         gloss = vec3f(98.0 + 90.0 * wet, 0.009 + 0.14 * wet, 0.004 + 0.012 * wet);
         let reflected = max(0.0, dot(n, normalize(view + vec3f(0.15, 1.0, 0.66))));
         result += vec3f(0.039, 0.052, 0.065) * wet * pow(reflected, 68.0) * (0.4 + 0.6 * direct);
+    } else if (bract) {
+        result += c * vec3f(0.57,0.43,0.22) * (0.56 + 0.55 * s.uv.x + 0.35 * rim);
+        gloss = vec3f(48.0,0.23 * wet,0.036);
+    } else if (foliage) {
+        // A leaf filters sunlight without making the route behind it
+        // visible. Thick ribs and dry margins transmit less light.
+        let through = max(0.0, dot(-face, light));
+        let radiance = (0.19 + direct * (0.27 + 0.86 * through)) * transmission;
+        result += c * vec3f(1.43, 1.05, 0.37) * radiance;
+        gloss = vec3f(78.0 + 90.0 * wet, 0.054 + 0.26 * wet, 0.041 + 0.058 * wet);
+        let gleam = max(0.0, dot(n, normalize(view + vec3f(0.23, 1.0, 0.3))));
+        result += vec3f(0.071, 0.092, 0.11) * wet * pow(gleam, 26.0);
     } else if (s.material == -2) {
         gloss = vec3f(56.0 + 64.0 * wet, 0.024 + 0.089 * wet, 0.015 + 0.058 * greens);
         result += c * vec3f(0.11, 0.23, 0.03) * greens;
@@ -1210,7 +1359,7 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
     result += rim * sky * gloss.z * vec3f(0.82, 1.0, 0.84);
     // More dew remains on the shoulders of the log than on the trail.
     let crown = s.material == -2 && s.uv.y > 1.0 && s.uv.y < 8.5 && greens > 0.7;
-    if ((bark || leaf || crown) && grainScale < 0.033) {
+    if ((bark || leaf || crown || foliage) && grainScale < 0.033) {
         var coords = s.rest.xz;
         var ux = restDx.xz;
         var uy = restDy.xz;
@@ -1223,6 +1372,12 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
             frequency = 4.6;
         }
         var density = 1.0 - smoothstep(0.009, 0.033, grainScale);
+        if (foliage) {
+            coords = s.rest.xz + vec2f(0.44, -0.68) * s.rest.y;
+            ux = restDx.xz + vec2f(0.44, -0.68) * restDx.y;
+            uy = restDy.xz + vec2f(0.44, -0.68) * restDy.y;
+            density *= wet;
+        }
         if (bark) { density *= 0.25 + 0.56 * smoothstep(0.68, 1.4, abs(s.world.x)); }
         let moist = dewdrop(result, face, view, halfVector, direct, coords, ux, uy, dx, dy, frequency);
         result = mix(result, moist, density);
@@ -1245,6 +1400,8 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
         let skylight=smoothstep(1.,27.,s.world.y);
         let air=mix(vec3f(.11,.25,.208),vec3f(.61,.81,.62),skylight);
         result=mix(result,air+vec3f(.35,.31,.16)*shaft,farMist*(.44+.33*skylight));
+        let canopyRay = smoothstep(0.15,0.93,shaft) * mist * smoothstep(2.0, 9.0, s.world.y);
+        result += vec3f(0.095,0.103,0.056) * canopyRay;
     }
     let q = s.world - camera[0].xyz;
     let pos = vec2f(dot(q, camera[1].xyz) / abs(camera[1].w), dot(q, camera[2].xyz))

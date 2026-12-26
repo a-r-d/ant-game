@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { HEADER, outdoor, SITES, SITE_STRIDE, STOCK, STOCK_STRIDE, REPORTS, REPORT, PATCH_REPORT, PORT, PORT_STRIDE,
-  TRANSIT, meshCount, workerTone, cacao, reach, tuft, duff, understory, buttress, rainforest, gardenWork } from './check-bundle.mjs';
+  TRANSIT, meshCount, workerTone, cacao, reach, tuft, duff, understory, buttress, rainforest, groundcover, butterfly, perch, beetle, gardenWork } from './check-bundle.mjs';
 
 const site=SITES+2*SITE_STRIDE,stock=STOCK+6*STOCK_STRIDE;
 
@@ -51,7 +51,7 @@ export function checkCanopyViews(load,loadRig,sim,advance,chart,territory){
     start(seed,0,first-1);
     scene.control(11,9,0);
     const before=draw(1.6);
-    assert(!before.counts[cacao] && !before.counts[understory] && !before.counts[buttress] && !before.counts[rainforest] && !before.counts[duff] && before.counts[9]===6);
+    assert(!before.counts[butterfly] && !before.counts[perch] && !before.counts[cacao] && !before.counts[understory] && !before.counts[buttress] && !before.counts[rainforest] && !before.counts[duff] && !before.counts[groundcover] && before.counts[9]===6);
     const ground=before.batch(reach).map(m=>m.slice());
     // Hold the camera fixed over Inga so distance culling is unchanged.
     advance(1,scene);
@@ -86,7 +86,7 @@ export function checkCanopyViews(load,loadRig,sim,advance,chart,territory){
           scene.control(11,10,0);
           const {counts,camera,batch}=draw(aspect);
           assert(counts[cacao]===1 && counts[9]===7 && counts[tuft]);
-          assert(counts[understory]===1 && counts[duff]>0);
+          assert(counts[understory]===1 && counts[duff]>0 && counts[groundcover]>0);
           assert(counts.reduce((a,b)=>a+b,0)<=3584 && Math.max(...counts)<=1152);
           const crown=batch(cacao)[0].slice(),blade=batch(9)[6].slice();
           assert.deepEqual(batch(understory)[0].slice(12,15),crown.slice(12,15));
@@ -126,6 +126,26 @@ export function checkCanopyViews(load,loadRig,sim,advance,chart,territory){
         }
       }
     }
+  }
+
+  // A visitor is a pure function of colony time. This catches using the
+  // real-time delta for flapping and stale transforms after a lens switch.
+  for(const [lens,mesh,time] of [[15,butterfly,1666],[16,beetle,2946]]){
+    sim.begin_waste_bay(2027,time);
+    advance(0,scene);
+    scene.control(11,lens,0);
+    const pose=(f,dt)=>{
+      const shot=draw(1.6,f,dt);
+      assert.equal(shot.counts[mesh],1);
+      return shot.batch(mesh)[0].slice();
+    };
+    const a=pose(.44,0);
+    assert.deepEqual(pose(.44,.62),a);
+    assert.notDeepEqual(pose(.54,.10),a);
+    scene.control(11,0,0);
+    draw(1.6);
+    scene.control(11,lens,0);
+    assert.deepEqual(pose(.44,0),a);
   }
 
   // Replay first recruits at identical simulation times. Check their
