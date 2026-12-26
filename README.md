@@ -7,6 +7,7 @@
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=harvest">Watch a cut</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=cutting">Follow a cutting</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=scrap">Follow a scrap</a>
+  &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=bay">Watch a waste bay open</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=nurse">Follow a nurse</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=dig">Watch the nursery grow</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=annex">Dig a second garden</a>
@@ -76,6 +77,22 @@ Press **W** and choose **Follow a scrap**. The count stays at zero until the fir
 [Visit a full heap](https://a-r-d.github.io/ant-game/?sanitation=lush&view=waste&seed=2027&start=2697) in a forest with five times the normal regrowth. Choose **Follow a scrap** to see number 61 waiting at the garden. When the oldest scrap breaks down, the next worker can leave. [See what happens to every scrap](docs/living-world.md#taking-out-spent-comb).
 
 [![Worker 11 lowering scrap 61 onto the heap after space opens in the waste chamber in Firefox](assets/scene/heap.jpg)](https://a-r-d.github.io/ant-game/?sanitation=lush&view=scrap&seed=2027&start=2703&scrap=61)
+
+## When the heap fills
+
+[Watch two workers dig into the clay](https://a-r-d.github.io/ant-game/?view=bay). The garden has run out of room to send its spent comb. With seven seconds of digging left, West still has only eight places on the heap. Pause digging to hold the wall where it is, or let them finish at **39:04**.
+
+[![Two workers excavating a pocket between the roots in Firefox](assets/scene/waste-diggers.jpg)](https://a-r-d.github.io/ant-game/?view=bay)
+
+[Follow worker 16](https://a-r-d.github.io/ant-game/?bay=busy&view=scrap&seed=2027&start=2343&scrap=53). She claims the first space in the new bay. Watch the counter as she lowers scrap 53 at **39:13**. The deposit brings the heap to **9 of 12**.
+
+[![Worker 16 releasing scrap 53 in the freshly dug bay in Firefox](assets/scene/bay-deposit.jpg)](https://a-r-d.github.io/ant-game/?bay=busy&view=scrap&seed=2027&start=2353&scrap=53)
+
+Press **W** and select any occupied place to see how long that scrap has left. [Look again at 45:02](https://a-r-d.github.io/ant-game/?bay=busy&view=scrap&seed=2027&start=2702&scrap=53). Number 53 is still in the same spot. One second later it composts and the spot clears.
+
+[![The original heap and the four new places filled in Firefox](assets/scene/waste-bay.jpg)](https://a-r-d.github.io/ant-game/?view=bay&start=2782)
+
+This forest grows back five times faster than usual. The extra space buys time, but the pile still breaks down at one scrap every 43 seconds. [Compare ordinary growth and a colony that cannot dig](docs/living-world.md#when-the-heap-fills).
 
 ## Inside the nursery
 
@@ -175,7 +192,7 @@ Compare the [young garden at 01:30](https://a-r-d.github.io/ant-game/?view=nest&
 
 [![Two diggers opening a storage bay under the delivery ramp in Firefox](assets/scene/store.jpg)](https://a-r-d.github.io/ant-game/?view=store)
 
-The nursery, leaf store and second garden share **two diggers**. [Start at 01:43](https://a-r-d.github.io/ant-game/?view=dig) and choose **Leaf store** under **Dig first**. West opens its storage bay two and a half minutes sooner, but its eighth brood place opens over three minutes later. Press **U** for the nursery, **L** for the store or **C** to switch colonies. Both nests manage the work on their own if you leave the controls alone. [Compare a day under each policy](docs/living-world.md#one-crew-two-jobs).
+The nursery, leaf store and second garden share **two diggers**. In free play those same workers can also expand the waste chamber. [Start at 01:43](https://a-r-d.github.io/ant-game/?view=dig) and choose **Leaf store** under **Dig first**. West opens its storage bay two and a half minutes sooner, but its eighth brood place opens over three minutes later. Press **U** for the nursery, **L** for the store or **C** to switch colonies. Both nests manage the work on their own if you leave the controls alone. [Compare a day under each policy](docs/living-world.md#one-crew-two-jobs).
 
 ### A second fungus garden
 
@@ -273,7 +290,7 @@ A Web Worker runs the simulation. A second Rust module builds the scene and cont
 The same simulation runs natively without a browser or GPU. Run a full day, then record six shorter experiments in a fresh directory.
 
 ```sh
-cargo run --release -p simulator -- --hours 24 --scout-detours --canopy
+cargo run --release -p simulator -- --hours 24 --scout-detours --waste-bay
 cargo run --release -p simulator -- --tour runs/first-look
 ```
 

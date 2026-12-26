@@ -36,6 +36,10 @@ fn run(options: Options, mut report: Option<Report<'_>>) -> Result<(), Box<dyn s
         world = world.with_canopy();
         println!("Scouts can seek Cacao along the easier of two routes beyond Inga");
     }
+    if options.waste_bay {
+        world = world.with_waste_bay();
+        println!("Repeated pressure on the compost pile calls for a new bay");
+    }
     if options.frontier {
         world = world.with_frontier();
         println!("Scouts can search beyond the crossing for Heliconia");
@@ -166,6 +170,12 @@ fn run(options: Options, mut report: Option<Report<'_>>) -> Result<(), Box<dyn s
                 waste.composted,
                 waste.delivered - waste.composted,
                 waste.crumbled
+            );
+        }
+        if options.waste_bay {
+            println!(
+                "{side} waste bay · {}/{WASTE_PRESSURE} pressure, {}/{WASTE_WORK} worker-seconds, {} places",
+                c.waste_pressure, c.waste_work, c.waste_capacity
             );
         }
     }

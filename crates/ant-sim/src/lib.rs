@@ -336,6 +336,32 @@ impl World {
     pub fn canopy_enabled(&self) -> bool {
         self.canopy
     }
+    /// Expand a repeatedly full waste chamber using spare diggers.
+    /// Includes the canopy and the entire indoor economy.
+    ///
+    /// # Panics
+    /// Choose the excavation model before advancing the world.
+    #[must_use]
+    pub fn with_waste_bay(mut self) -> Self {
+        if !self.waste_bay_enabled() {
+            assert_eq!(self.tick, 0, "choose the waste bay before advancing");
+            self = self.with_canopy();
+            for waste in self
+                .nests
+                .iter_mut()
+                .filter_map(|nest| nest.sanitation.as_mut())
+            {
+                waste.bay_enabled = true;
+            }
+        }
+        self
+    }
+    pub fn waste_bay_enabled(&self) -> bool {
+        self.nests[0]
+            .sanitation
+            .as_ref()
+            .is_some_and(|w| w.bay_enabled)
+    }
     /// Earlier scenarios have no waste ledger and return empty records.
     pub fn sanitation(&self, side: Side) -> Sanitation {
         self.nests[side.index()].sanitation.unwrap_or_default()

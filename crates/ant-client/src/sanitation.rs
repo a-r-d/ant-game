@@ -1,8 +1,10 @@
-//! One disposal run in two cutaway rooms. Address the three pickup
-//! positions and eight heap positions by delivery order. When the oldest
-//! scrap composts, its neighbors retain both their identity and their grip.
+//! One disposal run in two cutaway rooms. Newly dug slots open beside
+//! the original eight. Reservations and posted scraps share coordinates,
+//! so composting one scrap never moves or retargets another.
 use super::*;
-use ant_protocol::{COMPOST_SECONDS, DISPOSAL_HOME, DISPOSE_AGE};
+use ant_protocol::{
+    COMPOST_SECONDS, DISPOSAL_HOME, DISPOSE_AGE, WASTE_INITIAL, WASTE_LIMIT, WASTE_WORK,
+};
 use locomotion::ease;
 use nest::{brace, path, walk};
 
@@ -12,6 +14,8 @@ const HOME: f32 = DISPOSAL_HOME as f32;
 const ENTER: f32 = 3.;
 const EXIT: f32 = HOME - ENTER;
 const HEAP: V = V(0.98, 0., -0.42);
+const SILL: V = V(-0.965, 0., -1.49);
+const BAY: V = V(-0.965, 0., -2.13);
 const PORTAL: V = V(2.05, 0., -1.70);
 type Groups = [Vec<Matrix>; MESHES];
 
@@ -30,10 +34,19 @@ impl Station {
         }
     }
 
-    fn pile(order: u32) -> Self {
+    fn pile(slot: u32, order: u32) -> Self {
+        if slot > WASTE_INITIAL {
+            let i = slot - WASTE_INITIAL - 1;
+            let x = (i as f32 - 1.5) * 0.383;
+            return Self {
+                pos: SILL + V(x, 0., 0.215 + 0.047 * x.abs()),
+                face: V(-0.059 * x, 0., -1.).unit(),
+            };
+        }
         // Alternate sides of the damp toe of the mound. An exposed
         // end of each rib faces out, even when all eight places are full.
-        let angle: f32 = [-0.61, 0.28, -1.39, 1.05, -0.18, 0.67, -1., 1.42][order as usize % 8];
+        let index = slot.checked_sub(1).unwrap_or(order % WASTE_INITIAL);
+        let angle: f32 = [-0.61, 0.28, -1.39, 1.05, -0.18, 0.67, -1., 1.42][index as usize];
         let (s, c) = angle.sin_cos();
         Self {
             pos: HEAP + V(1.40 * s, 0., 1.15 * c),
@@ -46,8 +59,19 @@ impl Station {
         brace(self.pos, self.face, SIZE, hold, dip).1
     }
 
-    fn route(self, waste: bool) -> [V; 6] {
-        if waste {
+    fn route(self, waste: bool, slot: u32) -> [V; 6] {
+        if waste && slot > WASTE_INITIAL {
+            // Double back into the notch between the arrival arch and
+            // the west edge of the old heap, leaving both faces clear.
+            [
+                V(-2.42, 0., -2.73),
+                V(-2.42, 0., -0.54),
+                V(-2.25, 0., 0.04),
+                V(-1.87, 0., 0.35),
+                V(self.pos.0, 0., 0.35),
+                self.pos,
+            ]
+        } else if waste {
             [
                 V(-2.42, 0., -2.73),
                 V(-2.42, 0., -0.01),
@@ -108,11 +132,11 @@ fn pose(w: Waste, age: f32) -> Porter {
     let order = w.delivered.saturating_sub(u32::from(age >= DROP));
     let waste = in_waste(age);
     let station = if waste {
-        Station::pile(order)
+        Station::pile(w.job_slot, order)
     } else {
         Station::shelf(order)
     };
-    let route = station.route(waste);
+    let route = station.route(waste, w.job_slot);
     let Station { pos, face } = station;
     let (ant, bite, lift) = if age < 1. {
         // Move the mandibles to the bare rib before drawing it up.
@@ -197,8 +221,7 @@ fn add_husk(groups: &mut Groups, scrap: Matrix) {
 fn porter(groups: &mut Groups, w: Waste, side: u32, age: f32) {
     let Porter { mut ant, load } = pose(w, age);
     let p = V::from(&ant[3]);
-    ant[0][3] =
-        (0.86 + 0.28 * noise(w.ant.wrapping_add(37 * side))) * (0.24 + 0.76 * ease(p.2 + 3.42));
+    ant[0][3] = tone(w.ant, side, p);
     groups[WORKER].push(ant);
     groups[SPRITES].push(model(
         p + Y * 0.014,
@@ -211,6 +234,10 @@ fn porter(groups: &mut Groups, w: Waste, side: u32, age: f32) {
     if let Some(load) = load {
         add_husk(groups, load);
     }
+}
+
+fn tone(id: u32, side: u32, p: V) -> f32 {
+    (0.86 + 0.28 * noise(id.wrapping_add(37 * side))) * (0.24 + 0.76 * ease(p.2 + 3.42))
 }
 
 fn pending_order(w: Waste) -> u32 {
@@ -241,38 +268,99 @@ pub(super) fn main_room(groups: &mut Groups, w: Waste, side: u32, now: f32) {
     }
 }
 
-pub(super) fn waste_room(groups: &mut Groups, w: Waste, side: u32, now: f32) {
-    let count = (w.delivered - w.composted) as f32;
-    if count > 0. {
-        let age = now - w.since as f32;
-        let arriving = if w.ant != 0 && age >= DROP {
-            1. - ease((age - DROP) / 0.64)
-        } else {
-            0.
-        };
-        let decay = ease(1. - (w.next_compost as f32 - now) / 2.);
-        // The first rib rests directly on the soil. A shared mound
-        // only starts rising through the ground with further deposits.
-        let fill = (count - arriving - decay).max(0.) / 8.;
-        let exposed = ease(fill * 8. - 1.);
-        let base = HEAP - Y * (0.05 * (1. - exposed));
-        let width = 0.018 + 1.01 * fill;
-        let scale = V(width, 0.012 + 0.87 * fill * fill, width);
-        groups[MIDDEN].push(model(base, Z, Y, scale, 0., 0.76 + 0.22 * fill));
+fn excavated(w: Waste, now: f32) -> f32 {
+    // Work already includes the current shift. Rewind just its unplayed
+    // fraction, keeping both digging faces aligned in the two shaders.
+    w.work as f32 - w.crew as f32 * (1. - now.fract())
+}
+
+fn excavation(groups: &mut Groups, w: Waste, side: u32, now: f32) {
+    let progress = excavated(w, now) / WASTE_WORK as f32;
+    let depth = 0.17 + 1.01 * progress;
+    groups[HOLLOW][0][3][3] = RECESS as f32;
+    groups[HOLLOW][0][1][3] = progress;
+    groups[RECESS].push(model(SILL, Z, Y, V(1., 1., depth), RECESS as f32, 1.));
+    let wall = SILL - Z * depth;
+    let face = nest::excavation::Face::refuse(w.work, w.crew, wall);
+    for (lane, &id) in w.digger_ids.iter().take(w.crew as usize).enumerate() {
+        let mut ant = face.draw(lane as u32, now.fract(), &mut groups[CLOD]);
+        let p = V::from(&ant[3]);
+        ant[0][3] = tone(id, side, p);
+        groups[WORKER].push(ant);
         groups[SPRITES].push(model(
-            base + Y * 0.012,
+            p + Z * 0.018,
+            V::from(&ant[2]),
             Z,
-            Y,
-            V(1.64 * scale.0, 1., 1.26 * scale.2),
+            V(0.20, 1., 0.31),
             0.,
             1.,
         ));
-        for (i, &id) in w.pile.iter().take_while(|&&id| id != 0).enumerate() {
-            let place = Station::pile(w.composted + i as u32);
+    }
+}
+
+fn humus(groups: &mut Groups, bay: bool, count: u32, arriving: f32, decay: f32) {
+    if count == 0 {
+        return;
+    }
+    // The first rib rests directly on the soil. Each mound only starts
+    // rising through the ground with further deposits in its own room.
+    let (pos, capacity) = if bay {
+        (BAY, WASTE_LIMIT - WASTE_INITIAL)
+    } else {
+        (HEAP, WASTE_INITIAL)
+    };
+    let fullness = (count as f32 - arriving - decay).max(0.);
+    let fill = fullness / capacity as f32;
+    let exposed = ease(fullness - 1.);
+    let base = pos - Y * (0.05 * (1. - exposed));
+    let width = 0.018 + 1.01 * fill;
+    let height = 0.012 + 0.87 * fill * fill;
+    let scale = if bay {
+        V(width * 0.57, height * 0.54, width * 0.39)
+    } else {
+        V(width, height, width)
+    };
+    groups[MIDDEN].push(model(base, Z, Y, scale, 0., 0.76 + 0.22 * fill));
+    groups[SPRITES].push(model(
+        base + Y * 0.012,
+        Z,
+        Y,
+        V(1.64 * scale.0, 1., 1.26 * scale.2),
+        0.,
+        1.,
+    ));
+}
+
+pub(super) fn waste_room(groups: &mut Groups, w: Waste, side: u32, now: f32) {
+    let count = w.delivered - w.composted;
+    let age = now - w.since as f32;
+    if count > 0 {
+        let extra = w
+            .pile_slots
+            .iter()
+            .filter(|&&slot| slot > WASTE_INITIAL)
+            .count() as u32;
+        let decay = ease(1. - (w.next_compost as f32 - now) / 2.);
+        for (bay, n) in [(false, count - extra), (true, extra)] {
+            let arriving = if w.ant != 0 && age >= DROP && (w.job_slot > WASTE_INITIAL) == bay {
+                1. - ease((age - DROP) / 0.64)
+            } else {
+                0.
+            };
+            let sinking = if (w.pile_slots[0] > WASTE_INITIAL) == bay {
+                decay
+            } else {
+                0.
+            };
+            humus(groups, bay, n, arriving, sinking);
+        }
+        // Queue order determines age only. Legacy recordings have zero
+        // slot words and retain their original delivery-order rotation.
+        let ripeness = 1. - (w.next_compost as f32 - now) / COMPOST_SECONDS as f32;
+        for (i, &id) in w.pile.iter().take(count as usize).enumerate() {
+            let place = Station::pile(w.pile_slots[i], w.composted + i as u32);
             let mut leaf = husk(id, place.at_rest(false), place.face, 0., 0.);
-            // The oldest ribs soften and darken before collapsing.
-            let age = 1. - (w.next_compost as f32 - now) / COMPOST_SECONDS as f32;
-            let fatigue = ease((count - 1. - i as f32 + age) / 6.);
+            let fatigue = ease((count as f32 - 1. - i as f32 + ripeness) / 6.);
             leaf[0][3] *= 1. - 0.46 * fatigue;
             if i == 0 {
                 leaf[3][1] -= 0.28 * decay;
@@ -280,9 +368,11 @@ pub(super) fn waste_room(groups: &mut Groups, w: Waste, side: u32, now: f32) {
             add_husk(groups, leaf);
         }
     }
-    let age = now - w.since as f32;
     if w.ant != 0 && in_waste(age) {
         porter(groups, w, side, age);
+    }
+    if w.work != 0 {
+        excavation(groups, w, side, now);
     }
 }
 
@@ -300,11 +390,30 @@ pub(super) fn overview(w: Waste, now: f32, aspect: f32) -> Camera {
     };
     let tall = ease((1.2 - aspect) / 0.72);
     let center = V(0.95, 0.28, -0.08).lerp(target + Y * 0.21, active * (0.45 + 0.32 * tall));
-    Camera {
+    let old = Camera {
         center,
         yaw: 1.39 + 0.16 * active,
         pitch: 0.39 - 0.13 * active,
         distance: (3.22 / aspect).clamp(3.90, 7.8) + 1.45 * active,
+        aspect,
+    };
+    if w.work == 0 {
+        return old;
+    }
+    // Turn toward the working face as the first clods come off. During
+    // the final shifts ease back to show both heaps, including on phones.
+    let done = excavated(w, now);
+    let pan = ease(done / 8.);
+    let open = ease(1. - (WASTE_WORK as f32 - done) / 8.);
+    let focus = V(-0.81, 0.51, -1.29).lerp(V(-0.04 + 0.33 * tall, 0.45, -0.93), open);
+    let track = active * (0.43 + 0.32 * tall - 0.49 * open * tall);
+    let far = (5.25 / aspect).clamp(4.55, 10.41) + 1.23 * active + 2.65 * open * tall;
+    let blend = |a: f32, b: f32| a + (b - a) * pan;
+    Camera {
+        center: center.lerp(focus.lerp(target + Y * 0.25, track), pan),
+        yaw: blend(old.yaw, 1.73 - 0.13 * active),
+        pitch: blend(old.pitch, 0.28 - 0.11 * tall - 0.065 * active),
+        distance: blend(old.distance, far),
         aspect,
     }
 }
@@ -338,11 +447,17 @@ pub(super) fn follow(w: Waste, now: f32, aspect: f32) -> (Camera, Room, u32) {
     } else {
         Room::Main
     };
-    let arch = ease((0.5 - p.2) / 2.25);
-    let yaw = if in_waste(age) {
-        let angle = Station::pile(w.delivered.saturating_sub(u32::from(age >= DROP)))
-            .face
-            .0;
+    let bay = in_waste(age) && w.job_slot > WASTE_INITIAL;
+    let arch = ease((0.5 - p.2) / 2.25) * if bay { ease((-p.0 - 1.6) / 0.72) } else { 1. };
+    let yaw = if bay {
+        0.20 + 0.23 * ease(1. - (age - DROP).abs() / 1.87)
+    } else if in_waste(age) {
+        let angle = Station::pile(
+            w.job_slot,
+            w.delivered.saturating_sub(u32::from(age >= DROP)),
+        )
+        .face
+        .0;
         (0.38 - 1.29 * angle * ease(1. - (age - DROP).abs() / 1.60)).min(0.78)
     } else {
         -0.72 + 0.66 * ease((age - 0.4) / 1.24)
@@ -360,8 +475,10 @@ mod tests {
     fn all_shelf_and_heap_pairings_keep_the_worker_and_scrap_together() {
         let mut w = sanitation(&[0; HEADER], 0);
         w.ant = 25;
-        // Include skipped scrap IDs. Positions follow delivery order.
-        for order in 0..24 {
+        // First all 24 combinations in archived recordings. Then every
+        // shelf and physical slot, including skipped scrap IDs.
+        for order in 0..24 + WASTE_LIMIT * 3 {
+            w.job_slot = if order < 24 { 0 } else { 1 + (order - 24) / 3 };
             w.scrap = 10 + order;
             w.delivered = order;
             let mut last = pose(w, 0.);
@@ -388,7 +505,7 @@ mod tests {
                         let rest = if age <= 0.25 {
                             Station::shelf(order).at_rest(true)
                         } else {
-                            Station::pile(order).at_rest(false)
+                            Station::pile(w.job_slot, order).at_rest(false)
                         };
                         let slip = grip - rest;
                         assert!(slip.dot(slip) < 0.001 * 0.001);
@@ -399,6 +516,70 @@ mod tests {
         }
     }
 
+    fn draw(w: Waste, now: f32) -> Groups {
+        let mut groups: Groups = std::array::from_fn(|_| Vec::new());
+        groups[HOLLOW].push(model(V::default(), Z, Y, V(1., 1., 1.), 0., 1.));
+        waste_room(&mut groups, w, 0, now);
+        groups
+    }
+
+    #[test]
+    fn real_diggers_remain_on_the_advancing_face() {
+        let mut w = sanitation(&[0; HEADER], 0);
+        assert!(draw(w, 0.)[RECESS].is_empty());
+        w.crew = 2;
+        w.digger_ids = [7, 11];
+        for work in (2..=WASTE_WORK).step_by(2) {
+            w.work = work;
+            let groups = draw(w, 0.37);
+            assert_eq!(groups[RECESS].len(), 1);
+            assert_eq!(groups[WORKER].len(), 2);
+            let wall = &groups[RECESS][0];
+            assert_eq!(wall[3][3], RECESS as f32);
+            for (i, ant) in groups[WORKER].iter().enumerate() {
+                let p = V::from(&ant[3]);
+                assert!((p.2 - (wall[3][2] - wall[2][2])).abs() < 0.0001);
+                assert_eq!(ant[0][3], tone(w.digger_ids[i], 0, p));
+                assert!(ant[1][2] > 0.63);
+            }
+        }
+    }
+
+    #[test]
+    fn posting_to_the_recess_survives_composting_and_scrubbing() {
+        let mut w = sanitation(&[0; HEADER], 0);
+        w.work = WASTE_WORK;
+        w.capacity = WASTE_LIMIT;
+        w.ant = 16;
+        w.since = 2345;
+        w.scrap = 53;
+        w.job_slot = 9;
+        w.delivered = 52;
+        w.composted = 44;
+        w.next_compost = 2354;
+        w.pile[..8].copy_from_slice(&[45, 46, 47, 48, 49, 50, 51, 52]);
+        w.pile_slots[..8].copy_from_slice(&[4, 2, 7, 8, 1, 6, 5, 3]);
+        let before = draw(w, 2352.999);
+        assert_eq!(before[MIDDEN].len(), 1);
+        w.delivered += 1;
+        w.pile[8] = w.scrap;
+        w.pile_slots[8] = w.job_slot;
+        let posted = draw(w, 2353.);
+        assert_eq!(posted[HUSK].len(), 9);
+        assert_eq!(posted[MIDDEN].len(), 2);
+        let grip = |groups: &Groups| V::from(&groups[HUSK][8][3]);
+        let delta = grip(&posted) - grip(&before);
+        assert!(delta.dot(delta) < 1e-8);
+        assert!(grip(&posted).2 < SILL.2);
+        w.composted += 1;
+        w.next_compost += COMPOST_SECONDS;
+        w.pile.rotate_left(1);
+        w.pile_slots.rotate_left(1);
+        let after = draw(w, 2354.);
+        assert_eq!(after[HUSK][7][3], posted[HUSK][8][3]);
+        assert_eq!(after[RECESS], posted[RECESS]);
+    }
+
     #[test]
     fn pending_and_composting_scraps_keep_their_places_as_the_queue_advances() {
         let mut w = sanitation(&[0; HEADER], 0);
@@ -406,7 +587,7 @@ mod tests {
         w.scrap = 7;
         w.delivered = 4;
         w.pending = [7, 9, 10];
-        w.pile = [1, 2, 4, 5, 0, 0, 0, 0];
+        w.pile[..4].copy_from_slice(&[1, 2, 4, 5]);
         w.next_compost = 27;
         let shelf = pending_order(w) + 1;
         w.pending = [9, 10, 0];

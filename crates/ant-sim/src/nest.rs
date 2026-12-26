@@ -72,6 +72,12 @@ pub struct Census {
     pub gardeners: u32,
     /// Includes the walk back from the waste chamber.
     pub sanitation_workers: u32,
+    /// Waste bay metrics are zero in scenarios without this project.
+    pub waste_pressure: u32,
+    pub waste_work: u32,
+    pub waste_capacity: u32,
+    pub waste_diggers: u32,
+    pub waste_digger_ids: [AntId; DIG_CREW as usize],
     pub nurses: u32,
     /// All nursing assignments, including walks. Zero follows the last ID.
     pub nurse_ids: [AntId; NURSERY_BEDS as usize],
@@ -339,6 +345,11 @@ impl Nest {
             resting: 0,
             gardeners: 0,
             sanitation_workers: 0,
+            waste_pressure: 0,
+            waste_work: 0,
+            waste_capacity: 0,
+            waste_diggers: 0,
+            waste_digger_ids: [0; DIG_CREW as usize],
             nurses: 0,
             nurse_ids: [0; NURSERY_BEDS as usize],
             visits: [None; NURSERY_BEDS as usize],
@@ -378,6 +389,13 @@ impl Nest {
             patience: self.patience(),
             totals: self.totals,
         };
+        if let Some(waste) = &self.sanitation
+            && waste.bay_enabled
+        {
+            c.waste_work = waste.work;
+            c.waste_pressure = waste.pressure;
+            c.waste_capacity = waste.capacity();
+        }
         for egg in &self.brood {
             c.beds[egg.slot as usize] = Some(Occupant {
                 kind: egg.kind,
@@ -400,6 +418,10 @@ impl Nest {
                 Task::ExcavateWing => c.wing_diggers += 1,
                 Task::ExcavateStore => c.store_diggers += 1,
                 Task::ExcavateGarden => c.garden_diggers += 1,
+                Task::ExcavateWaste => {
+                    c.waste_digger_ids[c.waste_diggers as usize] = id;
+                    c.waste_diggers += 1;
+                }
                 Task::Travel(t) if t.scout => c.scouts += 1,
                 Task::Travel(_) => c.hauling += 1,
                 Task::Transit(tr) => {
@@ -409,6 +431,7 @@ impl Nest {
             }
         }
         c.nurse_ids[..c.nurses as usize].sort_unstable();
+        c.waste_digger_ids[..c.waste_diggers as usize].sort_unstable();
         c
     }
     fn care_required(&self) -> u32 {
@@ -490,6 +513,7 @@ impl Nest {
                         | Task::ExcavateWing
                         | Task::ExcavateStore
                         | Task::ExcavateGarden
+                        | Task::ExcavateWaste
                 ) {
                     *task = Task::Rest;
                 }
@@ -863,10 +887,12 @@ impl Nest {
     // to the next second's arrivals and brood, never retroactively.
     pub fn excavate(&mut self) {
         let beds = self.nursery.capacity();
+        let waste_needed = self.sanitation.as_ref().map_or(0, Sanitation::needed);
         if beds >= NURSERY_LIMIT
             && (!self.wilds || self.nursery.wing == WING_WORK)
             && self.store.work == STORE_WORK
             && (!self.annex.allowed || self.annex.work == GARDEN_WORK)
+            && waste_needed == 0
         {
             return;
         }
@@ -966,6 +992,16 @@ impl Nest {
                 *work += assigned;
                 crew -= assigned;
             }
+        }
+        // Waste uses only the remainder of this same paid crew, after
+        // all existing projects have had their usual order of priority.
+        if crew > 0
+            && waste_needed > 0
+            && let Some(waste) = &mut self.sanitation
+        {
+            waste.work += self
+                .workers
+                .assign(Task::ExcavateWaste, crew.min(waste_needed));
         }
     }
 

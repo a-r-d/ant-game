@@ -35,7 +35,8 @@ class TestBake(unittest.TestCase):
         self.assertEqual(len(vertices), counts["vertices"])
         self.assertEqual(len(indices) % 3, 0)
         self.assertLess(max(indices), len(vertices))
-        if name in ("worker-low", "leaf-low", "banks", "glade", "clod", "annex", "store-leaf", "wing", "lining", "cacao"):
+        if name in ("worker-low", "leaf-low", "banks", "glade", "clod", "annex", "store-leaf",
+                    "wing", "lining", "cacao", "recess"):
             # Sparse resampling must neither duplicate a point on a triangle
             # nor reverse its winding relative to the original normals.
             for triangle in struct.iter_unpack("<3I", data[split:]):
@@ -63,6 +64,7 @@ class TestBake(unittest.TestCase):
                 "pupa",
                 "lining",
                 "hollow",
+                "recess",
                 "midden",
                 "husk",
                 "ration",
@@ -104,7 +106,7 @@ class TestBake(unittest.TestCase):
                 self.assertEqual(classes, {0, 1, 2} if name == "worker" else {0, 1})
             elif name == "hollow":
                 self.assertEqual(tags, {-101})
-            elif name == "wing":
+            elif name in ("wing", "recess"):
                 self.assertEqual(tags, {-109})
                 self.assertLess(self.index[name]["indices"], 5300 * 3)
             elif name == "vault":
@@ -170,6 +172,20 @@ class TestBake(unittest.TestCase):
                 png = (self.out / f"{name}.png").read_bytes()
                 self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
                 self.assertEqual(tags, {"twig": {-2, -5}, "leaf": {-8, -9, -10, -11, -12}}.get(name, {27}))
+
+    def test_waste_bay_has_a_level_landing_and_a_reachable_digging_face(self):
+        vertices = self.mesh("recess")
+        # The porter stops in the existing room, above the very front of
+        # this apron. Its floor lies below the contact shadows at 0.011.
+        floor = [v for v in vertices if 0.004 < v[1] < 0.008 and v[4] > 0.7]
+        self.assertGreater(len(floor), 40)
+        self.assertLess(min(v[2] for v in floor), -0.8)
+        self.assertGreater(max(v[2] for v in floor), 0.0)
+        for side in (-1, 1):
+            flat = [v for v in vertices if 0.21 < v[0] * side < 0.67
+                    and v[5] > 0.88 and abs(v[2] + 1) < 0.012]
+            self.assertLess(min(v[1] for v in flat), 0.32)
+            self.assertGreater(max(v[1] for v in flat), 0.93)
 
     def test_cacao_pods_are_permanent_and_every_rank_retracts_as_one(self):
         vertices = self.mesh("cacao")

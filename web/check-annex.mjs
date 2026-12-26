@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { REPORTS, REPORT, INTERIOR, PROCESSED, DIG, DIG_STRIDE, STORE, STORE_STRIDE, GARDEN, GARDEN_STRIDE, CULTIVATION,
-  PORT, PORT_STRIDE, TRANSIT, WING, WING_STRIDE, vault, mycelium, clod, sprites, meshCount } from './check-bundle.mjs';
+  PORT, PORT_STRIDE, TRANSIT, WING, WING_STRIDE, vault, mycelium, clod, sprites, meshCount, bay } from './check-bundle.mjs';
 
 const garden=(frame,side)=>frame.subarray(GARDEN+GARDEN_STRIDE*side,GARDEN+GARDEN_STRIDE*(side+1));
 
@@ -41,7 +41,7 @@ export function trackGarden(mode){
         assert.equal(extra,nest.extra);
       }
 
-      const diggers=crew+frame[dig+1]+frame[store+1]+frame[WING+WING_STRIDE*side+1];
+      const diggers=crew+frame[dig+1]+frame[store+1]+frame[WING+WING_STRIDE*side+1]+bay(frame,side)[1];
       assert(diggers<=2 && diggers+tending<=frame[n+1]-frame[n+2]-frame[n+3]-frame[PORT+side*PORT_STRIDE]);
       assert.equal(first,Number(mode==='garden-first'));
       if(nest.demand<6){

@@ -32,6 +32,11 @@ pub const SCRAP_INTERVAL: u32 = 24;
 pub const COMPOST_SECONDS: u32 = 43;
 pub const DISPOSE_AGE: u32 = 8;
 pub const DISPOSAL_HOME: u32 = 16;
+/// Heap places and the sustained backlog and digging needed to add four.
+pub const WASTE_INITIAL: u32 = 8;
+pub const WASTE_LIMIT: u32 = 12;
+pub const WASTE_PRESSURE: u32 = 2;
+pub const WASTE_WORK: u32 = 240;
 /// Age of an individual cutting assignment, measured from pickup.
 /// The second garden is two seconds farther along the gallery.
 pub const fn press_age(bed: u32) -> u32 {
@@ -196,7 +201,7 @@ mod tests {
 /// Browser snapshots are explicitly laid out little-endian u32 words.
 /// A trip carries its timing, so the client interpolates without per-frame IPC.
 pub mod snapshot {
-    pub const VERSION: u32 = 17;
+    pub const VERSION: u32 = 18;
     pub const PATCHES: usize = super::Patch::ALL.len();
     pub const NEST: usize = 10;
     pub const REPORTS: usize = 3 + 2 * NEST;
@@ -284,9 +289,14 @@ pub mod snapshot {
     pub const CULTIVATE_STRIDE: usize = SLOT_COUNT + 1 + MAX_CULTIVATE * CULTIVATE_WORDS;
     pub const SANITATION: usize = CULTIVATE_AT + 2 * CULTIVATE_STRIDE;
     pub const SANITATION_AT: usize = SANITATION + 1;
-    pub const SANITATION_STRIDE: usize = 19;
+    pub const SANITATION_STRIDE: usize = 11 + super::WASTE_LIMIT as usize;
     pub const CANOPY_ROUTE: usize = SANITATION_AT + 2 * SANITATION_STRIDE;
-    pub const HEADER: usize = CANOPY_ROUTE + 1;
+    pub const WASTE_BAY: usize = CANOPY_ROUTE + 1;
+    pub const BAY_AT: usize = WASTE_BAY + 1;
+    // Work, crew count, usable capacity, pressure, two digger IDs,
+    // the porter's slot and a physical slot for each deposited scrap.
+    pub const BAY_STRIDE: usize = 7 + super::WASTE_LIMIT as usize;
+    pub const HEADER: usize = BAY_AT + 2 * BAY_STRIDE;
     pub const WALK_TO_BED: u32 = 1;
     pub const TEND: u32 = 2;
     pub const WALK_BACK: u32 = 3;
@@ -337,12 +347,22 @@ pub mod snapshot {
         pub ant: u32,
         pub scrap: u32,
         pub since: u32,
-        pub pile: [u32; 8],
+        pub pile: [u32; super::WASTE_LIMIT as usize],
+        pub work: u32,
+        pub crew: u32,
+        pub capacity: u32,
+        pub pressure: u32,
+        pub digger_ids: [u32; 2],
+        /// One-based physical places, zero in the original waste replay.
+        pub job_slot: u32,
+        pub pile_slots: [u32; super::WASTE_LIMIT as usize],
     }
 
     pub fn sanitation(data: &[u32], side: u32) -> Waste {
         let at = SANITATION_AT + side as usize * SANITATION_STRIDE;
         let r = &data[at..at + SANITATION_STRIDE];
+        let start = BAY_AT + side as usize * BAY_STRIDE;
+        let bay = &data[start..start + BAY_STRIDE];
         Waste {
             generated: r[0],
             delivered: r[1],
@@ -354,6 +374,13 @@ pub mod snapshot {
             scrap: r[9],
             since: r[10],
             pile: core::array::from_fn(|i| r[11 + i]),
+            work: bay[0],
+            crew: bay[1],
+            capacity: bay[2],
+            pressure: bay[3],
+            digger_ids: [bay[4], bay[5]],
+            job_slot: bay[6],
+            pile_slots: core::array::from_fn(|i| bay[7 + i]),
         }
     }
 
@@ -559,8 +586,91 @@ pub mod snapshot {
         data[PROCESSED + i].checked_add(mask.count_ones() + carried) == Some(delivered)
     }
 
+    // Disposal and digging each use real workers. Check against every
+    // other assignment in the packet, even during the empty trip home.
+    fn available_for_waste(data: &[u32], side: u32, id: u32) -> bool {
+        id > 0
+            && id <= super::FOUNDING_WORKERS.saturating_add(data[NURSERY_WORK + side as usize])
+            && !cultivation(data, side).iter().any(|r| r[0] == id)
+            && !visits(data, side).iter().any(|r| r[0] == id)
+            && !passengers(data, side).iter().any(|r| r[0] == id)
+            && !data[HEADER..]
+                .as_chunks::<TRIP>()
+                .0
+                .iter()
+                .any(|r| r[0] == side && r[1] == id)
+    }
+
+    fn valid_bay(data: &[u32], side: u32, w: Waste, size: usize) -> bool {
+        let i = side as usize;
+        if data[WASTE_BAY] == 0 {
+            return size <= super::WASTE_INITIAL as usize;
+        }
+        let capacity = if w.work == super::WASTE_WORK {
+            super::WASTE_LIMIT
+        } else {
+            super::WASTE_INITIAL
+        };
+        let digs = [
+            data[DIG + i * DIG_STRIDE + 1],
+            data[STORE + i * STORE_STRIDE + 1],
+            data[SECOND_BED + i * SECOND_BED_STRIDE + 1],
+            data[WING_WORK_AT + i * WING_STRIDE + 1],
+            w.crew,
+        ];
+        if w.capacity != capacity
+            || w.work > super::WASTE_WORK
+            || w.crew > w.work
+            || w.pressure > super::WASTE_PRESSURE
+            || (w.work != 0 && w.pressure != super::WASTE_PRESSURE)
+            || digs.map(u64::from).into_iter().sum::<u64>() > u64::from(super::DIG_CREW)
+        {
+            return false;
+        }
+        for (j, &id) in w.digger_ids.iter().enumerate() {
+            if j >= w.crew as usize {
+                if id != 0 {
+                    return false;
+                }
+            } else if id == w.ant
+                || (j != 0 && id <= w.digger_ids[j - 1])
+                || !available_for_waste(data, side, id)
+            {
+                return false;
+            }
+        }
+        // The FIFO and physical slots use the same index. Composting
+        // releases one slot without shifting any of the other scraps.
+        for (j, &slot) in w.pile_slots.iter().enumerate() {
+            if j >= size {
+                if slot != 0 {
+                    return false;
+                }
+            } else if !(1..=capacity).contains(&slot) || w.pile_slots[..j].contains(&slot) {
+                return false;
+            }
+        }
+        if w.ant == 0 {
+            return w.job_slot == 0;
+        }
+        if !(1..=capacity).contains(&w.job_slot) {
+            return false;
+        }
+        if data[SECONDS].saturating_sub(w.since) < super::DISPOSE_AGE {
+            !w.pile_slots.contains(&w.job_slot)
+        } else {
+            w.pile_slots[..size].last() == Some(&w.job_slot)
+        }
+    }
+
     fn valid_waste(data: &[u32], side: u32) -> bool {
         let i = side as usize;
+        if data[WASTE_BAY] == 0 {
+            let at = BAY_AT + i * BAY_STRIDE;
+            if data[at..at + BAY_STRIDE].iter().any(|&v| v != 0) {
+                return false;
+            }
+        }
         if data[SANITATION] == 0 {
             let at = SANITATION_AT + i * SANITATION_STRIDE;
             return data[at..at + SANITATION_STRIDE].iter().all(|&v| v == 0);
@@ -569,7 +679,8 @@ pub mod snapshot {
         let now = data[SECONDS];
         let pending = w.pending.partition_point(|&v| v != 0);
         let size = w.pile.partition_point(|&v| v != 0);
-        if w.generated != data[PROCESSED + i] / super::SCRAP_INTERVAL
+        if !valid_bay(data, side, w, size)
+            || w.generated != data[PROCESSED + i] / super::SCRAP_INTERVAL
             || w.delivered.checked_sub(w.composted) != Some(size as u32)
             || (size == 0 && w.next_compost != 0)
             || (size > 0
@@ -606,21 +717,12 @@ pub mod snapshot {
         if w.ant == 0 {
             return w.scrap == 0 && w.since == 0;
         }
-        let id = w.ant;
-        id <= super::FOUNDING_WORKERS.saturating_add(data[NURSERY_WORK + i])
+        available_for_waste(data, side, w.ant)
             && w.scrap != 0
             && age < super::DISPOSAL_HOME
             && (age != 0 || w.pending[0] == w.scrap)
-            && (age >= super::DISPOSE_AGE || size < w.pile.len())
+            && (age >= super::DISPOSE_AGE || size < w.capacity.max(super::WASTE_INITIAL) as usize)
             && (age < super::DISPOSE_AGE || w.pile[..size].last() == Some(&w.scrap))
-            && !cultivation(data, side).iter().any(|r| r[0] == id)
-            && !visits(data, side).iter().any(|r| r[0] == id)
-            && !passengers(data, side).iter().any(|r| r[0] == id)
-            && !data[HEADER..]
-                .as_chunks::<TRIP>()
-                .0
-                .iter()
-                .any(|r| r[0] == side && r[1] == id)
     }
 
     pub fn valid(data: &[u32]) -> bool {
@@ -633,6 +735,7 @@ pub mod snapshot {
             || data[CULTIVATION] > data[VISITS]
             || data[SANITATION] > data[CULTIVATION]
             || data[CANOPY_ROUTE] > data[SANITATION]
+            || data[WASTE_BAY] > data[CANOPY_ROUTE]
             || data[RACE_WINNER] > 3
             || data[LENGTH] as usize != data.len()
             || data.len() > CAPACITY

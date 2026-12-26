@@ -361,6 +361,13 @@ fn sceneVertex(v: Vertex) -> Surface {
         }
         p = pitchHead(v, (skin * vec4f(p, 1.0)).xyz, 1.0);
         n = pitchHead(v, (skin * vec4f(n, 0.0)).xyz, 0.0);
+    } else if (v.joint == -101.0 && v.origin.w == 41.0) {
+        // Push back only the refuse wall. The roof and arch stay fixed.
+        if (p.z < -1.72) {
+            let width = 1.0 - smoothstep(0.79, 0.99, abs(p.x + 0.965));
+            let height = 1.0 - smoothstep(1.06, 1.54, p.y);
+            p.z -= 1.28 * v.up.w * width * height;
+        }
     } else if (v.joint == -101.0 && v.uv.x < 0.0) {
         // Negative U is the distance from this part of the vault to the sealed face.
         p.z -= v.uv.x * v.origin.w;
@@ -426,6 +433,9 @@ fn sceneVertex(v: Vertex) -> Surface {
         out.tint = v.color * mix(0.015, 1.0, smoothstep(-0.83, -0.05, v.position.z));
     }
     out.uv = v.uv;
+    if (v.joint == -109.0 && v.origin.w == 41.0) {
+        out.uv = vec2f(41.0, length(v.forward.xyz));
+    }
     if (v.joint == -101.0 && v.uv.x < 0.0) { out.uv.y = 1.0 - v.origin.w; }
     if (v.joint == -2.0 && v.uv.y == 9.0) { out.uv.y += 0.32 * v.origin.w; }
     out.material = i32(v.joint);
@@ -459,6 +469,7 @@ fn sceneVertex(v: Vertex) -> Surface {
         out.tint = mix(out.tint - vec3f(code.x, 0.0, code.y), vec3f(0.45,0.23,0.035), 0.77*crownEdge);
     }
     out.rest = v.position;
+    if (v.joint == -101.0 && v.origin.w == 41.0) { out.rest.z = p.z; }
     if (v.joint <= -8.0 && v.joint > -13.0 && v.right.w < 0.0) { out.rest = p; }
     // Unit clods are drawn at jaw scale. Match their soil grain to the bank.
     if (v.joint == -108.0) { out.rest *= 0.086; }
@@ -775,7 +786,8 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
     if (s.material <= -101) {
         // Inclined coordinates avoid flattening the texture on the
         // walls and floor at their join. Keep the pores in object space.
-        let soilUV = s.rest.xy + s.rest.z * vec2f(-0.39, 0.84);
+        let tilt = select(vec2f(-0.39, 0.84), vec2f(0.81, 0.73), s.material == -109 && s.uv.x == 41.0);
+        let soilUV = s.rest.xy + s.rest.z * tilt;
         let clump = noise2(soilUV * 5.8);
         let grit = noise2((s.rest.xz + vec2f(0.63, -0.8) * s.rest.y) * 23.0 + clump);
         let resolve = 1.0 - smoothstep(0.004, 0.024, grainScale);
@@ -813,6 +825,28 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
         } else if (s.material == -109) {
             let gritShade = clamp(0.87 + dot(relief, vec2f(0.57, 0.67)) + 0.35 * clump.y, 0.22, 1.47);
             c *= gritShade;
+            if (s.uv.x == 41.0) {
+                // Amber subsoil gives way to cool, damp clay under the lip.
+                // Depth is the actual excavation, not time spent in this view.
+                let depth = clamp(-s.rest.z * s.uv.y, 0.0, 1.22);
+                let inset = smoothstep(0.04, 1.21, depth);
+                let pocket = smoothstep(0.33, 0.73, abs(s.rest.x) + 0.29 * s.rest.y);
+                let shade = 1.0 - inset * (0.32 + 0.39 * pocket);
+                let bed = s.rest.xy + s.rest.z * vec2f(0.4, -0.26);
+                let band = noise2(bed * vec2f(3.2, 13.0) + 0.55 * clump);
+                let damp = smoothstep(0.05, 0.52, band.x + 0.20 * grit.y - 0.15 * s.rest.y);
+                c *= mix(vec3f(1.0), vec3f(0.64, 0.77, 0.82), damp) * shade;
+                c *= 1.0 + 0.23 * band.y;
+                // Short arcs where each digger's mandibles rake the wall.
+                let bite = vec2f(abs(s.rest.x) - 0.36, s.rest.y - 0.99);
+                let zone = (1.0 - smoothstep(0.06, 0.26, length(bite) + 0.04 * grit.x))
+                    * smoothstep(0.79, 0.99, -s.rest.z);
+                let striae = sin(92.0 * (bite.y + 1.65 * bite.x * bite.x) + 1.4 * band.y);
+                let scar = zone * (1.0 - smoothstep(0.12, 0.61, abs(striae))) * resolve;
+                c = c * (1.0 - 0.48 * scar) + vec3f(0.13, 0.083, 0.051) * scar;
+                relief += 0.42 * band + vec2f(0.0, 0.38 * scar);
+                wet = 0.65 * damp;
+            }
             if (grainScale < 0.014) {
                 // Clay freshly cut across a gallery sill. A second
                 // projection breaks up the stretched grit on steep faces.
@@ -1022,7 +1056,7 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
         } else if (s.material == -106) {
             result += c * vec3f(0.24, 0.16, 0.05) * (0.6 + rim);
         } else if (s.material == -109) {
-            gloss = vec3f(70.0, 0.028, 0.011);
+            gloss = vec3f(70.0 + wet * 18.0, 0.028 + 0.12 * wet, 0.011);
             result += c * vec3f(0.17, 0.13, 0.07) * (0.6 + rim);
         } else if (s.material == -110) {
             gloss = vec3f(78.0, 0.11, 0.027);
@@ -1088,6 +1122,15 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
         result += vec3f(0.028, 0.038, 0.044) * canopyLight * polish * (0.14 + 0.42 * opening + 1.4 * glint) * (0.5 + 0.5 * direct);
         result += vec3f(0.18, 0.06, 0.012) * rim * (0.38 + direct);
         result += c * vec3f(0.35, 0.096, 0.022) * max(0.0, -n.y);
+        if (inside) {
+            // The cutaway opening reflects across the curved plates even
+            // when the worker is deep in the shadow of a chamber roof.
+            let recess = smoothstep(0.88, 2.12, -s.world.z);
+            let facing = max(0.0, dot(n, vec3f(-0.40, 0.34, 0.85)));
+            let strip = smoothstep(0.78, 0.99, dot(reflected, vec3f(-0.55, 0.64, 0.53)));
+            result += recess * (c * facing * vec3f(0.53, 0.36, 0.24)
+                + vec3f(0.21, 0.23, 0.25) * strip * polish + vec3f(0.10, 0.073, 0.046) * rim);
+        }
     } else if (leaf) {
         gloss = vec3f(46.0, 0.14, 0.10);
         result += c * vec3f(0.22, 0.33, 0.07);

@@ -3,7 +3,7 @@ const fail=e=>{ $('message').hidden=false; $('message').textContent=e.message||S
 const decode=s=>Uint8Array.from(atob(s), c=>c.charCodeAt(0));
 const names=['twig','banks','leaf-low','worker','worker-low','cargo1','cargo2','cargo3','cargo4','leaf','alate',
   'chamber','garden','cache','brood','queen','alcove','egg','hollow','midden','husk','ration','flake','tip','glade','clod','annex','store-leaf','vault','mycelium',
-  'reach','piper','inga','tuft','backdrop','wing','larva','pupa','lining','cacao'];
+  'reach','piper','inga','tuft','backdrop','wing','larva','pupa','lining','cacao','recess'];
 // Match ant_protocol::snapshot. Inactive or ungenerated destinations
 // have zero travel time. Only home reports enable orders.
 const PATCHES=7, REPORT=6+PATCHES*5, WINNER=23+2*REPORT;
@@ -23,7 +23,9 @@ const BROOD=WING+2*WING_STRIDE, wingAt=side=>WING+side*WING_STRIDE;
 const BROOD_STRIDE=18, VISITS=BROOD+2*BROOD_STRIDE, broodAt=side=>BROOD+side*BROOD_STRIDE;
 const VISIT_STRIDE=40, CULTIVATION=VISITS+1+2*VISIT_STRIDE, visitAt=(side,slot)=>VISITS+2+side*VISIT_STRIDE+slot*3;
 const CULTIVATE_STRIDE=87, SANITATION=CULTIVATION+1+2*CULTIVATE_STRIDE;
-const SANITATION_STRIDE=19, CANOPY_ROUTE=SANITATION+1+2*SANITATION_STRIDE, TRIPS=CANOPY_ROUTE+1;
+const SANITATION_STRIDE=23, CANOPY_ROUTE=SANITATION+1+2*SANITATION_STRIDE;
+const WASTE_BAY=CANOPY_ROUTE+1, BAY_STRIDE=19, TRIPS=WASTE_BAY+1+2*BAY_STRIDE;
+const bayAt=side=>WASTE_BAY+1+side*BAY_STRIDE;
 const wasteAt=side=>SANITATION+1+side*SANITATION_STRIDE;
 const storageAt=side=>CULTIVATION+1+side*CULTIVATE_STRIDE;
 const finitePlant=(frame,id)=>!!frame[RANGE]&&(id===1||id===3||id>=5);
@@ -134,7 +136,8 @@ async function boot(){
   const broodView=params.get('view')==='brood'||nurseView;
   const wingView=params.get('view')==='wing'||broodView;
   const wildCamera=['piper','inga','cacao'].indexOf(params.get('view'));
-  const bed=storeView?1:digging||wingView?3:beds.indexOf(params.get('view'));
+  const bayView=params.get('view')==='bay';
+  const bed=bayView?5:storeView?1:digging||wingView?3:beds.indexOf(params.get('view'));
   const source=URL.createObjectURL(new Blob([workerSource],{type:'text/javascript'}));
   const worker=new Worker(source);URL.revokeObjectURL(source);
   const race=Number(params.get('race'));
@@ -155,18 +158,20 @@ async function boot(){
   const crossing=!params.has('view')&&!params.has('tour');
   const deliveryView=params.get('view')==='delivery';
   const entranceView=!challenge&&!fork&&params.get('view')==='entrance';
-  const canopy=!challenge&&!fork&&(wildCamera===2||params.has('canopy')||
-    (crossing&&!['frontier','range','wilds','visits','cultivation','sanitation'].some(key=>params.has(key))));
+  const wasteBay=!challenge&&!fork&&(bayView||params.has('bay')||
+    (crossing&&!['frontier','range','wilds','visits','cultivation','sanitation','canopy'].some(key=>params.has(key))));
+  const canopy=wasteBay||(!challenge&&!fork&&(wildCamera===2||params.has('canopy')));
   const sanitation=canopy||(!challenge&&!fork&&(scrapView||params.has('sanitation')));
   const cultivation=sanitation||(!challenge&&!fork&&(cuttingView||params.has('cultivation')));
   const visits=cultivation||(!challenge&&!fork&&(nurseView||params.has('visits')));
   const wilds=visits||(!challenge&&!fork&&(params.has('wilds')||entranceView||wingView||wildCamera>=0));
-  const lush=canopy?params.get('canopy')==='lush':sanitation?params.get('sanitation')==='lush':wilds&&params.get('wilds')==='lush';
+  const noDig=wasteBay&&params.has('no-dig');
+  const lush=wasteBay?(params.get('bay')==='busy'||(bayView&&!params.has('bay'))):canopy?params.get('canopy')==='lush':sanitation?params.get('sanitation')==='lush':wilds&&params.get('wilds')==='lush';
   const range=!challenge&&!fork&&(wilds||params.has('range')||deliveryView||params.get('view')==='range');
   const interior=range && params.get('range')!=='surface';
   const frontier=!challenge&&!fork&&(range||glade||rootView||annexView||digging||storeView||crossing||params.has('frontier'));
   $('secondGarden').hidden=!frontier;
-  const opening=scrapView?153:cuttingView?76:nurseView?2155:entranceView?3439:deliveryView?67:broodView?1824:wingView?1850:wildCamera===0?449:wildCamera===1?915:wildCamera===2?1644:range?85:annexView?3554:rootView?3385:storeView?440:digging?103:bed>=0?1100:rider?1068:glade?710:crossing?812:1066;
+  const opening=bayView?2337:scrapView?153:cuttingView?76:nurseView?2155:entranceView?3439:deliveryView?67:broodView?1824:wingView?1850:wildCamera===0?449:wildCamera===1?915:wildCamera===2?1644:range?85:annexView?3554:rootView?3385:storeView?440:digging?103:bed>=0?1100:rider?1068:glade?710:crossing?812:1066;
   const start=challenge?challenge.start:fork?1922:Math.max(0,Math.min(annexView||wilds?7200:3600,Number(params.get('start')??opening)))|0;
   const map=territory({
     visit:id=>visit(id),track:id=>control(9,id),nest:()=>control(13),
@@ -232,7 +237,7 @@ async function boot(){
       else nextYoung(1,nurseView);
     }
   };
-  worker.postMessage({wasm:wasm.buffer,version:api.version(),seed,start,fork,frontier,range,interior,wilds,visits,cultivation,sanitation,canopy,lush,race:!!challenge},[wasm.buffer]);
+  worker.postMessage({wasm:wasm.buffer,version:api.version(),seed,start,fork,frontier,range,interior,wilds,visits,cultivation,sanitation,canopy,wasteBay,noDig,lush,race:!!challenge},[wasm.buffer]);
   const passage=$('passage');
   let shade=0,focusBed='',gardenVisible=false,ride=0;
   function room(value,bed=-1){
@@ -365,11 +370,53 @@ async function boot(){
     const at=wasteAt(side),last=frame[at],head=frame[at+5],carried=frame[at+9];
     const accepted=Number.isInteger(requested) && requested>0 &&
       (requested===carried || (!head && requested===last+1) || frame.subarray(at+5,at+8).includes(requested));
-    const id=accepted?requested:carried && frame[1]-frame[at+10]<8?carried:head||last+1;
+    const stored=frame[WASTE_BAY] && requested>0 && frame.subarray(at+11,at+SANITATION_STRIDE).includes(requested);
+    const id=accepted||stored?requested:carried && frame[1]-frame[at+10]<8?carried:head||last+1;
     book.open(false);
     control(18,id);
     scrap=id;
     inventory(heapCard);
+  }
+  // One cell per physical place, fixed across composting and slot reuse.
+  const placesOnHeap=Array.from({length:12},()=>{
+    const cell=document.createElement('button');
+    cell.onclick=()=>traceScrap(+cell.dataset.scrap);
+    return $('baySlots').appendChild(cell);
+  });
+  let lastBayFrame,lastBaySide,lastScrap;
+  function showBay(at){
+    if(frame===lastBayFrame&&side===lastBaySide&&scrap===lastScrap)return;
+    lastBayFrame=frame;lastBaySide=side;lastScrap=scrap;
+    const start=bayAt(side);
+    const [work,crew,capacity,pressure,d1,d2,reserved]=frame.subarray(start,start+7);
+    const open=capacity===12, allowed=frame[digAt(side)+3];
+    const slots=frame.subarray(start+7,start+BAY_STRIDE);
+    let extra=0,stored=0,arriving=0;
+    for(const [index,cell] of placesOnHeap.entries()){
+      const slot=index+1,i=slots.indexOf(slot);
+      const id=i<0?0:frame[at+11+i];
+      const sealed=slot>capacity;
+      const held=slot===reserved&&!id;
+      if(id){stored++;if(slot>8)extra++}
+      if(held)arriving=frame[at+9];
+      cell.className=sealed?'sealed':held?'reserved':id===scrap&&id?'tracked':id?'filled':'';
+      cell.disabled=!id&&!held;
+      cell.dataset.scrap=String(id||(held?arriving:0));
+      cell.title=(slot>8?'Bay '+(slot-8):'Heap '+slot)+' · '+
+        (sealed?'Sealed':held?'Reserved for #'+arriving:id?'Scrap #'+id:'Free');
+      cell.setAttribute('aria-label',cell.title);
+    }
+    $('baySlots').setAttribute('aria-label',stored+' of '+capacity+' places filled'+
+      (open?', '+extra+' in the new bay':', four places sealed')+(arriving?', one reserved for scrap '+arriving:''));
+    const label=open?'New bay · '+extra+' of 4 filled'+(arriving&&reserved>8?' · #'+arriving+' inbound':''):
+      !allowed?'Digging paused':crew?crew+' digging':work||pressure===2?'Waiting for diggers':
+      pressure?'Heap under pressure':'Four places sealed';
+    set('bayState',label+(!open&&(work||pressure===2)?' · '+work+'/240':''));
+    $('bayState').title=crew?'Digging this second · '+[d1,d2].filter(Boolean).map(id=>'#'+id).join(', '):'';
+    $('bayWork').hidden=open||(!work&&pressure<2);
+    $('bayWork').value=work;
+    $('bayDig').hidden=open;
+    set('bayDig',allowed?'Pause digging':'Resume digging');
   }
   function wasteCard(bank){
     const at=wasteAt(side);
@@ -379,19 +426,34 @@ async function boot(){
     const queued=scrap && (a===scrap||b===scrap||c===scrap);
     const future=scrap>generated;
     const done=active?age>=8:!!scrap&&!queued&&!future;
-    const heap=count+' / 8 on heap';
+    const bay=bayAt(side),capacity=frame[bay+2]||8;
+    const index=scrap&&frame[WASTE_BAY]?frame.subarray(at+11,at+11+count).indexOf(scrap):-1;
+    const slot=active?frame[bay+6]:index>=0?frame[bay+7+index]:0;
+    const atBay=slot>8;
+    const heap=count+' / '+capacity+' on heap';
+    if(frame[WASTE_BAY])showBay(at);
     const compost=next?'Compost in '+(next-frame[1])+' s':'1 scrap per 24 cuttings';
-    const state=count===8?'Heap full':worker&&age===0?'Picking up':worker&&age<8?'On the way':waiting?'Awaiting pickup':'Waste chamber';
-    const step=done?'Deposited':future?'Awaiting residue':!active?count===8?'Heap full':'At the garden':
-      age===0?'Picking up':age<3?'Leaving garden':age===7?'Lowering scrap':'Carrying to heap';
+    const working=frame[WASTE_BAY]&&frame[bay]>0&&capacity===8;
+    const state=working?(frame[digAt(side)+3]?'Digging a waste bay':'Bay on hold'):
+      count===capacity?'Heap full':worker&&age===0?'Picking up':worker&&age<8?'On the way':waiting?'Awaiting pickup':'Waste chamber';
+    const step=done?(atBay?'Deposited in bay':'Deposited'):future?'Awaiting residue':!active?count===capacity?'Heap full':'At the garden':
+      age===0?'Picking up':age<3?'Leaving garden':age===7?'Lowering scrap':atBay?'Carrying to bay':'Carrying to heap';
     set('stockKind',bank+' · '+(scrap?'Scrap #'+scrap:'Spent material'));
     set('stockNow',scrap?step:state);
     set('stockDetail',scrap?active?'Worker #'+worker+' · '+(done?'Returning empty':age<3?'Garden':'Waste chamber'):
       done?'Worker back at the garden':future?(24-frame[PROCESSED+side]%24)+' more cuttings to process':
-      count===8?'Waiting for space':'Waiting for a worker':
+      count===capacity?'Waiting for space':'Waiting for a worker':
       heap+' · '+waiting+' / 3 at garden');
     set('stockFlow',scrap?heap+' · '+(active?(done?16-age:8-age)+' s '+(done?'to return':'to deposit'):compost):
       (worker?'Worker #'+worker+(age>=8?' returning':age?' carrying':' at garden')+' · ':'')+compost);
+    // The deposit order gives an exact deadline while the heap stays
+    // occupied. A later scrap can reuse the same place after composting.
+    if(done && !active && frame[WASTE_BAY]){
+      set('stockNow',index<0?'Composted':atBay?'Stored in bay':'Stored on heap');
+      set('stockDetail',index<0?'This scrap has left the heap':
+        (atBay?'Bay place '+(slot-8):'Heap place '+slot)+' · Composts in '+(next-frame[1]+43*index)+' s');
+      set('stockFlow',heap);
+    }
     set('stockTotal',delivered+' deposited · '+composted+' composted'+(crumbled?' · '+crumbled+' crumbled':''));
     set('watchScrap',done?'Follow next scrap':scrap?'Back to heap':'Follow a scrap');
     $('watchScrap').dataset.next=String(done);
@@ -411,6 +473,7 @@ async function boot(){
     $('bedNav').hidden=id<firstBed;
     $('watchNurse').hidden=id<firstBed||!frame[VISITS];
     $('watchScrap').hidden=id!==heapCard;
+    $('bayPanel').hidden=id!==heapCard||!frame[WASTE_BAY];
     if(id===heapCard)return wasteCard(bank);
     if(traced)return cuttingCard(bank,n);
     if(frame[CULTIVATION])set('watchCutting','Follow a cutting');
@@ -508,7 +571,7 @@ async function boot(){
   });
   const excavation=$('earthworks'), digToggle=$('digToggle');
   $('places').onclick=switchSide;
-  digToggle.onclick=()=>{
+  $('bayDig').onclick=digToggle.onclick=()=>{
     if(frame&&frontier)worker.postMessage({dig:[side,frame[digAt(side)+3]?0:1]});
   };
   const priority=[$('nurseryFirst'),$('storeFirst'),$('gardenFirst')];
@@ -674,7 +737,7 @@ async function boot(){
     if(inside){
       if(sanitation){
         const at=wasteAt(side);
-        set('heapCount',(frame[at+1]-frame[at+2])+'/8');
+        set('heapCount',(frame[at+1]-frame[at+2])+'/'+(frame[bayAt(side)+2]||8));
       }
       set('arrivals',frame[reportAt(side)+2]+'/'+frame[storeAt(side)]);
       set('reserve',(frame[n+4]/300).toFixed(1)+' food');

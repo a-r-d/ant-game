@@ -1,7 +1,8 @@
 let ready;
 async function initialize(data) {
   const sim=(await WebAssembly.instantiate(data.wasm)).instance.exports;
-  const begin=data.canopy ? (data.lush ? sim.begin_lush_canopy : sim.begin_canopy)
+  const begin=data.wasteBay ? (data.lush ? sim.begin_lush_waste_bay : sim.begin_waste_bay)
+    : data.canopy ? (data.lush ? sim.begin_lush_canopy : sim.begin_canopy)
     : data.sanitation ? (data.lush ? sim.begin_lush_sanitation : sim.begin_sanitation)
     : data.cultivation ? sim.begin_cultivation
     : data.visits ? sim.begin_visits
@@ -9,7 +10,14 @@ async function initialize(data) {
     : data.interior ? sim.begin_interior
     : data.range ? sim.begin_range
     : data.frontier ? sim.begin_frontier : sim.begin;
-  if((data.fork?sim.begin_fork():begin(data.seed,data.start))!==data.version)throw Error('Incompatible Wasm versions');
+  const closed=data.wasteBay && data.noDig;
+  if((data.fork?sim.begin_fork():begin(data.seed,closed?0:data.start))!==data.version)throw Error('Incompatible Wasm versions');
+  if(closed){
+    // The control disables all excavation before replay, including the
+    // first nursery expansion. advance() accepts at most a minute at once.
+    sim.dig(0,0);sim.dig(1,0);
+    for(let left=Math.min(data.start,7200);left>0;left-=60)sim.advance(Math.min(left,60));
+  }
   if(data.race)sim.start_race();
   return sim;
 }

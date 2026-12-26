@@ -55,7 +55,7 @@ let mut forest = World::new(Settings::default()).with_scout_detours();
 
 In the [browser](browser.md), choose **?** and **Restart at the scout’s return**. The camera picks up scout 64 nine seconds before she gets home. The native simulator accepts `--scout-detours` for the same behavior.
 
-Repeat [tour case 4](headless.md#start-here) with scout detours enabled. On seed 15 at double regrowth, favor Cecropia for West at 30:00 and return to automatic at 31:00. East has already been cutting there.
+Repeat [tour case 4](headless.md#reproduce-the-three-plant-experiments) with scout detours enabled. On seed 15 at double regrowth, favor Cecropia for West at 30:00 and return to automatic at 31:00. East has already been cutting there.
 
 West scout 64 leaves for Guava at 31:48 and returns at 32:11. West changes target on that second. Carrier 79 leaves for Guava at 32:12 and returns at 32:58. Carrier 78, who set out for Cecropia two seconds earlier, gets home at 33:12. A camera at the fork can catch both streams arriving over those 14 seconds.
 

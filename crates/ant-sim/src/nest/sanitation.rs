@@ -4,7 +4,7 @@ use super::*;
 
 const CUTTINGS: u64 = SCRAP_INTERVAL as u64;
 const WAITING: usize = 3;
-const PILE: usize = 8;
+const PILE: usize = WASTE_LIMIT as usize;
 const COMPOST: Seconds = COMPOST_SECONDS as Seconds;
 const DROP: Seconds = DISPOSE_AGE as Seconds;
 const HOME: Seconds = DISPOSAL_HOME as Seconds;
@@ -42,10 +42,34 @@ pub struct Sanitation {
     pub next_compost: Seconds,
     /// Deposited scrap numbers, oldest first, zero padded.
     pub pile: [u64; PILE],
+    /// Physical positions parallel to the chronological pile, numbered
+    /// from one. Zero means empty or an older scenario without positions.
+    pub pile_slots: [u32; PILE],
+    /// Reserved at pickup and retained through the empty walk back.
+    pub job_slot: u32,
     pub job: Option<WasteRun>,
+    pub(crate) bay_enabled: bool,
+    pub(super) pressure: u32,
+    pub(super) work: u32,
 }
 
 impl Sanitation {
+    pub(super) fn capacity(&self) -> u32 {
+        if self.work == WASTE_WORK {
+            WASTE_LIMIT
+        } else {
+            WASTE_INITIAL
+        }
+    }
+
+    pub(super) fn needed(&self) -> u32 {
+        if self.pressure == WASTE_PRESSURE {
+            WASTE_WORK - self.work
+        } else {
+            0
+        }
+    }
+
     fn depth(&self) -> usize {
         (self.delivered - self.composted) as usize
     }
@@ -55,6 +79,8 @@ impl Sanitation {
         if self.next_compost == now {
             self.pile.rotate_left(1);
             self.pile[PILE - 1] = 0;
+            self.pile_slots.rotate_left(1);
+            self.pile_slots[PILE - 1] = 0;
             self.composted += 1;
             self.next_compost = if self.depth() == 0 { 0 } else { now + COMPOST };
         }
@@ -69,12 +95,16 @@ impl Sanitation {
                 DROP => {
                     let depth = self.depth();
                     self.pile[depth] = run.scrap;
+                    self.pile_slots[depth] = self.job_slot;
                     self.delivered += 1;
                     if depth == 0 {
                         self.next_compost = now + COMPOST;
                     }
                 }
-                HOME => self.job = None,
+                HOME => {
+                    self.job = None;
+                    self.job_slot = 0;
+                }
                 _ => {}
             }
         }
@@ -82,7 +112,7 @@ impl Sanitation {
         // this load through deposit, then hold the worker through the return.
         if self.job.is_none()
             && self.waiting > 0
-            && self.depth() < PILE
+            && self.depth() < self.capacity() as usize
             && let Some(i) = workers.task.iter().position(|&job| job == Task::Rest)
         {
             let run = WasteRun {
@@ -92,11 +122,33 @@ impl Sanitation {
             };
             workers.task[i] = Task::Waste(run);
             self.job = Some(run);
+            if self.bay_enabled {
+                // Use the first vacant place in the original room before
+                // entering the new bay. Composting never moves other loads.
+                let Some(slot) = (1..=self.capacity()).find(|s| !self.pile_slots.contains(s))
+                else {
+                    unreachable!("a reserved load requires a free place")
+                };
+                self.job_slot = slot;
+            }
+        }
+        // Count distinct new scraps that find the room full. A single
+        // empty place is normal between composting and the next deposit.
+        // More free space clears a transient episode, but a requested bay
+        // can resume after a pause even if demand has eased.
+        if self.bay_enabled
+            && self.pressure < WASTE_PRESSURE
+            && self.depth() + 1 < WASTE_INITIAL as usize
+        {
+            self.pressure = 0;
         }
         // Count finished cuttings from both beds. Fresh scraps become
         // eligible for collection on the next second at the earliest.
         while self.generated < processed / CUTTINGS {
             self.generated += 1;
+            if self.bay_enabled && self.depth() == WASTE_INITIAL as usize {
+                self.pressure = (self.pressure + 1).min(WASTE_PRESSURE);
+            }
             if self.waiting as usize == WAITING {
                 self.crumbled += 1;
             } else {
@@ -106,10 +158,48 @@ impl Sanitation {
         }
     }
 
+    fn valid_slots(&self, now: Seconds) -> bool {
+        if !self.bay_enabled {
+            return self.work == 0
+                && self.pressure == 0
+                && self.job_slot == 0
+                && self.pile_slots == [0; PILE];
+        }
+        if self.pressure > WASTE_PRESSURE
+            || self.work > WASTE_WORK
+            || self.work > 0 && self.pressure != WASTE_PRESSURE
+        {
+            return false;
+        }
+        let mut occupied = 0u32;
+        for (&id, &slot) in self.pile.iter().zip(&self.pile_slots) {
+            if (id == 0) != (slot == 0) || slot > self.capacity() {
+                return false;
+            }
+            if slot != 0 {
+                if occupied & (1 << slot) != 0 {
+                    return false;
+                }
+                occupied |= 1 << slot;
+            }
+        }
+        let Some(run) = self.job else {
+            return self.job_slot == 0;
+        };
+        if self.job_slot == 0 || self.job_slot > self.capacity() {
+            return false;
+        }
+        if now < run.since + DROP {
+            occupied & (1 << self.job_slot) == 0
+        } else {
+            self.pile_slots[..self.depth()].last() == Some(&self.job_slot)
+        }
+    }
+
     pub(super) fn valid(&self, now: Seconds, processed: u64, workers: &Workers) -> bool {
         if self.generated != processed / CUTTINGS
             || self.composted > self.delivered
-            || self.depth() > PILE
+            || self.depth() > self.capacity() as usize
             || self.waiting as usize > WAITING
             || (self.depth() == 0) != (self.next_compost == 0)
             || self.next_compost != 0 && !(now + 1..=now + COMPOST).contains(&self.next_compost)
@@ -135,7 +225,7 @@ impl Sanitation {
                 return false;
             }
             let age = now - run.since;
-            if age < DROP && self.depth() == PILE
+            if age < DROP && self.depth() == self.capacity() as usize
                 || age == 0 && pending.first() != Some(&run.scrap)
                 || age >= DROP && pile.last() != Some(&run.scrap)
             {
@@ -152,7 +242,8 @@ impl Sanitation {
             }
             last = id;
         }
-        empty.iter().chain(spare).all(|&id| id == 0)
+        self.valid_slots(now)
+            && empty.iter().chain(spare).all(|&id| id == 0)
             && self.generated
                 == self.delivered
                     + self.crumbled
@@ -164,6 +255,68 @@ impl Sanitation {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn one_delayed_scrap_never_counts_as_repeated_pressure() {
+        let mut waste = Sanitation {
+            bay_enabled: true,
+            generated: 8,
+            delivered: 8,
+            next_compost: 5,
+            pile: [1, 2, 3, 4, 5, 6, 7, 8, 0, 0, 0, 0],
+            pile_slots: [1, 2, 3, 4, 5, 6, 7, 8, 0, 0, 0, 0],
+            ..Sanitation::default()
+        };
+        // Nobody can pick up the ninth scrap. Two successive composts
+        // clear this short episode without requesting construction.
+        let mut workers = Workers::new();
+        for t in 1..=48 {
+            waste.advance(t, 9 * CUTTINGS, &mut workers);
+            assert!(waste.valid(t, 9 * CUTTINGS, &workers));
+            assert_eq!(waste.waiting, 1);
+            assert_eq!(waste.pressure, u32::from(t < 48));
+            assert_eq!(waste.needed(), 0);
+        }
+    }
+
+    #[test]
+    fn the_bay_uses_only_the_remainder_of_the_same_excavation_crew() {
+        let mut nest = Nest::new(Side::West, Side::West, Settings::default());
+        nest.sanitation = Some(Sanitation {
+            bay_enabled: true,
+            pressure: WASTE_PRESSURE,
+            ..Sanitation::default()
+        });
+        nest.allow_digging(true);
+        nest.store.demand = LAY_INTERVAL;
+        nest.store.work = STORE_WORK - 2;
+        nest.annex.allowed = true;
+        nest.annex.first = true;
+        nest.annex.demand = LAY_INTERVAL;
+        nest.annex.work = GARDEN_WORK - 1;
+        nest.excavate();
+        let c = nest.census();
+        assert_eq!(
+            (c.garden_diggers, c.store_diggers, c.waste_diggers),
+            (1, 1, 0)
+        );
+        nest.workers.task.fill(Task::Rest);
+        nest.excavate();
+        let c = nest.census();
+        assert_eq!((c.store_diggers, c.waste_diggers, c.waste_work), (1, 1, 1));
+        nest.workers.task.fill(Task::Rest);
+        nest.food = nest.reserve() + 1;
+        nest.excavate();
+        assert_eq!(nest.census().waste_work, 2);
+        nest.workers.task.fill(Task::Rest);
+        nest.food = nest.reserve();
+        nest.excavate();
+        assert_eq!(nest.census().waste_work, 2);
+        nest.food = CAPACITY;
+        nest.hungry = true;
+        nest.excavate();
+        assert_eq!(nest.census().waste_work, 2);
+    }
 
     #[test]
     fn a_worker_finishes_the_return_even_if_due_to_retire_or_starving() {

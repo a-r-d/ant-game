@@ -218,6 +218,14 @@ void main(){
             position.yz=neck+pitch*(position.yz-neck);
             normal.yz=pitch*normal.yz;
         }
+    }else if(joint==-101.&&model[3].w==41.){
+        // Push back only the refuse wall. The roof and arch stay fixed.
+        if(position.z < -1.72){
+            float width=1.-smoothstep(.79,.99,abs(position.x+.965));
+            float height=1.-smoothstep(1.06,1.54,position.y);
+            position.z-=1.28*model[1].w*width*height;
+            rest.z=position.z;
+        }
     }else if(joint==-101.&&aUv.x<0.){
         // Negative U is the distance from this part of the vault to the sealed face.
         position.z-=aUv.x*model[3].w;
@@ -312,6 +320,7 @@ void main(){
     if(scar>0.)tint=mix(tint,vec3(2.08,.66,.31),scar);
     if(material==27){rest=cargoRest(aUv+vec2(0.,crop));tint=vec3((model[0].w<0.?1.:model[0].w)*(1.-.62*contact));}
     uv=aUv+vec2(0.,crop);
+    if(joint==-109.&&model[3].w==41.)uv=vec2(41.,length(model[2].xyz));
     if(joint==-101.&&aUv.x<0.)uv.y=1.-model[3].w;
     if(joint==-2.&&aUv.y==9.)uv.y+=.32*model[3].w;
     // Bare bark carries signed offsets from both lanes in place of color.

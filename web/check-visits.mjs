@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { checkBayCrew } from './check-sanitation.mjs';
 import { GARDEN, GARDEN_STRIDE, PORT, PORT_STRIDE, TRANSIT, HEADER,
   VISIT_STRIDE, beds, visits, nurse, matchesNurse, bedInstance, meshCount, draw } from './check-bundle.mjs';
 
@@ -85,7 +86,11 @@ export function trackVisits(log,events,seed,cultivation){
       const id=nest.next++;
       workers.push({id,retire:t+lifespan(seed,side,id)});
     }
-    for(const [slot,v] of roster)expected.set([v.id,v.phase,v.since],1+slot*3);
+    for(const [slot,v] of roster){
+      expected.set([v.id,v.phase,v.since],1+slot*3);
+      busy.add(v.id);
+    }
+    checkBayCrew(frame,side,workers,busy);
     assert.deepEqual(native,expected,nest.name+' visit schedule at '+t);
     return [...roster.values()].map(v=>v.id);
   }

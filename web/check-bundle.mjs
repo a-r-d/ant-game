@@ -1,4 +1,4 @@
-// Independent word offsets and batch slots for the v17 Wasm contract.
+// Independent word offsets and batch slots for the v18 Wasm contract.
 // All scenarios use seven rows per nest. Heliconia remains the fourth row.
 export const PATCHES=7, REPORTS=23, REPORT=41, PATCH_REPORT=5, HELICONIA=21, WINNER=105, CANOPY=106;
 export const PROCESSED=127, EXPLORATION=129, NURSERY_WORK=213;
@@ -9,7 +9,9 @@ export const INTERIOR=363, PORT=364, PORT_STRIDE=900, TRANSIT=7;
 export const WILDS=2164, SITES=2165, SITE_STRIDE=4, WING=2177, WING_STRIDE=3;
 export const BROOD_AT=2183, BROOD_STRIDE=18, VISITS=2219, VISIT_AT=2220, VISIT_STRIDE=40;
 export const CULTIVATION=2300, CULTIVATE_AT=2301, CULTIVATE_STRIDE=87;
-export const SANITATION=2475, SANITATION_AT=2476, SANITATION_STRIDE=19, CANOPY_ROUTE=2514, HEADER=2515;
+export const SANITATION=2475, SANITATION_AT=2476, SANITATION_STRIDE=23, CANOPY_ROUTE=2522;
+export const WASTE_BAY=2523, BAY_AT=2524, BAY_STRIDE=19, HEADER=2562;
+export const bay=(frame,side)=>frame.subarray(BAY_AT+side*BAY_STRIDE,BAY_AT+(side+1)*BAY_STRIDE);
 export const hollow=18, midden=19, husk=20;
 export const sanitation=(frame,side)=>frame.subarray(SANITATION_AT+side*SANITATION_STRIDE,SANITATION_AT+(side+1)*SANITATION_STRIDE);
 export function wasteScene(frame,side,room){
@@ -22,7 +24,7 @@ export function wasteScene(frame,side,room){
 }
 export const glade=25, clod=26, annex=27, storeLeaf=28, vault=29, mycelium=30;
 export const reach=31, piper=32, inga=33, tuft=34, backdrop=35, wing=36;
-export const egg=17, larva=37, pupa=38, lining=39, cacao=40, sprites=41, meshCount=sprites+1;
+export const egg=17, larva=37, pupa=38, lining=39, cacao=40, recess=41, sprites=42, meshCount=sprites+1;
 export const beds=(frame,side)=>frame.subarray(BROOD_AT+side*BROOD_STRIDE,BROOD_AT+side*BROOD_STRIDE+13);
 export const visits=(frame,side)=>frame.subarray(VISIT_AT+side*VISIT_STRIDE,VISIT_AT+(side+1)*VISIT_STRIDE);
 export const nurse=(frame,side,slot)=>visits(frame,side).subarray(1+slot*3,4+slot*3);

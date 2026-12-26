@@ -4,13 +4,13 @@
 // Add --allow-write=frame.png before the script and frame.png after it to save a still.
 // A second positional argument selects the starting game second, default 1066.
 // To save the URL views and tour stills, pass --allow-write=shots and use the arguments
-// shots/run views. This creates run-{carrier,harvest,rider,rider-portrait,rider-dismount,guava-full,guava-half,guava-bare,descent,deposited,upper,upper-portrait,entrance,entrance-portrait,piper,piper-portrait,inga,inga-portrait,cacao,cacao-portrait,cacao-east,cacao-east-portrait,cacao-bare,cacao-bare-portrait,wing-dig,wing-dig-portrait,wing,wing-portrait,nurse,nurse-portrait,nurse-wing,nurse-wing-portrait,cutting,cutting-portrait,cutting-pickup,cutting-pickup-portrait,cutting-press,cutting-press-portrait,cutting-fed,cutting-fed-portrait,scrap-pickup,scrap-pickup-portrait,scrap,scrap-portrait,scrap-drop,scrap-drop-portrait,pile,pile-portrait,compost,compost-portrait,heliconia,heliconia-portrait,root,root-portrait,nursery,dig,dig-portrait,expanded,store,store-portrait,stocked,annex-empty,annex-dig,annex-dig-portrait,annex-starter,annex,annex-portrait,young,nest,garden,garden-portrait,queen,waste,waste-portrait,fern,tour-carrier,tour-ramp,tour-drop,tour-garden,tour-bite,tour-press}.png.
+// shots/run views. This creates run-{carrier,harvest,rider,rider-portrait,rider-dismount,guava-full,guava-half,guava-bare,descent,deposited,upper,upper-portrait,entrance,entrance-portrait,piper,piper-portrait,inga,inga-portrait,cacao,cacao-portrait,cacao-east,cacao-east-portrait,cacao-bare,cacao-bare-portrait,wing-dig,wing-dig-portrait,wing,wing-portrait,nurse,nurse-portrait,nurse-wing,nurse-wing-portrait,cutting,cutting-portrait,cutting-pickup,cutting-pickup-portrait,cutting-press,cutting-press-portrait,cutting-fed,cutting-fed-portrait,scrap-pickup,scrap-pickup-portrait,scrap,scrap-portrait,scrap-drop,scrap-drop-portrait,pile,pile-portrait,compost,compost-portrait,bay,bay-portrait,bay-drop,bay-drop-portrait,bay-full,bay-full-portrait,heliconia,heliconia-portrait,root,root-portrait,nursery,dig,dig-portrait,expanded,store,store-portrait,stocked,annex-empty,annex-dig,annex-dig-portrait,annex-starter,annex,annex-portrait,young,nest,garden,garden-portrait,queen,waste,waste-portrait,fern,tour-carrier,tour-ramp,tour-drop,tour-garden,tour-bite,tour-press}.png.
 
 import { adapters, vault, mycelium, sprites, GARDEN, RANGE, STOCK, PORT, STORE, INTERIOR, REPORTS, WING, SITES, SITE_STRIDE,
   HEADER, VISITS, wing, piper, reach, tuft, storeLeaf, beds, stage, egg, larva, pupa, lining,
   nurse, matchesNurse, bedInstance, CULTIVATION, gardenScene,
   SANITATION, sanitation, wasteScene, hollow, midden, husk, CANOPY_ROUTE,
-  workerTone, cacao, STOCK_STRIDE } from './check-bundle.mjs';
+  workerTone, cacao, STOCK_STRIDE, WASTE_BAY, bay, recess } from './check-bundle.mjs';
 async function convert(bytes, input, output) {
   const process = new Deno.Command('ffmpeg', {
     args:['-loglevel','error',...input,'-i','pipe:0','-frames:v','1',...output,'pipe:1'],
@@ -113,6 +113,9 @@ const views = {
   'scrap-drop': {start:162, action:18, arg:1, wilds:true, sanitation:true, id:25, room:true},
   pile: {start:2285, action:13, arg:5, wilds:true, sanitation:true, room:true, ids:[29,30,31]},
   compost: {start:2286, action:13, arg:5, wilds:true, sanitation:true, room:true, ids:[30,31]},
+  bay: {start:2337, fraction:.5, action:13, arg:5, wilds:true, bay:true, work:227, depth:8, ids:[10,38]},
+  'bay-drop': {start:2353, action:18, arg:53, wilds:true, bay:true, work:240, depth:9, ids:[16]},
+  'bay-full': {start:2782, action:13, arg:5, wilds:true, bay:true, work:240, depth:12, ids:[]},
   heliconia: {start:710, action:11, arg:6, frontier:true},
   root: {start:3385, action:11, arg:7, frontier:true},
   nursery: {start:90, action:13, arg:3, frontier:true},
@@ -134,7 +137,7 @@ const views = {
 function prepareView(scene, view, aspect) {
   const shot = views[view];
   loadRig(scene);
-  (shot.canopy?sim.begin_canopy:shot.sanitation?sim.begin_sanitation:shot.cultivation?sim.begin_cultivation:
+  (shot.bay?sim.begin_lush_waste_bay:shot.canopy?sim.begin_canopy:shot.sanitation?sim.begin_sanitation:shot.cultivation?sim.begin_cultivation:
     shot.visits?sim.begin_visits:shot.wilds?sim.begin_wilds:shot.interior?sim.begin_interior:
     shot.range?sim.begin_range:shot.frontier?sim.begin_frontier:sim.begin)(shot.seed??2027,shot.start);
   sample(0,scene);
@@ -194,6 +197,16 @@ function prepareView(scene, view, aspect) {
       if(!input[CANOPY_ROUTE] || held!==(shot.bare?0:capacity-1))
         throw Error('Wrong Cacao harvest state');
     }
+  } else if(shot.bay){
+    const frame=new Uint32Array(memory,scene.input(),HEADER);
+    const [work,crew,capacity,,,,reserved]=bay(frame,0);
+    if(!frame[WASTE_BAY] || status[0] || status[6]!==2 || status[7] || camera[7]>=0 ||
+       counts[hollow]!==1 || counts[recess]!==1 || counts[midden]!==1+Number(shot.depth>8) ||
+       counts[husk]!==shot.depth || work!==shot.work || capacity!==(work===240?12:8) ||
+       counts[3]!==shot.ids.length || counts[4] || crew!==(work===240?0:2))
+      throw Error('Wrong excavation state at '+view);
+    if(shot.action===18 && (status[3]!==shot.arg || reserved!==9 || sanitation(frame,0)[19]!==shot.arg))
+      throw Error('First new place missed its deposit');
   } else if(shot.sanitation){
     const state=new Uint32Array(memory,scene.input(),HEADER);
     const [,,composted]=sanitation(state,0);
@@ -308,6 +321,7 @@ function prepareView(scene, view, aspect) {
     throw Error('Wrong worker or camera for '+view);
   }
   const url=view==='entrance'?'?view=entrance&side=east&start=3439':
+    shot.bay?(shot.action===18?'?bay=busy&view=scrap&scrap='+shot.arg:'?view=bay')+'&start='+shot.start:
     shot.canopy?'?view=cacao&start='+shot.start+(shot.side?'&seed=2&side=east':''):
     shot.sanitation?(shot.ids?'?sanitation&view=waste':'?view=scrap&scrap='+shot.arg)+'&start='+shot.start:
     shot.cultivation?'?view=cutting&cutting='+shot.arg+'&start='+shot.start:
@@ -418,6 +432,24 @@ async function render(width, height, {cut=false, benchmark=null, view=null}={}) 
       throw Error('Missing or duplicate stored blade at '+view);
     await requireVisible(3,index,1,.005);
     if(blade>=0)await requireVisible(storeLeaf,blade,1,.001);
+  }
+  if(views[view]?.bay){
+    const shot=views[view],mem=scene.memory.buffer;
+    const counts=new Uint32Array(mem,scene.counts(),meshes.length);
+    const first=counts.slice(0,3).reduce((a,b)=>a+b,0);
+    await requireVisible(recess,0,1,.03);
+    for(const [i,id] of shot.ids.entries()){
+      if(!matchesNurse(new Float32Array(mem,ptr+64*(first+i),16),id,0))
+        throw Error('Wrong worker #'+id+' at '+view);
+      await requireVisible(3,i,1,shot.action===18 ? .02 : .0015);
+    }
+    // Each of the four deposits in the new room must be visible on
+    // its own, even when twelve loads occupy the two piles.
+    const frame=new Uint32Array(mem,scene.input(),HEADER);
+    const places=bay(frame,0).subarray(7);
+    for(const [i,place] of places.entries())
+      if(place>8)await requireVisible(husk,i,1,shot.action===18 ? .003 : .0007);
+    if(shot.depth===12)await requireVisible(midden,1,1,.003);
   }
   if(views[view]?.sanitation){
     const shot=views[view],mem=scene.memory.buffer;
@@ -587,7 +619,7 @@ try {
   if (saveViews) await save(Deno.args[0]+'-store-portrait.png',annex,384,832);
   for (const view of ['entrance','piper','inga','cacao','cacao-east','cacao-bare','wing-dig','wing','nurse','nurse-wing',
     'cutting','cutting-pickup','cutting-press','cutting-fed','scrap-pickup','scrap','scrap-drop',
-    'pile','compost','annex-dig','annex']) {
+    'pile','compost','bay','bay-drop','bay-full','annex-dig','annex']) {
     const shot=await render(384,832,{view});
     if (saveViews) await save(Deno.args[0]+'-'+view+'-portrait.png',shot,384,832);
   }

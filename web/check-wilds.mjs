@@ -118,11 +118,12 @@ export function trackWilds(sites,trips,events,deposits){
       assert(!sites.length && !snapshots.size,'Ample food still triggered the expeditions');
       return;
     }
-    assert.equal(sites.length,mode==='canopy'?3:2);
+    const extended=mode==='canopy'||mode==='waste_bay';
+    assert.equal(sites.length,extended?3:2);
     assert(piper.z<inga.z && piper.key!==inga.key && piper.travel<inga.travel);
     assert(piper.colonies.some(c=>c.delivered && c.delivered<inga.first));
     assert(inga.colonies.some(c=>c.delivered),'No Inga leaf reached the store');
-    if(mode==='canopy'){
+    if(extended){
       checkBranch(seed,inga,cacao);
       assert(cacao.colonies.every(c=>c.home),'Missing cacao report');
       if(seed===2027)assert(cacao.colonies.every(c=>c.delivered),'Missing cacao deposit');

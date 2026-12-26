@@ -396,5 +396,34 @@ fn report_is_reproducible_and_cannot_overwrite_an_earlier_run() -> io::Result<()
     assert!(plants.contains("31,Cacao,0,152,0,false,68,84,121"));
     let sites = fs::read_to_string(canopy.join("sites.csv"))?;
     assert!(sites.ends_with("Cacao,3044999028,8,99,152,172\n"));
+    let bay = root.join("waste-bay");
+    let result = simulator()
+        .args([
+            "--waste-bay",
+            "--growth",
+            "500",
+            "--scout-detours",
+            "--minutes",
+            "40",
+            "--trips",
+            "--out",
+        ])
+        .arg(&bay)
+        .output()?;
+    assert!(result.status.success(), "{result:?}");
+    let detail = fs::read_to_string(bay.join("sanitation.csv"))?;
+    assert!(detail.lines().all(|row| row.split(',').count() == 45));
+    assert!(
+        detail
+            .lines()
+            .any(|row| row.starts_with("2218,West,") && row.ends_with(",2,2,8,2,23,24"))
+    );
+    assert!(
+        detail
+            .lines()
+            .any(|row| row.starts_with("2345,West,") && row.ends_with(",9,2,240,12,0,0,0"))
+    );
+    let summary = fs::read_to_string(bay.join("colonies.csv"))?;
+    assert!(summary.lines().all(|row| row.split(',').count() == 72));
     fs::remove_dir_all(root)
 }

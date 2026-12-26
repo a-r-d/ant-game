@@ -43,6 +43,11 @@
   <div id="stockDetail"></div>
   <div id="stockFlow" hidden></div>
   <div id="stockTotal"></div>
+  <div id="bayPanel" hidden>
+    <div id="baySlots" role="group" aria-label="Waste storage"></div>
+    <div class="flex spread"><span id="bayState"></span><button id="bayDig" title="Pause or resume excavation across this nest"></button></div>
+    <progress id="bayWork" aria-label="Worker-seconds spent digging the waste bay" max="240" value="0"></progress>
+  </div>
   <button id="watchScrap" hidden>Follow a scrap</button>
   <button id="watchCutting" hidden>Follow a cutting</button>
   <button id="watchNurse" hidden aria-pressed="false">Follow nurse</button>
@@ -206,8 +211,9 @@
   <div id="wasteGuide" hidden>
     <h2>Beyond the garden</h2>
     <p>In free play, every 24 cuttings worked into the fungus leave one scrap. Choose <b>Follow a scrap</b> to walk with the worker who lifts it from the garden. The heap count changes when she lets go.</p>
-    <p>The heap holds eight scraps. The oldest composts every 43 seconds while the heap has material. When full, the next worker waits for an opening. Three scraps fit at the garden. Excess material crumbles there.</p>
+    <p>The heap starts with eight places. When the garden produces two scraps while the heap stays crowded, spare diggers can open a four-place bay. Pause digging here to stop work across this nest. Choose a filled place to see the scrap and its compost clock. The oldest composts every 43 seconds while the heap has material. When full, the next worker waits for an opening. Three scraps fit at the garden. Excess material crumbles there.</p>
     <p>Earlier replays show a looping handoff in this chamber.</p>
+    <a href="?view=bay">Watch West dig through to the waste bay ↗</a>
     <a href="?view=scrap&amp;seed=2027&amp;start=153&amp;scrap=1">Follow the first scrap ↗</a>
   </div>
   <div class="flex spread">
@@ -238,6 +244,7 @@
   <a id="digStart" href="?view=dig">Restart at the first expansion ↗</a>
   <small>Watch West workers open a seventh place for brood. Pause digging to see how a smaller nursery affects the colony.</small>
   <a id="deliveryStart" href="?view=delivery">Follow the first delivery underground ↗</a>
+  <a id="wasteBayStart" href="?view=bay">Watch the waste bay open ↗</a>
   <a id="cacaoStart" href="?view=cacao&amp;seed=2027&amp;start=1644">Watch the first cut beyond Inga ↗</a>
   <a id="cuttingStart" href="?view=cutting">Trace the first cutting to the fungus ↗</a>
   <a id="entranceStart" href="?view=entrance">Watch six carriers reach the entrance together ↗</a>

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { REPORTS, REPORT, PATCHES, PATCH_REPORT, HELICONIA, CANOPY, PROCESSED, EXPLORATION, NURSERY_WORK,
   DIG, DIG_STRIDE, STORE, STORE_STRIDE, GARDEN, GARDEN_STRIDE, PORT, PORT_STRIDE, WILDS, WING, WING_STRIDE, HEADER,
-  glade, clod, annex, storeLeaf, egg, larva, pupa, lining, sprites, meshCount } from './check-bundle.mjs';
+  glade, clod, annex, storeLeaf, egg, larva, pupa, lining, sprites, meshCount, bay } from './check-bundle.mjs';
 
 const dig=(frame,side)=>frame.subarray(DIG+DIG_STRIDE*side,DIG+DIG_STRIDE*(side+1));
 const store=(frame,side)=>frame.subarray(STORE+STORE_STRIDE*side,STORE+STORE_STRIDE*(side+1));
@@ -27,14 +27,14 @@ export function trackExpansion(mode){
         assert.equal(wingWork,wing.work);
         assert(wingWork<=270);
       }else assert.deepEqual([wingWork,extra,mask],[0,0,0]);
-      assert.equal(allowed,Number(mode!=='no-dig'));
+      assert.equal(allowed,Number(!mode.endsWith('no-dig')));
       assert.equal(first,Number(mode==='store-first'));
       assert(frame[n+9]<=oldBeds,'A bed was used before it was ready');
       assert(queue<=(storage[side]===180?36:20),'The annex opened before the wall was cleared');
       crowded[side]=frame[n+9]+1>=oldBeds?crowded[side]+1:0;
       // All haulers, including the ones at home, have committed a leaf.
       if(demand[side]<6)demand[side]=queue+frame[n+2]+frame[PORT+side*PORT_STRIDE+3]>=20?demand[side]+1:0;
-      const crew=bedCrew+storeCrew+gardenCrew+extra;
+      const crew=bedCrew+storeCrew+gardenCrew+extra+bay(frame,side)[1];
       if(crew){
         const reserve=60*(frame[n]+frame[report+1]);
         assert(allowed && crew<=2 && crew<=Math.ceil((frame[n+4]-reserve)/300));
@@ -114,7 +114,7 @@ export function checkFrontier(load,loadRig,sim,advance){
     const emergences=[0,0];
     const wear=new Array(8).fill(0);
     const use=Array.from({length:8},()=>new Uint8Array(seconds+105));
-    assert.equal(begin(seed,0),17);
+    assert.equal(begin(seed,0),18);
     for(let t=0;t<=seconds;t++){
       const frame=advance(t?1:0,scene);
       for(let i=HEADER;i<frame.length;i+=6){

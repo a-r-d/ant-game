@@ -13,7 +13,7 @@ const TOSS: f32 = 3.24;
 const ONE: V = V(1., 1., 1.);
 pub(super) const SILL: V = V(-3.54, 0.28, -1.71);
 
-pub(super) struct Face {
+pub(in crate::scene) struct Face {
     pub bank: f32,
     pub crew: u32,
     work: u32,
@@ -28,6 +28,7 @@ enum Site {
     Wing,
     Store,
     Garden,
+    Refuse(V),
 }
 
 impl Face {
@@ -37,6 +38,7 @@ impl Face {
             Site::Wing => ant_protocol::WING_WORK,
             Site::Store => STORE_WORK,
             Site::Garden => ant_protocol::GARDEN_WORK,
+            Site::Refuse(_) => ant_protocol::WASTE_WORK,
         };
         let work = work.min(limit);
         Self {
@@ -71,7 +73,11 @@ impl Face {
         ];
         let priority = usize::from(data[s + 3] != 0);
         let below = data[SECOND_BED + side as usize * SECOND_BED_STRIDE + 1];
-        let mut spare = available.min(DIG_CREW.saturating_sub(below));
+        let mut spare = available.min(
+            DIG_CREW
+                .saturating_sub(below)
+                .saturating_sub(sanitation(data, side).crew),
+        );
         for i in [priority, 1 - priority] {
             sites[i].crew = sites[i].active.min(spare);
             spare -= sites[i].crew;
@@ -127,6 +133,12 @@ impl Face {
         face
     }
 
+    pub(in crate::scene) fn refuse(work: u32, active: u32, wall: V) -> Self {
+        let mut face = Self::project(work, active, Site::Refuse(wall));
+        face.crew = face.active;
+        face
+    }
+
     pub fn draw(&self, i: u32, fraction: f32, clay: &mut Vec<Matrix>) -> Matrix {
         // If both sites are active, each can have only one representative.
         // Use the lane that received the current worker-second.
@@ -143,6 +155,7 @@ impl Face {
         // Match the graded portion of chamber.py and the shader's bank
         // displacement. The local walking plane stands upright on the wall.
         let (origin, target, width) = match self.site {
+            Site::Refuse(wall) => (wall, V(wall.0 + sign * 0.71, 0., -1.36), 0.35),
             Site::Garden => (
                 V(0.55, 0., -2.06 + 1.98 * self.bank),
                 V(0.55 + sign * 1.08, 0., 0.33),

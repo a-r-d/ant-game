@@ -65,7 +65,7 @@ fn a_full_pile_stops_pickups_then_composting_releases_the_oldest_surviving_scrap
         assert_eq!(w.crumbled, u64::from(t >= 2698));
         if (2698..2703).contains(&t) {
             assert_eq!(w.pending, [61, 62, 63]);
-            assert_eq!(w.pile, [53, 54, 55, 56, 57, 58, 59, 60]);
+            assert_eq!(w.pile, [53, 54, 55, 56, 57, 58, 59, 60, 0, 0, 0, 0]);
             assert_eq!(w.next_compost, 2703);
             assert_eq!(w.job, None);
         }
@@ -83,7 +83,7 @@ fn a_full_pile_stops_pickups_then_composting_releases_the_oldest_surviving_scrap
     assert_eq!(picked, [(2703, 61), (2746, 62), (2789, 63), (2832, 65)]);
     assert_eq!(
         world.sanitation(side).pile,
-        [57, 58, 59, 60, 61, 62, 63, 65]
+        [57, 58, 59, 60, 61, 62, 63, 65, 0, 0, 0, 0]
     );
 }
 

@@ -15,6 +15,8 @@ enum Scenario {
     LushSanitation,
     Canopy,
     LushCanopy,
+    WasteBay,
+    LushWasteBay,
     Lush,
 }
 
@@ -43,7 +45,10 @@ impl Driver {
             seed: u64::from(seed),
             regrowth_percent: if matches!(
                 scenario,
-                Scenario::Lush | Scenario::LushSanitation | Scenario::LushCanopy
+                Scenario::Lush
+                    | Scenario::LushSanitation
+                    | Scenario::LushCanopy
+                    | Scenario::LushWasteBay
             ) {
                 500
             } else {
@@ -57,6 +62,7 @@ impl Driver {
             Scenario::Frontier => (world.with_frontier(), 7200),
             Scenario::Range => (world.with_range(), 7200),
             Scenario::Interior => (world.with_interior(), 7200),
+            Scenario::WasteBay | Scenario::LushWasteBay => (world.with_waste_bay(), 7200),
             Scenario::Canopy | Scenario::LushCanopy => (world.with_canopy(), 7200),
             Scenario::Sanitation | Scenario::LushSanitation => (world.with_sanitation(), 7200),
             Scenario::Cultivation => (world.with_cultivation(), 7200),
@@ -139,6 +145,7 @@ impl Driver {
         words[RANGE] = u32::from(w.in_range());
         words[INTERIOR] = u32::from(w.in_interior());
         words[WILDS] = u32::from(w.wilds());
+        words[WASTE_BAY] = u32::from(w.waste_bay_enabled());
         words[CANOPY_ROUTE] = u32::from(w.canopy_enabled());
         words[SANITATION] = u32::from(w.sanitation_enabled());
         words[CULTIVATION] = u32::from(w.cultivation_enabled());
@@ -226,6 +233,19 @@ impl Driver {
                     [job.ant as u32, job.scrap as u32, job.since as u32]
                 }));
                 record[11..].copy_from_slice(&waste.pile.map(|id| id as u32));
+                if w.waste_bay_enabled() {
+                    let at = BAY_AT + side.index() * BAY_STRIDE;
+                    let bay = &mut words[at..at + BAY_STRIDE];
+                    bay[..4].copy_from_slice(&[
+                        c.waste_work,
+                        c.waste_diggers,
+                        c.waste_capacity,
+                        c.waste_pressure,
+                    ]);
+                    bay[4..6].copy_from_slice(&c.waste_digger_ids.map(|id| id as u32));
+                    bay[6] = waste.job_slot;
+                    bay[7..].copy_from_slice(&waste.pile_slots);
+                }
             }
             if w.cultivation_enabled() {
                 let at = CULTIVATE_AT + side.index() * CULTIVATE_STRIDE;
@@ -445,6 +465,16 @@ pub extern "C" fn begin_wilds(seed: u32, start: u32) -> u32 {
     VERSION
 }
 #[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
+pub extern "C" fn begin_waste_bay(seed: u32, start: u32) -> u32 {
+    DRIVER.with_borrow_mut(|d| *d = Driver::start(seed, start, Scenario::WasteBay));
+    VERSION
+}
+#[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
+pub extern "C" fn begin_lush_waste_bay(seed: u32, start: u32) -> u32 {
+    DRIVER.with_borrow_mut(|d| *d = Driver::start(seed, start, Scenario::LushWasteBay));
+    VERSION
+}
+#[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
 pub extern "C" fn begin_canopy(seed: u32, start: u32) -> u32 {
     DRIVER.with_borrow_mut(|d| *d = Driver::start(seed, start, Scenario::Canopy));
     VERSION
@@ -656,10 +686,110 @@ mod tests {
     }
 
     #[test]
+    fn diggers_open_real_places_before_the_first_bay_deposit() {
+        assert_eq!(
+            (VERSION, CANOPY_ROUTE, WASTE_BAY, BAY_AT, BAY_STRIDE, HEADER),
+            (18, 2522, 2523, 2524, 19, 2562)
+        );
+        let mut d = Driver::start(2027, 2182, Scenario::LushWasteBay);
+        let mut last = 0;
+        for t in 2183..=2703 {
+            d.advance(1);
+            let n = d.snapshot();
+            let data = &d.words[..n];
+            assert!(valid(data), "invalid bay at {t}");
+            let w = sanitation(data, 0);
+            assert_eq!(w.work, last + w.crew);
+            last = w.work;
+            assert_eq!(w.capacity, if t < 2344 { 8 } else { 12 });
+            assert_eq!(w.pressure, if t < 2218 { 1 } else { 2 });
+            if t == 2218 {
+                assert_eq!(w.digger_ids, [23, 24]);
+            }
+            if t == 2344 {
+                assert_eq!((w.work, w.digger_ids, w.job_slot), (240, [16, 0], 0));
+            }
+            if (2345..2361).contains(&t) {
+                assert_eq!((w.ant, w.scrap, w.job_slot), (16, 53, 9));
+                assert_eq!(w.delivered, if t < 2353 { 52 } else { 53 });
+            }
+            assert_eq!(
+                w.pile
+                    .iter()
+                    .position(|&id| id == 53)
+                    .map(|i| w.pile_slots[i]),
+                (2353..2703).contains(&t).then_some(9)
+            );
+            if t == 2703 {
+                assert_eq!((w.composted, w.pile[0]), (53, 54));
+            }
+            if [2344, 2345, 2353, 2359, 2703].contains(&t) {
+                let mut cold = Driver::start(2027, t, Scenario::LushWasteBay);
+                let len = cold.snapshot();
+                assert_eq!(data, &cold.words[..len]);
+            }
+        }
+    }
+
+    #[test]
+    fn reject_early_capacity_duplicate_places_and_overbooked_diggers() {
+        let mut d = Driver::start(2027, 2218, Scenario::LushWasteBay);
+        let reject = |d: &mut Driver, offset, value| {
+            let n = d.snapshot();
+            let mut packet = d.words[..n].to_vec();
+            assert!(valid(&packet));
+            packet[offset] = value;
+            assert!(!valid(&packet), "accepted {offset}={value}");
+        };
+        reject(&mut d, WASTE_BAY, 0);
+        reject(&mut d, CANOPY_ROUTE, 0);
+        reject(&mut d, BAY_AT + 2, 12);
+        reject(&mut d, BAY_AT + 3, 1);
+        reject(&mut d, BAY_AT + 5, 23);
+        reject(&mut d, BAY_AT + 7, 9);
+        reject(&mut d, BAY_AT + 8, 2);
+        reject(&mut d, DIG + 1, 1);
+        reject(&mut d, STORE + 1, u32::MAX);
+        d.advance(127);
+        reject(&mut d, BAY_AT + 6, 8);
+        reject(&mut d, BAY_AT + 6, 13);
+        reject(&mut d, BAY_AT + 2, 8);
+        d.advance(8);
+        reject(&mut d, BAY_AT + 6, 1);
+        reject(&mut d, BAY_AT + 15, 0);
+        reject(&mut d, BAY_AT + 16, 11);
+        let mut old = Driver::start(2027, 2353, Scenario::LushCanopy);
+        reject(&mut old, BAY_AT + 2, 8);
+    }
+
+    #[test]
+    fn no_new_waste_places_when_work_is_paused_or_demand_is_low() {
+        let mut paused = Driver::start(2027, 2217, Scenario::LushWasteBay);
+        paused.world.allow_digging(Side::West, false);
+        paused.advance(481);
+        let n = paused.snapshot();
+        assert!(valid(&paused.words[..n]));
+        let w = sanitation(&paused.words, 0);
+        assert_eq!((w.capacity, w.pressure, w.work, w.crumbled), (8, 2, 0, 1));
+        paused.world.allow_digging(Side::West, true);
+        paused.advance(180);
+        let n = paused.snapshot();
+        assert!(valid(&paused.words[..n]));
+        assert_eq!(sanitation(&paused.words, 0).capacity, 12);
+        let mut ordinary = Driver::start(2027, 3600, Scenario::WasteBay);
+        let n = ordinary.snapshot();
+        assert!(valid(&ordinary.words[..n]));
+        for side in [0, 1] {
+            let w = sanitation(&ordinary.words, side);
+            assert_eq!((w.capacity, w.work, w.crew, w.crumbled), (8, 0, 0, 0));
+        }
+    }
+
+    #[test]
     fn waste_is_reserved_then_carried_then_composted_once() {
         assert_eq!(
             (VERSION, SANITATION_AT, SANITATION_STRIDE, HEADER),
-            (17, 2476, 19, 2515)
+            (18, 2476, 23, 2562)
         );
         let mut driver = Driver::start(2027, 151, Scenario::Sanitation);
         for t in 152..=206 {
@@ -742,7 +872,7 @@ mod tests {
             assert_eq!(w.crumbled, 1);
             if t < 2703 {
                 assert_eq!(w.ant, 0);
-                assert!(w.pending.iter().chain(&w.pile).all(|&v| v != 0));
+                assert!(w.pending.iter().chain(&w.pile[..8]).all(|&v| v != 0));
             } else {
                 assert_eq!(w.since, 2703);
                 assert_eq!(w.pile[7], if t < 2711 { 0 } else { w.scrap });

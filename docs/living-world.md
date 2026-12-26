@@ -2,7 +2,7 @@
 
 ## The fork beyond Inga
 
-Free play uses `--canopy --scout-detours`. The first two expeditions extend the map from Heliconia to Piper and Inga. A colony can look beyond Inga only after it deposits an Inga cutting, learns there is nothing left to claim there and needs leaves. Its reports from Cecropia and Heliconia must also add up to at most one round trip of cuts on each trail. The colony uses its own observations. A rival can take the last piece without immediately telling the other nest.
+Free play uses `--waste-bay --scout-detours`. The earlier `--canopy` replay keeps the same forest with an eight-place heap. The first two expeditions extend the map from Heliconia to Piper and Inga. A colony can look beyond Inga only after it deposits an Inga cutting, learns there is nothing left to claim there and needs leaves. Its reports from Cecropia and Heliconia must also add up to at most one round trip of cuts on each trail. The colony uses its own observations. A rival can take the last piece without immediately telling the other nest.
 
 [Watch the search on the map](https://a-r-d.github.io/ant-game/?canopy&map&seed=2027&start=1508). Click the scout's name to follow her. On seed 2027, the last Inga claim is at 18:08 and the last Inga deposit at 20:33. The next search waits almost four minutes.
 
@@ -35,6 +35,42 @@ On seed 2 the longer approach wins because the ground costs less to cross. East 
 
 Cacao is the outer limit of this forest. After depletion the food forecast still covers haulers on the way home. Once they return, the long trail stops inflating the reserve. In a day with no orders, seed 2027 delivers 44,787 cuttings to West and 44,874 to East, with 15 flights each and no hunger or overflow. The [same seed with five times the local growth](https://a-r-d.github.io/ant-game/?canopy=lush&seed=2027&start=3600&map) opens no new stands in 24 hours. The longer trip can cost lives. On seed 15 East spends 36 seconds hungry and loses three adults to hunger. The earlier two-stand run on that seed has no hunger deaths.
 
+## When the heap fills
+
+The [waste bay](https://a-r-d.github.io/ant-game/?view=bay) is a pocket in the back wall of the waste chamber. It adds four places to the eight on the original heap. Each new scrap that forms while all eight places are occupied counts toward a request. One vacant place between composting and the next delivery is normal. Two vacancies clear the first warning. A second warning before that happens commits the colony to the work.
+
+Digging comes last. The nursery, nursery wing, leaf store and second garden take their usual share of the two diggers first. Only free workers can dig and the food margin can reduce the crew to one or zero. The colony keeps its progress through a pause. All four places stay sealed until the crew has worked **240 worker-seconds**. The first reservation can start one second later. A delivery takes a free spot on the original heap if possible.
+
+[Watch from 36:57](https://a-r-d.github.io/ant-game/?view=bay&start=2217) on seed 2027 with five times the usual regrowth. Times below are minutes and seconds.
+
+| Time | West |
+| --- | --- |
+| 36:23 | Scrap 49 forms while all eight places are taken. |
+| 36:58 | Scrap 50 finds the heap full again. Workers 23 and 24 start digging. |
+| 37:59 | Workers 10 and 11 take the total to 121 worker-seconds. Another ant carries scrap 51. |
+| 38:57 | [Two diggers have reached 227](https://a-r-d.github.io/ant-game/?view=bay). Scrap 53 waits in the garden. |
+| 39:04 | Worker 16 finishes the pocket. The colony can use 12 places. Eight hold scraps. |
+| 39:05 | [Worker 16 claims scrap 53](https://a-r-d.github.io/ant-game/?bay=busy&view=scrap&seed=2027&start=2343&scrap=53) and reserves the first new place. She lifts it one second later. |
+| 39:13 | The scrap lands. Of 53 deposits, 44 have composted. Nine remain. |
+| 39:19 | Scrap 45 composts on the original heap. Number 53 stays in the bay. |
+| 45:03 | [Scrap 53 composts](https://a-r-d.github.io/ant-game/?bay=busy&view=scrap&seed=2027&start=2702&scrap=53). Worker 92 keeps the last new place she already claimed for 64. |
+| 45:07 | Worker 92 deposits scrap 64. |
+| 46:22 | [All twelve places hold scraps](https://a-r-d.github.io/ant-game/?view=bay&start=2782). |
+
+For a matched comparison pause West's digging at 36:57. By 44:58 the gardens in both runs have processed 1,537 cuttings. With the bay West has deposited 63 scraps and lost none. With digging paused it has deposited 60 and one has crumbled. Disabling excavation from the start also prevents the second garden from opening, so that control changes how quickly scraps form.
+
+| Seed 2027, West at 24 hours | Ordinary | 5× growth, fixed heap | 5× growth, bay |
+| --- | ---: | ---: | ---: |
+| Worker-seconds spent on waste excavation | 0 | 0 | 240 |
+| Leaf deliveries | 44,787 | 60,133 | 60,133 |
+| Scraps generated | 1,866 | 2,505 | 2,505 |
+| Waiting or carried | 1 | 3 | 3 |
+| On heap | 0 | 8 | 12 |
+| Composted | 1,865 | 1,999 | 1,999 |
+| Crumbled | 0 | 495 | 491 |
+
+The first loss moves from 44:58 to 55:48. The older heap and new bay share one composting clock. A larger heap absorbs bursts but cannot keep up with this garden indefinitely. West finishes the busy day with 111 adults compared with 112 in the fixed-heap run. Neither colony goes hungry or loses cuttings to overflow in any of these three runs. East never requests a bay here. With 5× growth on seeds 1 and 12345 it is East that digs. [Reproduce the comparison](headless.md#compare-waste-capacity).
+
 ## Taking out spent comb
 
 The following waste replay uses `--sanitation --scout-detours`, which ends at Inga. Here and in free play, both beds send residue to one collection point in the main garden. Every 24 completed cuttings yield a numbered scrap there. This ratio and the fast composting clock are gameplay choices. Collecting scraps costs worker time. The game keeps these accounts separate from leaves, food and health.
@@ -52,7 +88,7 @@ The following waste replay uses `--sanitation --scout-detours`, which ends at In
 | 02:50 | Worker 25 can take a new job. |
 | 03:25 | The scrap finishes composting. The heap is empty. |
 
-The colony assigns one available worker at a time after garden pickups and before new nursing assignments. Existing assignments continue. With three spots at the garden and eight at the heap, the colony can have at most eleven scraps waiting or deposited, plus one in transit. If the heap is full, no new worker starts. The oldest scrap composts every 43 seconds while the heap is occupied. Excess scraps at a full collection point crumble in place. This keeps the queue finite even when the garden produces scraps faster than they break down.
+The colony assigns one available worker at a time after garden pickups and before new nursing assignments. Existing assignments continue. This replay has three spots at the garden and eight at the heap. A scrap in transit already has a reservation on the heap. If the heap is full, no new worker starts. The oldest scrap composts every 43 seconds while the heap is occupied. Excess scraps at a full collection point crumble in place. This keeps the queue finite even when the garden produces scraps faster than they break down.
 
 [Start at 44:57 with five times normal regrowth](https://a-r-d.github.io/ant-game/?sanitation=lush&view=waste&seed=2027&start=2697). West has scraps 53 through 60 on the heap and 61 through 63 at the garden. Number 64 crumbles at 44:58. At 45:03 number 53 finishes composting, freeing a spot for 61. [Follow worker 11](https://a-r-d.github.io/ant-game/?sanitation=lush&view=scrap&seed=2027&start=2703&scrap=61) and watch the count reach eight at 45:11. The next three pickups are 62, 63 and 65.
 
@@ -355,4 +391,4 @@ In this run the shortest queues came at a cost. West lost a worker to hunger wit
 
 ## Verification
 
-Run `cargo test --locked -p ant-sim` and the [browser build checks](browser.md#check-the-build). The [excavation tests](../crates/ant-sim/tests/excavation.rs) cover crowding, food and labor shortages, shared crews, interrupted work and use of the new capacity. The [opening tests](../crates/ant-sim/tests/exploration.rs) interrupt a search, close a trail and check both colonies' access to orders. The [packaged checks](../web/check.mjs) compare native and Wasm trips, cutting and delivery on both seeds. The [root checks](../web/check-root.mjs) replay closures, reopenings and trips at 1× and 8×. [Footing checks](../web/check-footing.mjs) compare planted claws with the baked root. The [exploration checks](../web/check-frontier.mjs) cover route histories, chamber growth and time stepping. Each full-day comparison samples both nests at minute boundaries.
+Run `cargo test --locked -p ant-sim` and the [browser build checks](browser.md#check-the-build). The [excavation tests](../crates/ant-sim/tests/excavation.rs) cover crowding, food and labor shortages, shared crews, interrupted work and use of the new capacity. The [waste bay tests](../crates/ant-sim/tests/waste_bay.rs) check the crew budget, sealed capacity, stable scrap positions and ordinary and busy colonies. The [opening tests](../crates/ant-sim/tests/exploration.rs) interrupt a search, close a trail and check both colonies' access to orders. The [packaged checks](../web/check.mjs) compare native and Wasm trips, cutting and delivery on both seeds. The [root checks](../web/check-root.mjs) replay closures, reopenings and trips at 1× and 8×. [Footing checks](../web/check-footing.mjs) compare planted claws with the baked root. The [exploration checks](../web/check-frontier.mjs) cover route histories, chamber growth and time stepping. Each full-day comparison samples both nests at minute boundaries.

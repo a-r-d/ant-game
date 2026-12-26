@@ -31,7 +31,7 @@ mod rider;
 mod rider_view;
 #[path = "wilds.rs"]
 mod wilds;
-pub const MESHES: usize = 42;
+pub const MESHES: usize = 43;
 const TWIG: usize = 0;
 const BANKS: usize = 1;
 const LEAF: usize = 2;
@@ -64,7 +64,8 @@ pub const WING: usize = 36;
 const LARVA: usize = 37;
 const PUPA: usize = 38;
 const LINING: usize = 39;
-const SPRITES: usize = 41;
+const RECESS: usize = 41;
+const SPRITES: usize = 42;
 
 #[derive(Clone, Copy)]
 enum RideView {

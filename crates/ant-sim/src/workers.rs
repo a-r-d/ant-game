@@ -12,6 +12,7 @@ pub enum Task {
     ExcavateWing,
     ExcavateStore,
     ExcavateGarden,
+    ExcavateWaste,
     Travel(Trip),
     Transit(Transit),
 }

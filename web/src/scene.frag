@@ -296,7 +296,8 @@ void main(){
     if (inside && kind <= -101) {
         // Inclined coordinates avoid flattening the texture on the
         // walls and floor at their join. Keep the pores in object space.
-        vec2 soilUV = rest.xy + rest.z * vec2(-0.39, 0.84);
+        vec2 tilt = kind == -109 && uv.x == 41.0 ? vec2(0.81, 0.73) : vec2(-0.39, 0.84);
+        vec2 soilUV = rest.xy + rest.z * tilt;
         vec2 clump = noise2(soilUV * 5.8);
         vec2 grit = noise2((rest.xz + vec2(0.63, -0.8) * rest.y) * 23.0 + clump);
         float resolve = 1.0 - smoothstep(0.004, 0.024, grainScale);
@@ -334,6 +335,28 @@ void main(){
         } else if (kind == -109) {
             float gritShade = clamp(0.87 + dot(relief, vec2(0.57, 0.67)) + 0.35 * clump.y, 0.22, 1.47);
             c *= gritShade;
+            if (uv.x == 41.0) {
+                // Amber subsoil gives way to cool, damp clay under the lip.
+                // Depth is the actual excavation, not time spent in this view.
+                float depth = clamp(-rest.z * uv.y, 0.0, 1.22);
+                float inset = smoothstep(0.04, 1.21, depth);
+                float pocket = smoothstep(0.33, 0.73, abs(rest.x) + 0.29 * rest.y);
+                float shade = 1.0 - inset * (0.32 + 0.39 * pocket);
+                vec2 bed = rest.xy + rest.z * vec2(0.4, -0.26);
+                vec2 band = noise2(bed * vec2(3.2, 13.0) + 0.55 * clump);
+                float damp = smoothstep(0.05, 0.52, band.x + 0.20 * grit.y - 0.15 * rest.y);
+                c *= mix(vec3(1.0), vec3(0.64, 0.77, 0.82), damp) * shade;
+                c *= 1.0 + 0.23 * band.y;
+                // Short arcs where each digger's mandibles rake the wall.
+                vec2 bite = vec2(abs(rest.x) - 0.36, rest.y - 0.99);
+                float zone = (1.0 - smoothstep(0.06, 0.26, length(bite) + 0.04 * grit.x))
+                    * smoothstep(0.79, 0.99, -rest.z);
+                float striae = sin(92.0 * (bite.y + 1.65 * bite.x * bite.x) + 1.4 * band.y);
+                float scar = zone * (1.0 - smoothstep(0.12, 0.61, abs(striae))) * resolve;
+                c = c * (1.0 - 0.48 * scar) + vec3(0.13, 0.083, 0.051) * scar;
+                relief += 0.42 * band + vec2(0.0, 0.38 * scar);
+                wet = 0.65 * damp;
+            }
             if (grainScale < 0.014) {
                 // Clay freshly cut across a gallery sill. A second
                 // projection breaks up the stretched grit on steep faces.
@@ -534,7 +557,7 @@ void main(){
         } else if (kind == -106) {
             result += c * vec3(0.24, 0.16, 0.05) * (0.6 + rim);
         } else if (kind == -109) {
-            gloss = vec3(70.0, 0.028, 0.011);
+            gloss = vec3(70.0 + wet * 18.0, 0.028 + 0.12 * wet, 0.011);
             result += c * vec3(0.17, 0.13, 0.07) * (0.6 + rim);
         } else if (kind == -110) {
             gloss = vec3(78.0, 0.11, 0.027);
@@ -599,6 +622,14 @@ void main(){
         result+=vec3(.028,.038,.044)*canopyLight*polish*(.14+.42*opening+1.4*glint)*(.5+.5*direct);
         result+=vec3(.18,.06,.012)*rim*(.38+direct);
         result+=c*vec3(.35,.096,.022)*max(0.,-n.y);
+        if(inside){
+            // Reflection of the cutaway opening on plates under the roof.
+            float recess=smoothstep(.88,2.12,-P.z);
+            float facing=max(0.,dot(n,vec3(-.40,.34,.85)));
+            float strip=smoothstep(.78,.99,dot(reflected,vec3(-.55,.64,.53)));
+            result+=recess*(c*facing*vec3(.53,.36,.24)
+                +vec3(.21,.23,.25)*strip*polish+vec3(.10,.073,.046)*rim);
+        }
     }else if(leaf){
         gloss=vec3(46.,.14,.10);
         result+=c*vec3(.22,.33,.07);

@@ -86,6 +86,9 @@ impl<'a> Report<'a> {
             opt.minutes, opt.settings, opt.commands
         )?;
         writeln!(settings, "scout_detours = {}", opt.scout_detours)?;
+        if opt.waste_bay {
+            writeln!(settings, "waste_bay = true")?;
+        }
         if opt.canopy {
             writeln!(settings, "canopy = true")?;
         }
@@ -119,7 +122,7 @@ impl<'a> Report<'a> {
         let mut minutes = open("colonies.csv")?;
         writeln!(
             minutes,
-            "minute,side,adults,workers,soldiers,resting,gardeners,nurses,scouts,hauling,food,queue,brood,winged,target,preference,home,guava,cecropia,vine,processed,overflow,lost,workers_born,soldiers_born,alates,flights,hunger_deaths,age_deaths,hungry_seconds,changes{}{}{}{}{}",
+            "minute,side,adults,workers,soldiers,resting,gardeners,nurses,scouts,hauling,food,queue,brood,winged,target,preference,home,guava,cecropia,vine,processed,overflow,lost,workers_born,soldiers_born,alates,flights,hunger_deaths,age_deaths,hungry_seconds,changes{}{}{}{}{}{}",
             if opt.frontier {
                 ",heliconia,nursery_capacity,diggers,excavated,digging_allowed,store_capacity,store_diggers,store_work,store_first,root_departed,root_sighted,root_reported,root_recruited,root_delivered,soil_closed,garden_work,garden_diggers,garden_first,garden_needed,annex_processed,garden_progress"
             } else {
@@ -140,7 +143,12 @@ impl<'a> Report<'a> {
             } else {
                 ""
             },
-            if opt.canopy { ",cacao" } else { "" }
+            if opt.canopy { ",cacao" } else { "" },
+            if opt.waste_bay {
+                ",waste_pressure,waste_work,waste_capacity,waste_diggers"
+            } else {
+                ""
+            }
         )?;
         let sites = opt.wilds.then(|| open("sites.csv")).transpose()?;
         let mut plants = open("plants.csv")?;
@@ -168,7 +176,12 @@ impl<'a> Report<'a> {
             let mut file = open("sanitation.csv")?;
             writeln!(
                 file,
-                "second,side,generated,waiting,delivered,composted,crumbled,next_compost,ant,scrap,since,pending0,pending1,pending2,pile0,pile1,pile2,pile3,pile4,pile5,pile6,pile7"
+                "second,side,generated,waiting,delivered,composted,crumbled,next_compost,ant,scrap,since,pending0,pending1,pending2,pile0,pile1,pile2,pile3,pile4,pile5,pile6,pile7{}",
+                if opt.waste_bay {
+                    ",pile8,pile9,pile10,pile11,slot0,slot1,slot2,slot3,slot4,slot5,slot6,slot7,slot8,slot9,slot10,slot11,job_slot,waste_pressure,waste_work,waste_capacity,waste_diggers,digger0,digger1"
+                } else {
+                    ""
+                }
             )?;
             sanitation = Some(file);
         }
@@ -211,6 +224,9 @@ impl<'a> Report<'a> {
             }
             if opt.canopy {
                 details.push_str(" · Cacao beyond Inga");
+            }
+            if opt.waste_bay {
+                details.push_str(" · Waste bay");
             }
             if opt.close_soil {
                 details.push_str(" · Soil path closed");
@@ -301,8 +317,29 @@ impl<'a> Report<'a> {
                     waste.crumbled,
                     waste.next_compost
                 )?;
-                for id in waste.pending.into_iter().chain(waste.pile) {
+                let places = if world.waste_bay_enabled() {
+                    WASTE_LIMIT
+                } else {
+                    WASTE_INITIAL
+                };
+                for id in waste.pending.iter().chain(&waste.pile[..places as usize]) {
                     write!(file, ",{id}")?;
+                }
+                if world.waste_bay_enabled() {
+                    for slot in waste.pile_slots {
+                        write!(file, ",{slot}")?;
+                    }
+                    let c = world.census(s);
+                    let [first, second] = c.waste_digger_ids;
+                    write!(
+                        file,
+                        ",{},{},{},{},{},{first},{second}",
+                        waste.job_slot,
+                        c.waste_pressure,
+                        c.waste_work,
+                        c.waste_capacity,
+                        c.waste_diggers
+                    )?;
                 }
                 writeln!(file)?;
             }
@@ -484,6 +521,13 @@ impl<'a> Report<'a> {
             }
             if world.canopy_enabled() {
                 write!(line, ",{cacao}")?;
+            }
+            if world.waste_bay_enabled() {
+                write!(
+                    line,
+                    ",{},{},{},{}",
+                    c.waste_pressure, c.waste_work, c.waste_capacity, c.waste_diggers
+                )?;
             }
             writeln!(line)?;
             // One compact record per minute in the offline viewer. Derive

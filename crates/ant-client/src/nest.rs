@@ -8,7 +8,7 @@ pub(super) mod annex;
 #[path = "cultivation.rs"]
 pub(super) mod cultivation;
 #[path = "excavation.rs"]
-mod excavation;
+pub(super) mod excavation;
 #[path = "feeding.rs"]
 mod feeding;
 #[path = "transport.rs"]
@@ -350,10 +350,11 @@ pub(super) fn draw(
     };
     // Workers assigned below the central vault cannot also staff this room.
     let digging = data[SECOND_BED + side as usize * SECOND_BED_STRIDE + 1];
+    let waste = sanitation(data, side);
     let indoors = indoor_workers(nest)
         .saturating_sub(digging)
         .saturating_sub(cultivation(data, side).len() as u32)
-        .saturating_sub(u32::from(sanitation(data, side).ant != 0))
+        .saturating_sub(waste.crew + u32::from(waste.ant != 0))
         .saturating_sub(data[port(side)]);
     let mut assigned = u32::from(delivery.is_some());
     let [dig, store] =
@@ -407,7 +408,7 @@ pub(super) fn draw(
         }
         cultivation::draw(batches, data, side, now, false, garden);
         if data[SANITATION] != 0 {
-            disposal::main_room(batches, sanitation(data, side), side, now);
+            disposal::main_room(batches, waste, side, now);
         }
     }
 

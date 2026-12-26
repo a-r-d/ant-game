@@ -293,8 +293,8 @@ body.testing canvas{object-fit:contain;cursor:default}
 #priority button{border-radius:16px;padding:6px 4px;background:#fff1c614;color:#ffedc5;font:inherit}
 #priority button:hover{background:#fff1c62a}
 #priority [aria-pressed=true]{background:#d3e69230;color:var(--leaf);box-shadow:inset 0 0 0 1px #d3e69277}
-#cuttingStart,#deliveryStart,#entranceStart,#bayStart,#digStart,#storeStart,#stockStart{display:block;color:var(--leaf);font-weight:600;margin-top:16px;text-decoration:none}
-#cuttingStart:hover,#deliveryStart:hover,#entranceStart:hover,#bayStart:hover,#digStart:hover,#storeStart:hover,#stockStart:hover{text-decoration:underline}
+#wasteBayStart,#cacaoStart,#cuttingStart,#deliveryStart,#entranceStart,#bayStart,#digStart,#storeStart,#stockStart{display:block;color:var(--leaf);font-weight:600;margin-top:16px;text-decoration:none}
+#wasteBayStart:hover,#cacaoStart:hover,#cuttingStart:hover,#deliveryStart:hover,#entranceStart:hover,#bayStart:hover,#digStart:hover,#storeStart:hover,#stockStart:hover{text-decoration:underline}
 @media(max-width:640px){
  #earthworks{top:calc(var(--space) + 46px);font-size:11px;padding:9px 13px}
 }
@@ -396,6 +396,22 @@ body.testing canvas{object-fit:contain;cursor:default}
 #bedNav button{flex:1;padding:7px;background:#efffc815;border:1px solid #efffc831;border-radius:16px;color:var(--leaf);font-size:12px}
 #bedNav button:disabled{opacity:.48}
 #bedNav button:enabled:hover{background:#efffc829}
+#bayPanel{margin-top:9px;font-size:12px}
+#bayPanel .flex{gap:4px;min-height:21px}
+#baySlots{display:flex;gap:2px}
+#baySlots button{height:23px;flex:1;min-width:0;padding:7px 0}
+#baySlots button::after{content:"";display:block;height:8px;border-radius:2px;background:#17221c;box-shadow:inset 0 0 0 1px #c8db9a66}
+#baySlots button:nth-child(9){margin-left:6px}
+#baySlots button:disabled{cursor:default}
+#baySlots button:enabled:hover::after{transform:scaleY(1.45)}
+#baySlots .sealed::after{background:repeating-linear-gradient(-45deg,#4c513c,#4c513c 2px,transparent 2px,transparent 4px);box-shadow:none}
+#baySlots .filled::after{background:#ce985e}
+#baySlots .reserved::after{box-shadow:inset 0 0 0 2px #efc381}
+#baySlots .tracked::after{background:var(--leaf)}
+#bayDig{font-size:11px;padding:6px 9px;border:1px solid #d5ee9a60;border-radius:14px;color:var(--leaf)}
+#bayDig:hover{background:#d5ee9a22}
+#bayWork{width:100%;height:5px;accent-color:var(--leaf);display:block;margin-top:4px}
+#bayWork[hidden]{display:none}
 #watchScrap,#watchCutting,#watchNurse{width:100%;margin-top:9px;padding:7px 12px;border-radius:16px;background:var(--leaf);color:#142310;font-size:12px;font-weight:600}
 #watchNurse[aria-pressed=true]{background:#d3e69222;box-shadow:inset 0 0 0 1px #d3e69266;color:var(--leaf)}
 @media(max-height:510px){#inspectYoung:not([hidden]){margin-top:3px;padding-top:4px}}

@@ -20,6 +20,7 @@ pub const USAGE: &str = "Run two autonomous leafcutter colonies in accelerated g
   --sanitation                      Carry scraps to the compost pile (includes --cultivation)
                                     Add --trips and --out to record sanitation.csv every second
   --canopy                          Search for Cacao beyond Inga (includes --sanitation)
+  --waste-bay                       Dig four more compost places after repeated pressure (includes --canopy)
   --interior                        Follow haulers through real storage slots (includes --range)
   --range                           Start with finite Guava and Vine, no home shrub (includes --frontier)
   --no-dig                          Suspend all excavation in both frontier colonies
@@ -53,6 +54,7 @@ pub struct Options {
     pub cultivation: bool,
     pub sanitation: bool,
     pub canopy: bool,
+    pub waste_bay: bool,
     pub no_dig: bool,
     pub store_first: bool,
     pub garden_first: bool,
@@ -101,6 +103,7 @@ impl Options {
         let mut cultivation = false;
         let mut sanitation = false;
         let mut canopy = false;
+        let mut waste_bay = false;
         let mut no_dig = false;
         let mut store_first = false;
         let mut garden_first = false;
@@ -121,8 +124,9 @@ impl Options {
                     continue;
                 }
                 "--range" | "--interior" | "--wilds" | "--visits" | "--cultivation"
-                | "--sanitation" | "--canopy" => {
-                    canopy |= flag == "--canopy";
+                | "--sanitation" | "--canopy" | "--waste-bay" => {
+                    waste_bay |= flag == "--waste-bay";
+                    canopy |= waste_bay || flag == "--canopy";
                     sanitation |= canopy || flag == "--sanitation";
                     cultivation |= sanitation || flag == "--cultivation";
                     visits |= cultivation || flag == "--visits";
@@ -269,6 +273,7 @@ impl Options {
             cultivation,
             sanitation,
             canopy,
+            waste_bay,
             no_dig,
             store_first,
             garden_first,
