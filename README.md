@@ -4,7 +4,7 @@
   <strong><a href="https://a-r-d.github.io/ant-game/">Play in your browser</a></strong>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?seed=2027&amp;start=0">Start a colony</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=harvest">Watch a cut</a>
-  &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=nest">Go underground</a>
+  &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=dig">Watch the nursery grow</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?tour">Watch the forest</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?race=1">Race to the canopy</a>
   &nbsp; · &nbsp; <a href="docs/design.md">Project goals</a>
@@ -30,11 +30,11 @@ Press **B** for the colony map. Select a plant to visit it, or select the captio
 
 ## Beyond the fork
 
-[Follow the expedition at 01:18](https://a-r-d.github.io/ant-game/?seed=2027&start=78). Select **Scout 19** under the map. She follows the Vine trail, turns off into the wet undergrowth and finds a stand of Heliconia. At **02:10** she brings the news home. Press **4** to visit the grove or **T** to send workers there.
+[Follow the expedition at 01:18](https://a-r-d.github.io/ant-game/?seed=2027&start=78). Select **Scout 23** under the map. She follows the Vine trail, turns off into the wet undergrowth and finds a stand of Heliconia. At **02:10** she brings the news home. Press **4** to visit the grove or **T** to send workers there.
 
 [![Leafcutters harvesting a low blade beneath red Heliconia flowers in Firefox](assets/scene/heliconia.jpg)](https://a-r-d.github.io/ant-game/?view=heliconia)
 
-Left alone, East starts cutting first. West stays at Guava for another five minutes. [Jump to the first West cut](https://a-r-d.github.io/ant-game/?view=heliconia&start=509) and follow a carrier home. On [another seed](https://a-r-d.github.io/ant-game/?seed=2&start=0) West brings home its first Heliconia leaf by **04:16**.
+Left alone, East starts cutting first. West stays at Guava for another eight minutes. [Jump to the first West cut](https://a-r-d.github.io/ant-game/?view=heliconia&start=676) and follow a carrier home. On [another seed](https://a-r-d.github.io/ant-game/?seed=2&start=0) West brings home its first Heliconia leaf by **04:16**.
 
 ## From leaf to trail
 
@@ -52,7 +52,11 @@ Watch [worker 52 cut from the opposite edge](https://a-r-d.github.io/ant-game/?v
 
 Compare the [young garden at 01:30](https://a-r-d.github.io/ant-game/?view=nest&start=90) with the room below. The ceiling rises and the comb expands as the colony processes its first 200 fragments.
 
-In free play the [young nursery](https://a-r-d.github.io/ant-game/?view=nursery&frontier&start=90) opens up as the colony raises its first 50 adults. [Return at 08:45](https://a-r-d.github.io/ant-game/?view=nursery&frontier&start=525) and look at the soil behind the brood.
+[Watch two workers enlarge the nursery](https://a-r-d.github.io/ant-game/?view=dig). West has six places and all six are occupied. The workers brace against the back wall, loosen a pellet of clay and turn to throw it clear. At **01:51** the seventh place opens. Three seconds later it fills.
+
+[![Workers removing clay above the crowded West nursery in Firefox](assets/scene/excavation.jpg)](https://a-r-d.github.io/ant-game/?view=dig)
+
+Press **U** in free play to see how much space your colony has. Try **Pause digging**, then switch colonies with **C**. The other nest keeps making its own decisions. [Compare the same day with both nurseries held at six](docs/living-world.md#making-room-for-brood).
 
 [Look inside the West nest](https://a-r-d.github.io/ant-game/?view=nest). A carrier steps out of the left tunnel above the [cuttings pile](https://a-r-d.github.io/ant-game/?view=cuttings). Across the chamber, workers tend the [nursery](https://a-r-d.github.io/ant-game/?view=nursery).
 
@@ -98,7 +102,7 @@ Replay it and use **? → Foraging preference** to favor Cecropia before she ret
 | Look down from above / reset the view | **O** / **Home** |
 | Switch colonies / open the field guide | **C** / **?** |
 | Inspect trails / choose a race | **T** / **R** |
-| Visit the fungus garden, queen or waste chamber | **G**, **Q**, **W** |
+| Visit the fungus garden, nursery, queen or waste chamber | **G**, **U**, **Q**, **W** |
 | Enter the nest or return to the surface | **N** |
 | Visit the entrance, Guava, Cecropia, Vine or a reported Heliconia grove | **0**, **1**, **2**, **3**, **4** |
 | Start or stop the camera tour / toggle sound | **V** / **M** |

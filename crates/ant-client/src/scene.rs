@@ -25,7 +25,7 @@ mod retinue;
 mod rider;
 #[path = "rider_view.rs"]
 mod rider_view;
-pub const MESHES: usize = 27;
+pub const MESHES: usize = 28;
 const TWIG: usize = 0;
 const BANKS: usize = 1;
 const LEAF: usize = 2;
@@ -49,7 +49,8 @@ const FLAKE: usize = 22;
 const TIP: usize = 23;
 const RIDER: usize = 24;
 const GLADE: usize = 25;
-const SPRITES: usize = 26;
+const CLOD: usize = 26;
+const SPRITES: usize = 27;
 
 #[derive(Clone, Copy)]
 enum RideView {
@@ -392,6 +393,18 @@ impl Scene {
     fn frontier(&self) -> bool {
         // In a classic scenario the last report row has no travel time.
         self.input[REPORTS + REPORT - 1] > 0
+    }
+    fn bed_camera(&self, bed: u32) -> Camera {
+        let aspect = self.camera.aspect;
+        let mut camera = Camera::chamber(bed, aspect);
+        if bed == 3 && self.frontier() {
+            // Keep the two workers at the back wall in view above the brood.
+            let tall = locomotion::ease((1.1 - aspect) / 0.54);
+            camera.center = V(3.52, 0.21 + 0.23 * tall, -0.45);
+            camera.pitch = 0.36;
+            camera.distance = (4.30 / aspect).clamp(4.95, 8.8);
+        }
+        camera
     }
     fn decoration(&mut self) {
         let identity = model(V::default(), Z, Y, V(1., 1., 1.), 0., 1.);
@@ -821,7 +834,7 @@ impl Scene {
             }
             // A direct link opens before the first frame supplies its aspect.
             self.fit_chamber = Some(bed);
-            self.camera = Camera::chamber(bed, self.camera.aspect);
+            self.camera = self.bed_camera(bed);
             return;
         }
         if let Some(surface) = self.surface {

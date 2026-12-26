@@ -4,6 +4,11 @@ use core::fmt;
 
 pub const HZ: u64 = 20;
 pub const CUTS_PER_MINUTE: u32 = 42;
+/// Brood places and the worker-seconds needed to open one more.
+pub const NURSERY_INITIAL: u32 = 6;
+pub const NURSERY_LIMIT: u32 = 10;
+pub const BED_WORK: u32 = 90;
+pub const DIG_CREW: u32 = 2;
 
 /// The plant offers one slot each time its cutting credit crosses a minute.
 /// Neighboring slots alternate margins. An insert gets at least five seconds
@@ -132,7 +137,7 @@ mod tests {
 /// Browser snapshots are explicitly laid out little-endian u32 words.
 /// A trip carries its timing, so the client interpolates without per-frame IPC.
 pub mod snapshot {
-    pub const VERSION: u32 = 5;
+    pub const VERSION: u32 = 6;
     pub const PATCHES: usize = super::Patch::ALL.len();
     pub const NEST: usize = 10;
     pub const REPORTS: usize = 3 + 2 * NEST;
@@ -157,7 +162,11 @@ pub mod snapshot {
     pub const ROUTE: usize = 6;
     // Worker, soldier and winged adults raised by each nursery.
     pub const NURSERY_WORK: usize = EXPLORATION + ROUTE * 2 * PATCHES;
-    pub const HEADER: usize = NURSERY_WORK + 2;
+    // West then East: usable brood places, workers digging this second,
+    // cumulative worker-seconds of excavation, automatic digging enabled.
+    pub const DIG: usize = NURSERY_WORK + 2;
+    pub const DIG_STRIDE: usize = 4;
+    pub const HEADER: usize = DIG + 2 * DIG_STRIDE;
     pub const TRIP: usize = 6;
     pub const MAX_TRIPS: usize = 256;
     pub const CAPACITY: usize = HEADER + TRIP * MAX_TRIPS;

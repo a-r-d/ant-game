@@ -3,7 +3,7 @@ use crate::{workers::Workers, *};
 const CAPACITY: u32 = 60 * FOOD;
 const QUEUE: u32 = 20;
 const GARDEN_CREW: u32 = 8;
-const NURSERY: usize = 10;
+const LAY_INTERVAL: u64 = 6;
 
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub struct Totals {
@@ -48,6 +48,11 @@ pub struct Census {
     pub resting: u32,
     pub gardeners: u32,
     pub nurses: u32,
+    pub diggers: u32,
+    pub nursery_capacity: u32,
+    /// Worker-seconds actually spent enlarging the nursery.
+    pub excavated: u32,
+    pub digging_allowed: bool,
     pub scouts: u32,
     pub hauling: u32,
     pub food: u32,
@@ -94,6 +99,20 @@ struct Brood {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
+struct Nursery {
+    initial: u32,
+    work: u32,
+    crowded: u64,
+    allowed: bool,
+}
+
+impl Nursery {
+    fn capacity(&self) -> u32 {
+        self.initial + self.work / BED_WORK
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Nest {
     side: Side,
     seed: u64,
@@ -120,6 +139,7 @@ pub(crate) struct Nest {
     hungry: bool,
     missed: u32,
     brood: Vec<Brood>,
+    nursery: Nursery,
     winged: u32,
     totals: Totals,
 }
@@ -165,7 +185,13 @@ impl Nest {
             garden_progress: 0,
             hungry: false,
             missed: 0,
-            brood: Vec::with_capacity(NURSERY),
+            brood: Vec::with_capacity(NURSERY_LIMIT as usize),
+            nursery: Nursery {
+                initial: NURSERY_LIMIT,
+                work: 0,
+                crowded: 0,
+                allowed: false,
+            },
             winged: 0,
             totals: Totals::default(),
         }
@@ -188,6 +214,10 @@ impl Nest {
             resting: 0,
             gardeners: 0,
             nurses: 0,
+            diggers: 0,
+            nursery_capacity: self.nursery.capacity(),
+            excavated: self.nursery.work,
+            digging_allowed: self.nursery.allowed,
             scouts: 0,
             hauling: 0,
             food: self.food,
@@ -208,6 +238,7 @@ impl Nest {
                 Task::Rest => c.resting += 1,
                 Task::TendGarden => c.gardeners += 1,
                 Task::Nurse => c.nurses += 1,
+                Task::Excavate => c.diggers += 1,
                 Task::Travel(t) if t.scout => c.scouts += 1,
                 Task::Travel(_) => c.hauling += 1,
             }
@@ -216,6 +247,21 @@ impl Nest {
     }
     pub fn reported(&self, p: Patch) -> bool {
         self.seen[p.index()].is_some()
+    }
+    pub fn start_nursery(&mut self) {
+        // A caller enabling the larger world mid-run must keep occupied beds.
+        self.nursery.initial = NURSERY_INITIAL.max(self.brood.len() as u32);
+        self.nursery.allowed = true;
+    }
+    pub fn allow_digging(&mut self, allowed: bool) {
+        self.nursery.allowed = allowed;
+        if !allowed {
+            for task in &mut self.workers.task {
+                if *task == Task::Excavate {
+                    *task = Task::Rest;
+                }
+            }
+        }
     }
     pub fn enable_scout_detours(&mut self) {
         self.scout_detours = true;
@@ -385,7 +431,7 @@ impl Nest {
             self.totals.flights += 1;
             events.push(Event::Flight(self.side, FLIGHT_SIZE));
         }
-        if !t.is_multiple_of(6) || self.brood.len() >= NURSERY {
+        if !t.is_multiple_of(LAY_INTERVAL) || self.brood.len() as u32 >= self.nursery.capacity() {
             return;
         }
         // Plan for the longest *known* trip, 42 trips/minute plus indoor
@@ -409,7 +455,7 @@ impl Nest {
         } else {
             Kind::Winged
         };
-        let reserve = (self.adults() + self.winged).saturating_mul(self.settings.reserve_seconds);
+        let reserve = self.reserve();
         if self.food.saturating_sub(kind.cost()) >= reserve && self.food >= kind.cost() {
             self.food -= kind.cost();
             self.totals.spent += u64::from(kind.cost());
@@ -418,6 +464,34 @@ impl Nest {
                 remaining: 60,
             });
         }
+    }
+
+    fn reserve(&self) -> u32 {
+        (self.adults() + self.winged).saturating_mul(self.settings.reserve_seconds)
+    }
+
+    // Only leftover workers can dig. The bed opened by this second's
+    // labor can be used from the next laying opportunity onward.
+    pub fn excavate(&mut self) {
+        let beds = self.nursery.capacity();
+        if beds == NURSERY_LIMIT {
+            return;
+        }
+        // Wait a full laying interval with at most one vacant bed.
+        if self.brood.len() as u32 + 1 < beds {
+            self.nursery.crowded = 0;
+            return;
+        }
+        self.nursery.crowded = (self.nursery.crowded + 1).min(LAY_INTERVAL);
+        if self.nursery.crowded < LAY_INTERVAL || !self.nursery.allowed || self.hungry {
+            return;
+        }
+        // Keep the same reserve as the nursery. A thin margin above
+        // upkeep can support a single digger. Food is paid in feed().
+        let margin = self.food.saturating_sub(self.reserve());
+        let crew = margin.div_ceil(FOOD).min(DIG_CREW);
+        let remaining = BED_WORK - self.nursery.work % BED_WORK;
+        self.nursery.work += self.workers.assign(Task::Excavate, crew.min(remaining));
     }
 
     pub fn settle(
@@ -634,7 +708,8 @@ impl Nest {
                         .iter()
                         .map(|b| u64::from(b.kind.cost()))
                         .sum::<u64>()
-            && self.brood.len() <= NURSERY
+            && self.brood.len() as u32 <= self.nursery.capacity()
+            && self.nursery.work <= (NURSERY_LIMIT - self.nursery.initial) * BED_WORK
             && self.food <= CAPACITY
             && self.queue <= QUEUE
     }

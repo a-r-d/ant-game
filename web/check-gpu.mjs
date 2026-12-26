@@ -4,7 +4,7 @@
 // Add --allow-write=frame.png before the script and frame.png after it to save a still.
 // A second positional argument selects the starting game second, default 1066.
 // To save the URL views and tour stills, pass --allow-write=shots and use the arguments
-// shots/run views. This creates run-{carrier,harvest,rider,rider-portrait,rider-dismount,heliconia,heliconia-portrait,nursery,young,nest,garden,garden-portrait,queen,waste,waste-portrait,fern,tour-carrier,tour-ramp,tour-drop,tour-garden,tour-bite,tour-press}.png.
+// shots/run views. This creates run-{carrier,harvest,rider,rider-portrait,rider-dismount,heliconia,heliconia-portrait,nursery,dig,dig-portrait,expanded,young,nest,garden,garden-portrait,queen,waste,waste-portrait,fern,tour-carrier,tour-ramp,tour-drop,tour-garden,tour-bite,tour-press}.png.
 
 import { adapters } from './check-bundle.mjs';
 async function convert(bytes, input, output) {
@@ -84,8 +84,10 @@ const views = {
   carrier: {start:1066, action:6, worker:30, distance:4.9072},
   harvest: {start:1066, action:12, worker:54, distance:3.7},
   rider: {start:1068, action:15, worker:32},
-  heliconia: {start:525, action:11, arg:6, frontier:true},
+  heliconia: {start:710, action:11, arg:6, frontier:true},
   nursery: {start:90, action:13, arg:3, frontier:true},
+  dig: {start:103, action:13, arg:3, frontier:true},
+  expanded: {start:444, action:13, arg:3, frontier:true},
   young: {start:90, action:13},
   nest: {start:1100, action:13},
   garden: {start:1100, action:13, arg:2},
@@ -122,12 +124,15 @@ function prepareView(scene, view, aspect) {
   if (view === 'heliconia') {
     if (status[0] || camera[7]<0 || counts[9]!==4 || counts[25]!==1 || camera[14]*camera[15]+camera[2]<50)
       throw Error('Expected the far bank and its cutting blade');
-  } else if (view === 'nursery') {
+  } else if (['nursery','dig','expanded'].includes(view)) {
     if (status[6]!==2 || !counts[11] || !counts[14] || counts[25])
       throw Error('Expected a young nursery in the expanded world');
     const chamber=ptr+64*counts.slice(0,11).reduce((a,b)=>a+b,0);
-    if (new Float32Array(memory,chamber,16)[11]<=0)
-      throw Error('Expected unexcavated earth behind the nursery');
+    const remaining = new Float32Array(memory,chamber,16)[11];
+    const expected = {nursery:60,dig:76,expanded:360}[view];
+    if (Math.abs(remaining-(1-expected/360))>1e-6)
+      throw Error('Nursery wall out of sync with excavation');
+    if (view==='expanded' && counts[26])throw Error('Unexpected soil after excavation');
   } else if (view === 'rider') {
     if (status[6]!==8 || status[0]!==shot.worker || !status[2] || !counts[24] || !counts[7])
       throw Error('Expected a hitchhiker on the Vine carrier');
@@ -301,6 +306,8 @@ try {
   if (saveViews) await save(Deno.args[0]+'-waste-portrait.png',closeup,384,832);
   const glade = await render(384,832,{view:'heliconia'});
   if (saveViews) await save(Deno.args[0]+'-heliconia-portrait.png',glade,384,832);
+  const nursery = await render(384,832,{view:'dig'});
+  if (saveViews) await save(Deno.args[0]+'-dig-portrait.png',nursery,384,832);
   const feeding = await render(384,832,{view:'garden'});
   if (saveViews) await save(Deno.args[0]+'-garden-portrait.png',feeding,384,832);
   const ride = await wasm('client');

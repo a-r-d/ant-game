@@ -150,7 +150,7 @@ impl Scene {
             self.fit_chamber = None;
             tour.compose(&mut self.camera, None);
         } else if let Some(bed) = self.fit_chamber {
-            self.camera = Camera::chamber(bed, self.camera.aspect);
+            self.camera = self.bed_camera(bed);
         }
         let delivery = self.delivery.as_mut().map(|d| {
             if now > d.clock {

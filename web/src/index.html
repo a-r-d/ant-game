@@ -85,10 +85,15 @@
   <button data-bed="0" aria-label="Whole chamber" title="Whole chamber"><svg viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5m0 6v5h-5M8 20H3v-5"/></svg></button>
   <button data-bed="1">Cuttings<small><span id="arrivals"></span><span class="detail"> delivered</span></small></button>
   <button data-bed="2" title="Fungus garden (G)"><span><span class="detail">Fungus </span>garden</span><small id="reserve"></small></button>
-  <button data-bed="3">Nursery<small id="young"></small></button>
+  <button data-bed="3" title="Nursery (U)">Nursery<small id="young"></small></button>
   <button data-bed="4" title="Queen chamber (Q)">Queen<small class="detail">Chamber</small></button>
   <button data-bed="5" title="Waste chamber (W)">Waste<small class="detail">Chamber</small></button>
 </section>
+<aside id="earthworks" class="hud" hidden aria-label="Nursery excavation">
+  <div class="flex spread"><button id="places" title="Switch colony (C)"></button><button id="digToggle"></button></div>
+  <progress id="digMeter" max="90" value="0" aria-label="Work toward the next brood place"></progress>
+  <div class="flex spread"><span id="digState"></span><span id="digNext"></span></div>
+</aside>
 <footer class="hud">
   <section id="readout">
     <button id="directive" hidden></button>
@@ -121,6 +126,11 @@
     <h2>Feeding the garden</h2>
     <p>Follow a cutting from the pile on the left. A gardener clips off pieces and presses them into the comb. The workers illustrate the process. The food and queue readouts come from the colony.</p>
   </div>
+  <div id="nurseryGuide" hidden>
+    <h2>Making room for brood</h2>
+    <p>In free play, a colony starts with six places. When the nursery stays nearly full for six seconds, up to two spare workers dig if food exceeds the reserve. Each new place takes 90 worker-seconds. Pause digging to keep the remaining workers free. The colony keeps the work already done.</p>
+    <p>The original camera scenes and races start with ten places. Press C to compare colonies.</p>
+  </div>
   <div id="queenGuide" hidden>
     <h2>Beside the nursery</h2>
     <p>Watch for a nurse carrying an egg to the left tunnel. The clusters represent groups of eggs. Check Nursery for the live brood count. Press C to compare colonies.</p>
@@ -135,7 +145,7 @@
   </div>
   <dl>
     <dt>Nest cutaway · Surface</dt><dd>N · Esc</dd>
-    <dt>Garden · Queen · Waste</dt><dd>G · Q · W</dd>
+    <dt>Garden · Nursery · Queen · Waste</dt><dd>G · U · Q · W</dd>
     <dt>Follow a forager</dt><dd>Click an ant or leaf</dd>
     <dt>Pan · Orbit</dt><dd>Drag · Right-drag</dd>
     <dt>Zoom</dt><dd>Scroll or pinch</dd>
@@ -151,6 +161,8 @@
   <label for="prefer">Foraging preference</label>
   <select id="prefer"><option value="0">Automatic</option><option value="1">Guava</option><option value="2">Cecropia</option><option value="3">Vine</option><option value="4" disabled hidden>Uncharted</option></select>
   <small id="orderHelp">Choose Trails for scout reports and one-minute orders. Workers finish their trips before taking new orders.</small>
+  <a id="digStart" href="?view=dig">Restart at the first expansion ↗</a>
+  <small>Watch West workers open a seventh place for brood. Pause digging to see how a smaller nursery affects the colony.</small>
   <a id="fresh" href="?start=0">Start a new colony ↗</a>
   <small>Follow a scout on the map. Once the first load comes home and all three plants have been reported, look for a scout pushing past the fork.</small>
   <a id="story" href="?case=fork">Restart at the scout’s return <span>↗</span></a>

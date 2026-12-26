@@ -95,6 +95,50 @@ class TestBanks(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.soil.at(0, 0)
 
+    def test_heliconia_joins_the_bank_and_leaves_both_cut_edges_clear(self):
+        from collections import defaultdict
+        import json
+        from math import ceil, dist, floor
+
+        from glade import glade
+        from trails import CROSSING, masks, PIXELS, WIDTH
+
+        vertices, indices = glade(self.vertices)
+        edge = {v[:9] for v in self.vertices if v[2] == 38 and v[10] == 4}
+        self.assertTrue(edge)
+        self.assertEqual(edge, {v[:9] for v in vertices if v[2] == 38 and v[10] == 5})
+        cells = defaultdict(list)
+        triangles = [
+            tuple(vertices[j][:3] for j in indices[i:i+3]) for i in range(0, len(indices), 3)
+        ]
+        for tri in self.triangles + triangles:
+            xs, _, zs = zip(*tri)
+            if max(zs) < 23 or min(zs) > 54:
+                continue
+            for x in range(floor(min(xs)), floor(max(xs)) + 1):
+                for z in range(floor(min(zs)), floor(max(zs)) + 1):
+                    cells[x, z].append(tri)
+
+        # Probe the measured route at half-body intervals and both shoulders.
+        # Clipping into either mesh, a missing floor or stale masks all fail.
+        near, far = masks(), masks(glade=True)
+        paths = json.loads((CROSSING / "approaches.route.json").read_text())["Heliconia"]
+        self.assertEqual(len(paths), 5)
+        for section, path in enumerate(paths):
+            for p, q in zip(path, path[1:]):
+                steps = ceil(2 * dist(p, q))
+                for i in range(steps + 1):
+                    x, z = (a + (b - a) * i / steps for a, b in zip(p, q))
+                    if z < 23:
+                        continue
+                    texture, y = (near, z + 18) if z < 38 else (far, z - 10)
+                    index = floor(y * PIXELS) * WIDTH + floor((x + 8) * PIXELS)
+                    self.assertGreaterEqual(texture[3 * index], 88 if section == 4 else 250)
+                    for u in (x - 0.32, x, x + 0.32):
+                        hits = list(heights(cells[floor(u), floor(z)], u, z))
+                        self.assertTrue(any(abs(h) < 1e-6 for h in hits), (u, z))
+                        self.assertFalse(any(0.001 < h < 2.2 for h in hits), (u, z))
+
     def test_maidenhair_grows_from_the_rock_clear_of_the_crossing(self):
         # V = 2 at the rolled shoot and leaflet bases, 3 at the fan margins.
         # Harvest crowns become marker -2 in the shader, so their UVs must

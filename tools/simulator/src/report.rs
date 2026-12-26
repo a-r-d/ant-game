@@ -80,13 +80,18 @@ impl<'a> Report<'a> {
         writeln!(settings, "scout_detours = {}", opt.scout_detours)?;
         if opt.frontier {
             writeln!(settings, "frontier = true")?;
+            writeln!(settings, "digging_allowed = {}", !opt.no_dig)?;
         }
         settings.flush()?;
         let mut minutes = open("colonies.csv")?;
         writeln!(
             minutes,
             "minute,side,adults,workers,soldiers,resting,gardeners,nurses,scouts,hauling,food,queue,brood,winged,target,preference,home,guava,cecropia,vine,processed,overflow,lost,workers_born,soldiers_born,alates,flights,hunger_deaths,age_deaths,hungry_seconds,changes{}",
-            if opt.frontier { ",heliconia" } else { "" }
+            if opt.frontier {
+                ",heliconia,nursery_capacity,diggers,excavated,digging_allowed"
+            } else {
+                ""
+            }
         )?;
         let mut plants = open("plants.csv")?;
         writeln!(
@@ -109,6 +114,9 @@ impl<'a> Report<'a> {
         }
         if opt.frontier {
             details.push_str(" · Heliconia frontier");
+            if opt.no_dig {
+                details.push_str(" · Nursery excavation suspended");
+            }
         }
         if s.yield_after > 0 {
             details.push_str(&format!(" · Yield after {} lost cuts", s.yield_after));
@@ -229,7 +237,14 @@ impl<'a> Report<'a> {
             )?;
             // Append to preserve every existing column offset.
             if world.patches().contains(&Patch::Heliconia) {
-                write!(line, ",{h}")?;
+                write!(
+                    line,
+                    ",{h},{},{},{},{}",
+                    c.nursery_capacity,
+                    c.diggers,
+                    c.excavated,
+                    u8::from(c.digging_allowed)
+                )?;
             }
             writeln!(line)?;
             // One compact record per minute in the offline viewer. Derive

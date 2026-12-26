@@ -252,6 +252,9 @@ void main(){
             float layer = sin(rest.y * 26.0 + clump.x * 1.8 + sin(rest.x * 2.2));
             float grain = dot(relief, vec2(0.74, 0.55)) + clump.y * 0.6;
             c *= clamp(0.88 + grain + 0.08 * layer, 0.23, 1.74);
+        } else if (kind == -108) {
+            // Dark wet fines cling to the lighter inclusions in a pellet.
+            c *= vec3(0.84, 0.73, 0.84) * clamp(0.77 + dot(grit, vec2(0.48, 0.51)) + 0.29 * clump.y, 0.21, 1.35);
         } else if (kind == -102) {
             c *= 0.87 + 0.58 * grit.x + 0.87 * pore.y;
         } else if (kind == -103) {
@@ -288,6 +291,7 @@ void main(){
             c += vec3(0.17, 0.08, 0.01) * veins;
         }
         float roughness = 0.045 + 0.46 * smoothstep(-103.0, -101.0, float(kind));
+        if (kind == -108) { roughness = 0.42; }
         if (kind == -105) { roughness = 0.58; }
         if (kind == -106) { roughness = 0.16; }
         n = sculpt(n, dx, dy, restDx, restDy, vec3(relief, -grit.y) * roughness);
@@ -417,6 +421,9 @@ void main(){
             result += c * (0.12 + uv.x * (0.36 + 0.44 * rim));
         } else if (kind == -106) {
             result += c * vec3(0.24, 0.16, 0.05) * (0.6 + rim);
+        } else if (kind == -108) {
+            gloss = vec3(92.0, 0.105, 0.016);
+            result += c * vec3(0.21, 0.17, 0.08) * (0.61 + rim);
         } else if (kind == -107) {
             gloss = vec3(68.0, 0.086, 0.016);
             result += c * vec3(0.36, 0.51, 0.07) * (0.82 + 0.42 * rim);

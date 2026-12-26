@@ -160,8 +160,20 @@ impl World {
     /// the current one is not congested.
     #[must_use]
     pub fn with_frontier(mut self) -> Self {
+        if !self.frontier {
+            for nest in &mut self.nests {
+                nest.start_nursery();
+            }
+        }
         self.frontier = true;
         self
+    }
+    /// Pause or resume surplus labor on this colony's nursery. Work already
+    /// completed and open beds remain. Classic nurseries start fully open.
+    pub fn allow_digging(&mut self, side: Side, allowed: bool) {
+        if self.frontier {
+            self.nests[side.index()].allow_digging(allowed);
+        }
     }
     pub fn patches(&self) -> &'static [Patch] {
         if self.frontier {
@@ -257,6 +269,9 @@ impl World {
         }
         for n in &mut self.nests {
             n.harvest_home(t);
+            if self.frontier {
+                n.excavate();
+            }
         }
         debug_assert!(self.balanced());
     }

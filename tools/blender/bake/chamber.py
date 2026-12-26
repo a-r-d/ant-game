@@ -96,6 +96,10 @@ def hollow(mesh, rng):
             wall = smooth((abs(x) - 5.46) / 1.05)
             side = wall * smooth((1.85 - z) / 3.65)
             p = (x, y + grain * roughness + 0.77 * side, z + roughness * jut + 1.28 * side)
+            # Diggers brace on the same panel as the bank retreats. Leave
+            # the outer lip broken but grade the footholds to within a claw.
+            if 2.875 <= x <= 4.25 and 0.18 < y < 1.18 and -2.035 < z < -1.75:
+                p = (*p[:2], -1.95 + 0.14 * (p[2] + 1.95))
             positions.append(p)
             tint = mix(CLAY, OCHRE, smooth(0.38 + 0.21 * band + 0.18 * ripple))
             tint = mix(tint, PEAT, 0.69 * smooth(0.12 - 0.82 * band))
@@ -272,4 +276,23 @@ def chamber():
     hollow(mesh, rng)
     clods(mesh, rng)
     roots(mesh, rng)
+    return mesh.vertices, mesh.indices
+
+
+def clod():
+    """One jawful of laterite with smaller, damp aggregates on its skin."""
+    from garden import Mesh, grain
+
+    mesh = Mesh(-108)
+    rng = Random(6348)
+    clay, sand, shale = map(color, ("e68838", "ffbc59", "865138"))
+    grain(mesh, (0, 0, 0), UP, 0.78, 0.91, clay, 0, 8, 4)
+    for i in range(7):
+        a = 2.4 * i
+        n = normal(cos(a), rng.uniform(-0.65, 0.65), sin(a))
+        c = mix(clay, shale if i % 2 else sand, rng.random())
+        grain(mesh, mul(n, 0.79), n, 0.24, rng.uniform(0.19, 0.36), c, 1, 5, 2)
+    for i, v in enumerate(mesh.vertices):
+        p = mul(v[:3], rng.uniform(0.91, 1.07))
+        mesh.vertices[i] = (*p, *v[3:6], *mul(v[6:9], rng.uniform(0.54, 1.31)), *v[9:])
     return mesh.vertices, mesh.indices

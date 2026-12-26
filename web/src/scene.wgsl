@@ -228,13 +228,17 @@ fn excavation(v: Vertex) -> GardenForm {
         return GardenForm(pos, n / (1.0 - shrink * k * (2.0 - k)));
     }
     if (p.x > 2.65) {
-        // Expand under the right shelf independently of the central vault.
-        let radii = vec2f(0.77, 0.64);
-        let q = (p.xy - vec2f(3.44, 0.69)) / radii;
-        let lip = max(0.0, 1.0 - dot(q, q));
-        let depth = v.forward.w * 1.02;
-        let xy = n.xy + 4.0 * depth * lip * n.z * q / radii;
-        return GardenForm(vec3f(p.xy, p.z + depth * lip * lip), vec3f(xy, n.z));
+        // A rounded lip below the gallery and a flat central work face.
+        let d = p.xy - vec2f(3.53, 0.67);
+        let radius = vec2f(0.84, 0.63);
+        let q = (d + 0.078 * vec2f(d.y, -d.x)) / radius;
+        let t = clamp((dot(q * q, q * q) - 0.31) / 0.69, 0.0, 1.0);
+        let depth = 0.96 * v.forward.w;
+        let g = q * q * q / radius;
+        let grad = (g + 0.078 * vec2f(-g.y, g.x)) / 0.69;
+        let xy = n.xy + 24.0 * depth * n.z * t * (1.0 - t) * grad;
+        let offset = depth * (1.0 - t * t * (3.0 - 2.0 * t));
+        return GardenForm(vec3f(p.xy, p.z + offset), vec3f(xy, n.z));
     }
     let x = p.x - 0.16;
     let t = clamp((abs(x) - 0.49) / 2.0, 0.0, 1.0);
@@ -364,6 +368,8 @@ fn sceneVertex(v: Vertex) -> Surface {
         }
     }
     out.rest = v.position;
+    // Unit clods are drawn at jaw scale. Match their soil grain to the bank.
+    if (v.joint == -108.0) { out.rest *= 0.086; }
     if (v.joint <= -120.0) {
         out.rest *= 0.62;
     }
@@ -633,6 +639,9 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
             let layer = sin(s.rest.y * 26.0 + clump.x * 1.8 + sin(s.rest.x * 2.2));
             let grain = dot(relief, vec2f(0.74, 0.55)) + clump.y * 0.6;
             c *= clamp(0.88 + grain + 0.08 * layer, 0.23, 1.74);
+        } else if (s.material == -108) {
+            // Dark wet fines cling to the lighter inclusions in a pellet.
+            c *= vec3f(0.84, 0.73, 0.84) * clamp(0.77 + dot(grit, vec2f(0.48, 0.51)) + 0.29 * clump.y, 0.21, 1.35);
         } else if (s.material == -102) {
             c *= 0.87 + 0.58 * grit.x + 0.87 * pore.y;
         } else if (s.material == -103) {
@@ -669,6 +678,7 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
             c += vec3f(0.17, 0.08, 0.01) * veins;
         }
         var roughness = 0.045 + 0.46 * smoothstep(-103.0, -101.0, f32(s.material));
+        if (s.material == -108) { roughness = 0.42; }
         if (s.material == -105) { roughness = 0.58; }
         if (s.material == -106) { roughness = 0.16; }
         n = sculpt(n, dx, dy, restDx, restDy, vec3f(relief, -grit.y) * roughness);
@@ -807,6 +817,9 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
             result += c * (0.12 + s.uv.x * (0.36 + 0.44 * rim));
         } else if (s.material == -106) {
             result += c * vec3f(0.24, 0.16, 0.05) * (0.6 + rim);
+        } else if (s.material == -108) {
+            gloss = vec3f(92.0, 0.105, 0.016);
+            result += c * vec3f(0.21, 0.17, 0.08) * (0.61 + rim);
         } else if (s.material == -107) {
             gloss = vec3f(68.0, 0.086, 0.016);
             result += c * vec3f(0.36, 0.51, 0.07) * (0.82 + 0.42 * rim);

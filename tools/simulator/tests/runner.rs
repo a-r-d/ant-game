@@ -9,6 +9,7 @@ fn simulator() -> Command {
 fn malformed_interventions_are_errors() -> io::Result<()> {
     for args in [
         "--trips",
+        "--no-dig",
         "--minutes 0",
         "--hours 1 --minutes 15",
         "--prefer east:vine:358:4",
@@ -87,18 +88,38 @@ fn report_is_reproducible_and_cannot_overwrite_an_earlier_run() -> io::Result<()
     assert!(output.status.success());
     let read = |file: &str| fs::read_to_string(root.join("frontier").join(file));
     let colonies = read("colonies.csv")?;
-    assert!(colonies.starts_with(&format!("{},heliconia\n",
-        fs::read_to_string(root.join("first/colonies.csv"))?.lines().next().expect("header"))));
-    assert!(colonies.lines().all(|line| line.split(',').count() == 32));
+    let original = fs::read_to_string(root.join("first/colonies.csv"))?;
+    let header = original.lines().next().expect("header");
+    assert!(colonies.starts_with(&format!(
+        "{header},heliconia,nursery_capacity,diggers,excavated,digging_allowed\n"
+    )));
+    assert!(colonies.lines().all(|line| line.split(',').count() == 36));
+    assert!(
+        colonies
+            .lines()
+            .nth(3)
+            .expect("West at 60s")
+            .ends_with(",6,2,24,1")
+    );
     assert!(
         colonies
             .lines()
             .rev()
             .take(2)
-            .all(|line| !line.ends_with(",0"))
+            .all(|line| line.split(',').nth(31) != Some("0"))
     );
     assert_eq!(read("plants.csv")?.lines().count(), 1 + 11 * 4);
     assert!(read("events.csv")?.contains("180,West,prefer,,Heliconia"));
-    assert!(read("trips.csv")?.contains("West,19,Heliconia,1,78,130"));
+    assert!(read("trips.csv")?.contains("West,23,Heliconia,1,78,130"));
+    assert!(
+        simulator()
+            .args(["--frontier", "--no-dig", "--minutes", "10", "--out"])
+            .arg(root.join("fixed"))
+            .output()?
+            .status
+            .success()
+    );
+    let fixed = fs::read_to_string(root.join("fixed/colonies.csv"))?;
+    assert!(fixed.lines().skip(1).all(|line| line.ends_with(",6,0,0,0")));
     fs::remove_dir_all(root)
 }

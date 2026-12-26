@@ -12,6 +12,7 @@ pub const USAGE: &str = "Run two autonomous leafcutter colonies in accelerated g
   --growth N                        Shared regrowth percent (0..500)
   --scout-detours                   Match the browser scout policy
   --frontier                        Allow scouts to push on to the Heliconia stand
+  --no-dig                          Keep both frontier nurseries at their starting size
   --yield-after N                   Seek a detour after N lost cuts (0 disables)
   --threshold N                     Minimum alternate stock (1..1000)
   --reserve N                       Food reserve in seconds (0..600)
@@ -29,6 +30,7 @@ pub struct Options {
     pub trips: bool,
     pub scout_detours: bool,
     pub frontier: bool,
+    pub no_dig: bool,
     pub commands: Vec<(u64, Order)>,
 }
 
@@ -62,6 +64,7 @@ impl Options {
         let mut commands = Vec::new();
         let mut scout_detours = false;
         let mut frontier = false;
+        let mut no_dig = false;
         while let Some(flag) = args.next() {
             match flag.as_str() {
                 "--mirror" => {
@@ -74,6 +77,10 @@ impl Options {
                 }
                 "--frontier" => {
                     frontier = true;
+                    continue;
+                }
+                "--no-dig" => {
+                    no_dig = true;
                     continue;
                 }
                 "--trips" => {
@@ -131,6 +138,9 @@ impl Options {
         if trips && out.is_none() {
             return Err("--trips requires --out".into());
         }
+        if no_dig && !frontier {
+            return Err("--no-dig requires --frontier".into());
+        }
         if !frontier
             && commands.iter().any(|&(_, o)| {
                 matches!(
@@ -155,6 +165,7 @@ impl Options {
             trips,
             scout_detours,
             frontier,
+            no_dig,
             commands,
         })
     }

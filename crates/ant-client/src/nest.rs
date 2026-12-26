@@ -3,14 +3,14 @@
 use super::*;
 use locomotion::ease;
 
+#[path = "excavation.rs"]
+mod excavation;
 #[path = "feeding.rs"]
 mod feeding;
 
 const FUNGUS: V = V(0., 0., -0.64);
 const LEAVES: V = V(-3.45, 0., -0.24);
 const NURSERY: V = V(3.47, 0., -0.22);
-// A visual measure of excavation, independent of nursery capacity.
-const EMERGENCES: u32 = 50;
 
 // Only the worker being followed has an outdoor identity here. Play the
 // delivery once, replacing the anonymous shuttle on the same narrow shelf.
@@ -296,14 +296,10 @@ pub(super) fn draw(
     } else {
         0.
     };
-    // The fourth round trip is zero in the original scenarios. There the
-    // nursery already has its full footprint. Otherwise retreat the rear
-    // wall as adults emerge, even when the current brood count falls.
-    let bank = if data[REPORTS + REPORT - 1] > 0 {
-        1. - data[NURSERY_WORK + side as usize].min(EMERGENCES) as f32 / EMERGENCES as f32
-    } else {
-        0.
-    };
+    let indoors = indoor_workers(nest);
+    let mut assigned = u32::from(delivery.is_some());
+    let dig = excavation::Face::read(data, side, indoors.saturating_sub(assigned));
+    let bank = dig.bank;
     let nursery = if brood > 0 {
         (0.45 + 0.55 * (brood as f32 / 10.).sqrt()) * (1. - 0.32 * bank)
     } else {
@@ -322,8 +318,6 @@ pub(super) fn draw(
     bed(&mut batches[CACHE], LEAVES, cache);
     bed(&mut batches[BROOD], NURSERY, nursery);
 
-    let indoors = indoor_workers(nest);
-    let mut assigned = u32::from(delivery.is_some());
     if let Some((w, elapsed)) = delivery {
         let (ant, leaf) = unload(w, elapsed, now, grip, cache);
         batches[WORKER].push(ant);
@@ -340,7 +334,9 @@ pub(super) fn draw(
     // Reuse the cache shuttle and left gardener. The delivery replay
     // remains first, with its original leaf section and outdoor identity.
     let clock = now + side as f32 * 3.7;
-    let feed = nest[5] > 0 && indoors >= assigned + 2;
+    let diggers =
+        [0, 1].map(|i| (i < dig.crew).then(|| dig.draw(i, now.fract(), &mut batches[CLOD])));
+    let feed = nest[5] > 0 && indoors >= assigned + dig.crew + 2;
     let pair = feed.then(|| feeding::draw(batches, clock, garden));
     let mut show = |id: u32, mut ant: Matrix, scrap: f32| {
         if assigned >= indoors {
@@ -378,6 +374,11 @@ pub(super) fn draw(
             1.,
         ));
     };
+    for (i, ant) in diggers.into_iter().enumerate() {
+        if let Some(ant) = ant {
+            show(13 + i as u32, ant, 0.);
+        }
+    }
     if let Some([courier, gardener]) = pair {
         show(1, courier, 0.);
         show(5, gardener, 0.);
@@ -394,8 +395,12 @@ pub(super) fn draw(
         let (ant, scrap) = shuttle(gallery(-1.), clock - 3.35, 22.8, 0.87, incoming);
         show(3, ant, scrap);
     }
-    let (ant, _) = shuttle(gallery(1.), clock + 11.8, 21., 0.82, 0.);
-    show(4, ant, 0.);
+    // The right shuttle and the attendant beside the ramp tend the wall
+    // instead when work begins. Leave both spoil landing sites open.
+    if dig.crew == 0 {
+        let (ant, _) = shuttle(gallery(1.), clock + 11.8, 21., 0.82, 0.);
+        show(4, ant, 0.);
+    }
 
     // Separate the feeding stations from the paths above. Station IDs stay
     // fixed even if a bed empties, so the other workers keep their rhythm.
@@ -407,7 +412,7 @@ pub(super) fn draw(
         (9, -4.44, 0.25, 0.88, -0.47, 0.86, cache > 0.),
         (10, 4.31, 0.49, -0.71, -0.72, 0.83, nursery > 0.),
         (11, -2.17, -0.64, 0.41, 0.91, 0.76, true),
-        (12, 2.14, -0.78, -0.49, 0.86, 0.72, true),
+        (12, 2.14, -0.78, -0.49, 0.86, 0.72, dig.crew < 2),
     ] {
         if active {
             let time = clock * (0.8 + 0.4 * noise(id)) + id as f32 * 1.9;
@@ -563,7 +568,7 @@ mod tests {
     }
 
     #[test]
-    fn nursery_bank_recedes_with_emergences_only_on_the_extended_map() {
+    fn nursery_bank_recedes_with_excavation_only_on_the_extended_map() {
         let mut data = [0; HEADER];
         data[4] = 24;
         data[12] = 10;
@@ -571,20 +576,52 @@ mod tests {
         let classic = capture(&data, 0, 20.);
         assert_eq!(classic[BROOD][0][0][0], 1.);
         data[REPORTS + REPORT - 1] = 104;
-        data[NURSERY_WORK + 1] = EMERGENCES;
-        for count in [0, 25, EMERGENCES, u32::MAX] {
-            data[NURSERY_WORK] = count;
+        data[DIG + DIG_STRIDE + 2] = excavation::WORK;
+        for count in [0, 25, excavation::WORK, u32::MAX] {
+            data[DIG + 2] = count;
             let growing = capture(&data, 0, 20.);
-            let left = 1. - count.min(EMERGENCES) as f32 / EMERGENCES as f32;
+            let left = 1. - count.min(excavation::WORK) as f32 / excavation::WORK as f32;
             assert_eq!(growing[CHAMBER][0][2][3], left);
             assert_eq!(growing[BROOD][0][0][0], 1. - 0.32 * left);
             assert_eq!(capture(&data, 1, 20.)[CHAMBER][0][2][3], 0.);
-            for batch in [GARDEN, WORKER, LOW, SPRITES] {
-                assert_eq!(classic[batch], growing[batch]);
+            assert_eq!(classic[GARDEN], growing[GARDEN]);
+            assert_eq!(classic[SPRITES].len(), growing[SPRITES].len());
+            if count == 0 || count >= excavation::WORK {
+                for batch in [WORKER, LOW, SPRITES, CLOD] {
+                    assert_eq!(classic[batch], growing[batch]);
+                }
             }
         }
         data[12] = 0;
         assert!(capture(&data, 0, 20.)[BROOD].is_empty());
+    }
+
+    #[test]
+    fn excavators_replace_the_right_shuttle_and_attendant_within_the_indoor_budget() {
+        let mut data = [0; HEADER];
+        data[REPORTS + REPORT - 1] = 104;
+        data[DIG..DIG + DIG_STRIDE].copy_from_slice(&[6, 2, 76, 1]);
+        data[8] = 33;
+        data[12] = 6;
+        for available in 0..=16 {
+            data[4..7].copy_from_slice(&[available + 5, 3, 2]);
+            for i in 0..60 {
+                let frame = capture(&data, 0, 103. + i as f32 / 60.);
+                let shadows = &frame[SPRITES];
+                let workers = frame[LOW].iter().chain(&frame[WORKER]);
+                assert_eq!(workers.clone().count(), shadows.len());
+                assert_eq!(shadows.len(), available.min(12) as usize);
+                let digging = workers.filter(|m| m[1][2] > 0.6 && m[1][1].abs() < 0.01);
+                assert_eq!(digging.count(), available.min(2) as usize);
+                assert_eq!(frame[CLOD].is_empty(), available == 0);
+                for (j, a) in shadows.iter().enumerate() {
+                    for b in &shadows[..j] {
+                        let gap = V::from(&a[3]) - V::from(&b[3]);
+                        assert!(gap.dot(gap) > 0.68 * 0.68);
+                    }
+                }
+            }
+        }
     }
 
     #[test]

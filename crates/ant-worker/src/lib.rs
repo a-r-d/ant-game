@@ -131,6 +131,13 @@ impl Driver {
             words[PROCESSED + side.index()] = c.totals.processed.min(u64::from(u32::MAX)) as u32;
             let raised = c.totals.worker_births + c.totals.soldier_births + c.totals.alates;
             words[NURSERY_WORK + side.index()] = raised.min(u64::from(u32::MAX)) as u32;
+            let dig = DIG + side.index() * DIG_STRIDE;
+            words[dig..dig + DIG_STRIDE].copy_from_slice(&[
+                c.nursery_capacity,
+                c.diggers,
+                c.excavated,
+                u32::from(c.digging_allowed),
+            ]);
             for (i, route) in c.exploration.iter().enumerate() {
                 let at = EXPLORATION + (PATCHES * side.index() + i) * ROUTE;
                 words[at..at + ROUTE].copy_from_slice(&[
@@ -246,6 +253,18 @@ pub extern "C" fn prefer(side: u32, patch: u32, seconds: u32) {
     });
 }
 #[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
+pub extern "C" fn dig(side: u32, allowed: u32) {
+    if side > 1 || allowed > 1 {
+        return;
+    }
+    DRIVER.with_borrow_mut(|d| {
+        if d.race.is_none() {
+            d.world
+                .allow_digging(Side::ALL[side as usize], allowed == 1);
+        }
+    });
+}
+#[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
 pub extern "C" fn advance(seconds: u32) -> usize {
     DRIVER.with_borrow_mut(|d| {
         d.advance(seconds.min(60));
@@ -260,6 +279,43 @@ pub extern "C" fn buffer() -> *const u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn digging_orders_are_local_and_do_not_advance_the_clock() {
+        begin_frontier(2027, 0);
+        dig(0, 0);
+        for _ in 0..10 {
+            advance(60);
+        }
+        let read = || {
+            DRIVER.with_borrow(|d| {
+                assert!(valid(&d.words[..d.words[LENGTH] as usize]));
+                (d.words[SECONDS], d.words[DIG..HEADER].to_vec())
+            })
+        };
+        let (time, before) = read();
+        assert_eq!(&before[..DIG_STRIDE], &[NURSERY_INITIAL, 0, 0, 0]);
+        assert!(before[DIG_STRIDE] > NURSERY_INITIAL);
+        dig(0, 2);
+        dig(2, 0);
+        advance(0);
+        assert_eq!(read(), (time, before.clone()));
+        dig(0, 1);
+        advance(0);
+        let (now, resumed) = read();
+        assert_eq!(time, now);
+        assert_eq!(resumed[3], 1);
+        assert_eq!(resumed[2], 0);
+        assert_eq!(before[DIG_STRIDE..], resumed[DIG_STRIDE..]);
+        for _ in 0..10 {
+            advance(60);
+        }
+        assert!(read().1[0] > NURSERY_INITIAL);
+        begin(2027, 0);
+        dig(0, 1);
+        advance(0);
+        assert_eq!(&read().1[..DIG_STRIDE], &[NURSERY_LIMIT, 0, 0, 0]);
+    }
 
     #[test]
     fn an_unreported_glade_cannot_replace_a_timed_order() {

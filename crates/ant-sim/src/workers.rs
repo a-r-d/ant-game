@@ -5,6 +5,7 @@ pub enum Task {
     Rest,
     TendGarden,
     Nurse,
+    Excavate,
     Travel(Trip),
 }
 

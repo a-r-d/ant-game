@@ -2,12 +2,14 @@ const $=id=>document.getElementById(id);
 const fail=e=>{ $('message').hidden=false; $('message').textContent=e.message||String(e);console.error(e.stack||e); };
 const decode=s=>Uint8Array.from(atob(s), c=>c.charCodeAt(0));
 const names=['twig','banks','leaf-low','worker','worker-low','cargo1','cargo2','cargo3','cargo4','leaf','alate',
-  'chamber','garden','cache','brood','queen','alcove','egg','hollow','midden','husk','ration','flake','tip','glade'];
+  'chamber','garden','cache','brood','queen','alcove','egg','hollow','midden','husk','ration','flake','tip','glade','clod'];
 // Match ant_protocol::snapshot. The fourth row has a zero travel time
 // in the three-site race, gallery and historical scouting scenarios.
 const PATCHES=4, REPORT=6+PATCHES*5, WINNER=23+2*REPORT;
 const PROCESSED=WINNER+1+3*PATCHES, EXPLORATION=PROCESSED+2, ROUTE=6;
-const NURSERY_WORK=EXPLORATION+2*PATCHES*ROUTE, TRIPS=NURSERY_WORK+2;
+const NURSERY_WORK=EXPLORATION+2*PATCHES*ROUTE, DIG=NURSERY_WORK+2;
+const DIG_STRIDE=4, TRIPS=DIG+2*DIG_STRIDE;
+const digAt=side=>DIG+DIG_STRIDE*side;
 const reportAt=side=>23+side*REPORT;
 const trailAt=(side,i)=>EXPLORATION+ROUTE*(PATCHES*side+i);
 const trailKnown=(frame,side,i)=>frame[reportAt(side)+6+5*i]!==0xffffffff;
@@ -99,7 +101,8 @@ async function boot(){
   let side=0,speed=1,paused=false,frame=null,previous=0,elapsed=0,pending=true,rate=0,frames=0,stamp=0;
   let selected=0,dirty=true,touring=false,inside=false;
   const beds=['nest','cuttings','garden','nursery','queen','waste'];
-  const bed=beds.indexOf(params.get('view'));
+  const digging=params.get('view')==='dig';
+  const bed=digging?3:beds.indexOf(params.get('view'));
   const source=URL.createObjectURL(new Blob([workerSource],{type:'text/javascript'}));
   const worker=new Worker(source);URL.revokeObjectURL(source);
   const race=Number(params.get('race'));
@@ -108,19 +111,20 @@ async function boot(){
   const fork=!challenge&&params.get('case')==='fork';
   if(fork){
     $('story').href='?';$('story').textContent='Restart the ordinary crossing';
-    $('storyline').textContent='The default view opens on both colonies after 17 minutes of foraging.';
+    $('storyline').textContent='The default view opens on both colonies after 13 minutes of foraging.';
   }
   const seed=challenge?challenge.seed:fork?15:Number(params.get('seed')??2027)>>>0;
   const rider=params.get('view')==='rider';
   const glade=params.get('view')==='heliconia';
   // Fixed gallery shots rely on particular worker IDs. A free game and
   // new colony always use the larger territory, including during a tour.
-  const frontier=!challenge&&!fork&&(glade||params.has('frontier')||
-    (!params.has('view')&&!params.has('tour')));
-  const start=challenge?challenge.start:fork?1922:Math.max(0,Math.min(3600,Number(params.get('start')??(bed>=0?1100:rider?1068:glade?525:1066))))|0;
+  const crossing=!params.has('view')&&!params.has('tour');
+  const frontier=!challenge&&!fork&&(glade||digging||crossing||params.has('frontier'));
+  const opening=digging?103:bed>=0?1100:rider?1068:glade?710:crossing?812:1066;
+  const start=challenge?challenge.start:fork?1922:Math.max(0,Math.min(3600,Number(params.get('start')??opening)))|0;
   const map=territory({
     visit:id=>visit(id),track:id=>control(9,id),nest:()=>control(13),
-    enabled:!challenge&&!fork&&!params.has('view')&&!params.has('tour')&&start<200,
+    enabled:frontier&&crossing&&start<200,
   });
   for(const id of ['found','fresh'])$(id).href='?seed='+seed+'&start=0';
   const wasm=decode(files['ant_worker.wasm']);
@@ -158,7 +162,7 @@ async function boot(){
   let shade=0,focusBed='',gardenVisible=false,ride=0;
   function room(value,bed=-1){
     gardenVisible=value && (bed===0 || bed===2);
-    focusBed=value && (bed===2 || bed>=4) ? beds[bed] : '';
+    focusBed=value && bed>=2 ? beds[bed] : '';
     if(value!==inside){
       inside=value;
       $('beds').hidden=!inside;
@@ -175,7 +179,7 @@ async function boot(){
     if(action===13)room(true,x);
     else if(inside && ![1,2,3,4,7,10].includes(action))room(false);
     else if(inside && action===10 && x && !focusBed)room(true);
-    const location=focusBed==='garden'?'Fungus garden':focusBed?focusBed+' chamber':inside?'Inside the nest':action===11?sites[x]:action===10&&x?'Camera tour':action===6?'On the trail':action===12?'Harvest':
+    const location=focusBed==='garden'?'Fungus garden':focusBed==='nursery'?'Nursery':focusBed?focusBed+' chamber':inside?'Inside the nest':action===11?sites[x]:action===10&&x?'Camera tour':action===6?'On the trail':action===12?'Harvest':
       action===0||action===7||action===8?'Creek crossing':'Forest floor';
     set('place','BELIZE  /  '+location.toUpperCase());
   };
@@ -188,6 +192,34 @@ async function boot(){
   }});
   addEventListener('resize',()=>{dirty=true});
   const set=(id,text)=>{if($(id).textContent!==text)$(id).textContent=text};
+  const excavation=$('earthworks'), digToggle=$('digToggle');
+  $('places').onclick=switchSide;
+  digToggle.onclick=()=>{
+    if(frame&&frontier)worker.postMessage({dig:[side,frame[digAt(side)+3]?0:1]});
+  };
+  // Mirror ant_protocol's BED_WORK and NURSERY_LIMIT. Read cumulative
+  // labor so a paused or skipped frame never creates visible work.
+  const perPlace=90,places=10;
+  let priorDig,priorSide;
+  function showNursery(brood){
+    const visible=frontier && focusBed==='nursery' && !touring;
+    if(excavation.hidden===visible){
+      excavation.hidden=!visible;
+      document.body.classList.toggle('digView',visible);
+    }
+    if(!visible || (frame===priorDig && side===priorSide))return;
+    priorDig=frame;priorSide=side;
+    const at=digAt(side),capacity=frame[at],crew=frame[at+1],work=frame[at+2];
+    const complete=capacity===places,allowed=frame[at+3];
+    const progress=complete?perPlace:work%perPlace;
+    set('places',(side?'East':'West')+' · '+brood+'/'+capacity+' brood ⇄');
+    set('digState',complete?'Nursery expanded':!allowed?'Digging paused':
+      crew?crew+' digging':brood+1<capacity?'Room to spare':'Waiting for crew');
+    set('digNext',complete?work+' worker-seconds':Math.floor(progress*100/perPlace)+'% to next place');
+    $('digMeter').value=progress;
+    digToggle.hidden=complete;
+    set('digToggle',allowed?'Pause digging':'Resume digging');
+  }
   function update(status,counts) {
     const sec=frame[1],n=3+side*10;
     selected=status[0];
@@ -209,10 +241,11 @@ async function boot(){
     set('clock',[Math.floor(sec/3600),Math.floor(sec/60)%60,sec%60].map(x=>String(x).padStart(2,'0')).slice(sec<3600?1:0).join(':'));
     set('colony',side?'East colony':'West colony');
     set('adults',frame[n]+' adults');
+    showNursery(frame[n+9]);
     if(inside){
       set('arrivals',String(frame[n+5]));
       set('reserve',(frame[n+4]/300).toFixed(1)+' food');
-      set('young',frame[n+9]+' brood');
+      set('young',frame[n+9]+(frontier?'/'+frame[digAt(side)]:'')+' brood');
       set('loads',Math.max(0,frame[n+1]-frame[n+2]-frame[n+3])+' indoors');
       set('route',frame[reportAt(side)+2]+' queued');
     }else{
@@ -245,7 +278,7 @@ async function boot(){
   const help=()=>{
     if(guide.open)return guide.close();
     const section=ride?'rider':focusBed||'crossing';
-    for(const name of ['crossing','rider','garden','queen','waste'])$(name+'Guide').hidden=name!==section;
+    for(const name of ['crossing','rider','garden','nursery','queen','waste'])$(name+'Guide').hidden=name!==section;
     guide.showModal();
   };
   $('help').onclick=help;$('close').onclick=help;
@@ -312,7 +345,7 @@ async function boot(){
     if(e.key==='Escape'&&!$('routes').hidden){book.open(false);return}
     if(e.key==='4' && frontier && frame && trailKnown(frame,side,3)){book.open(false);visit(6);return}
     if(/^[0-3]$/.test(e.key)){book.open(false);visit(+e.key);return}
-    const chamber={g:2,q:4,w:5}[e.key.toLowerCase()];
+    const chamber={g:2,u:3,q:4,w:5}[e.key.toLowerCase()];
     if(chamber){book.open(false);control(13,chamber);return}
     const action={' ':'pause',home:'home',a:'follow',j:'rider',b:'mapToggle',k:'harvest',n:'nest',c:'colony',o:'overhead',h:'hide',f:'screen','?':'help',v:'tour',r:'races',t:'trails',m:'sound'}[e.key.toLowerCase()];
     if(action){e.preventDefault();$(action).click()}

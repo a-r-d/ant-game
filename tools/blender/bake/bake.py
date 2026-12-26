@@ -6,7 +6,7 @@ from pathlib import Path
 import struct
 
 from alate import alate
-from chamber import chamber
+from chamber import chamber, clod
 from midden import hollow, husk, midden
 from feed import flake, ration, tip
 from queen import queen
@@ -362,7 +362,7 @@ def bake(out):
     grove, faces = glade(banks)
     (out / "glade.png").write_bytes(bank_texture(glade=True))
     index["glade"] = save_mesh(out, "glade", b"".join(VERTEX.pack(*v) for v in grove), faces)
-    for build in (chamber, garden, cache, brood, queen, alcove, egg, hollow, midden, husk, ration, flake, tip):
+    for build in (chamber, garden, cache, brood, queen, alcove, egg, hollow, midden, husk, ration, flake, tip, clod):
         vertices, faces = build()
         packed = b"".join(VERTEX.pack(*v) for v in vertices)
         index[build.__name__] = save_mesh(out, build.__name__, packed, faces)

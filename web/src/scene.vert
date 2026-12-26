@@ -69,14 +69,16 @@ void excavation(inout vec3 p,inout vec3 n){
         p-=vec3(sign(p.x),1.,-1.)*shrink*d*k;
         n/=1.-shrink*k*(2.-k);
     }else if(p.x>2.65){
-        // The nursery retreats into the bank below the right gallery.
-        // This ellipse ends above the floor and below its 1.36 high shelf.
-        vec2 radii=vec2(.77,.64);
-        vec2 q=(p.xy-vec2(3.44,.69))/radii;
-        float lip=max(0.,1.-dot(q,q));
-        float depth=model[2].w*1.02;
-        n.xy+=4.*depth*lip*n.z*q/radii;
-        p.z+=depth*lip*lip;
+        // A rounded, slightly tilted bank. Preserve the graded footing
+        // in the center and feather it into the lip under the gallery.
+        vec2 d=p.xy-vec2(3.53,.67);
+        vec2 radius=vec2(.84,.63);
+        vec2 q=(d+.078*vec2(d.y,-d.x))/radius;
+        float t=clamp((dot(q*q,q*q)-.31)/.69,0.,1.);
+        float depth=.96*model[2].w;
+        vec2 g=q*q*q/radius;
+        n.xy+=24.*depth*n.z*t*(1.-t)*(g+.078*vec2(-g.y,g.x))/.69;
+        p.z+=depth*(1.-t*t*(3.-2.*t));
     }else{
         // Lower the vault between the tunnels. Pin the work floor, its
         // rear edge at z=-1.752, both gallery mouths and their ramps.
@@ -96,6 +98,8 @@ void excavation(inout vec3 p,inout vec3 n){
 void main(){
     material=int(joint);
     rest=aPos;
+    // Unit clods are drawn at jaw scale. Match their soil grain to the bank.
+    if(joint==-108.)rest*=.086;
     vec3 position=aPos, normal=aN;
     // Pull a band of the lower edge between the cutting surfaces.
     float contact=0.;

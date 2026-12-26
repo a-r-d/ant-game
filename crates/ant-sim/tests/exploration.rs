@@ -87,17 +87,15 @@ fn far_search_requires_nearby_reports_and_a_real_shared_delivery() {
     let mut world = classic.clone().with_frontier();
     assert_eq!(classic.patches(), Patch::NEARBY);
     assert_eq!(world.patches(), Patch::ALL);
-    let mut baseline = classic;
-    advance(&mut baseline, 77);
     advance(&mut world, 77);
     for side in Side::ALL {
         // Private deliveries are already streaming in, all near sites found.
         let c = world.census(side);
         assert!(c.totals.delivered[0] > 0);
         assert_eq!(c.known_stock.iter().flatten().count(), 3);
-        assert_eq!(c, baseline.census(side));
+        assert_eq!(c.totals.arrivals(), c.totals.delivered[0]);
         assert_eq!(c.exploration[far.index()], Exploration::default());
-        assert!(world.trips(side).eq(baseline.trips(side)));
+        assert!(world.trips(side).all(|trip| trip.patch != Some(far)));
     }
     let mut delayed = World::new(Settings::default()).with_frontier();
     delayed.order(Order::Block(Patch::Cecropia, true));
