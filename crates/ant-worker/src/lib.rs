@@ -9,6 +9,7 @@ enum Scenario {
     Range,
     Interior,
     Wilds,
+    Visits,
     Lush,
 }
 
@@ -48,6 +49,7 @@ impl Driver {
             Scenario::Frontier => (world.with_frontier(), 7200),
             Scenario::Range => (world.with_range(), 7200),
             Scenario::Interior => (world.with_interior(), 7200),
+            Scenario::Visits => (world.with_visits(), 7200),
             Scenario::Wilds | Scenario::Lush => (world.with_wilds(), 7200),
         };
         for _ in 0..start.min(limit) {
@@ -126,6 +128,7 @@ impl Driver {
         words[RANGE] = u32::from(w.in_range());
         words[INTERIOR] = u32::from(w.in_interior());
         words[WILDS] = u32::from(w.wilds());
+        words[VISITS] = u32::from(w.visits_enabled());
         for (i, patch) in Patch::GENERATED.into_iter().enumerate() {
             let at = SITES + i * SITE_STRIDE;
             words[at..at + SITE_STRIDE].copy_from_slice(
@@ -177,7 +180,21 @@ impl Driver {
                     &c.beds
                         .map(|bed| bed.map_or(0, |b| ((b.kind as u32) << 8) | b.care)),
                 );
-                nurses.copy_from_slice(&c.nurse_ids.map(|id| id as u32));
+                if w.visits_enabled() {
+                    let at = VISIT_AT + side.index() * VISIT_STRIDE;
+                    words[at] = c.care_mask;
+                    let rows = words[at + 1..at + VISIT_STRIDE]
+                        .as_chunks_mut::<VISIT_WORDS>()
+                        .0;
+                    for (row, visit) in rows.iter_mut().zip(c.visits) {
+                        *row = visit
+                            .map_or([0; 3], |v| [v.ant as u32, v.phase as u32, v.since as u32]);
+                    }
+                } else {
+                    for (dst, id) in nurses.iter_mut().zip(c.nurse_ids) {
+                        *dst = id as u32;
+                    }
+                }
             }
             let store = STORE + side.index() * STORE_STRIDE;
             words[store..store + STORE_STRIDE].copy_from_slice(&[
@@ -375,6 +392,11 @@ pub extern "C" fn begin_wilds(seed: u32, start: u32) -> u32 {
     VERSION
 }
 #[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
+pub extern "C" fn begin_visits(seed: u32, start: u32) -> u32 {
+    DRIVER.with_borrow_mut(|d| *d = Driver::start(seed, start, Scenario::Visits));
+    VERSION
+}
+#[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
 pub extern "C" fn begin_lush(seed: u32, start: u32) -> u32 {
     DRIVER.with_borrow_mut(|d| *d = Driver::start(seed, start, Scenario::Lush));
     VERSION
@@ -476,7 +498,10 @@ mod tests {
 
     #[test]
     fn beds_and_real_nurse_ids_track_each_second_through_emergence() {
-        assert_eq!((BROOD_AT, BROOD_STRIDE, HEADER), (2151, 18, 2187));
+        assert_eq!(
+            (BROOD_AT, BROOD_STRIDE, VISITS, HEADER),
+            (2151, 18, 2187, 2268)
+        );
         let mut driver = Driver::start(2027, 0, Scenario::Wilds);
         let mut previous = [[0u32; BROOD_BEDS]; 2];
         let mut emerged = [[0u64; 3]; 2];
@@ -534,6 +559,114 @@ mod tests {
             driver.words[BROOD_AT..HEADER],
             reload.words[BROOD_AT..HEADER]
         );
+    }
+
+    #[test]
+    fn visits_report_real_workers_and_credit_only_prior_occupants() {
+        let mut d = Driver::start(2027, 0, Scenario::Visits);
+        let mut old = [[0u32; BROOD_BEDS]; 2];
+        let mut wing = false;
+        let mut reused = false;
+        for t in 1..=7200 {
+            d.advance(1);
+            let len = d.snapshot();
+            let packet = &d.words[..len];
+            assert!(valid(packet), "rejected nurse snapshot at {t}");
+            for side in Side::ALL {
+                let i = side.index();
+                let c = d.world.census(side);
+                let rows = visits(packet, i as u32);
+                let start = BROOD_AT + i * BROOD_STRIDE;
+                let mask = credited(packet, i as u32);
+                assert_eq!(rows.iter().filter(|r| r[0] != 0).count(), c.nurses as usize);
+                for (slot, &[id, phase, since]) in rows.iter().enumerate() {
+                    let before = old[i][slot];
+                    let now = packet[start + slot];
+                    if id != 0 {
+                        let Some(Task::Visit(job)) = d.world.task(side, id.into()) else {
+                            panic!("no task for nurse {id}")
+                        };
+                        assert_eq!(
+                            (job.slot as usize, job.phase as u32, job.since as u32),
+                            (slot, phase, since)
+                        );
+                    }
+                    if mask & (1 << slot) != 0 {
+                        assert_ne!(before, 0);
+                        if (before & 255) + 1 == BROOD_CARE {
+                            assert_eq!(phase, WALK_BACK);
+                            assert_eq!(now & 255, 0);
+                        } else {
+                            assert_eq!(phase, TEND);
+                            assert_eq!(now, before + 1);
+                        }
+                    } else if before == 0 {
+                        assert_eq!(now & 255, 0);
+                    } else {
+                        assert_eq!(now, before);
+                    }
+                    if !wing
+                        && slot >= NURSERY_LIMIT as usize
+                        && phase == WALK_TO_BED
+                        && t == since + 2
+                    {
+                        let mut reload = Driver::start(2027, t, Scenario::Visits);
+                        let n = reload.snapshot();
+                        assert_eq!(packet, &reload.words[..n]);
+                        wing = true;
+                    }
+                    if now != 0 && phase == WALK_BACK {
+                        // A replacement may appear during the return journey.
+                        assert_eq!(now & 255, 0);
+                        reused = true;
+                    }
+                    old[i][slot] = now;
+                }
+            }
+        }
+        assert!(wing && reused);
+    }
+
+    #[test]
+    fn reject_invalid_visits_and_conflicting_assignments() {
+        let mut d = Driver::start(2027, 75, Scenario::Visits);
+        let len = d.snapshot();
+        let packet = &d.words[..len];
+        assert!(valid(packet));
+        let first = VISIT_AT + 1;
+        let id = packet[first];
+        assert_ne!(id, 0);
+        assert_eq!(packet[first + 1], TEND);
+        let invalid = |at, value| {
+            let mut copy = packet.to_vec();
+            copy[at] = value;
+            assert!(!valid(&copy), "accepted {at} = {value}");
+        };
+        invalid(VISITS, 0);
+        invalid(VISITS, 2);
+        invalid(VISIT_AT, packet[VISIT_AT] ^ 1);
+        invalid(first, 0);
+        invalid(first, u32::MAX);
+        invalid(first + 1, 5);
+        invalid(first + 1, WALK_TO_BED);
+        invalid(first + 2, 76);
+        invalid(first + VISIT_WORDS, id);
+        invalid(BROOD_AT + BROOD_BEDS, id);
+        let mut no_wing = packet.to_vec();
+        let last = VISIT_AT + VISIT_STRIDE;
+        no_wing[last - 3..last].copy_from_slice(&[1, WALK_BACK, 74]);
+        assert!(!valid(&no_wing));
+        let Some(trip) = packet[HEADER..]
+            .as_chunks::<TRIP>()
+            .0
+            .iter()
+            .find(|tr| tr[0] == 0)
+        else {
+            panic!("missing West trip")
+        };
+        invalid(first, trip[1]);
+        assert_ne!(packet[PORT], 0);
+        invalid(first, packet[PORT + 4]);
     }
 
     #[test]

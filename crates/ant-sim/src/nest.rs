@@ -1,4 +1,6 @@
 use crate::{workers::Workers, *};
+mod visits;
+pub use visits::{Visit, VisitPhase};
 
 const CAPACITY: u32 = 60 * FOOD;
 const GARDEN_CREW: u32 = 8;
@@ -65,8 +67,13 @@ pub struct Census {
     pub resting: u32,
     pub gardeners: u32,
     pub nurses: u32,
-    /// Assigned this tick before emergence. Zero follows the last ID.
-    pub nurse_ids: [AntId; NURSERY_BEDS.div_ceil(NURSE_LOAD) as usize],
+    /// All nursing assignments, including walks. Zero follows the last ID.
+    pub nurse_ids: [AntId; NURSERY_BEDS as usize],
+    /// Assignments by bed in the individual visit model. A returning
+    /// worker still holds the assignment even if the bed has been reused.
+    pub visits: [Option<Visit>; NURSERY_BEDS as usize],
+    /// Beds credited by a visit this second, before emergence and laying.
+    pub care_mask: u32,
     /// Current occupants by physical bed after emergence and laying.
     pub beds: [Option<Occupant>; NURSERY_BEDS as usize],
     pub diggers: u32,
@@ -199,6 +206,8 @@ pub(crate) struct Nest {
     settings: Settings,
     scout_detours: bool,
     pub(super) wilds: bool,
+    pub(super) visits_enabled: bool,
+    care_mask: u32,
     unopposed_returns: u32,
     pub workers: Workers,
     guards: Vec<Seconds>,
@@ -256,6 +265,8 @@ impl Nest {
             settings,
             scout_detours: false,
             wilds: false,
+            visits_enabled: false,
+            care_mask: 0,
             unopposed_returns: 0,
             workers,
             guards,
@@ -316,7 +327,9 @@ impl Nest {
             resting: 0,
             gardeners: 0,
             nurses: 0,
-            nurse_ids: [0; NURSERY_BEDS.div_ceil(NURSE_LOAD) as usize],
+            nurse_ids: [0; NURSERY_BEDS as usize],
+            visits: [None; NURSERY_BEDS as usize],
+            care_mask: self.care_mask,
             beds: [None; NURSERY_BEDS as usize],
             diggers: 0,
             nursery_capacity: self.nursery.capacity(),
@@ -362,7 +375,10 @@ impl Nest {
             match job {
                 Task::Rest => c.resting += 1,
                 Task::TendGarden => c.gardeners += 1,
-                Task::Nurse => {
+                Task::Nurse | Task::Visit(_) => {
+                    if let Task::Visit(visit) = *job {
+                        c.visits[visit.slot as usize] = Some(visit);
+                    }
                     c.nurse_ids[c.nurses as usize] = id;
                     c.nurses += 1;
                 }
@@ -478,6 +494,11 @@ impl Nest {
     ) -> [bool; Patch::ALL.len()] {
         let mut reports = [false; Patch::ALL.len()];
         for i in (0..self.workers.task.len()).rev() {
+            if let Task::Visit(visit) = self.workers.task[i]
+                && !visit.finished(t)
+            {
+                continue;
+            }
             if let Task::Transit(tr) = self.workers.task[i]
                 && !tr.finished(t)
             {
@@ -640,17 +661,22 @@ impl Nest {
     }
 
     fn mature(&mut self, t: Seconds, events: &mut Vec<Event>) {
+        if self.visits_enabled {
+            self.visit_brood(t);
+        }
         if self.hungry {
             return;
         }
-        let capacity = self.free().saturating_sub(1);
-        let nurses = self.workers.assign(
-            Task::Nurse,
-            capacity.min((self.brood.len() as u32).div_ceil(NURSE_LOAD)),
-        );
-        // Oldest brood has priority if there are too few carers.
-        for egg in self.brood.iter_mut().take((nurses * NURSE_LOAD) as usize) {
-            egg.remaining -= 1;
+        if !self.visits_enabled {
+            let capacity = self.free().saturating_sub(1);
+            let nurses = self.workers.assign(
+                Task::Nurse,
+                capacity.min((self.brood.len() as u32).div_ceil(NURSE_LOAD)),
+            );
+            // Oldest brood has priority if there are too few carers.
+            for egg in self.brood.iter_mut().take((nurses * NURSE_LOAD) as usize) {
+                egg.remaining -= 1;
+            }
         }
         self.brood.retain(|egg| {
             if egg.remaining > 0 {
@@ -1037,9 +1063,20 @@ impl Nest {
     }
 
     // Keep room for the garden and nursery even between deliveries.
-    // Count workers already tending brood or leaves towards this reserve.
     fn can_leave(&self) -> bool {
-        let indoors = (self.workers.len() / 4).min(GARDEN_CREW + 4);
+        let mut indoors = (self.workers.len() / 4).min(GARDEN_CREW + 4);
+        if self.visits_enabled {
+            // A nurse may spend more than a minute away from the garden.
+            // Keep three other workers indoors when possible. They can
+            // process three cuttings every eight seconds between them.
+            let nurses = self
+                .workers
+                .task
+                .iter()
+                .filter(|job| matches!(job, Task::Visit(_)))
+                .count() as u32;
+            indoors = indoors.max(nurses + 3.min(self.workers.len() / 4));
+        }
         let away = self
             .workers
             .task
@@ -1260,7 +1297,7 @@ impl Nest {
             self.harvest(t, None, false);
         }
     }
-    pub fn balanced(&self, plants: &[Plant; Patch::ALL.len()]) -> bool {
+    pub fn balanced(&self, now: Seconds, plants: &[Plant; Patch::ALL.len()]) -> bool {
         let total = &self.totals;
         let deliveries = total.arrivals();
         let in_flight = u64::from(self.committed() - self.queue);
@@ -1270,6 +1307,7 @@ impl Nest {
             .map(|p| p.claims[self.side.index()])
             .sum::<u64>();
         self.home.valid()
+            && (!self.visits_enabled || self.visits_valid(now))
             && self.interior.as_ref().is_none_or(|i| {
                 i.valid(&self.workers, self.queue, self.store.capacity()) && total.overflow == 0
             })
@@ -1351,7 +1389,8 @@ mod tests {
         nest.workers.task[9] = Task::Rest;
         nest.mature(3, &mut events);
         let after = nest.census();
-        assert_eq!(after.nurse_ids, [6, 0, 0, 0, 0]);
+        assert_eq!(after.nurse_ids[0], 6);
+        assert!(after.nurse_ids[1..].iter().all(|&id| id == 0));
         assert_eq!(after.totals.worker_births, 1);
         assert_eq!(after.beds[4], None);
         assert_eq!(after.beds[0], before[0]);

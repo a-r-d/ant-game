@@ -145,8 +145,10 @@ def hollow(mesh, rng):
         # Only these five wall rows are behind the optional leaf pantry.
         # Its growth must leave the shelf road and the foot of the ramp fixed.
         door = int(-4.5 < p[0] < -2.6 and 30 <= row < 35)
-        if 2.6 < p[0] < 4.5 and 30 <= row < 35:
-            door = 2  # The right-hand bore links the two nurseries.
+        # Recess the last floor row too. Otherwise the stretched triangle
+        # up to row 30 cuts through the floor behind the three wing beds.
+        if 2.6 < p[0] < 4.5 and 29 <= row < 35:
+            door = 2
         mesh.vertex(p, n, mul(tints[i], 1 / (1 + 1.25 * cavity)), -101, (door, 0))
 
 

@@ -156,6 +156,7 @@ pub struct Scene {
     // Keep the outdoor composition while inspecting the two nests.
     surface: Option<Camera>,
     fit_chamber: Option<u32>,
+    follow_visit: bool,
     far_lens: Option<u32>,
     room: Room,
     approach: Option<passage::Approach>,
@@ -191,6 +192,7 @@ impl Default for Scene {
             camera: Camera::default(),
             surface: None,
             fit_chamber: None,
+            follow_visit: false,
             far_lens: None,
             room: Room::Main,
             approach: None,
@@ -543,6 +545,9 @@ impl Scene {
     fn bed_camera(&self, bed: u32) -> Camera {
         let aspect = self.camera.aspect;
         if self.input[WILDS] != 0 && (7..7 + BROOD_BEDS as u32).contains(&bed) {
+            if self.input[VISITS] != 0 {
+                return nest::young::visit_bed_camera((bed - 7) as usize, aspect);
+            }
             return nest::young::camera((bed - 7) as usize, aspect);
         }
         let mut camera = Camera::chamber(bed, aspect);
@@ -990,6 +995,16 @@ impl Scene {
         if !x.is_finite() || !y.is_finite() {
             return;
         }
+        // A visit is indexed by the bed it serves. The appointment
+        // outlives emergence until the assigned worker has walked back.
+        if action == 16
+            && (self.input[VISITS] == 0
+                || x < 0.
+                || x.fract() != 0.
+                || x as u32 >= self.input[DIG + self.side as usize * DIG_STRIDE])
+        {
+            return;
+        }
         self.far_lens = (action == 11 && matches!(x as u32, 0 | 6..=9)).then_some(x as u32);
         self.auto = false;
         self.seek_cut = false;
@@ -1004,10 +1019,11 @@ impl Scene {
         }
         // 13 opens a room or a bed in the main chamber. 14 returns to the
         // previous outdoor camera. Surface shortcuts work from either view.
-        if action == 13 {
+        if action == 13 || action == 16 {
             self.surface.get_or_insert(self.camera);
             self.selected = 0;
-            let bed = x as u32;
+            self.follow_visit = action == 16;
+            let bed = x as u32 + if self.follow_visit { 7 } else { 0 };
             self.room = match bed {
                 4 => Room::Queen,
                 5 => Room::Refuse,

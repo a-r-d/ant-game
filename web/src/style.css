@@ -395,4 +395,6 @@ body.testing canvas{object-fit:contain;cursor:default}
 #bedNav button{flex:1;padding:7px;background:#efffc815;border:1px solid #efffc831;border-radius:16px;color:var(--leaf);font-size:12px}
 #bedNav button:disabled{opacity:.48}
 #bedNav button:enabled:hover{background:#efffc829}
+#watchNurse{width:100%;margin-top:9px;padding:7px 12px;border-radius:16px;background:var(--leaf);color:#142310;font-size:12px;font-weight:600}
+#watchNurse[aria-pressed=true]{background:#d3e69222;box-shadow:inset 0 0 0 1px #d3e69266;color:var(--leaf)}
 @media(max-height:510px){#inspectYoung:not([hidden]){margin-top:3px;padding-top:4px}}

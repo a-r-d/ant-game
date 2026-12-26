@@ -5,6 +5,7 @@
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?seed=2027&amp;start=0">Start a colony</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=inga">Explore the forest</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=harvest">Watch a cut</a>
+  &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=nurse">Follow a nurse</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=dig">Watch the nursery grow</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=annex">Dig a second garden</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?tour">Watch the forest</a>
@@ -36,17 +37,29 @@ Press **L**, then tap the pile or press **I**. The inventory keeps raw cuttings 
 
 Press **B** for the colony map. Select a plant to visit it, or select the caption to follow a worker. **T** opens the scout reports and lets you favor a plant. The other colony keeps making its own decisions. [Replay the opening and see what comes next](docs/living-world.md).
 
+## Inside the nursery
+
+[Walk with West nurse 30](https://a-r-d.github.io/ant-game/?view=nurse&seed=2027&start=2155&bed=11). Follow her past the main nursery and up the clay sill into a room the workers dug. A soldier egg is waiting in bed 11. The counter stays at zero until her first contact at **36:00**. At **36:17** the larva hatches.
+
+[![Two nurses tending a curled larva and an egg in the main nursery in Firefox](assets/scene/nurses.jpg)](https://a-r-d.github.io/ant-game/?view=nurse&seed=2027&start=45&bed=1)
+
+Press **U**, tap an egg, larva or pupa, then choose **Follow nurse**. Each assignment takes one worker out of the foraging and gardening pool until she walks back. [Watch the shift change](https://a-r-d.github.io/ant-game/?view=nurse&seed=2027&start=2854&bed=11) as a newly laid egg has to wait for the next nurse.
+
+[![A nurse tending the first soldier larva in the excavated wing in Firefox](assets/scene/nurse-wing.jpg)](https://a-r-d.github.io/ant-game/?view=nurse&seed=2027&start=2191&bed=11)
+
 ## Beyond the last known plant
 
-[Pick up West scout 17 at 05:43](https://a-r-d.github.io/ant-game/?seed=2027&start=343&map). Select her name under the map. She is looking for food beyond Heliconia. She finds a stand of Piper at **05:49**. West has to wait another thirty seconds for her report before it can send cutters.
+The following expeditions, entrance rush and nursery close-ups replay the earlier forest with shared nursing duties. In free play the cost of individual visits changes which workers are free to leave the nest.
+
+[Pick up West scout 17 at 05:43](https://a-r-d.github.io/ant-game/?wilds&seed=2027&start=343&map). Select her name under the map. She is looking for food beyond Heliconia. She finds a stand of Piper at **05:49**. West has to wait another thirty seconds for her report before it can send cutters.
 
 [![Workers harvesting a blade beside the flower spikes of Piper](assets/scene/piper.jpg)](https://a-r-d.github.io/ant-game/?view=piper&seed=2027&start=449)
 
-After the last Piper cutting is claimed, [follow the second search](https://a-r-d.github.io/ant-game/?seed=2027&start=784&map). West scouts farther into the forest and finds Inga. Tap the blade under the white flowers to count the remaining pieces. [Ride home with the first West carrier](https://a-r-d.github.io/ant-game/?wilds&view=delivery&ant=24&seed=2027&start=965) and watch her deposit it at **16:14**.
+After the last Piper cutting is claimed, [follow the second search](https://a-r-d.github.io/ant-game/?wilds&seed=2027&start=784&map). West scouts farther into the forest and finds Inga. Tap the blade under the white flowers to count the remaining pieces. [Ride home with the first West carrier](https://a-r-d.github.io/ant-game/?wilds&view=delivery&ant=24&seed=2027&start=965) and watch her deposit it at **16:14**.
 
 [![The first returning cutters at the flower brushes of Inga](assets/scene/inga.jpg)](https://a-r-d.github.io/ant-game/?view=inga&seed=2027&start=915)
 
-Compare [ordinary growth](https://a-r-d.github.io/ant-game/?seed=2027&start=1190&map) with [five times as much new foliage](https://a-r-d.github.io/ant-game/?wilds=lush&seed=2027&start=1190&map). The same colonies stay closer to home when they have enough. The current forest can add two shared stands. A different seed changes the ground, distances and amount to cut.
+Compare [ordinary growth](https://a-r-d.github.io/ant-game/?wilds&seed=2027&start=1190&map) with [five times as much new foliage](https://a-r-d.github.io/ant-game/?wilds=lush&seed=2027&start=1190&map). The same colonies stay closer to home when they have enough. The current forest can add two shared stands. A different seed changes the ground, distances and amount to cut.
 
 ## Meet the rush at the nest
 
@@ -72,7 +85,7 @@ Compare [ordinary growth](https://a-r-d.github.io/ant-game/?seed=2027&start=1190
 
 [![Nurses among single eggs, curled larvae and pupae with folded legs in Firefox](assets/scene/brood.jpg)](https://a-r-d.github.io/ant-game/?view=brood&seed=2027&start=1824&bed=4)
 
-Press **U** in free play and tap any youngster. The card shows its future role, the care it has received and the workers on nursery duty. Use the arrow keys to move between occupied beds. Each nurse can tend up to three young at once. When the nest runs short of workers, the youngest have to wait.
+Use the arrow keys to move between occupied beds. This earlier replay lists the whole team. Each nurse can tend up to three young per tick under those rules.
 
 ## Dig a new nursery
 
@@ -218,7 +231,7 @@ A Web Worker runs the simulation. A second Rust module builds the scene and cont
 The same simulation runs natively without a browser or GPU. Run a full day, then record six shorter experiments in a fresh directory.
 
 ```sh
-cargo run --release -p simulator -- --hours 24 --scout-detours --wilds
+cargo run --release -p simulator -- --hours 24 --scout-detours --visits
 cargo run --release -p simulator -- --tour runs/first-look
 ```
 

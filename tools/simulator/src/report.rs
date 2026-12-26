@@ -15,6 +15,7 @@ pub struct Report<'a> {
     events: Writer,
     trips: Option<Writer>,
     transit: Option<Writer>,
+    visits: Option<Writer>,
     html: &'a mut Writer,
     previous: [Totals; 2],
 }
@@ -82,6 +83,9 @@ impl<'a> Report<'a> {
             opt.minutes, opt.settings, opt.commands
         )?;
         writeln!(settings, "scout_detours = {}", opt.scout_detours)?;
+        if opt.visits {
+            writeln!(settings, "visits = true")?;
+        }
         if opt.wilds {
             writeln!(settings, "wilds = true")?;
         }
@@ -140,6 +144,12 @@ impl<'a> Report<'a> {
             writeln!(file, "second,side,ant,route,depart,arrive,phase,slot")?;
             transit = Some(file);
         }
+        let mut visits = None;
+        if opt.visits && opt.trips {
+            let mut file = open("visits.csv")?;
+            writeln!(file, "second,side,slot,kind,care,ant,phase,since,credited")?;
+            visits = Some(file);
+        }
         let s = opt.settings;
         // Only formatted numbers and enum names enter the inline script.
         let mut details = String::new();
@@ -156,6 +166,9 @@ impl<'a> Report<'a> {
             }
             if opt.wilds {
                 details.push_str(" · Beyond Heliconia");
+            }
+            if opt.visits {
+                details.push_str(" · Individual nurse visits");
             }
             if opt.close_soil {
                 details.push_str(" · Soil path closed");
@@ -205,6 +218,7 @@ impl<'a> Report<'a> {
             events,
             trips,
             transit,
+            visits,
             html,
             previous: [Totals::default(); 2],
         })
@@ -227,6 +241,23 @@ impl<'a> Report<'a> {
             return Ok(());
         };
         for s in Side::ALL {
+            if let Some(file) = &mut self.visits {
+                let c = world.census(s);
+                for (slot, (bed, visit)) in c.beds.into_iter().zip(c.visits).enumerate() {
+                    if bed.is_none() && visit.is_none() {
+                        continue;
+                    }
+                    let (kind, care) = bed.map_or((0, 0), |b| (b.kind as u8, b.care));
+                    let (ant, phase, since) =
+                        visit.map_or((0, 0, 0), |v| (v.ant, v.phase as u32, v.since));
+                    let credited = (c.care_mask >> slot) & 1;
+                    writeln!(
+                        file,
+                        "{},{s},{slot},{kind},{care},{ant},{phase},{since},{credited}",
+                        world.seconds()
+                    )?;
+                }
+            }
             if let Some(interior) = &mut self.transit {
                 for tr in world.transit(s).filter(|tr| tr.since == world.seconds()) {
                     let trip = tr.trip;
@@ -427,6 +458,9 @@ impl<'a> Report<'a> {
         }
         if let Some(mut transit) = self.transit {
             transit.flush()?;
+        }
+        if let Some(mut visits) = self.visits {
+            visits.flush()?;
         }
         self.minutes.flush()?;
         self.plants.flush()?;

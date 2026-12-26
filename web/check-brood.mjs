@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { REPORTS, REPORT, PROCESSED, NURSERY_WORK, DIG, DIG_STRIDE, PORT, PORT_STRIDE, TRANSIT,
-  WILDS, WING, WING_STRIDE, BROOD_AT, BROOD_STRIDE, HEADER, beds, stage, egg, larva, pupa, lining } from './check-bundle.mjs';
+  WILDS, WING, WING_STRIDE, BROOD_AT, BROOD_STRIDE, VISITS, HEADER, beds, stage, visits, matchesNurse,
+  egg, larva, pupa, lining } from './check-bundle.mjs';
+import { trackVisits } from './check-visits.mjs';
 
 const crew=(frame,side)=>frame.subarray(BROOD_AT+side*BROOD_STRIDE+13,BROOD_AT+(side+1)*BROOD_STRIDE);
 
@@ -9,34 +11,45 @@ export function checkNurses(frame,row,side){
     assert(!frame.subarray(BROOD_AT,HEADER).some(Boolean),'Brood records leaked into a legacy game');
     return;
   }
-  assert.equal(crew(frame,side).filter(Boolean).length,+row[7],'Native and browser nurse counts differ');
+  const roster=crew(frame,side),assignments=visits(frame,side);
+  if(!frame[VISITS])assert(!assignments.some(Boolean),'Unexpected individual visits');
+  else assert(!roster.some(Boolean),'Legacy and visiting nurses reported together');
+  const active=frame[VISITS]?assignments.filter((id,i)=>i%3===1 && id):roster.filter(Boolean);
+  assert.equal(active.length,+row[7],'Native and browser nurse counts differ');
 }
 
-// Keep an independent queue in laying order. A worker can care for at
-// most three occupants per second, starting with the oldest. New eggs
-// may reuse the very same bed on a tick when an adult emerges.
-export function trackBrood(colonies){
+// Keep an independent queue in laying order. In the old scenario, each
+// nurse serves up to three occupants, starting with the oldest. Visits
+// instead assign one worker to a bed until she leaves and walks home.
+export function trackBrood(colonies,log,events,seed){
   const nests=[0,1].map(()=>({young:[],births:[0,0,0],delayed:false,replaced:false}));
+  const routes=log?trackVisits(log,events,seed):null;
   function step(frame){
     const t=frame[1];
     for(const [side,nest] of nests.entries()){
       const n=3+side*10,port=PORT+PORT_STRIDE*side;
       const {young,births}=nest;
-      const nurses=crew(frame,side),active=nurses.filter(Boolean);
-      assert(active.length<=Math.ceil(young.length/3));
-      for(const [i,id] of active.entries()){
-        assert.equal(nurses[i],id,'Gap in the nurse roster');
-        assert(id>(nurses[i-1]??0) && id<=24+births[0]);
+      const nurses=crew(frame,side);
+      const active=routes?routes.step(frame,side,young):nurses.filter(Boolean);
+      if(routes)assert(!nurses.some(Boolean));
+      else {
+        assert(active.length<=Math.ceil(young.length/3));
+        for(const [i,id] of active.entries()){
+          assert.equal(nurses[i],id,'Gap in the nurse roster');
+          assert(id>(nurses[i-1]??0) && id<=24+births[0]);
+        }
+        for(const occupant of young.slice(0,active.length*3))occupant.care++;
       }
       for(let i=HEADER;i<frame.length;i+=6)
         if(frame[i]===side)assert(!active.includes(frame[i+1]),'Nurse still on the trail');
       for(let i=0;i<frame[port];i++)
         assert(!active.includes(frame[port+4+i*TRANSIT]),'Nurse still carrying a leaf indoors');
 
-      for(const occupant of young.slice(0,active.length*3))occupant.care++;
       let emerged=0;
-      while(young[0]?.care===78){
-        const occupant=young.shift();
+      // The deeper rooms have longer paths. A later egg can emerge first.
+      for(let i=young.length-1;i>=0;i--){
+        if(young[i].care!==78)continue;
+        const [occupant]=young.splice(i,1);
         births[occupant.kind-1]++;
         nest.delayed||=t-occupant.laid>78;
         emerged++;
@@ -49,7 +62,7 @@ export function trackBrood(colonies){
         // Recover caste from the cost of laying, before reading any bed.
         // Adults eat before emergence and the departure of 16 alates.
         const mouths=frame[n]+frame[REPORTS+side*REPORT+1]+16*(flights-nest.flights)-emerged;
-        const spent=nest.food+300*(processed-nest.processed)-mouths-food;
+        const spent=Math.max(0,nest.food+300*(processed-nest.processed)-mouths)-food;
         const kind=[0,900,1500,2400].indexOf(spent);
         assert(kind>=0,'Unexpected cost of laying at '+t);
         if(kind){
@@ -70,7 +83,9 @@ export function trackBrood(colonies){
       assert.equal(frame[WING+WING_STRIDE*side+2],young.reduce((bits,e)=>bits|1<<e.slot,0)>>>10);
     }
   }
-  function finish(){
+  function finish(requireCoverage){
+    routes?.finish(requireCoverage);
+    if(routes || !requireCoverage)return;
     for(const nest of nests){
       assert(nest.delayed,'No brood waited for nursing');
       assert(nest.replaced,'No simultaneous emergence and laying');
@@ -110,16 +125,10 @@ export function checkBroodViews(scene,start,advance,draw){
     // A nurse's tint comes from her worker ID and depth in the chamber.
     // Check both levels of detail, since deep workers can be much farther.
     if(aspect>1){
-      const workers=[...batch(3),...batch(4)];
+      const workers=[batch(3),batch(4)].flatMap(group=>Array.from({length:group.length/16},
+        (_,i)=>group.subarray(16*i,16*i+16)));
       for(const id of crew(frame,side).filter(Boolean)){
-        let n=Math.imul(id+37*side,0x9e3779b9);
-        n=Math.imul(n^(n>>>16),0x85ebca6b);
-        const tone=.86+.28*((n^(n>>>13))>>>0)/4294967296;
-        assert(workers.some((value,i)=>{
-          if(i%16!==3)return false;
-          const light=Math.min(1,Math.max(0,workers[i+11]+3.42));
-          return Math.abs(value-tone*(.24+.76*light*light*(3-2*light)))<1e-5;
-        }),'Missing nurse '+id+' at '+frame[1]);
+        assert(workers.some(m=>matchesNurse(m,id,side)),'Missing nurse '+id+' at '+frame[1]);
       }
     }
     return models;

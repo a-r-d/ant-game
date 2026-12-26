@@ -20,6 +20,10 @@ fn run(options: Options, mut report: Option<Report<'_>>) -> Result<(), Box<dyn s
         world = world.with_wilds();
         println!("When food runs low, scouts can explore two new stands beyond Heliconia");
     }
+    if options.visits {
+        world = world.with_visits();
+        println!("Each nurse walks to one brood bed and returns after emergence");
+    }
     if options.frontier {
         world = world.with_frontier();
         println!("Scouts can search beyond the crossing for Heliconia");

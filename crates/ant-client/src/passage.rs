@@ -220,7 +220,17 @@ impl Scene {
             self.fit_chamber = None;
             tour.compose(&mut self.camera, None, None);
         } else if let Some(bed) = self.fit_chamber {
-            self.camera = self.bed_camera(bed);
+            self.camera = if self.follow_visit && bed >= 7 && self.input[VISITS] != 0 {
+                nest::young::visit_camera(
+                    &self.input,
+                    self.side,
+                    (bed - 7) as usize,
+                    now,
+                    self.camera.aspect,
+                )
+            } else {
+                self.bed_camera(bed)
+            };
         }
         let live = self.input[INTERIOR] != 0;
         if live {

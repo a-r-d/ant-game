@@ -101,11 +101,19 @@ def wing():
     for i in range(3):
         for j in range(24):
             a = tau * j / 24
-            x = 0.425 * (i - 1) + 0.191 * cos(a)
-            z = -0.38 + 0.163 * sin(a)
-            size = rng.uniform(0.023, 0.044)
+            span = rng.uniform(0.92, 1.07)
+            x = 0.425 * (i - 1) + 0.191 * span * cos(a)
+            z = -0.38 + 0.163 * span * sin(a)
+            size = rng.uniform(0.013, 0.046)
             tint = mix(color("753d24"), color("dfa975"), rng.random() ** 2)
-            grain(m, (x, 0.022, z), UP, size * 0.85, size, tint, 1, 6, 3)
+            grain(m, (x, 0.48 * size, z), UP, size * 0.85, size, tint, 1, 6, 3)
+    # Finer chips collect against the back wall, behind the walking lanes.
+    for i in range(24):
+        x = rng.uniform(-0.46, 0.50)
+        z = -0.86 + 0.23 * rng.random() ** 2
+        size = rng.uniform(0.012, 0.038)
+        tint = mix(color("512819"), color("c4884e"), rng.random())
+        grain(m, (x, size * 0.32, z), UP, size * 0.76, size, tint, 1, 5, 1)
     # Correct facets folded over the curled rim by local relief.
     for i in range(0, len(m.indices), 3):
         a, b, c = (m.vertices[j] for j in m.indices[i : i + 3])

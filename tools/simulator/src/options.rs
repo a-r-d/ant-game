@@ -13,6 +13,8 @@ pub const USAGE: &str = "Run two autonomous leafcutter colonies in accelerated g
   --scout-detours                   Match the browser scout policy
   --frontier                        Allow scouts to push on to the Heliconia stand
   --wilds                           Extend the frontier with seeded finite stands (includes --interior)
+  --visits                          Send individual nurses to brood beds (includes --wilds)
+                                    Add --trips and --out to record visits.csv every second
   --interior                        Follow haulers through real storage slots (includes --range)
   --range                           Start with finite Guava and Vine, no home shrub (includes --frontier)
   --no-dig                          Suspend all excavation in both frontier colonies
@@ -42,6 +44,7 @@ pub struct Options {
     pub range: bool,
     pub interior: bool,
     pub wilds: bool,
+    pub visits: bool,
     pub no_dig: bool,
     pub store_first: bool,
     pub garden_first: bool,
@@ -85,6 +88,7 @@ impl Options {
         let mut range = false;
         let mut interior = false;
         let mut wilds = false;
+        let mut visits = false;
         let mut no_dig = false;
         let mut store_first = false;
         let mut garden_first = false;
@@ -104,8 +108,9 @@ impl Options {
                     frontier = true;
                     continue;
                 }
-                "--range" | "--interior" | "--wilds" => {
-                    wilds |= flag == "--wilds";
+                "--range" | "--interior" | "--wilds" | "--visits" => {
+                    visits |= flag == "--visits";
+                    wilds |= visits || flag == "--wilds";
                     interior |= flag != "--range";
                     range = true;
                     frontier = true;
@@ -234,6 +239,7 @@ impl Options {
             range,
             interior,
             wilds,
+            visits,
             no_dig,
             store_first,
             garden_first,

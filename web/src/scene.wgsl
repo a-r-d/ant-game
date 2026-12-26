@@ -745,7 +745,7 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
         let grit = noise2((s.rest.xz + vec2f(0.63, -0.8) * s.rest.y) * 23.0 + clump);
         let resolve = 1.0 - smoothstep(0.004, 0.024, grainScale);
         let pore = noise2(soilUV * 76.0 + grit) * resolve;
-        let relief = grit + pore * 0.89;
+        var relief = grit + pore * 0.89;
         if (s.material == -101) {
             let layer = sin(s.rest.y * 26.0 + clump.x * 1.8 + sin(s.rest.x * 2.2));
             let grain = dot(relief, vec2f(0.74, 0.55)) + clump.y * 0.6;
@@ -766,6 +766,18 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
         } else if (s.material == -109) {
             let gritShade = clamp(0.87 + dot(relief, vec2f(0.57, 0.67)) + 0.35 * clump.y, 0.22, 1.47);
             c *= gritShade;
+            if (s.world.x > 2.0 && grainScale < 0.014) {
+                // Clay freshly cut across the nursery sill. A second
+                // projection breaks up the stretched grit on steep faces.
+                let bank = s.rest.xy - vec2f(0.72, 0.47) * s.rest.z;
+                let fine = 1.0 - smoothstep(0.0025, 0.014, grainScale);
+                let sand = noise2(bank * 119.0 + clump + 0.39 * grit) * fine;
+                let fleck = smoothstep(0.26, 0.46, sand.y + 0.27 * sand.x);
+                let seam = sin(47.0 * s.rest.y + 4.0 * clump.x + 8.3 * s.rest.x);
+                relief += sand * 0.63;
+                c *= 1.0 + 0.64 * sand.x + 0.12 * seam * fine;
+                c += vec3f(0.23, 0.15, 0.073) * fleck;
+            }
         } else if (s.material == -110) {
             // Secondary veins fork toward the fresh rim, following each cut.
             let across = abs(s.uv.y - 0.5);

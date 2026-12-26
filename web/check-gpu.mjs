@@ -4,10 +4,11 @@
 // Add --allow-write=frame.png before the script and frame.png after it to save a still.
 // A second positional argument selects the starting game second, default 1066.
 // To save the URL views and tour stills, pass --allow-write=shots and use the arguments
-// shots/run views. This creates run-{carrier,harvest,rider,rider-portrait,rider-dismount,guava-full,guava-half,guava-bare,descent,deposited,upper,upper-portrait,entrance,entrance-portrait,piper,piper-portrait,inga,inga-portrait,wing-dig,wing-dig-portrait,wing,wing-portrait,heliconia,heliconia-portrait,root,root-portrait,nursery,dig,dig-portrait,expanded,store,store-portrait,stocked,annex-empty,annex-dig,annex-dig-portrait,annex-starter,annex,annex-portrait,young,nest,garden,garden-portrait,queen,waste,waste-portrait,fern,tour-carrier,tour-ramp,tour-drop,tour-garden,tour-bite,tour-press}.png.
+// shots/run views. This creates run-{carrier,harvest,rider,rider-portrait,rider-dismount,guava-full,guava-half,guava-bare,descent,deposited,upper,upper-portrait,entrance,entrance-portrait,piper,piper-portrait,inga,inga-portrait,wing-dig,wing-dig-portrait,wing,wing-portrait,nurse,nurse-portrait,nurse-wing,nurse-wing-portrait,heliconia,heliconia-portrait,root,root-portrait,nursery,dig,dig-portrait,expanded,store,store-portrait,stocked,annex-empty,annex-dig,annex-dig-portrait,annex-starter,annex,annex-portrait,young,nest,garden,garden-portrait,queen,waste,waste-portrait,fern,tour-carrier,tour-ramp,tour-drop,tour-garden,tour-bite,tour-press}.png.
 
 import { adapters, vault, mycelium, sprites, GARDEN, RANGE, STOCK, PORT, STORE, INTERIOR, REPORTS, WING, SITES, SITE_STRIDE,
-  HEADER, wing, piper, reach, tuft, storeLeaf, beds, stage, egg, larva, pupa, lining } from './check-bundle.mjs';
+  HEADER, VISITS, wing, piper, reach, tuft, storeLeaf, beds, stage, egg, larva, pupa, lining,
+  nurse, matchesNurse, bedInstance } from './check-bundle.mjs';
 async function convert(bytes, input, output) {
   const process = new Deno.Command('ffmpeg', {
     args:['-loglevel','error',...input,'-i','pipe:0','-frames:v','1',...output,'pipe:1'],
@@ -96,6 +97,8 @@ const views = {
   inga: {start:910, action:11, arg:9, wilds:true},
   'wing-dig': {start:1850, action:13, arg:3, wilds:true},
   wing: {start:2100, action:13, arg:3, wilds:true},
+  nurse: {start:45, action:16, arg:0, wilds:true, visits:true, id:2},
+  'nurse-wing': {start:2191, action:16, arg:10, wilds:true, visits:true, id:30},
   heliconia: {start:710, action:11, arg:6, frontier:true},
   root: {start:3385, action:11, arg:7, frontier:true},
   nursery: {start:90, action:13, arg:3, frontier:true},
@@ -117,7 +120,8 @@ const views = {
 function prepareView(scene, view, aspect) {
   const shot = views[view];
   loadRig(scene);
-  (shot.wilds?sim.begin_wilds:shot.interior?sim.begin_interior:shot.range?sim.begin_range:shot.frontier?sim.begin_frontier:sim.begin)(2027,shot.start);
+  (shot.visits?sim.begin_visits:shot.wilds?sim.begin_wilds:shot.interior?sim.begin_interior:
+    shot.range?sim.begin_range:shot.frontier?sim.begin_frontier:sim.begin)(2027,shot.start);
   sample(0,scene);
   if(shot.side)scene.control(7,shot.side,0);
   scene.control(shot.action,shot.arg ?? 0,0);
@@ -169,6 +173,12 @@ function prepareView(scene, view, aspect) {
     if(!state[0] || !counts[reach] || !counts[tuft] || counts[piper+index]!==1 ||
        counts[9]!==5+index || Math.abs(camera[2]+camera[14]*camera[15]-state[2])>=6)
       throw Error('Missing generated landscape for '+view);
+  } else if(shot.visits){
+    const state=new Uint32Array(memory,scene.input(),HEADER);
+    const [id,phase]=nurse(state,0,shot.arg);
+    if(!state[VISITS] || status[0] || status[6]!==2 || camera[7]>=0 || id!==shot.id || phase!==2 ||
+       stage(beds(state,0)[shot.arg])!==larva)
+      throw Error('Expected an assigned nurse tending a larva');
   } else if(shot.wilds){
     const state=new Uint32Array(memory,scene.input(),HEADER);
     const [work,crew,mask]=state.subarray(WING,WING+3);
@@ -261,6 +271,7 @@ function prepareView(scene, view, aspect) {
     throw Error('Wrong worker or camera for '+view);
   }
   const url=view==='entrance'?'?view=entrance&side=east&start=3439':
+    shot.visits?'?view=nurse&bed='+(shot.arg+1)+'&start='+shot.start:
     shot.wilds?'?view='+(shot.action===13?'wing':view)+'&start='+shot.start:
     shot.interior?(view==='upper'?'?range&view=store&start=299':'?view=delivery'):
     shot.range?'?range=surface&view=1&start='+shot.start:
@@ -319,6 +330,19 @@ async function render(width, height, {cut=false, benchmark=null, view=null}={}) 
     if(stage(slots[11])!==larva)throw Error('Expected a larva in the middle wing bed');
     const instance=slots.subarray(0,11).filter(word=>word && stage(word)===larva).length;
     await requireVisible(larva,instance,1,.00035);
+  }
+  if(views[view]?.visits){
+    // Independently hide the selected nurse and the young she is tending.
+    // A neighboring worker or larva in the same batch cannot pass for her.
+    const {arg,id}=views[view],mem=scene.memory.buffer;
+    const records=beds(new Uint32Array(mem,scene.input(),HEADER),0);
+    const counts=new Uint32Array(mem,scene.counts(),meshes.length);
+    const first=counts.slice(0,3).reduce((a,b)=>a+b,0);
+    const workers=Array.from({length:counts[3]},(_,i)=>new Float32Array(mem,ptr+64*(first+i),16));
+    const index=workers.findIndex(m=>m[15]>=64 && matchesNurse(m,id,0));
+    if(index<0)throw Error('Missing detailed nurse #'+id);
+    await requireVisible(3,index,1,.03);
+    await requireVisible(...bedInstance(records,arg),1,.008);
   }
   return bytes;
 }
@@ -468,7 +492,7 @@ try {
   if(saveViews)await save(Deno.args[0]+'-upper-portrait.png',upper,384,832);
   const annex = await render(384,832,{view:'store'});
   if (saveViews) await save(Deno.args[0]+'-store-portrait.png',annex,384,832);
-  for (const view of ['entrance','piper','inga','wing-dig','wing','annex-dig','annex']) {
+  for (const view of ['entrance','piper','inga','wing-dig','wing','nurse','nurse-wing','annex-dig','annex']) {
     const shot=await render(384,832,{view});
     if (saveViews) await save(Deno.args[0]+'-'+view+'-portrait.png',shot,384,832);
   }

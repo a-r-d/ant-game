@@ -331,6 +331,8 @@ pub(super) fn draw(
     let wilds = data[WILDS] != 0;
     let brood = nest[9].min(10);
     let nurses = if wilds { young::crew(data, side) } else { &[] };
+    let attending = visits(data, side);
+    let nursing = nurses.len() as u32 + attending.iter().filter(|r| r[0] != 0).count() as u32;
     // The fungal comb persists through a shortage. Reserves are in
     // worker-seconds (300 per food unit), with room for sixty units.
     let food = (nest[4] as f32 / 18_000.).min(1.);
@@ -349,11 +351,8 @@ pub(super) fn draw(
         .saturating_sub(digging)
         .saturating_sub(data[port(side)]);
     let mut assigned = u32::from(delivery.is_some());
-    let [dig, store] = excavation::Face::projects(
-        data,
-        side,
-        indoors.saturating_sub(assigned + nurses.len() as u32),
-    );
+    let [dig, store] =
+        excavation::Face::projects(data, side, indoors.saturating_sub(assigned + nursing));
     let bank = dig.bank;
     let nursery = if brood > 0 && !wilds {
         (0.45 + 0.55 * (brood as f32 / 10.).sqrt()) * (1. - 0.32 * bank)
@@ -423,7 +422,7 @@ pub(super) fn draw(
         let depth = d.dot(V::from(&view[3]));
         depth > 0. && d.dot(V::from(&view[1])).abs() <= 0.92 + depth * view[1][3] / view[0][3]
     });
-    let feed = cache > 0. && indoors >= assigned + dig.crew + store.crew + nurses.len() as u32 + 2;
+    let feed = cache > 0. && indoors >= assigned + dig.crew + store.crew + nursing + 2;
     let pair = feed.then(|| feeding::draw(batches, clock, garden));
     let mut show = |id: u32, mut ant: Matrix, scrap: f32| {
         if assigned >= indoors {
@@ -453,17 +452,42 @@ pub(super) fn draw(
             batches[CARGO + id as usize % 4].push(leaf);
         }
         let up = V::from(&ant[1]).unit();
+        let shadow = if data[VISITS] != 0 {
+            up.dot(V::from(&ant[1]))
+        } else {
+            1.
+        };
         batches[SPRITES].push(model(
             pos + up * 0.014,
             V::from(&ant[2]),
             up,
-            V(0.35, 1., 0.56),
+            V(0.35 * shadow, 1., 0.56 * shadow),
             0.,
             1.,
         ));
     };
     for (i, &id) in nurses.iter().enumerate() {
         show(id, young::nurse(data, side, i, clock), 0.);
+    }
+    if data[VISITS] != 0 {
+        // Reserve full articulation for the nearest subjects when a
+        // macro view takes in more than eight nurses.
+        let focus = V::from(&view[0]) + V::from(&view[3]) * view[3][3];
+        let mut crew = [(0, [[0.; 4]; 4], 0.); BROOD_BEDS];
+        let mut count = 0;
+        for (slot, &row) in attending.iter().enumerate() {
+            if row[0] != 0 {
+                let pose = young::attendant(slot, row, now);
+                let d = V::from(&pose[3]) - focus;
+                crew[count] = (row[0], pose, d.dot(d));
+                count += 1;
+            }
+        }
+        let active = &mut crew[..count];
+        active.sort_unstable_by(|a, b| a.2.total_cmp(&b.2));
+        for &(id, pose, _) in active.iter() {
+            show(id, pose, 0.);
+        }
     }
     for (i, ant) in diggers.into_iter().enumerate() {
         if let Some(ant) = ant {
@@ -499,9 +523,15 @@ pub(super) fn draw(
 
     // Separate the feeding stations from the paths above. Station IDs stay
     // fixed even if a bed empties, so the other workers keep their rhythm.
+    // Approach the right comb from the front to clear the nursery aisle.
+    let gardener = if data[VISITS] != 0 {
+        (6, 1.27, 0.79, -0.54, -0.96, 0.77, true)
+    } else {
+        (6, 1.49, 0.56, -0.86, -0.62, 0.77, true)
+    };
     for (id, x, z, dx, dz, size, active) in [
         (5, -1.58, 0.53, 0.58, -0.82, 0.82, !feed),
-        (6, 1.49, 0.56, -0.86, -0.62, 0.77, true),
+        gardener,
         (7, -2.62, 0.42, -0.86, -0.57, 0.78, cache > 0.),
         (8, 2.59, 0.43, 0.85, -0.60, 0.81, nursery > 0.),
         (9, -4.44, 0.25, 0.88, -0.47, 0.86, cache_attendant),

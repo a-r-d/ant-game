@@ -306,5 +306,29 @@ fn report_is_reproducible_and_cannot_overwrite_an_earlier_run() -> io::Result<()
     );
     assert!(read("transit.csv")?.contains("974,West,24,Inga,829,969,3,0"));
     assert!(!root.join("--interior/sites.csv").exists());
+    assert!(!wilds.join("visits.csv").exists());
+    let visits = root.join("visits");
+    assert!(
+        simulator()
+            .args([
+                "--visits",
+                "--scout-detours",
+                "--minutes",
+                "2",
+                "--trips",
+                "--out"
+            ])
+            .arg(&visits)
+            .output()?
+            .status
+            .success()
+    );
+    let log = fs::read_to_string(visits.join("visits.csv"))?;
+    assert!(log.starts_with("second,side,slot,kind,care,ant,phase,since,credited\n"));
+    assert!(log.contains("6,West,0,1,0,0,0,0,0\n"));
+    assert!(log.contains("7,West,0,1,0,2,1,7,0\n"));
+    assert!(log.contains("9,West,0,1,1,2,2,9,1\n"));
+    assert!(log.contains("86,West,0,0,0,2,3,86,1\n"));
+    assert!(log.contains("87,West,0,0,0,2,3,86,0\n"));
     fs::remove_dir_all(root)
 }

@@ -1,8 +1,27 @@
 # Beyond the Vine trail
 
+## One nurse per bed
+
+Free play uses `--visits --scout-detours`. [Follow the first nurse](https://a-r-d.github.io/ant-game/?view=nurse&seed=2027&start=7&bed=1) on a two-second walk. She tends one youngster until emergence. Walking back costs another two seconds. A bed in the branch costs five seconds each way. The colony tries to keep three workers besides the nurses indoors for other jobs. This leaves less labor for the surface rush.
+
+West breaks through the rear wall at **33:55** in seed 2027. [Watch the first visit](https://a-r-d.github.io/ant-game/?view=nurse&start=2155&bed=11). Nurse 30 starts walking at 35:55. Her first second of care counts at 36:00. Hatching takes 18 seconds of care, pupation 54 and emergence 78. She starts walking back at 37:17. The walk through the opening and the contact animation use the simulated assignment and its clock. Individual foot placements, the worker's route within the aisle and the gestures at the egg are drawn by the client. The queen's egg courier and an adult leaving a bed are still outside this model.
+
+[Stay with bed 11 at 47:34](https://a-r-d.github.io/ant-game/?view=nurse&seed=2027&start=2854&bed=11). At 47:35 a soldier emerges. A winged egg takes the same place one second later. Nurse 13 walks back, then nurse 11 starts her approach. The new egg receives its first care at 47:45. A replacement egg can even be laid on the same tick as emergence. Only the old occupant receives the final second of care. When the colony goes hungry a nurse already at her bed waits for food.
+
+| Seed 2027 after 24 hours with individual visits | West | East |
+| --- | ---: | ---: |
+| Adults | 108 | 110 |
+| Deposits | 44,818 | 45,053 |
+| Cuttings processed | 44,817 | 45,052 |
+| Flights | 15 | 16 |
+| Seconds hungry | 0 | 0 |
+| Overflow | 0 | 0 |
+
+Across both nests the cost of individual visits brings deposits down from 90,911 to 89,871 and flights from 36 to 31 compared with the shared-care forest on this seed. This is one automatic run. Shortages still happen on other seeds. [Look inside East with all thirteen places occupied](https://a-r-d.github.io/ant-game/?visits&view=wing&side=east&seed=2027&start=6015).
+
 ## Two expeditions past Heliconia
 
-[Follow scout 17](https://a-r-d.github.io/ant-game/?wilds&view=delivery&ant=17&seed=2027&start=343) into the new forest. The default game uses `--wilds --scout-detours`. Guava and Vine still run out. The two renewable stands now hold 54 and 80 fragments and grow up to 28 and 40 per minute respectively. A colony that needs leaves and has heard back from Heliconia checks its scouts’ estimates against what it can cut in one trip to each renewable stand. Low supplies prompt a longer search. Each colony needs its own returning scout before it can send cutters.
+[Follow scout 17](https://a-r-d.github.io/ant-game/?wilds&view=delivery&ant=17&seed=2027&start=343) into the new forest. This comparison and the entrance and nursery replays below use the earlier shared-care rules, `--wilds --scout-detours`. Guava and Vine still run out. The two renewable stands now hold 54 and 80 fragments and grow up to 28 and 40 per minute respectively. A colony that needs leaves and has heard back from Heliconia checks its scouts’ estimates against what it can cut in one trip to each renewable stand. Low supplies prompt a longer search. Each colony needs its own returning scout before it can send cutters.
 
 | Seed 2027, no orders | Piper | Inga |
 | --- | ---: | ---: |
@@ -16,7 +35,7 @@
 
 The first expedition to each stand fixes its location, route length and finite yield from the world seed. To search past Piper a colony must have deposited a Piper cutting and learned that every piece is claimed. [Watch worker 24 bring Inga home](https://a-r-d.github.io/ant-game/?wilds&view=delivery&ant=24&seed=2027&start=965). She reaches the entrance at 16:09 and deposits five seconds later. The distant leaves represent clusters. The last blade thins as the stand runs out.
 
-Compare [the ordinary map](https://a-r-d.github.io/ant-game/?seed=2027&start=1190&map) and [the same map with five times the regrowth](https://a-r-d.github.io/ant-game/?wilds=lush&seed=2027&start=1190&map). With plentiful foliage neither nest sends a scout beyond Heliconia in 24 hours. With ordinary growth West deposits 45,355 cuttings and East 45,556. Both launch 18 flights without hunger or overflow. The current map supports two new stands in fixed directions. The colonies keep working the renewable stands after Inga runs out.
+Compare [the ordinary map](https://a-r-d.github.io/ant-game/?wilds&seed=2027&start=1190&map) and [the same map with five times the regrowth](https://a-r-d.github.io/ant-game/?wilds=lush&seed=2027&start=1190&map). With plentiful foliage neither nest sends a scout beyond Heliconia in 24 hours. With ordinary growth West deposits 45,355 cuttings and East 45,556. Both launch 18 flights without hunger or overflow. The current map supports two new stands in fixed directions. The colonies keep working the renewable stands after Inga runs out.
 
 ## A crowd at the entrance
 
@@ -26,13 +45,13 @@ Compare [the ordinary map](https://a-r-d.github.io/ant-game/?seed=2027&start=119
 
 ## A branch off the nursery
 
-In the default game each brood item needs 78 seconds of care. Six consecutive seconds with all ten beds occupied create demand for another room. The same two diggers who can enlarge the store and garden must spend 270 worker-seconds cutting a passage and chamber. [Watch them dig](https://a-r-d.github.io/ant-game/?view=wing&seed=2027&start=1850). Pause digging to hold the face in place. West normally opens the room at 32:11 and can use all three new beds. Each occupied bed keeps its place until emergence. [See eleven young in West](https://a-r-d.github.io/ant-game/?view=wing&seed=2027&start=5700). The [middle bed in the branch](https://a-r-d.github.io/ant-game/?view=brood&seed=2027&start=5700&bed=12) holds a larva. You can inspect each of the eleven young individually.
+In both forest models each brood item needs 78 seconds of care. Six consecutive seconds with all ten beds occupied create demand for another room. The same two diggers who can enlarge the store and garden must spend 270 worker-seconds cutting a passage and chamber. [Watch them dig](https://a-r-d.github.io/ant-game/?view=wing&seed=2027&start=1850). Pause digging to hold the face in place. In the shared-care replay West opens the room at 32:11 and can use all three new beds. Each occupied bed keeps its place until emergence. [See eleven young in West](https://a-r-d.github.io/ant-game/?view=wing&seed=2027&start=5700). The [middle bed in the branch](https://a-r-d.github.io/ant-game/?view=brood&seed=2027&start=5700&bed=12) holds a larva. You can inspect each of the eleven young individually.
 
 ## Time spent in care
 
 [Watch bed 4 at 30:24](https://a-r-d.github.io/ant-game/?view=brood&seed=2027&start=1824&bed=4). This egg will become a worker. The card follows the bed, so it can show a vacancy or the next occupant when that worker emerges. The model changes at 18 and 54 seconds of care. Emergence takes 78 seconds of care. These are game timings.
 
-The workers listed on the card are the nursing team for the entire colony. Each can advance the care of three young by one second per tick. The oldest get priority and hunger can interrupt the whole shift. The animation places nurses by the beds. Individual walking time between beds and the adult’s first steps out are still to come.
+The workers listed on the card are the nursing team for the entire colony. Each can advance the care of three young by one second per tick. The oldest get priority and hunger can interrupt the whole shift. The animation places nurses by the beds. Use [individual visits](#one-nurse-per-bed) for the current free game.
 
 ## What happens when Guava runs out?
 

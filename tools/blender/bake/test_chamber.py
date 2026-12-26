@@ -43,6 +43,26 @@ class TestChamber(unittest.TestCase):
             # A collapsed face also fails this strict winding test.
             self.assertGreater(sum(n[j] * (a[j + 3] + b[j + 3] + c[j + 3]) for j in range(3)), 0, i)
 
+    def test_moving_wall_clears_the_floor_behind_the_brood(self):
+        # Mirror the shader's Z displacement. A long triangle from the
+        # main room can intersect the floor even when its ends are hidden.
+        for progress in (0.1, 0.5, 1.0):
+            depth = 0.19 + 1.38 * progress
+            shift = 0.31 + 1.55 * progress
+            bank = [
+                (v[0], v[1], v[2] - (shift if v[9] == 2 else 0))
+                for v in self.vertices
+            ]
+            floor = []
+            for i in range(0, len(self.indices), 3):
+                tri = [bank[j] for j in self.indices[i:i + 3]]
+                if max(p[1] for p in tri) < 0.65 and min(p[2] for p in tri) < -1.7:
+                    floor.append(tri)
+            for x in (3.13, 3.37, 3.53, 3.71, 3.93):
+                for t in (0.38, 0.6, 0.83, 0.94):
+                    y = max(heights(floor, x, -1.71 - t * depth))
+                    self.assertLess(y, 0.14, (x, t, progress))
+
     def test_leaf_store_does_not_displace_the_delivery_road(self):
         # The shader can only recess these five rows beneath the gallery.
         moving = [v for v in self.vertices if v[9] == 1]

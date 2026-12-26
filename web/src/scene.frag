@@ -301,6 +301,18 @@ void main(){
         } else if (kind == -109) {
             float gritShade = clamp(0.87 + dot(relief, vec2(0.57, 0.67)) + 0.35 * clump.y, 0.22, 1.47);
             c *= gritShade;
+            if (P.x > 2.0 && grainScale < 0.014) {
+                // Clay freshly cut across the nursery sill. A second
+                // projection breaks up the stretched grit on steep faces.
+                vec2 bank = rest.xy - vec2(0.72, 0.47) * rest.z;
+                float fine = 1.0 - smoothstep(0.0025, 0.014, grainScale);
+                vec2 sand = noise2(bank * 119.0 + clump + 0.39 * grit) * fine;
+                float fleck = smoothstep(0.26, 0.46, sand.y + 0.27 * sand.x);
+                float seam = sin(47.0 * rest.y + 4.0 * clump.x + 8.3 * rest.x);
+                relief += sand * 0.63;
+                c *= 1.0 + 0.64 * sand.x + 0.12 * seam * fine;
+                c += vec3(0.23, 0.15, 0.073) * fleck;
+            }
         } else if (kind == -110) {
             // Secondary veins fork toward the fresh rim, following each cut.
             float across = abs(uv.y - 0.5);

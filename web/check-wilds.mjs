@@ -92,9 +92,9 @@ export function trackWilds(sites,trips,events,deposits){
     for(const stand of stands)stand.step(frame);
     if(visits.has(frame[1]))snapshots.set(frame[1],frame.slice());
   }
-  function replay(sim,advance,seed,lush){
+  function replay(sim,advance,seed,mode){
     const [piper,inga]=stands;
-    if(lush){
+    if(mode==='lush'){
       assert(!sites.length && !snapshots.size,'Ample food still triggered the expeditions');
       return;
     }
@@ -104,7 +104,8 @@ export function trackWilds(sites,trips,events,deposits){
     assert(inga.colonies.some(c=>c.delivered),'No Inga leaf reached the store');
     // Joining during a scout trip or straddling a deposit with a large
     // frame must produce the same geography, stock, worker IDs and slots.
-    sim.begin_wilds(seed,0);
+    const begin=sim['begin_'+mode];
+    begin(seed,0);
     let now=0;
     for(const [time,frame] of snapshots){
       while(time-now>60){advance(60);now+=60}
@@ -112,12 +113,12 @@ export function trackWilds(sites,trips,events,deposits){
       now=time;
     }
     for(const [time,frame] of snapshots){
-      sim.begin_wilds(seed,time);
+      begin(seed,time);
       assert.deepEqual(advance(0),frame,'Reload lost an expedition at '+time);
     }
     for(const [i,stand] of stands.entries())for(const {side,home} of stand.colonies){
       if(!home)continue;
-      sim.begin_wilds(seed,home-1);
+      begin(seed,home-1);
       const waiting=advance(0).slice();
       sim.prefer(side,5+i,60);
       assert.deepEqual(advance(0),waiting,'Accepted an order before the report');

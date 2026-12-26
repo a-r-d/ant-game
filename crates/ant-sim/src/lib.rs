@@ -7,7 +7,7 @@ mod workers;
 pub use ant_protocol::*;
 pub use interior::{DESCENT, RETURN, Transit, TransitPhase, UNLOAD};
 use nest::Nest;
-pub use nest::{Census, Exploration, Kind as BroodKind, Occupant, Root, Totals};
+pub use nest::{Census, Exploration, Kind as BroodKind, Occupant, Root, Totals, Visit, VisitPhase};
 pub use wilds::Site;
 pub use workers::Task;
 
@@ -257,6 +257,25 @@ impl World {
     pub fn wilds(&self) -> bool {
         self.nests[0].wilds
     }
+    /// Send an individual nurse from the main nursery to each occupied
+    /// bed. Includes the forest, indoor transport and excavation.
+    ///
+    /// # Panics
+    /// Select the nursing model before advancing the world.
+    #[must_use]
+    pub fn with_visits(mut self) -> Self {
+        if !self.visits_enabled() {
+            assert_eq!(self.tick, 0, "choose brood care before advancing");
+            self = self.with_wilds();
+            for nest in &mut self.nests {
+                nest.visits_enabled = true;
+            }
+        }
+        self
+    }
+    pub fn visits_enabled(&self) -> bool {
+        self.nests[0].visits_enabled
+    }
     /// An outbound search creates a shared physical destination. A nest
     /// can recruit to it only after receiving its own scout's report.
     pub fn site(&self, p: Patch) -> Option<Site> {
@@ -498,7 +517,10 @@ impl World {
                     && self.plant(p).replenished == 0
                     && self.nests.iter().all(|n| n.travel[p.index()] == travel)
             })
-            && self.nests.iter().all(|n| n.balanced(&self.plants))
+            && self
+                .nests
+                .iter()
+                .all(|n| n.balanced(self.seconds(), &self.plants))
             && (!self.in_range()
                 || [Patch::Guava, Patch::Vine].into_iter().all(|p| {
                     let cuts = self.cut_schedule(p);

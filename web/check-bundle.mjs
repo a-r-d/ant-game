@@ -1,4 +1,4 @@
-// Independent word offsets and batch slots for the v13 Wasm contract.
+// Independent word offsets and batch slots for the v14 Wasm contract.
 // All scenarios use six rows per nest. Heliconia remains the fourth row.
 export const PATCHES=6, REPORTS=23, REPORT=36, PATCH_REPORT=5, HELICONIA=21, WINNER=95, CANOPY=96;
 export const PROCESSED=114, EXPLORATION=116, NURSERY_WORK=188;
@@ -7,12 +7,28 @@ export const ROOT=206, ROOT_STRIDE=6, GARDEN=218, GARDEN_STRIDE=6;
 export const RANGE=230, STOCK=231, STOCK_STRIDE=3, CUTS=255;
 export const INTERIOR=335, PORT=336, PORT_STRIDE=900, TRANSIT=7;
 export const WILDS=2136, SITES=2137, SITE_STRIDE=4, WING=2145, WING_STRIDE=3;
-export const BROOD_AT=2151, BROOD_STRIDE=18, HEADER=2187;
+export const BROOD_AT=2151, BROOD_STRIDE=18, VISITS=2187, VISIT_AT=2188, VISIT_STRIDE=40, HEADER=2268;
 export const glade=25, clod=26, annex=27, storeLeaf=28, vault=29, mycelium=30;
 export const reach=31, piper=32, inga=33, tuft=34, backdrop=35, wing=36;
 export const egg=17, larva=37, pupa=38, lining=39, sprites=40, meshCount=sprites+1;
 export const beds=(frame,side)=>frame.subarray(BROOD_AT+side*BROOD_STRIDE,BROOD_AT+side*BROOD_STRIDE+13);
+export const visits=(frame,side)=>frame.subarray(VISIT_AT+side*VISIT_STRIDE,VISIT_AT+(side+1)*VISIT_STRIDE);
+export const nurse=(frame,side,slot)=>visits(frame,side).subarray(1+slot*3,4+slot*3);
 export const stage=word=>(word&255)<18?egg:(word&255)<54?larva:pupa;
+
+// The shell tint identifies each worker, with a falloff deeper indoors.
+export function matchesNurse(m,id,side){
+  let n=Math.imul(id+37*side,0x9e3779b9);
+  n=Math.imul(n^(n>>>16),0x85ebca6b);
+  const tone=.86+.28*((n^(n>>>13))>>>0)/4294967296;
+  const light=Math.min(1,Math.max(0,m[14]+3.42));
+  return Math.abs(m[3]-tone*(.24+.76*light*light*(3-2*light)))<1e-5;
+}
+
+export function bedInstance(records,slot){
+  const mesh=stage(records[slot]);
+  return [mesh,records.subarray(0,slot).filter(word=>word && stage(word)===mesh).length];
+}
 
 // Share the browser's Wasm initialization with the Node and Deno checks.
 // Stop before DOM startup. Only the WebGPU check needs a bitmap decoder.

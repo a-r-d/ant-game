@@ -2,6 +2,11 @@
 //! ray pick and contact shadow, including after a bed is vacated and reused.
 use super::*;
 
+#[path = "visit.rs"]
+mod visit;
+pub(super) use visit::attendant;
+pub(in crate::scene) use visit::{visit_bed_camera, visit_camera};
+
 const MAIN: usize = ant_protocol::NURSERY_LIMIT as usize;
 // Irregular arcs against the bank. The first six places fit in front of
 // the untouched wall. Excavation exposes four more at the back.
@@ -26,6 +31,14 @@ fn bed(slot: usize) -> (V, V) {
         let x = (slot - MAIN) as f32 - 1.;
         let p = excavation::CRADLE + V(0.425 * x, 0., -0.38 * 1.57);
         (p, swivel(Z, -0.47 * x + 0.19))
+    }
+}
+
+fn place(data: &[u32], slot: usize) -> (V, V) {
+    if data[VISITS] != 0 {
+        visit::place(slot)
+    } else {
+        bed(slot)
     }
 }
 
@@ -60,7 +73,7 @@ pub(in crate::scene) fn camera(slot: usize, aspect: f32) -> Camera {
 pub(in crate::scene) fn pick(data: &[u32], side: u32, mut test: impl FnMut(u32, V, V, V)) {
     for (slot, &record) in records(data, side)[..BROOD_BEDS].iter().enumerate() {
         if record != 0 {
-            let (p, facing) = bed(slot);
+            let (p, facing) = place(data, slot);
             test(
                 9 + slot as u32,
                 p + Y * 0.09,
@@ -74,7 +87,7 @@ pub(in crate::scene) fn pick(data: &[u32], side: u32, mut test: impl FnMut(u32, 
 pub(super) fn draw(batches: &mut [Vec<Matrix>; MESHES], data: &[u32], side: u32, now: f32) {
     let primary = (data[DIG + side as usize * DIG_STRIDE] as usize).min(MAIN);
     for slot in 0..primary {
-        let (p, _) = bed(slot);
+        let (p, _) = place(data, slot);
         let key = slot as u32 + 37 * side;
         let yaw = 2. * PI * noise(key + 271);
         let size = 0.8 + 0.40 * noise(key + 93);
@@ -85,7 +98,7 @@ pub(super) fn draw(batches: &mut [Vec<Matrix>; MESHES], data: &[u32], side: u32,
         if record == 0 {
             continue;
         }
-        let (p, facing) = bed(slot);
+        let (p, facing) = place(data, slot);
         let age = record & 255;
         let caste = record >> 8;
         let size = match caste {
@@ -207,6 +220,32 @@ mod tests {
         assert_eq!(s.stock_at(0., 0.), 0);
         assert!(s.batches[EGG].is_empty());
         assert_eq!(s.batches[LINING].len(), 6);
+    }
+
+    #[test]
+    fn a_full_nursery_keeps_the_selected_nurse_articulated_and_the_bed_pickable() {
+        let mut s = colony();
+        let d = &mut s.input;
+        d[VISITS] = 1;
+        d[3 + 1] = 24;
+        d[VISIT_AT] = (1 << BROOD_BEDS) - 1;
+        for slot in 0..BROOD_BEDS {
+            d[BROOD_AT + slot] = 257;
+            let start = VISIT_AT + 1 + slot * VISIT_WORDS;
+            d[start..start + VISIT_WORDS].copy_from_slice(&[slot as u32 + 1, TEND, 5700]);
+        }
+        assert!(s.accept(HEADER));
+        for aspect in [1.6, 0.46] {
+            for slot in 0..BROOD_BEDS {
+                s.control(13, (7 + slot) as f32, 0.);
+                s.frame(0., 0., aspect);
+                assert_eq!(s.stock_at(0., 0.), 9 + slot as u32);
+                s.control(16, slot as f32, 0.);
+                s.frame(0., 0., aspect);
+                let expected = attendant(slot, visits(&s.input, 0)[slot], 5700.);
+                assert!(s.batches[WORKER].iter().any(|m| m[3] == expected[3]));
+            }
+        }
     }
 
     #[test]

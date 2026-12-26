@@ -13,9 +13,13 @@ pub const BED_WORK: u32 = 90;
 pub const WING_BEDS: u32 = 3;
 pub const WING_WORK: u32 = WING_BEDS * BED_WORK;
 pub const NURSERY_BEDS: u32 = NURSERY_LIMIT + WING_BEDS;
-/// Seconds of care per individual in wilds, and brood per nurse.
+/// Seconds of care per individual, and brood per nurse in older scenarios.
 pub const BROOD_CARE: u32 = 78;
 pub const NURSE_LOAD: u32 = 3;
+/// One-way walk from the nursery entrance to a particular bed.
+pub const fn visit_seconds(slot: u32) -> u32 {
+    if slot < NURSERY_LIMIT { 2 } else { 5 }
+}
 pub const DIG_CREW: u32 = 2;
 /// Fresh cutting slots before and after opening the annex.
 pub const STORE_INITIAL: u32 = 20;
@@ -173,7 +177,7 @@ mod tests {
 /// Browser snapshots are explicitly laid out little-endian u32 words.
 /// A trip carries its timing, so the client interpolates without per-frame IPC.
 pub mod snapshot {
-    pub const VERSION: u32 = 13;
+    pub const VERSION: u32 = 14;
     pub const PATCHES: usize = super::Patch::ALL.len();
     pub const NEST: usize = 10;
     pub const REPORTS: usize = 3 + 2 * NEST;
@@ -243,12 +247,32 @@ pub mod snapshot {
     pub const WING_STRIDE: usize = 3;
     // In wilds each bed is zero if empty. Otherwise bits 8..9 identify
     // worker (1), soldier (2) or winged (3) and the low byte counts care.
-    // The final five words hold this tick's nurses in ascending ID order.
+    // The last five words hold the legacy team's IDs, zero during visits.
     pub const BROOD_AT: usize = WING_WORK_AT + 2 * WING_STRIDE;
     pub const BROOD_BEDS: usize = super::NURSERY_BEDS as usize;
     pub const MAX_NURSES: usize = super::NURSERY_BEDS.div_ceil(super::NURSE_LOAD) as usize;
     pub const BROOD_STRIDE: usize = BROOD_BEDS + MAX_NURSES;
-    pub const HEADER: usize = BROOD_AT + 2 * BROOD_STRIDE;
+    pub const VISITS: usize = BROOD_AT + 2 * BROOD_STRIDE;
+    pub const VISIT_AT: usize = VISITS + 1;
+    pub const VISIT_WORDS: usize = 3;
+    pub const VISIT_STRIDE: usize = 1 + BROOD_BEDS * VISIT_WORDS;
+    pub const HEADER: usize = VISIT_AT + 2 * VISIT_STRIDE;
+    pub const WALK_TO_BED: u32 = 1;
+    pub const TEND: u32 = 2;
+    pub const WALK_BACK: u32 = 3;
+    pub const WAIT_FOOD: u32 = 4;
+
+    /// Care credited to the previous occupants this second. A bed may
+    /// already contain a new egg when the previous occupant emerged.
+    pub fn credited(data: &[u32], side: u32) -> u32 {
+        data[VISIT_AT + side as usize * VISIT_STRIDE]
+    }
+
+    /// One exclusive [worker ID, phase, phase start] row per bed.
+    pub fn visits(data: &[u32], side: u32) -> &[[u32; VISIT_WORDS]] {
+        let at = VISIT_AT + side as usize * VISIT_STRIDE;
+        data[at + 1..at + VISIT_STRIDE].as_chunks::<VISIT_WORDS>().0
+    }
 
     pub fn port(side: u32) -> usize {
         PORT + side as usize * PORT_STRIDE
@@ -266,10 +290,64 @@ pub mod snapshot {
     pub const SECONDS: usize = 1;
     pub const LENGTH: usize = 2;
 
+    fn valid_visits(data: &[u32], side: u32, beds: &[u32], capacity: u32, max_id: u32) -> bool {
+        let now = data[SECONDS];
+        let mask = credited(data, side);
+        let rows = visits(data, side);
+        let mut active = 0;
+        if mask >> capacity != 0 {
+            return false;
+        }
+        for (slot, &[id, phase, since]) in rows.iter().enumerate() {
+            let care = mask & (1 << slot) != 0;
+            if id == 0 {
+                if phase != 0 || since != 0 || care {
+                    return false;
+                }
+                continue;
+            }
+            active += 1;
+            if id > max_id
+                || slot >= capacity as usize
+                || since > now
+                || rows[..slot].iter().any(|r| r[0] == id)
+                || passengers(data, side).iter().any(|r| r[0] == id)
+                || data[HEADER..]
+                    .as_chunks::<TRIP>()
+                    .0
+                    .iter()
+                    .any(|r| r[0] == side && r[1] == id)
+            {
+                return false;
+            }
+            let on_path = now - since < super::visit_seconds(slot as u32);
+            let bed = beds[slot];
+            let valid = match phase {
+                WALK_TO_BED => on_path && !care && bed != 0,
+                TEND => care && bed & 255 > 0,
+                WALK_BACK => on_path && care == (now == since) && bed & 255 == 0,
+                WAIT_FOOD => !care && bed != 0,
+                _ => false,
+            };
+            if !valid {
+                return false;
+            }
+        }
+        active <= data[3 + NEST * side as usize + 1]
+    }
+
     fn valid_nursery(data: &[u32], side: u32) -> bool {
         let i = side as usize;
         let at = BROOD_AT + i * BROOD_STRIDE;
         let record = &data[at..at + BROOD_STRIDE];
+        let visits_at = VISIT_AT + i * VISIT_STRIDE;
+        if data[VISITS] == 0
+            && data[visits_at..visits_at + VISIT_STRIDE]
+                .iter()
+                .any(|&v| v != 0)
+        {
+            return false;
+        }
         if data[WILDS] == 0 {
             return record.iter().all(|&word| word == 0);
         }
@@ -307,6 +385,10 @@ pub mod snapshot {
         let count = nurses.partition_point(|&id| id != 0);
         let (active, padding) = nurses.split_at(count);
         let max_id = super::FOUNDING_WORKERS.saturating_add(data[NURSERY_WORK + i]);
+        if data[VISITS] != 0 {
+            return nurses.iter().all(|&id| id == 0)
+                && valid_visits(data, side, beds, capacity, max_id);
+        }
         if count as u32 > capacity.div_ceil(super::NURSE_LOAD).min(data[nest + 1])
             || padding.iter().any(|&id| id != 0)
             || active.iter().any(|&id| id == 0 || id > max_id)
@@ -330,6 +412,7 @@ pub mod snapshot {
             || data[RANGE] > 1
             || data[INTERIOR] > data[RANGE]
             || data[WILDS] > data[INTERIOR]
+            || data[VISITS] > data[WILDS]
             || data[RACE_WINNER] > 3
             || data[LENGTH] as usize != data.len()
             || data.len() > CAPACITY
