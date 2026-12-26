@@ -42,7 +42,7 @@ The single HTML file embeds both Wasm modules, a dedicated worker, meshes, anima
 | Find a carrier and move in close | A or the follow button |
 | Watch or manage the two Heliconia paths | Y or **Root fork** in Trails after discovery |
 | Visit the leaf store and manage excavation | L or **Cuttings** in the cutaway |
-| Visit the nursery and manage excavation | U or **Nursery** in the cutaway |
+| Visit the second garden in free play | X or **Annex** in the cutaway |\n| Visit the nursery and manage excavation | U or **Nursery** in the cutaway |
 | Go straight to the queen chamber | Q or **Queen** next to **Nursery** |
 | Watch workers dispose of scraps | W or **Waste** |
 | Enter the nest or return to the surface | N or the **Nest** / **Surface** button |
@@ -80,7 +80,9 @@ The panel counts haulers traveling in either direction and completed root delive
 
 Press **L** in free play. At [07:20 on seed 2027](https://a-r-d.github.io/ant-game/?view=store), two diggers are deepening a bay behind the pile. At **07:53** the queue limit increases from 20 to 36. [Jump to 47:49](https://a-r-d.github.io/ant-game/?view=store&start=2869) and watch the last three cuttings disappear from the bay as the garden catches up.
 
-The nursery and store share two workers. While both rooms have space to expand, **Dig first** tells the colony which one to work on first when both need attention. Use **L** and **U** to move between them. Once only one project remains, the meter tracks it from both rooms.
+The nursery, store and second garden share two diggers. Use **L** and **U** to switch between the first two jobs and choose which has priority. Use **X** to check on the third.
+
+[Watch the diggers](https://a-r-d.github.io/ant-game/?view=annex) or [watch two workers feed the second garden](https://a-r-d.github.io/ant-game/?view=annex&start=3905). In **Annex**, **Dig early** lets the colony start as soon as leaves back up and gives this room first call on diggers. **Automatic** restores the previous nursery and store order. The room keeps all its excavation progress. The gardener count covers both rooms for the current second. The processed total counts only leaves completed in the second bed. The pair reenacts a handoff even when the queue is clear. [Compare the three building plans](living-world.md#a-second-fungus-garden).
 
 Press **U** in free play. At [01:43 on seed 2027](https://a-r-d.github.io/ant-game/?view=dig), West has six brood in six places and has spent 76 worker-seconds on the next place. Eight seconds later it opens. **Pause digging** stops excavation in this nest while other work continues. **Resume digging** lets the colony assign spare workers again. Press **C** or select the colony name on the panel to compare. [Track each expansion](living-world.md#making-room-for-brood).
 
@@ -141,9 +143,9 @@ In the second race, keep favoring Vine instead. East wins at 17:06. The short de
 
 ## Reproduce the world
 
-The opening uses seed 2027 after 812 simulated seconds, with scout detours enabled. Set the URL query to `?seed=42&start=0` to watch a different opening on the same terrain. Start is clamped to the first hour. Use `?case=fork` to reconstruct the guided example. Only the history up to the opening frame is precomputed. Every decision afterwards is live.
+The opening uses seed 2027 after 812 simulated seconds, with scout detours enabled. Set the URL query to `?seed=42&start=0` to watch a different opening on the same terrain. Start is clamped to the first hour, or the first two hours for `?view=annex`. Use `?case=fork` to reconstruct the guided example. Only the history up to the opening frame is precomputed. Every decision afterwards is live.
 
-Ordinary play, **New colony**, `?view=dig`, `?view=store`, `?view=root` and `?view=heliconia` use the expanded map. The other direct `?view=` links and `?tour` preserve the three-plant scenarios for their specific worker IDs and timings. Append `&frontier` to explore the larger map from one of those views. Starting a tour with **V** keeps the current world. The fork and the three races always use the original plants.
+Ordinary play, **New colony**, `?view=dig`, `?view=store`, `?view=annex`, `?view=root` and `?view=heliconia` use the expanded map. The other direct `?view=` links and `?tour` preserve the three-plant scenarios for their specific worker IDs and timings. Append `&frontier` to explore the larger map from one of those views. Starting a tour with **V** keeps the current world. The fork and the three races always use the original plants.
 
 ```sh
 cargo run --locked --release -p simulator -- --scout-detours --frontier --seed 2027 --minutes 30 --trips --out runs/live-check
@@ -154,7 +156,7 @@ The original native policy remains the default without `--scout-detours`. In the
 
 ## From a trip to a draw
 
-1. The [worker](../crates/ant-worker/src/lib.rs) owns an `ant-sim` world and advances whole simulated seconds. The [version 8 snapshot](architecture.md#moving-data-to-the-screen) includes both nest summaries, scout reports, the first race result, four plant slots, processing and adult emergence totals, nursery and store capacities, digging progress and priority, eight plant histories, two additional route records and up to 256 shared trips. A claim reserves food at dispatch. The visible plant keeps that food until pickup.
+1. The [worker](../crates/ant-worker/src/lib.rs) owns an `ant-sim` world and advances whole simulated seconds. The [version 9 snapshot](architecture.md#moving-data-to-the-screen) includes both nest summaries, scout reports, the first race result, four plant slots, processing and adult emergence totals, nursery and store capacities, digging progress and priority, eight plant histories, two additional route records, two second garden records and up to 256 shared trips. A claim reserves food at dispatch. The visible plant keeps that food until pickup.
 2. The [Rust client](../crates/ant-client/src/scene.rs) derives gait, direction and pose from the trip clock. [Passing workers](../crates/ant-client/src/locomotion.rs) make room for each other on the twig. Each worker samples the bark under all six feet, crouching over hollows and rising over ridges. On a slope a carrier steadies her thorax and tips the leaf uphill around the bite. Deep creases and crowded legs can still clip. Picking keeps the same worker ID across mesh detail changes.
 3. The [asset baker](../tools/blender/bake/README.md) stores the four removable pieces and their original transforms. [Foragers](../crates/ant-client/src/harvest.rs) approach one of the two margins, brace and snip. At the trip midpoint a matching fragment takes the place of the missing section. The head pitches to reach the edge while the feet stay planted. The cutting jaws reach past the margin before closing. A strip of leaf folds between their overlapping edges during the 430 ms lift. Veins and droplets stay with the fragment as the worker turns. Scouts check the tip and return empty.
 4. The [WebGPU](../web/src/webgpu.js) and [WebGL 2](../web/src/webgl.js) adapters submit the same Rust batches. Each renders sunlight and shadows, the instanced scene and a depth-of-field pass. At close range the light picks out irregular grooves on the face, small pits on the plates and individual lenses on the eyes. These details stay fixed to the cuticle as it moves and fade with distance. The [detailed worker](../assets/scene/mandibles.jpg) has 550 tapered hairs on the body and limbs. The crowd mesh omits them. JavaScript also supplies the DOM controls, clock, worker messages and resource uploads. The target architecture still calls for the Rust wgpu crate. The current build uses direct browser GPU calls, which kept it buildable with the locally available offline toolchain.

@@ -13,6 +13,8 @@ pub const DIG_CREW: u32 = 2;
 pub const STORE_INITIAL: u32 = 20;
 pub const STORE_LIMIT: u32 = 36;
 pub const STORE_WORK: u32 = 180;
+/// Worker-seconds to dig the second fungus chamber.
+pub const GARDEN_WORK: u32 = 240;
 /// The longer path to Heliconia. Its distinct round trip encodes the
 /// path on a live trip, including after the other path closes or reopens.
 pub const ROOT_TRAVEL: Seconds = 112;
@@ -150,7 +152,7 @@ mod tests {
 /// Browser snapshots are explicitly laid out little-endian u32 words.
 /// A trip carries its timing, so the client interpolates without per-frame IPC.
 pub mod snapshot {
-    pub const VERSION: u32 = 8;
+    pub const VERSION: u32 = 9;
     pub const PATCHES: usize = super::Patch::ALL.len();
     pub const NEST: usize = 10;
     pub const REPORTS: usize = 3 + 2 * NEST;
@@ -187,7 +189,11 @@ pub mod snapshot {
     // deliveries over the root and the regular soil path's closure flag.
     pub const ROOT: usize = STORE + 2 * STORE_STRIDE;
     pub const ROOT_STRIDE: usize = 6;
-    pub const HEADER: usize = ROOT + 2 * ROOT_STRIDE;
+    // Per colony: worker-seconds, diggers, priority, construction demand,
+    // leaves processed at the second bed and total gardeners this second.
+    pub const SECOND_BED: usize = ROOT + 2 * ROOT_STRIDE;
+    pub const SECOND_BED_STRIDE: usize = 6;
+    pub const HEADER: usize = SECOND_BED + 2 * SECOND_BED_STRIDE;
     pub const TRIP: usize = 6;
     pub const MAX_TRIPS: usize = 256;
     pub const CAPACITY: usize = HEADER + TRIP * MAX_TRIPS;

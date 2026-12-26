@@ -184,6 +184,7 @@ impl Scene {
         match self.room {
             Room::Queen => retinue::draw(&mut self.batches, &self.input, self.side, now),
             Room::Refuse => refuse::draw(&mut self.batches, &self.input, self.side, now),
+            Room::Annex => nest::annex::draw(&mut self.batches, &self.input, self.side, now),
             Room::Main => nest::draw(
                 &mut self.batches,
                 &self.input,

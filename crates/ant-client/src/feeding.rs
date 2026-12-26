@@ -21,11 +21,7 @@ const EDGES: [f32; 3] = [0.62, 0.45, 0.27];
 
 // The worker keeps the stem pinched until the gardener takes the last
 // piece. She returns to the cuttings along exactly the same path.
-fn carrier(t: f32) -> (Matrix, V) {
-    let mut route = floor(-1.);
-    route[3] = V(-2.57, 0., 1.31);
-    route[4] = STATION - X * 0.45;
-    route[5] = STATION;
+fn carrier(t: f32, route: &[V; 6]) -> (Matrix, V) {
     if t < 6.42 || t >= 16.2 {
         let release = if t < 6.42 {
             ease((t - 5.88) / 0.54)
@@ -40,7 +36,7 @@ fn carrier(t: f32) -> (Matrix, V) {
             0.
         };
         let pitch = -(0.07 + 0.035 * (t * 5.).sin()) * (PI * lift).sin();
-        return brace(STATION, X, COURIER, 1. - release, pitch);
+        return brace(route[5], X, COURIER, 1. - release, pitch);
     }
     let loaded = t >= 12.;
     let turn = if loaded {
@@ -53,7 +49,7 @@ fn carrier(t: f32) -> (Matrix, V) {
     } else {
         ((t - 7.42) / 3.18).clamp(0., 1.)
     };
-    let (pos, side, dist) = path(&route, if loaded { run } else { 1. - run });
+    let (pos, side, dist) = path(route, if loaded { run } else { 1. - run });
     let forward = swivel(side, PI * (if loaded { turn - 1. } else { -turn }));
     if (PICKUP..12.).contains(&t) {
         let lift = ease((t - PICKUP) / 1.4);
@@ -66,14 +62,14 @@ fn carrier(t: f32) -> (Matrix, V) {
 
 // Nip the next free edge, raise the severed piece, step toward the comb,
 // and press it in. Walk backwards before turning to the new edge.
-fn gardener(index: usize, age: f32, depth: f32) -> (Matrix, V) {
+fn gardener(index: usize, age: f32, depth: f32, handoff: V) -> (Matrix, V) {
     let take = ease(age / NIP);
     let place = ease((age - PRESS) / (FED - PRESS));
     let turn = ease((age - 0.63) / 0.44) - ease((age - 2.13) / 0.53);
     let approach = ease((age - 0.91) / 0.54) - ease((age - FED) / 0.52);
     let shift = ease((age - 2.12) / 0.54);
     let edge = EDGES[index] + shift * (EDGES[(index + 1) % 3] - EDGES[index]);
-    let station = STATION + X * (edge + (0.471 - INSET) * (COURIER + GARDENER));
+    let station = handoff + X * (edge + (0.471 - INSET) * (COURIER + GARDENER));
     let pos = station - Z * (depth * approach);
     let face = swivel(X * -1., -turn * PI * 0.5);
     if (0.63..PRESS).contains(&age) || (FED..2.66).contains(&age) {
@@ -90,11 +86,26 @@ fn gardener(index: usize, age: f32, depth: f32) -> (Matrix, V) {
 }
 
 pub(super) fn draw(groups: &mut [Vec<Matrix>; MESHES], clock: f32, garden: f32) -> [Matrix; 2] {
+    let mut route = floor(-1.);
+    route[3] = V(-2.57, 0., 1.31);
+    route[4] = STATION - X * 0.45;
+    route[5] = STATION;
+    transfer(groups, clock, &route, 0.55 + 0.81 * (1. - garden))
+}
+
+// Each room has its own approach. The last straight section faces +X
+// to keep the cutting between the jaws throughout the handoff.
+pub(super) fn transfer(
+    groups: &mut [Vec<Matrix>; MESHES],
+    clock: f32,
+    route: &[V; 6],
+    depth: f32,
+) -> [Matrix; 2] {
     let t = (clock + 5.).rem_euclid(CYCLE);
-    let (worker, origin) = carrier(t);
+    let (worker, origin) = carrier(t, route);
     let index = ((t / BITE) as usize).min(2);
     let age = t - BITE * index as f32;
-    let (tender, jaw) = gardener(index, age, 0.55 + 0.81 * (1. - garden));
+    let (tender, jaw) = gardener(index, age, depth, route[5]);
     let origin = origin - V::from(&worker[2]) * INSET;
     let jaw = jaw - V::from(&tender[2]) * INSET;
     let forward = V::from(&worker[2]).unit();

@@ -168,6 +168,9 @@ void main(){
             position.yz=neck+pitch*(position.yz-neck);
             normal.yz=pitch*normal.yz;
         }
+    }else if(joint==-101.&&aUv.x<0.){
+        // Negative U is the distance from this part of the vault to the sealed face.
+        position.z-=aUv.x*model[3].w;
     }else if(joint==-101.&&aUv.x==1.&&model[3].w>0.){
         // Clear the five rows behind the storage alcove without moving
         // the arch above it, the tunnel floor or either delivery lane.
@@ -230,6 +233,7 @@ void main(){
     // Cargo carries the source leaf position for continuous dew.
     if(material==27){rest=aColor;tint=vec3((model[0].w<0.?1.:model[0].w)*(1.-.62*contact));}
     uv=aUv;
+    if(joint==-101.&&aUv.x<0.)uv.y=1.-model[3].w;
     if(joint==-2.&&aUv.y==9.)uv.y+=.32*model[3].w;
     // Bare bark carries signed offsets from both lanes in place of color.
     if(material==-5)tint=vec3(aColor.xy,model[1].w);

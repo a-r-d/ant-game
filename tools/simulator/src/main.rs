@@ -14,10 +14,17 @@ fn run(options: Options, mut report: Option<Report<'_>>) -> Result<(), Box<dyn s
         for side in Side::ALL {
             world.favor_store(side, options.store_first);
             world.allow_digging(side, !options.no_dig);
+            world.favor_garden(side, options.garden_first);
+            world.allow_annex(side, !options.no_annex);
             world.close_soil(side, options.close_soil);
         }
         if options.close_soil {
             println!("Both colonies must reach Heliconia over the root");
+        }
+        if options.no_annex {
+            println!("Both colonies use one fungus garden");
+        } else if options.garden_first {
+            println!("A second garden takes priority when leaves accumulate");
         }
         if options.no_dig {
             println!("Excavation suspended for both colonies");
@@ -38,6 +45,9 @@ fn run(options: Options, mut report: Option<Report<'_>>) -> Result<(), Box<dyn s
     let mut peak = Side::ALL.map(|s| world.census(s).adults());
     let mut resting = [0u64; 2];
     let mut labor = [0u64; 2];
+    // The queue can fill and clear between the minute snapshots.
+    let mut waiting = [0u64; 2];
+    let mut over_twenty = [0u64; 2];
     println!(
         "Seed {} · {} minutes · shared growth {}% · reserve {}s · switch at {} leaves",
         options.settings.seed,
@@ -64,6 +74,8 @@ fn run(options: Options, mut report: Option<Report<'_>>) -> Result<(), Box<dyn s
                 peak[i] = peak[i].max(c.adults());
                 labor[i] += u64::from(c.workers);
                 resting[i] += u64::from(c.resting);
+                waiting[i] += u64::from(c.queue);
+                over_twenty[i] += u64::from(c.queue > 20);
             }
         }
         // Minute snapshots close the preceding interval before any new orders.
@@ -103,6 +115,15 @@ fn run(options: Options, mut report: Option<Report<'_>>) -> Result<(), Box<dyn s
             t.hunger_deaths,
             100.0 * resting[i] as f64 / labor[i] as f64
         );
+        if options.frontier {
+            println!(
+                "{side} gardens · {} cuttings processed, {} in second bed, {:.2} waiting on average, {}s above 20 queued",
+                t.processed,
+                c.annex_processed,
+                waiting[i] as f64 / world.seconds() as f64,
+                over_twenty[i]
+            );
+        }
     }
     for &patch in world.patches() {
         let p = world.plant(patch);

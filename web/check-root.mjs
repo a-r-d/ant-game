@@ -100,7 +100,6 @@ function checkMixedRoutes(scene,sim,advance){
     assert.equal(new Float32Array(mem,ptr+64*first,16)[15],Math.fround(Math.min(route[4],50)/50));
   }
   // Enter from the root camera's actual start, then replay in large steps.
-  // User-supplied start times are capped at one simulated hour.
   sim.begin_frontier(2027,3385);
   for(let left=4650-3385;left>0;left-=60)advance(Math.min(left,60),scene);
   assert.deepEqual(advance(0,scene),snapshot,'Late join changed the fork history');

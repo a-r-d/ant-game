@@ -70,6 +70,8 @@ class TestBake(unittest.TestCase):
                 "clod",
                 "annex",
                 "store-leaf",
+                "vault",
+                "mycelium",
                 "twig",
                 "leaf",
                 "leaf-low",
@@ -92,6 +94,13 @@ class TestBake(unittest.TestCase):
                 self.assertEqual(classes, {0, 1, 2} if name == "worker" else {0, 1})
             elif name == "hollow":
                 self.assertEqual(tags, {-101})
+            elif name == "vault":
+                self.assertEqual(tags, {-101})
+                self.assertEqual({v[10] for v in vertices}, {0, 1, 2})
+                self.assertTrue(all(-1.981 <= v[9] <= 0 for v in vertices))
+            elif name == "mycelium":
+                self.assertEqual(tags, {-102})
+                self.assertEqual({v[10] for v in vertices}, {0, 1, 2, 3})
             elif name in ("annex", "store-leaf"):
                 self.assertEqual(tags, {-109} if name == "annex" else {-110})
                 self.assertLess(self.index[name]["indices"], (3800 if name == "annex" else 350) * 3)

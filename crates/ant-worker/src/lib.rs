@@ -32,7 +32,7 @@ impl Driver {
         if frontier {
             world = world.with_frontier();
         }
-        for _ in 0..start.min(3600) {
+        for _ in 0..start.min(if frontier { 7200 } else { 3600 }) {
             world.advance_second();
         }
         Self::from_world(world)
@@ -144,6 +144,15 @@ impl Driver {
                 c.store_diggers,
                 c.store_work,
                 u32::from(c.store_first),
+            ]);
+            let bed = SECOND_BED + side.index() * SECOND_BED_STRIDE;
+            words[bed..bed + SECOND_BED_STRIDE].copy_from_slice(&[
+                c.garden_work,
+                c.garden_diggers,
+                u32::from(c.garden_first),
+                u32::from(c.garden_needed),
+                c.annex_processed.min(u64::from(u32::MAX)) as u32,
+                c.gardeners,
             ]);
             let root = ROOT + side.index() * ROOT_STRIDE;
             words[root..root + ROOT_STRIDE].copy_from_slice(&[
@@ -288,6 +297,29 @@ pub extern "C" fn favor_store(side: u32, first: u32) {
     DRIVER.with_borrow_mut(|d| {
         if d.race.is_none() {
             d.world.favor_store(Side::ALL[side as usize], first == 1);
+        }
+    });
+}
+#[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
+pub extern "C" fn favor_garden(side: u32, first: u32) {
+    if side > 1 || first > 1 {
+        return;
+    }
+    DRIVER.with_borrow_mut(|d| {
+        if d.race.is_none() {
+            d.world.favor_garden(Side::ALL[side as usize], first == 1);
+        }
+    });
+}
+/// Used by the headless comparison to isolate the second bed.
+#[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
+pub extern "C" fn allow_annex(side: u32, allowed: u32) {
+    if side > 1 || allowed > 1 {
+        return;
+    }
+    DRIVER.with_borrow_mut(|d| {
+        if d.race.is_none() {
+            d.world.allow_annex(Side::ALL[side as usize], allowed == 1);
         }
     });
 }

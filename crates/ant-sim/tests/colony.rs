@@ -186,6 +186,7 @@ fn repeated_orders_preserve_workforce_and_claims() {
                     + c.nurses
                     + c.diggers
                     + c.store_diggers
+                    + c.garden_diggers
                     + c.resting
             );
             let mut ids = std::collections::BTreeSet::new();

@@ -1,10 +1,10 @@
-// Independent word offsets and batch slots for the v8 Wasm contract.
+// Independent word offsets and batch slots for the v9 Wasm contract.
 // Classic runs leave two route rows unused but share the same layout.
 export const REPORTS=23, REPORT=26, PATCH_REPORT=5, WINNER=75, CANOPY=76;
 export const PROCESSED=88, EXPLORATION=90, NURSERY_WORK=138;
 export const DIG=140, DIG_STRIDE=4, STORE=148, STORE_STRIDE=4;
-export const ROOT=156, ROOT_STRIDE=6, HEADER=168;
-export const glade=25, clod=26, annex=27, storeLeaf=28, sprites=29, meshCount=sprites+1;
+export const ROOT=156, ROOT_STRIDE=6, GARDEN=168, GARDEN_STRIDE=6, HEADER=180;
+export const glade=25, clod=26, annex=27, storeLeaf=28, vault=29, mycelium=30, sprites=31, meshCount=sprites+1;
 
 // Share the browser's Wasm initialization with the Node and Deno checks.
 // Stop before DOM startup. Only the WebGPU check needs a bitmap decoder.

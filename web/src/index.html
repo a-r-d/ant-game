@@ -103,6 +103,7 @@
   <button data-bed="2" title="Fungus garden (G)"><span><span class="detail">Fungus </span>garden</span><small id="reserve"></small></button>
   <button data-bed="3" title="Nursery (U)">Nursery<small id="young"></small></button>
   <button data-bed="4" title="Queen chamber (Q)">Queen<small class="detail">Chamber</small></button>
+  <button id="secondGarden" hidden data-bed="6" title="Second fungus garden (X)">Annex<small id="gardenStage"></small></button>
   <button data-bed="5" title="Waste chamber (W)">Waste<small class="detail">Chamber</small></button>
 </section>
 <aside id="earthworks" class="hud" hidden aria-label="Nest excavation">
@@ -110,7 +111,8 @@
   <progress id="digMeter" max="90" value="0" aria-label="Work toward the next brood place"></progress>
   <div class="flex spread"><span id="digState"></span><span id="digNext"></span></div>
   <div id="priority" role="group" aria-label="Digging priority">
-    <span>Dig first</span><button id="nurseryFirst">Nursery</button><button id="storeFirst">Leaf store</button>
+    <span id="digLabel">Dig first</span><button id="nurseryFirst">Nursery</button><button id="storeFirst">Leaf store</button>
+    <button id="gardenFirst" hidden title="Give the next available diggers to the second fungus garden">Annex</button>
   </div>
 </aside>
 <footer class="hud">
@@ -151,6 +153,14 @@
     <h2>Two ways to Heliconia</h2>
     <p>The soil trail is quicker. The colony sends a scout around the busy stretch after 700 deliveries from the grove or three failed attempts to book a cut there. Watch her climb the root beside the pool. Haulers can use it once she brings back a report.</p>
     <p>Close the soil trail to send a scout sooner. Workers already out finish their trips. Both routes reach the same leaves. Press B to see the routes on the map or C to switch colonies.</p>
+  </div>
+  <div id="annexGuide" hidden>
+    <h2>Room for a second garden</h2>
+    <p>After the colony processes 2,500 cuttings, watch the queue. Two or more waiting for six consecutive seconds can start a new garden. Choose <b>Dig early</b> to skip the 2,500 threshold and give the annex first call on the two diggers shared with the nursery and store.</p>
+    <p>After 240 worker-seconds of digging, a second team can process a cutting alongside the first. Each leaf still takes eight worker-seconds. The new comb grows with its first 48 cuttings. The pair at the front illustrates a handoff. The gardener count covers both rooms in the current second.</p>
+    <a href="?view=annex&amp;start=0">Try digging the annex first ↗</a>
+    <a href="?view=annex&amp;start=3478">Watch the first diggers arrive ↗</a>
+    <a href="?view=annex&amp;start=3907">Visit the working garden ↗</a>
   </div>
   <div id="gardenGuide" hidden>
     <h2>Feeding the garden</h2>

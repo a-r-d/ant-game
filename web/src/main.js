@@ -2,7 +2,7 @@ const $=id=>document.getElementById(id);
 const fail=e=>{ $('message').hidden=false; $('message').textContent=e.message||String(e);console.error(e.stack||e); };
 const decode=s=>Uint8Array.from(atob(s), c=>c.charCodeAt(0));
 const names=['twig','banks','leaf-low','worker','worker-low','cargo1','cargo2','cargo3','cargo4','leaf','alate',
-  'chamber','garden','cache','brood','queen','alcove','egg','hollow','midden','husk','ration','flake','tip','glade','clod','annex','store-leaf'];
+  'chamber','garden','cache','brood','queen','alcove','egg','hollow','midden','husk','ration','flake','tip','glade','clod','annex','store-leaf','vault','mycelium'];
 // Match ant_protocol::snapshot. The fourth row has a zero travel time
 // in the three-site race, gallery and historical scouting scenarios.
 const PATCHES=4, REPORT=6+PATCHES*5, WINNER=23+2*REPORT;
@@ -12,7 +12,9 @@ const DIG_STRIDE=4, STORE=DIG+2*DIG_STRIDE, STORE_STRIDE=4;
 const storeAt=side=>STORE+STORE_STRIDE*side;
 const ROOT=STORE+2*STORE_STRIDE, ROOT_STRIDE=6;
 const rootAt=side=>ROOT+side*ROOT_STRIDE;
-const TRIPS=ROOT+2*ROOT_STRIDE;
+const SECOND_BED=ROOT+2*ROOT_STRIDE, SECOND_BED_STRIDE=6;
+const secondAt=side=>SECOND_BED+side*SECOND_BED_STRIDE;
+const TRIPS=SECOND_BED+2*SECOND_BED_STRIDE;
 // Round trip uniquely identifies which path a Heliconia trip took.
 // A changed order must never move a worker already on her way.
 const viaRoot=(frame,k)=>frame[k+2]===4 && frame[k+5]-frame[k+4]===(frame[k+3]?56:112);
@@ -38,7 +40,7 @@ async function loadMeshes() {
     // transparent membranes only once all the opaque bodies have depth.
     const solid=name==='alate'?info['worker-low'].indices:indices.length;
     // Each roof receives shadows but must leave the cutaway open to light.
-    const vault=['chamber','alcove','hollow','annex'].includes(name);
+    const vault=['chamber','alcove','hollow','annex','vault'].includes(name);
     return {name,vertices,indices,solid,texture,relief,vault};
   }));
   // Give hitchhikers their own instance count, sharing worker geometry.
@@ -110,7 +112,7 @@ async function boot(){
   }
   let side=0,speed=1,paused=false,frame=null,previous=0,elapsed=0,pending=true,rate=0,frames=0,stamp=0;
   let selected=0,dirty=true,touring=false,inside=false;
-  const beds=['nest','cuttings','garden','nursery','queen','waste'];
+  const beds=['nest','cuttings','garden','nursery','queen','waste','annex'];
   const digging=params.get('view')==='dig';
   const storeView=params.get('view')==='store';
   const bed=storeView?1:digging?3:beds.indexOf(params.get('view'));
@@ -127,13 +129,15 @@ async function boot(){
   const seed=challenge?challenge.seed:fork?15:Number(params.get('seed')??2027)>>>0;
   const rider=params.get('view')==='rider';
   const glade=params.get('view')==='heliconia';
+  const annexView=!challenge&&!fork&&bed===6;
   const rootView=!challenge&&!fork&&params.get('view')==='root';
   // Fixed gallery shots rely on particular worker IDs. A free game and
   // new colony always use the larger territory, including during a tour.
   const crossing=!params.has('view')&&!params.has('tour');
-  const frontier=!challenge&&!fork&&(glade||rootView||digging||storeView||crossing||params.has('frontier'));
-  const opening=rootView?3385:storeView?440:digging?103:bed>=0?1100:rider?1068:glade?710:crossing?812:1066;
-  const start=challenge?challenge.start:fork?1922:Math.max(0,Math.min(3600,Number(params.get('start')??opening)))|0;
+  const frontier=!challenge&&!fork&&(glade||rootView||annexView||digging||storeView||crossing||params.has('frontier'));
+  $('secondGarden').hidden=!frontier;
+  const opening=annexView?3554:rootView?3385:storeView?440:digging?103:bed>=0?1100:rider?1068:glade?710:crossing?812:1066;
+  const start=challenge?challenge.start:fork?1922:Math.max(0,Math.min(annexView?7200:3600,Number(params.get('start')??opening)))|0;
   const map=territory({
     visit:id=>visit(id),track:id=>control(9,id),nest:()=>control(13),
     enabled:frontier&&crossing&&start<200,
@@ -182,7 +186,7 @@ async function boot(){
       $('nest').setAttribute('aria-pressed',String(inside));
       $('nest').querySelector('span').textContent=inside?'Surface':'Nest';
       $('nest').title=inside?'Return to the surface (N)':'Inside the nest (N)';
-      canvas.setAttribute('aria-label',inside?'Underground nest. Select cuttings, fungus garden, nursery, queen or waste chamber.':
+      canvas.setAttribute('aria-label',inside?'Underground nest. Choose a chamber in the nest camera controls.':
         'Live leafcutter ants crossing a fallen twig. Use the follow button to track a carrier.');
     }
     if(inside)for(const b of $('beds').children)b.setAttribute('aria-pressed',String(+b.dataset.bed===bed));
@@ -201,8 +205,8 @@ async function boot(){
     else if(inside && ![1,2,3,4,7,10].includes(action))room(false);
     // A tour starting in the central chamber heads for the garden. Clear
     // the old excavation selection even if the player stops mid-pan.
-    else if(inside && action===10 && x && focusBed!=='queen' && focusBed!=='waste')room(true);
-    const location=atFork?'Root crossing':focusBed==='cuttings'?'Leaf store':focusBed==='garden'?'Fungus garden':focusBed==='nursery'?'Nursery':focusBed?focusBed+' chamber':inside?'Inside the nest':action===11?sites[x]:action===10&&x?'Camera tour':action===6?'On the trail':action===12?'Harvest':
+    else if(inside && action===10 && x && focusBed!=='queen' && focusBed!=='waste' && focusBed!=='annex')room(true);
+    const location=atFork?'Root crossing':focusBed==='annex'?'Second garden':focusBed==='cuttings'?'Leaf store':focusBed==='garden'?'Fungus garden':focusBed==='nursery'?'Nursery':focusBed?focusBed+' chamber':inside?'Inside the nest':action===11?sites[x]:action===10&&x?'Camera tour':action===6?'On the trail':action===12?'Harvest':
       action===0||action===7||action===8?'Creek crossing':'Forest floor';
     set('place','BELIZE  /  '+location.toUpperCase());
   };
@@ -224,19 +228,51 @@ async function boot(){
   digToggle.onclick=()=>{
     if(frame&&frontier)worker.postMessage({dig:[side,frame[digAt(side)+3]?0:1]});
   };
-  const priority=[$('nurseryFirst'),$('storeFirst')];
+  const priority=[$('nurseryFirst'),$('storeFirst'),$('gardenFirst')];
   priority.forEach((button,choice)=>{
     button.onclick=()=>{
-      if(frame&&frontier)worker.postMessage({store:[side,choice]});
+      if(!frame||!frontier)return;
+      // The store/nursery order is retained while the annex takes priority.
+      if(choice===2||focusBed==='annex')worker.postMessage({garden:[side,+(choice===2)]});
+      else worker.postMessage({store:[side,choice],garden:[side,0]});
     };
   });
   // Match ant_protocol. Always display completed worker-seconds, even
   // when the player changes priority while the simulation is paused.
-  const perPlace=90,places=10,annexWork=180;
+  const perPlace=90,places=10,storeWork=180,gardenWork=240;
+  function showSecondBed(at,queue,allowed){
+    const work=frame[at],crew=frame[at+1],early=!!frame[at+2],needed=!!frame[at+3];
+    const open=work===gardenWork,gardeners=frame[at+5];
+    const processed=frame[PROCESSED+side];
+    const phase=open?'Two gardens':Math.floor(100*work/gardenWork)+'% dug';
+    set('places',(side?'East':'West')+' · '+phase+' ⇄');
+    const activity=gardeners?gardeners+' gardening':queue?'Waiting for crew':'Queue clear';
+    const state=open?activity:!allowed?'Digging paused':crew?crew+' digging':
+      needed?'Waiting for crew':!early&&processed<2500?'Growing garden':'Awaiting backlog';
+    const next=open?frame[at+4]+' processed here':needed?work+' / 240 s of work':
+      !early&&processed<2500?processed+' / 2,500 fed':queue+' queued';
+    set('digState',state);
+    set('digNext',next);
+    $('digMeter').max=gardenWork;
+    $('digMeter').value=work;
+    $('digMeter').setAttribute('aria-label','Worker-seconds digging the second garden');
+    const othersDone=frame[digAt(side)]===places && frame[storeAt(side)+2]===storeWork;
+    $('priority').hidden=open||(othersDone&&needed);
+    priority[0].hidden=false;priority[1].hidden=true;priority[2].hidden=false;
+    priority[0].setAttribute('aria-pressed',String(!early));
+    priority[2].setAttribute('aria-pressed',String(early));
+    set('digLabel','Build order');
+    set('nurseryFirst','Automatic');
+    set('gardenFirst',needed?'Annex first':'Dig early');
+    digToggle.hidden=open;
+  }
   let priorDig,priorSide,priorBed;
   function showExcavation(brood,queue){
     const store=focusBed==='cuttings';
-    const visible=frontier && (store || focusBed==='nursery') && !touring;
+    const second=secondAt(side),annex=focusBed==='annex';
+    if(frontier&&inside)set('gardenStage',frame[second]===gardenWork?'Open':
+      frame[second]?Math.floor(100*frame[second]/gardenWork)+'%':'Sealed');
+    const visible=frontier && (store || focusBed==='nursery' || annex) && !touring;
     if(excavation.hidden===visible){
       excavation.hidden=!visible;
       document.body.classList.toggle('digView',visible);
@@ -244,18 +280,21 @@ async function boot(){
     if(!visible || (frame===priorDig && side===priorSide && focusBed===priorBed))return;
     priorDig=frame;priorSide=side;priorBed=focusBed;
     const beds=digAt(side),leaves=storeAt(side),at=store?leaves:beds;
+    const allowed=frame[beds+3];
+    set('digToggle',allowed?'Pause digging':'Resume digging');
+    if(annex)return showSecondBed(second,queue,allowed);
     const capacity=frame[at],crew=frame[at+1],work=frame[at+2];
-    const fullBeds=frame[beds]===places,fullStore=frame[leaves+2]===annexWork;
-    const complete=store?fullStore:fullBeds,done=fullBeds&&fullStore,allowed=frame[beds+3];
+    const fullBeds=frame[beds]===places,fullStore=frame[leaves+2]===storeWork;
+    const complete=store?fullStore:fullBeds,done=fullBeds&&fullStore;
     const other=store?beds:leaves;
     // When only one project remains, show its progress from both rooms.
     const buildingStore=complete&&!done?!store:store;
-    const cost=buildingStore?annexWork:perPlace;
+    const cost=buildingStore?storeWork:perPlace;
     const progress=done?cost:frame[(buildingStore?leaves:beds)+2]%cost;
     const percent=Math.floor(100*progress/cost)+'%';
     set('places',(side?'East':'West')+' · '+(store?queue:brood)+'/'+capacity+(store?' queued':' brood')+' ⇄');
     set('digState',complete?(store?'Store expanded':'Nursery expanded'):!allowed?'Digging paused':
-      crew?crew+' digging':frame[other+1]?(store?'Digging nursery':'Digging store'):
+      crew?crew+' digging':frame[second+1]?'Digging annex':frame[other+1]?(store?'Digging nursery':'Digging store'):
       !store&&brood+1<capacity?'Room to spare':'Waiting for crew');
     set('digNext',done?work+' worker-seconds':complete?(buildingStore?'Leaf store ':'Next place ')+percent:
       percent+(buildingStore?' to 36 leaves':' to next place'));
@@ -263,9 +302,15 @@ async function boot(){
     $('digMeter').value=progress;
     $('digMeter').setAttribute('aria-label',buildingStore?'Work toward the leaf store':'Work toward the next brood place');
     $('priority').hidden=fullBeds||fullStore;
-    priority.forEach((button,choice)=>button.setAttribute('aria-pressed',String(choice===frame[leaves+3])));
+    const built=frame[second]===gardenWork;
+    priority[1].hidden=false;
+    priority[2].hidden=built;
+    set('digLabel','Dig first');
+    set('nurseryFirst','Nursery');
+    set('gardenFirst','Annex');
+    const order=frame[second+2]&&!built?2:frame[leaves+3];
+    priority.forEach((button,choice)=>button.setAttribute('aria-pressed',String(choice===order)));
     digToggle.hidden=done;
-    set('digToggle',allowed?'Pause digging':'Resume digging');
   }
   function update(status,counts) {
     const sec=frame[1],n=3+side*10;
@@ -327,7 +372,7 @@ async function boot(){
   const help=()=>{
     if(guide.open)return guide.close();
     const section=ride?'rider':atFork?'root':focusBed||'crossing';
-    for(const name of ['crossing','root','rider','cuttings','garden','nursery','queen','waste'])$(name+'Guide').hidden=name!==section;
+    for(const name of ['crossing','root','rider','cuttings','garden','nursery','queen','waste','annex'])$(name+'Guide').hidden=name!==section;
     guide.showModal();
   };
   $('help').onclick=help;$('close').onclick=help;
@@ -392,6 +437,7 @@ async function boot(){
   addEventListener('keydown',e=>{
     if(guide.open||$('raceMenu').open||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
     if(e.key==='Escape'&&!$('routes').hidden){book.open(false);return}
+    if(e.key.toLowerCase()==='x' && frontier){book.open(false);control(13,6);return}
     if(e.key.toLowerCase()==='y' && frontier){book.open(false);visit(7);return}
     if(e.key==='4' && frontier && frame && trailKnown(frame,side,3)){book.open(false);visit(6);return}
     if(/^[0-3]$/.test(e.key)){book.open(false);visit(+e.key);return}

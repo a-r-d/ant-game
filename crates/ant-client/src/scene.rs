@@ -27,7 +27,7 @@ mod retinue;
 mod rider;
 #[path = "rider_view.rs"]
 mod rider_view;
-pub const MESHES: usize = 30;
+pub const MESHES: usize = 32;
 const TWIG: usize = 0;
 const BANKS: usize = 1;
 const LEAF: usize = 2;
@@ -54,7 +54,9 @@ const GLADE: usize = 25;
 const CLOD: usize = 26;
 const ANNEX: usize = 27;
 const STORE_LEAF: usize = 28;
-const SPRITES: usize = 29;
+const VAULT: usize = 29;
+const MYCELIUM: usize = 30;
+const SPRITES: usize = 31;
 
 #[derive(Clone, Copy)]
 enum RideView {
@@ -70,6 +72,7 @@ enum Room {
     Main = 0,
     Queen = 4,
     Refuse = 5,
+    Annex = 6,
 }
 
 #[derive(Clone, Copy)]
@@ -864,6 +867,7 @@ impl Scene {
             self.room = match bed {
                 4 => Room::Queen,
                 5 => Room::Refuse,
+                6 => Room::Annex,
                 _ => Room::Main,
             };
             if self.room != Room::Main {
@@ -889,6 +893,7 @@ impl Scene {
                         let start = match self.room {
                             Room::Queen => Shot::Queen,
                             Room::Refuse => Shot::Refuse,
+                            Room::Annex => Shot::Annex,
                             Room::Main => Shot::Garden {
                                 from_surface: false,
                             },
@@ -1212,6 +1217,11 @@ mod tests {
     #[test]
     fn queen_tour_respects_pause_and_leaves_under_a_closed_lens() {
         check_room_tour(Room::Queen, QUEEN);
+    }
+
+    #[test]
+    fn annex_tour_respects_pause_and_leaves_under_a_closed_lens() {
+        check_room_tour(Room::Annex, VAULT);
     }
 
     #[test]

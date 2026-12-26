@@ -4,9 +4,9 @@
 // Add --allow-write=frame.png before the script and frame.png after it to save a still.
 // A second positional argument selects the starting game second, default 1066.
 // To save the URL views and tour stills, pass --allow-write=shots and use the arguments
-// shots/run views. This creates run-{carrier,harvest,rider,rider-portrait,rider-dismount,heliconia,heliconia-portrait,root,root-portrait,nursery,dig,dig-portrait,expanded,store,store-portrait,stocked,young,nest,garden,garden-portrait,queen,waste,waste-portrait,fern,tour-carrier,tour-ramp,tour-drop,tour-garden,tour-bite,tour-press}.png.
+// shots/run views. This creates run-{carrier,harvest,rider,rider-portrait,rider-dismount,heliconia,heliconia-portrait,root,root-portrait,nursery,dig,dig-portrait,expanded,store,store-portrait,stocked,annex-empty,annex-dig,annex-dig-portrait,annex-starter,annex,annex-portrait,young,nest,garden,garden-portrait,queen,waste,waste-portrait,fern,tour-carrier,tour-ramp,tour-drop,tour-garden,tour-bite,tour-press}.png.
 
-import { adapters } from './check-bundle.mjs';
+import { adapters, vault, mycelium, sprites, GARDEN } from './check-bundle.mjs';
 async function convert(bytes, input, output) {
   const process = new Deno.Command('ffmpeg', {
     args:['-loglevel','error',...input,'-i','pipe:0','-frames:v','1',...output,'pipe:1'],
@@ -91,6 +91,10 @@ const views = {
   expanded: {start:444, action:13, arg:3, frontier:true},
   store: {start:440, action:13, arg:1, frontier:true},
   stocked: {start:2869, action:13, arg:1, frontier:true},
+  'annex-empty': {start:3478, action:13, arg:6, frontier:true, work:0},
+  'annex-dig': {start:3554, action:13, arg:6, frontier:true, work:151},
+  'annex-starter': {start:3600, action:13, arg:6, frontier:true, work:240},
+  annex: {start:3907, action:13, arg:6, frontier:true, work:240},
   young: {start:90, action:13},
   nest: {start:1100, action:13},
   garden: {start:1100, action:13, arg:2},
@@ -123,7 +127,7 @@ function prepareView(scene, view, aspect) {
   const status = new Uint32Array(memory,scene.status(),7);
   const counts = new Uint32Array(memory,scene.counts(),meshes.length);
   const camera = new Float32Array(memory,scene.camera(),16);
-  if (!camera.every(Number.isFinite) || !counts[3]) throw Error('Invalid camera or missing detailed workers');
+  if (!camera.every(Number.isFinite) || (!counts[3] && view!=='annex-empty')) throw Error('Invalid camera or missing detailed workers');
   if (view === 'root') {
     if (status[0] || camera[7]<0 || counts[25]!==1 || Math.abs(camera[14]*camera[15]+camera[2]-43.5)>.1)
       throw Error('Expected the two approaches to Heliconia');
@@ -135,6 +139,18 @@ function prepareView(scene, view, aspect) {
   } else if (view === 'heliconia') {
     if (status[0] || camera[7]<0 || counts[9]!==4 || counts[25]!==1 || camera[14]*camera[15]+camera[2]<50)
       throw Error('Expected the far bank and its cutting blade');
+  } else if (view.startsWith('annex')) {
+    const [work,crew,,,served]=new Uint32Array(memory,scene.input()+GARDEN*4,6);
+    if (status[6]!==2 || camera[7]>=0 || counts[0] || counts[11] || counts[12] ||
+        counts[vault]!==1 || counts[mycelium]!==Number(shot.work===240) || work!==shot.work)
+      throw Error('Missing or premature second fungus bed');
+    const wall=ptr+64*counts.slice(0,vault).reduce((a,b)=>a+b,0);
+    if (Math.abs(new Float32Array(memory,wall,16)[15]-(1-work/240))>1e-6)
+      throw Error('Garden face out of sync with excavation');
+    if (counts[sprites]!==counts[3]+counts[4] || (view==='annex-dig' && (crew!==2 || counts[3]<crew)))
+      throw Error('Missing crew in the garden annex');
+    if ((view==='annex-starter' && served!==1) || (view==='annex' && served<50))
+      throw Error('Wrong age of the second fungus garden');
   } else if (view==='store' || view==='stocked') {
     const building=view==='store';
     if (status[6]!==2 || camera[7]>=0 || !counts[11] || counts[27]!==1 || counts[28]!==(building?0:3))
@@ -175,7 +191,8 @@ function prepareView(scene, view, aspect) {
              camera[7]<=0 || Math.abs(camera[15]-shot.distance)>0.001) {
     throw Error('Wrong worker or camera for '+view);
   }
-  console.log(view==='young'?'?view=nest&start=90':'?view='+view, 'second', camera[11], 'worker', status[0], 'distance', camera[15]);
+  const url=view.startsWith('annex')?'?view=annex&start='+shot.start:view==='young'?'?view=nest&start=90':'?view='+view;
+  console.log(url, 'second', camera[11], 'worker', status[0], 'distance', camera[15]);
   return ptr;
 }
 
@@ -331,6 +348,10 @@ try {
   if (saveViews) await save(Deno.args[0]+'-dig-portrait.png',nursery,384,832);
   const annex = await render(384,832,{view:'store'});
   if (saveViews) await save(Deno.args[0]+'-store-portrait.png',annex,384,832);
+  for (const view of ['annex-dig','annex']) {
+    const shot=await render(384,832,{view});
+    if (saveViews) await save(Deno.args[0]+'-'+view+'-portrait.png',shot,384,832);
+  }
   const feeding = await render(384,832,{view:'garden'});
   if (saveViews) await save(Deno.args[0]+'-garden-portrait.png',feeding,384,832);
   const ride = await wasm('client');

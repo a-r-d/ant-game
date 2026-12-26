@@ -172,7 +172,7 @@ impl World {
         self.frontier = true;
         self
     }
-    /// Pause or resume both digging crews, retaining work and open space.
+    /// Pause or resume all excavation, retaining work and open space.
     pub fn allow_digging(&mut self, side: Side, allowed: bool) {
         if self.frontier {
             self.nests[side.index()].allow_digging(allowed);
@@ -182,6 +182,20 @@ impl World {
     pub fn favor_store(&mut self, side: Side, value: bool) {
         if self.frontier {
             self.nests[side.index()].favor_store(value);
+        }
+    }
+    /// Let a sustained garden backlog justify an early second station,
+    /// ahead of either other project. Their relative priority is unchanged.
+    pub fn favor_garden(&mut self, side: Side, value: bool) {
+        if self.frontier {
+            self.nests[side.index()].favor_garden(value);
+        }
+    }
+    /// Suspend or resume second garden construction independently. Does
+    /// not demolish an existing garden or affect leaf processing.
+    pub fn allow_annex(&mut self, side: Side, allowed: bool) {
+        if self.frontier {
+            self.nests[side.index()].allow_annex(allowed);
         }
     }
     /// Stop new soil departures to Heliconia for one nest. Scouts and

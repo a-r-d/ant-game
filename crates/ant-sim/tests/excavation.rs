@@ -35,13 +35,15 @@ fn only_spare_workers_earn_beds_and_brood_occupies_them() {
                     + c.resting
                     + c.diggers
                     + c.store_diggers
+                    + c.garden_diggers
             );
-            let crew = c.diggers + c.store_diggers;
+            let crew = c.diggers + c.store_diggers + c.garden_diggers;
             assert!(crew <= DIG_CREW);
             if crew > 0 {
                 for (task, expected) in [
                     (Task::Excavate, c.diggers),
                     (Task::ExcavateStore, c.store_diggers),
+                    (Task::ExcavateGarden, c.garden_diggers),
                 ] {
                     let actual = (1..=24 + c.totals.worker_births)
                         .filter(|&id| w.task(s, id) == Some(task))

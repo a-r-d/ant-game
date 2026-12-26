@@ -90,6 +90,13 @@ impl Camera {
                 let center = V(0., 0.42 + 0.28 * wide, 0.04);
                 (center, (6.38 / aspect).clamp(5.6, 14.2), 0.215)
             }
+            6 => {
+                // Leave the foreground handoff above the camera buttons.
+                let tall = ease((1.38 - aspect) / 0.65);
+                let wide = ease((aspect - 1.8) / 0.28);
+                let center = V(0.16, 0.22 + 0.26 * tall, -0.31);
+                (center, (5.7 / aspect).clamp(5.32 + 0.70 * wide, 13.5), 0.18)
+            }
             _ => (V(0., 1.10, 0.), (15.8 / aspect).clamp(7.9, 11.2), 0.16),
         };
         Self {
@@ -148,6 +155,7 @@ pub enum Shot {
     Delivery,
     Queen,
     Refuse,
+    Annex,
     Garden { from_surface: bool },
     Return,
     Launch,
@@ -227,7 +235,9 @@ impl Tour {
                 *camera = Camera::chamber(0, camera.aspect);
                 self.transition(Shot::Garden { from_surface: true }, *camera);
             }
-            Shot::Garden { .. } | Shot::Queen | Shot::Refuse if self.elapsed >= self.visit() => {
+            Shot::Garden { .. } | Shot::Queen | Shot::Refuse | Shot::Annex
+                if self.elapsed >= self.visit() =>
+            {
                 let aspect = camera.aspect;
                 *camera = surface.take().unwrap_or_else(|| Camera::destination(0));
                 camera.aspect = aspect;
@@ -255,7 +265,8 @@ impl Tour {
                 from_surface: false,
             }
             | Shot::Queen
-            | Shot::Refuse => self.visit() - self.elapsed,
+            | Shot::Refuse
+            | Shot::Annex => self.visit() - self.elapsed,
             Shot::Return => self.elapsed,
             _ => return 0,
         };
@@ -267,7 +278,7 @@ impl Tour {
         // its age after the entrance has become visible again.
         if matches!(
             self.shot,
-            Shot::Garden { .. } | Shot::Delivery | Shot::Queen | Shot::Refuse
+            Shot::Garden { .. } | Shot::Delivery | Shot::Queen | Shot::Refuse | Shot::Annex
         ) || self.shade() > 0
         {
             return;
@@ -334,6 +345,14 @@ impl Tour {
                 shot.center = V(0.18, 0.32, 0.49);
                 shot.yaw += 0.22;
                 shot.distance *= 0.77;
+                shot.pitch = 0.14;
+                (shot, 12.)
+            }
+            Shot::Annex => {
+                let mut shot = Camera::chamber(6, camera.aspect);
+                shot.center = V(0.53, 0.60, -0.36);
+                shot.yaw -= 0.16;
+                shot.distance *= 0.72;
                 shot.pitch = 0.14;
                 (shot, 12.)
             }

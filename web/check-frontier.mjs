@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { REPORTS, REPORT, PATCH_REPORT, CANOPY, PROCESSED, EXPLORATION, NURSERY_WORK,
-  DIG, DIG_STRIDE, STORE, STORE_STRIDE, HEADER, glade, clod, annex, storeLeaf, sprites, meshCount } from './check-bundle.mjs';
+  DIG, DIG_STRIDE, STORE, STORE_STRIDE, GARDEN, GARDEN_STRIDE, HEADER,
+  glade, clod, annex, storeLeaf, sprites, meshCount } from './check-bundle.mjs';
 
 const dig=(frame,side)=>frame.subarray(DIG+DIG_STRIDE*side,DIG+DIG_STRIDE*(side+1));
 const store=(frame,side)=>frame.subarray(STORE+STORE_STRIDE*side,STORE+STORE_STRIDE*(side+1));
@@ -13,6 +14,7 @@ export function trackExpansion(mode){
     for(const side of [0,1]){
       const [beds,bedCrew,excavated,allowed]=dig(frame,side);
       const [capacity,storeCrew,done,first]=store(frame,side);
+      const [built,gardenCrew,gardenFirst,needed]=frame.subarray(GARDEN+side*GARDEN_STRIDE);
       const n=3+side*10,report=REPORTS+REPORT*side,queue=frame[report+2];
       const oldBeds=6+Math.floor(work[side]/90);
       assert.equal(allowed,Number(mode!=='no-dig'));
@@ -22,15 +24,18 @@ export function trackExpansion(mode){
       crowded[side]=frame[n+9]+1>=oldBeds?crowded[side]+1:0;
       // All haulers, including the ones at home, have committed a leaf.
       if(demand[side]<6)demand[side]=queue+frame[n+2]>=20?demand[side]+1:0;
-      const crew=bedCrew+storeCrew;
+      const crew=bedCrew+storeCrew+gardenCrew;
       if(crew){
         const reserve=60*(frame[n]+frame[report+1]);
         assert(allowed && crew<=2 && crew<=Math.ceil((frame[n+4]-reserve)/300));
         assert(crew<=frame[n+1]-frame[n+2]-frame[n+3],'Diggers were double booked');
         if(bedCrew)assert(crowded[side]>=6,'Nursery started without sustained demand');
         if(storeCrew)assert.equal(demand[side],6,'Storage started without sustained demand');
-        if(first && demand[side]===6)assert.equal(storeCrew,Math.min(crew,180-storage[side]));
-        if(!first && crowded[side]>=6 && oldBeds<10)assert.equal(bedCrew,Math.min(crew,90-work[side]%90));
+        // Favoring the garden does not reorder the other two projects.
+        if(gardenFirst && needed)assert.equal(gardenCrew,Math.min(crew,240-built+gardenCrew));
+        const available=crew-(gardenFirst?gardenCrew:0);
+        if(first && demand[side]===6)assert.equal(storeCrew,Math.min(available,180-storage[side]));
+        if(!first && crowded[side]>=6 && oldBeds<10)assert.equal(bedCrew,Math.min(available,90-work[side]%90));
       }
       work[side]+=bedCrew;
       storage[side]+=storeCrew;
@@ -96,7 +101,7 @@ export function checkFrontier(load,loadRig,sim,advance){
     const emergences=[0,0];
     const wear=new Array(8).fill(0);
     const use=Array.from({length:8},()=>new Uint8Array(seconds+105));
-    assert.equal(begin(seed,0),8);
+    assert.equal(begin(seed,0),9);
     for(let t=0;t<=seconds;t++){
       const frame=advance(t?1:0,scene);
       for(let i=HEADER;i<frame.length;i+=6){

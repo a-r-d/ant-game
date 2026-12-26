@@ -14,6 +14,8 @@ pub const USAGE: &str = "Run two autonomous leafcutter colonies in accelerated g
   --frontier                        Allow scouts to push on to the Heliconia stand
   --no-dig                          Suspend all excavation in both frontier colonies
   --store-first                     Give frontier storage priority over new brood beds
+  --garden-first                    Start a second garden early and prioritize it
+  --no-annex                        Keep just one garden without pausing other work
   --close-soil                      Close the soil path to Heliconia in both nests
   --yield-after N                   Seek a detour after N lost cuts (0 disables)
   --threshold N                     Minimum alternate stock (1..1000)
@@ -34,6 +36,8 @@ pub struct Options {
     pub frontier: bool,
     pub no_dig: bool,
     pub store_first: bool,
+    pub garden_first: bool,
+    pub no_annex: bool,
     pub close_soil: bool,
     pub commands: Vec<(u64, Order)>,
 }
@@ -70,6 +74,8 @@ impl Options {
         let mut frontier = false;
         let mut no_dig = false;
         let mut store_first = false;
+        let mut garden_first = false;
+        let mut no_annex = false;
         let mut close_soil = false;
         while let Some(flag) = args.next() {
             match flag.as_str() {
@@ -91,6 +97,14 @@ impl Options {
                 }
                 "--store-first" => {
                     store_first = true;
+                    continue;
+                }
+                "--garden-first" => {
+                    garden_first = true;
+                    continue;
+                }
+                "--no-annex" => {
+                    no_annex = true;
                     continue;
                 }
                 "--close-soil" => {
@@ -158,6 +172,15 @@ impl Options {
         if store_first && !frontier {
             return Err("--store-first requires --frontier".into());
         }
+        if garden_first && !frontier {
+            return Err("--garden-first requires --frontier".into());
+        }
+        if no_annex && !frontier {
+            return Err("--no-annex requires --frontier".into());
+        }
+        if garden_first && no_annex {
+            return Err("--garden-first conflicts with --no-annex".into());
+        }
         if close_soil && !frontier {
             return Err("--close-soil requires --frontier".into());
         }
@@ -187,6 +210,8 @@ impl Options {
             frontier,
             no_dig,
             store_first,
+            garden_first,
+            no_annex,
             close_soil,
             commands,
         })

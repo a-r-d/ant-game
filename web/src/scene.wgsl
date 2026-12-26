@@ -304,6 +304,9 @@ fn sceneVertex(v: Vertex) -> Surface {
         }
         p = pitchHead(v, (skin * vec4f(p, 1.0)).xyz, 1.0);
         n = pitchHead(v, (skin * vec4f(n, 0.0)).xyz, 0.0);
+    } else if (v.joint == -101.0 && v.uv.x < 0.0) {
+        // Negative U is the distance from this part of the vault to the sealed face.
+        p.z -= v.uv.x * v.origin.w;
     } else if (v.joint == -101.0 && v.uv.x == 1.0 && v.origin.w > 0.0) {
         // Clear the five bank rows behind the storage alcove.
         p.z -= 0.28 + 1.42 * v.origin.w;
@@ -347,6 +350,7 @@ fn sceneVertex(v: Vertex) -> Surface {
     }
     out.tint = v.color * v.right.w;
     out.uv = v.uv;
+    if (v.joint == -101.0 && v.uv.x < 0.0) { out.uv.y = 1.0 - v.origin.w; }
     if (v.joint == -2.0 && v.uv.y == 9.0) { out.uv.y += 0.32 * v.origin.w; }
     out.material = i32(v.joint);
     if (v.joint <= -120.0) {
@@ -676,6 +680,19 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
             let layer = sin(s.rest.y * 26.0 + clump.x * 1.8 + sin(s.rest.x * 2.2));
             let grain = dot(relief, vec2f(0.74, 0.55)) + clump.y * 0.6;
             c *= clamp(0.88 + grain + 0.08 * layer, 0.23, 1.74);
+            if (s.uv.x < 0.0) {
+                // Light falls off as the face recedes. Curved scratches
+                // break up the two bite zones in the newly exposed clay.
+                let depth = -s.uv.x * s.uv.y;
+                let clay = s.rest.xy - vec2f(0.55, 0.98);
+                let cut = vec2f(abs(clay.x) - 0.41, clay.y);
+                let score = abs(sin(78.0 * (cut.y + 1.7 * cut.x * cut.x) + 0.63 * grit.x));
+                let marks = (1.0 - smoothstep(0.06, 0.26, length(cut) + 0.04 * clump.x))
+                    * smoothstep(0.0, 0.24, depth) * (1.0 - smoothstep(0.0, 0.46, score));
+                let stratum = sin(12.0 * clay.y + 1.4 * sin(2.1 * clay.x) + clump.y);
+                c *= 1.0 - 0.25 * depth + 0.12 * stratum - 0.37 * marks;
+                c += vec3f(0.045, 0.021, 0.006) * marks;
+            }
         } else if (s.material == -109) {
             let gritShade = clamp(0.87 + dot(relief, vec2f(0.57, 0.67)) + 0.35 * clump.y, 0.22, 1.47);
             c *= gritShade;

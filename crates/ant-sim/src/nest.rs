@@ -2,6 +2,7 @@ use crate::{workers::Workers, *};
 
 const CAPACITY: u32 = 60 * FOOD;
 const GARDEN_CREW: u32 = 8;
+const MATURE_GARDEN: u64 = 2500;
 const LAY_INTERVAL: u64 = 6;
 const ROOT_SEARCH: u64 = 700;
 const SOIL_TRAFFIC: usize = 18;
@@ -74,6 +75,17 @@ pub struct Census {
     /// Worker-seconds spent on the annex. Storage opens in one step at STORE_WORK.
     pub store_work: u32,
     pub store_first: bool,
+    /// Worker-seconds spent excavating the second fungus garden.
+    pub garden_work: u32,
+    pub garden_diggers: u32,
+    pub garden_first: bool,
+    /// A sustained backlog has justified building the second station.
+    pub garden_needed: bool,
+    /// Leaves finished in addition to the first in a single second.
+    /// Already included in totals.processed.
+    pub annex_processed: u64,
+    /// Gardener-seconds invested in the next queued leaf.
+    pub garden_progress: u32,
     pub scouts: u32,
     pub hauling: u32,
     pub food: u32,
@@ -149,6 +161,15 @@ impl Store {
     }
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct GardenAnnex {
+    allowed: bool,
+    first: bool,
+    demand: Seconds,
+    work: u32,
+    processed: u64,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Nest {
     side: Side,
@@ -181,6 +202,7 @@ pub(crate) struct Nest {
     brood: Vec<Brood>,
     nursery: Nursery,
     store: Store,
+    annex: GardenAnnex,
     digging_allowed: bool,
     winged: u32,
     totals: Totals,
@@ -237,6 +259,7 @@ impl Nest {
                 crowded: 0,
             },
             store: Store::default(),
+            annex: GardenAnnex::default(),
             digging_allowed: false,
             winged: 0,
             totals: Totals::default(),
@@ -269,6 +292,12 @@ impl Nest {
             store_work: self.store.work,
             store_first: self.store.first,
             store_diggers: 0,
+            garden_work: self.annex.work,
+            garden_diggers: 0,
+            garden_first: self.annex.first,
+            garden_needed: self.annex.demand == LAY_INTERVAL,
+            annex_processed: self.annex.processed,
+            garden_progress: self.garden_progress,
             scouts: 0,
             hauling: 0,
             food: self.food,
@@ -291,6 +320,7 @@ impl Nest {
                 Task::Nurse => c.nurses += 1,
                 Task::Excavate => c.diggers += 1,
                 Task::ExcavateStore => c.store_diggers += 1,
+                Task::ExcavateGarden => c.garden_diggers += 1,
                 Task::Travel(t) if t.scout => c.scouts += 1,
                 Task::Travel(_) => c.hauling += 1,
             }
@@ -334,15 +364,32 @@ impl Nest {
         // A caller enabling the larger world mid-run must keep occupied beds.
         self.nursery.initial = NURSERY_INITIAL.max(self.brood.len() as u32);
         self.digging_allowed = true;
+        self.annex.allowed = true;
     }
     pub fn favor_store(&mut self, value: bool) {
         self.store.first = value;
+    }
+    pub fn favor_garden(&mut self, value: bool) {
+        self.annex.first = value;
+    }
+    pub fn allow_annex(&mut self, allowed: bool) {
+        self.annex.allowed = allowed;
+        if !allowed {
+            for task in &mut self.workers.task {
+                if *task == Task::ExcavateGarden {
+                    *task = Task::Rest;
+                }
+            }
+        }
     }
     pub fn allow_digging(&mut self, allowed: bool) {
         self.digging_allowed = allowed;
         if !allowed {
             for task in &mut self.workers.task {
-                if matches!(task, Task::Excavate | Task::ExcavateStore) {
+                if matches!(
+                    task,
+                    Task::Excavate | Task::ExcavateStore | Task::ExcavateGarden
+                ) {
                     *task = Task::Rest;
                 }
             }
@@ -579,8 +626,24 @@ impl Nest {
     // to the next second's arrivals and brood, never retroactively.
     pub fn excavate(&mut self) {
         let beds = self.nursery.capacity();
-        if beds == NURSERY_LIMIT && self.store.work == STORE_WORK {
+        if beds == NURSERY_LIMIT
+            && self.store.work == STORE_WORK
+            && (!self.annex.allowed || self.annex.work == GARDEN_WORK)
+        {
             return;
+        }
+        // Count only cuttings still waiting after processing, never loads
+        // out on the trail. Once commissioned the room can be completed
+        // even if the priority changes or the queue clears.
+        if self.annex.demand < LAY_INTERVAL {
+            if self.annex.allowed
+                && self.queue >= 2
+                && (self.annex.first || self.totals.processed >= MATURE_GARDEN)
+            {
+                self.annex.demand += 1;
+            } else {
+                self.annex.demand = 0;
+            }
         }
         // Wait a full laying interval with at most one vacant bed.
         if self.brood.len() as u32 + 1 < beds {
@@ -615,13 +678,22 @@ impl Nest {
         } else {
             0
         };
-        let bed = (Task::Excavate, &mut self.nursery.work, bed_needed);
-        let annex = (Task::ExcavateStore, &mut self.store.work, store_needed);
-        let projects = if self.store.first {
-            [annex, bed]
+        let garden_needed = if self.annex.allowed && self.annex.demand == LAY_INTERVAL {
+            GARDEN_WORK - self.annex.work
         } else {
-            [bed, annex]
+            0
         };
+        let mut projects = [
+            (Task::Excavate, &mut self.nursery.work, bed_needed),
+            (Task::ExcavateStore, &mut self.store.work, store_needed),
+            (Task::ExcavateGarden, &mut self.annex.work, garden_needed),
+        ];
+        if self.store.first {
+            projects.swap(0, 1);
+        }
+        if self.annex.first {
+            projects.rotate_right(1);
+        }
         for (task, work, needed) in projects {
             if needed > 0 && crew > 0 {
                 let assigned = self.workers.assign(task, crew.min(needed));
@@ -629,6 +701,24 @@ impl Nest {
                 crew -= assigned;
             }
         }
+    }
+
+    fn tend_garden(&mut self) {
+        // Both gardens draw from the same queue and food store. Finish
+        // the partly tended leaf first and retain only the remainder.
+        let stations = 1 + u32::from(self.annex.work == GARDEN_WORK);
+        let leaves = stations.min(self.queue).min((CAPACITY - self.food) / FOOD);
+        if leaves == 0 {
+            return;
+        }
+        let needed = leaves * GARDEN_CREW - self.garden_progress;
+        self.garden_progress += self.workers.assign(Task::TendGarden, needed);
+        let done = self.garden_progress / GARDEN_CREW;
+        self.garden_progress %= GARDEN_CREW;
+        self.food += done * FOOD;
+        self.queue -= done;
+        self.totals.processed += u64::from(done);
+        self.annex.processed += u64::from(done == 2);
     }
 
     pub fn settle(
@@ -643,18 +733,7 @@ impl Nest {
             route.wear = route.wear.saturating_sub(1);
         }
         let reports = self.returns(t, plants, events);
-        // Each leaf needs eight worker-seconds. Even one worker can
-        // gradually process the queue after a shortage.
-        if self.queue > 0 && self.food + FOOD <= CAPACITY {
-            let n = (GARDEN_CREW - self.garden_progress).min(self.free());
-            self.garden_progress += self.workers.assign(Task::TendGarden, n);
-            if self.garden_progress >= GARDEN_CREW {
-                self.garden_progress = 0;
-                self.food += FOOD;
-                self.queue -= 1;
-                self.totals.processed += 1;
-            }
-        }
+        self.tend_garden();
         self.feed(events);
         self.mature(t, events);
         self.plan(t, plants, patches, events, reports)
@@ -891,6 +970,11 @@ impl Nest {
             && self.nursery.work <= (NURSERY_LIMIT - self.nursery.initial) * BED_WORK
             && self.food <= CAPACITY
             && self.store.work <= STORE_WORK
+            && self.annex.work <= GARDEN_WORK
+            && self.annex.processed <= total.processed / 2
+            && (self.annex.processed == 0 || self.annex.work == GARDEN_WORK)
+            && self.garden_progress < GARDEN_CREW
+            && (self.queue > 0 || self.garden_progress == 0)
             && self.queue <= self.store.capacity()
             && self.root.delivered <= total.delivered[1 + Patch::Heliconia.index()]
     }

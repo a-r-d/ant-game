@@ -184,6 +184,6 @@ Simulation can expose a dead end or a trail that flickers between targets. Only 
 
 1. **Scouting and decisions.** A scout brings the first usable report home and workers recruit to the new plant. Next, let her choose a search area, fail and try elsewhere.
 2. **Terrain and trails.** Scouts can extend the original three branches into a Heliconia grove. The route on the map follows their journey past Vine. After a scout reports the [root path](living-world.md#two-paths-to-one-plant), new workers can bypass a crowded or closed soil trail. Next, let seasonal water levels change which paths a scout can cross.
-3. **Nest growth.** The garden expands visually with processed leaves. Crowded nurseries and a new leaf store [share the same two diggers](living-world.md#one-crew-two-jobs). Next, let colonies spend labor on another fungus garden when processing limits growth. Refuse and ventilation passages follow once workers can build and service them.
+3. **Nest growth.** The garden expands visually with processed leaves. The nursery, leaf store and [second fungus garden](living-world.md#a-second-fungus-garden) share two diggers. Next, let the colony weigh faster processing against the risk of delaying brood care. Refuse and ventilation passages follow once workers can build and service them.
 
 Keep the first crossing, its camera links and the three races reproducible as the surrounding world grows. Confirm each step under autonomous play before adding tours of it.

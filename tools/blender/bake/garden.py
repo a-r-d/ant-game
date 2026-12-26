@@ -63,14 +63,30 @@ def comb(x, y, z):
     return min(y, min(edge, pulp) - 0.3 * max(0, 0.21 - abs(edge - pulp)) ** 2 / 0.21)
 
 
-def sponge(mesh):
+def mature(p, n):
+    px, py, pz = p
+    depth = (px / 1.92) ** 2 + ((py - 0.88) / 1.48) ** 2 + (pz / 1.09) ** 2
+    # Probe ahead along the gradient. A nearby wall darkens a
+    # crevice even when it lies near the outside of the mound.
+    open_air = clamp(-4.2 * comb(*shift(p, n, 0.29)))
+    exposure = clamp(1.64 * depth - 0.78 + 0.16 * n[1])
+    exposure *= 0.15 + 0.85 * open_air
+    speckle = 0.8 + 0.2 * sin(24 * px - 17 * py) * cos(21 * pz + 14 * py)
+    tint = mix(SHADE, CREAM, exposure * speckle)
+    tint = mul(tint, 0.34 + 0.66 * clamp(py / 0.62))
+    return tint
+
+
+CREAM, SHADE = color("fff7e4"), color("643319")
+
+
+def sponge(mesh, sample=comb, pigment=mature, step=0.081, shape=(61, 37, 37)):
     """Surface nets. Average edge crossings in each cell, then join the four
     cells around every sign-changing edge to make a sheet with shared normals.
     """
-    step = 0.081
-    nx, ny, nz = 61, 37, 37
+    nx, ny, nz = shape
     grid = [
-        comb((x - nx // 2) * step, (y - 1.5) * step, (z - nz // 2) * step)
+        sample((x - nx // 2) * step, (y - 1.5) * step, (z - nz // 2) * step)
         for z in range(nz)
         for y in range(ny)
         for x in range(nx)
@@ -79,7 +95,6 @@ def sponge(mesh):
     cube = [i + j * nx + k * nx * ny for k in range(2) for j in range(2) for i in range(2)]
     edges = [(i, i + (1 << d), d) for i in range(8) for d in range(3) if not i & (1 << d)]
     cells = {}
-    cream, shade = color("fff7e4"), color("643319")
     for z in range(nz - 1):
         for y in range(ny - 1):
             for x in range(nx - 1):
@@ -100,20 +115,11 @@ def sponge(mesh):
                 p = tuple(step * (a + 0.06 + 0.88 * b / count) for a, b in zip(origin, offset))
                 n = normal(
                     *(
-                        comb(*shift(p, u, -0.035)) - comb(*shift(p, u, 0.035))
+                        sample(*shift(p, u, -0.035)) - sample(*shift(p, u, 0.035))
                         for u in ((1, 0, 0), UP, (0, 0, 1))
                     )
                 )
-                px, py, pz = p
-                depth = (px / 1.92) ** 2 + ((py - 0.88) / 1.48) ** 2 + (pz / 1.09) ** 2
-                # Probe ahead along the gradient. A nearby wall darkens a
-                # crevice even when it lies near the outside of the mound.
-                open_air = clamp(-4.2 * comb(*shift(p, n, 0.29)))
-                exposure = clamp(1.64 * depth - 0.78 + 0.16 * n[1])
-                exposure *= 0.15 + 0.85 * open_air
-                speckle = 0.8 + 0.2 * sin(24 * px - 17 * py) * cos(21 * pz + 14 * py)
-                tint = mix(shade, cream, exposure * speckle)
-                tint = mul(tint, 0.34 + 0.66 * clamp(py / 0.62))
+                tint = pigment(p, n)
                 cells[cell] = mesh.vertex(p, n, tint)
                 for axis, s in enumerate(stride):
                     if (grid[cell] > 0) != (grid[cell + s] > 0):

@@ -12,6 +12,7 @@ from midden import hollow, husk, midden
 from feed import flake, ration, tip
 from queen import queen
 from royal import alcove, egg
+from vault import mycelium, vault
 from garden import brood, cache, garden
 from banks import Banks
 from glade import glade
@@ -363,7 +364,10 @@ def bake(out):
     grove, faces = glade(banks)
     (out / "glade.png").write_bytes(bank_texture(glade=True))
     index["glade"] = save_mesh(out, "glade", b"".join(VERTEX.pack(*v) for v in grove), faces)
-    for build in (chamber, garden, cache, brood, queen, alcove, egg, hollow, midden, husk, ration, flake, tip, clod, annex, store_leaf):
+    for build in (
+        chamber, garden, cache, brood, queen, alcove, egg, hollow, midden, husk,
+        ration, flake, tip, clod, annex, store_leaf, vault, mycelium,
+    ):
         vertices, faces = build()
         packed = b"".join(VERTEX.pack(*v) for v in vertices)
         name = build.__name__.replace("_", "-")

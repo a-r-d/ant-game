@@ -12,6 +12,9 @@ fn malformed_interventions_are_errors() -> io::Result<()> {
         "--no-dig",
         "--store-first",
         "--close-soil",
+        "--garden-first",
+        "--no-annex",
+        "--frontier --garden-first --no-annex",
         "--minutes 0",
         "--hours 1 --minutes 15",
         "--prefer east:vine:358:4",
@@ -93,15 +96,18 @@ fn report_is_reproducible_and_cannot_overwrite_an_earlier_run() -> io::Result<()
     let original = fs::read_to_string(root.join("first/colonies.csv"))?;
     let header = original.lines().next().expect("header");
     assert!(colonies.starts_with(&format!(
-        "{header},heliconia,nursery_capacity,diggers,excavated,digging_allowed,store_capacity,store_diggers,store_work,store_first,root_departed,root_sighted,root_reported,root_recruited,root_delivered,soil_closed\n"
+        "{header},heliconia,nursery_capacity,diggers,excavated,digging_allowed,store_capacity,store_diggers,store_work,store_first,root_departed,root_sighted,root_reported,root_recruited,root_delivered,soil_closed,garden_work,garden_diggers,garden_first,garden_needed,annex_processed,garden_progress\n"
     )));
-    assert!(colonies.lines().all(|line| line.split(',').count() == 46));
+    assert!(colonies.lines().all(|line| line.split(',').count() == 52));
     assert!(
         colonies
             .lines()
             .nth(3)
             .expect("West at 60s")
-            .ends_with(",6,2,24,1,20,0,0,0,0,0,0,0,0,0")
+            .split(',')
+            .skip(32)
+            .take(14)
+            .eq("6,2,24,1,20,0,0,0,0,0,0,0,0,0".split(','))
     );
     assert!(
         colonies
@@ -122,12 +128,12 @@ fn report_is_reproducible_and_cannot_overwrite_an_earlier_run() -> io::Result<()
             .success()
     );
     let fixed = fs::read_to_string(root.join("fixed/colonies.csv"))?;
-    assert!(
-        fixed
-            .lines()
-            .skip(1)
-            .all(|line| line.ends_with(",6,0,0,0,20,0,0,0,0,0,0,0,0,0"))
-    );
+    assert!(fixed.lines().skip(1).all(|line| {
+        line.split(',')
+            .skip(32)
+            .take(14)
+            .eq("6,0,0,0,20,0,0,0,0,0,0,0,0,0".split(','))
+    }));
     assert!(
         simulator()
             .args([
@@ -149,7 +155,10 @@ fn report_is_reproducible_and_cannot_overwrite_an_earlier_run() -> io::Result<()
             .lines()
             .nth(11)
             .expect("West at 300s")
-            .ends_with(",7,0,112,1,20,2,158,1,0,0,0,0,0,0")
+            .split(',')
+            .skip(32)
+            .take(14)
+            .eq("7,0,112,1,20,2,158,1,0,0,0,0,0,0".split(','))
     );
     assert!(
         simulator()
@@ -183,5 +192,35 @@ fn report_is_reproducible_and_cannot_overwrite_an_earlier_run() -> io::Result<()
     let trips = fs::read_to_string(root.join("detour/trips.csv"))?;
     assert!(trips.contains("West,23,Heliconia,1,78,134"));
     assert!(trips.contains("West,50,Heliconia,0,633,745"));
+    for (flag, enabled) in [("--garden-first", true), ("--no-annex", false)] {
+        let out = root.join(flag);
+        assert!(
+            simulator()
+                .args([
+                    "--frontier",
+                    "--scout-detours",
+                    flag,
+                    "--minutes",
+                    "15",
+                    "--out"
+                ])
+                .arg(&out)
+                .output()?
+                .status
+                .success()
+        );
+        let records = fs::read_to_string(out.join("colonies.csv"))?;
+        for row in records.lines().rev().take(2) {
+            let cells = row.split(',').collect::<Vec<_>>();
+            assert_eq!(cells[46], if enabled { "240" } else { "0" });
+            assert_eq!(cells[47], "0");
+            assert_eq!(
+                &cells[48..50],
+                if enabled { &["1", "1"] } else { &["0", "0"] }
+            );
+            assert_eq!(cells[50] != "0", enabled);
+            assert!(cells[51].parse::<u32>().expect("partial garden labor") < 8);
+        }
+    }
     fs::remove_dir_all(root)
 }

@@ -5,7 +5,7 @@
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?seed=2027&amp;start=0">Start a colony</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=harvest">Watch a cut</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=dig">Watch the nursery grow</a>
-  &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=store">Visit the leaf store</a>
+  &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=annex">Dig a second garden</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?tour">Watch the forest</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?race=1">Race to the canopy</a>
   &nbsp; · &nbsp; <a href="docs/design.md">Project goals</a>
@@ -69,7 +69,17 @@ Compare the [young garden at 01:30](https://a-r-d.github.io/ant-game/?view=nest&
 
 [![Two diggers opening a storage bay under the delivery ramp in Firefox](assets/scene/store.jpg)](https://a-r-d.github.io/ant-game/?view=store)
 
-The nursery and store share **two diggers**. [Start at 01:43](https://a-r-d.github.io/ant-game/?view=dig) and choose **Leaf store** under **Dig first**. West opens its storage bay two and a half minutes sooner, but its eighth brood place opens over three minutes later. Press **U** for the nursery, **L** for the store or **C** to switch colonies. Both nests manage the work on their own if you leave the controls alone. [Compare a day under each policy](docs/living-world.md#one-crew-two-jobs).
+The nursery, leaf store and second garden share **two diggers**. [Start at 01:43](https://a-r-d.github.io/ant-game/?view=dig) and choose **Leaf store** under **Dig first**. West opens its storage bay two and a half minutes sooner, but its eighth brood place opens over three minutes later. Press **U** for the nursery, **L** for the store or **C** to switch colonies. Both nests manage the work on their own if you leave the controls alone. [Compare a day under each policy](docs/living-world.md#one-crew-two-jobs).
+
+### A second fungus garden
+
+[Watch the diggers at 59:14](https://a-r-d.github.io/ant-game/?view=annex). They have spent 151 worker-seconds cutting into a clay wall. Switch to **8×** to see a starter comb take its place. Press **C** to look into the same room in East, where the workers have yet to start.
+
+[![A courier holding a fresh cutting at the second fungus garden in Firefox](assets/scene/annex.jpg)](https://a-r-d.github.io/ant-game/?view=annex&start=3905)
+
+[Visit the working garden](https://a-r-d.github.io/ant-game/?view=annex&start=3905) or press **X** in free play. With enough gardeners, the colony can now process two leaves per second. What happens if you [dig this room before the nursery](docs/living-world.md#a-second-fungus-garden)?
+
+### Around the nest
 
 [Look inside the West nest](https://a-r-d.github.io/ant-game/?view=nest). A carrier steps out of the left tunnel above the [cuttings pile](https://a-r-d.github.io/ant-game/?view=cuttings). Across the chamber, workers tend the [nursery](https://a-r-d.github.io/ant-game/?view=nursery).
 
@@ -116,7 +126,7 @@ Replay it and use **? → Foraging preference** to favor Cecropia before she ret
 | Switch colonies / open the field guide | **C** / **?** |
 | Inspect trails / choose a race | **T** / **R** |
 | Visit the leaf store, fungus garden, nursery, queen or waste chamber | **L**, **G**, **U**, **Q**, **W** |
-| Enter the nest or return to the surface | **N** |
+| Watch or prioritize a second garden in free play | **X** or **Annex** in the nest |\n| Enter the nest or return to the surface | **N** |
 | Watch the fork or close the soil path to Heliconia | **Y** or **Root fork** in Trails |\n| Visit the entrance, Guava, Cecropia, Vine or a reported Heliconia grove | **0**, **1**, **2**, **3**, **4** |
 | Start or stop the camera tour / toggle sound | **V** / **M** |
 | Pause / resume | **Space** |

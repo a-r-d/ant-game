@@ -83,6 +83,8 @@ impl<'a> Report<'a> {
             writeln!(settings, "digging_allowed = {}", !opt.no_dig)?;
             writeln!(settings, "store_first = {}", opt.store_first)?;
             writeln!(settings, "close_soil = {}", opt.close_soil)?;
+            writeln!(settings, "garden_first = {}", opt.garden_first)?;
+            writeln!(settings, "annex_allowed = {}", !opt.no_annex)?;
         }
         settings.flush()?;
         let mut minutes = open("colonies.csv")?;
@@ -90,7 +92,7 @@ impl<'a> Report<'a> {
             minutes,
             "minute,side,adults,workers,soldiers,resting,gardeners,nurses,scouts,hauling,food,queue,brood,winged,target,preference,home,guava,cecropia,vine,processed,overflow,lost,workers_born,soldiers_born,alates,flights,hunger_deaths,age_deaths,hungry_seconds,changes{}",
             if opt.frontier {
-                ",heliconia,nursery_capacity,diggers,excavated,digging_allowed,store_capacity,store_diggers,store_work,store_first,root_departed,root_sighted,root_reported,root_recruited,root_delivered,soil_closed"
+                ",heliconia,nursery_capacity,diggers,excavated,digging_allowed,store_capacity,store_diggers,store_work,store_first,root_departed,root_sighted,root_reported,root_recruited,root_delivered,soil_closed,garden_work,garden_diggers,garden_first,garden_needed,annex_processed,garden_progress"
             } else {
                 ""
             }
@@ -118,6 +120,11 @@ impl<'a> Report<'a> {
             details.push_str(" · Heliconia frontier");
             if opt.close_soil {
                 details.push_str(" · Soil path closed");
+            }
+            if opt.no_annex {
+                details.push_str(" · Single garden");
+            } else if opt.garden_first {
+                details.push_str(" · Second garden first");
             }
             if opt.no_dig {
                 details.push_str(" · Excavation suspended");
@@ -266,6 +273,16 @@ impl<'a> Report<'a> {
                     root.recruited,
                     root.delivered,
                     u8::from(root.closed)
+                )?;
+                write!(
+                    line,
+                    ",{},{},{},{},{},{}",
+                    c.garden_work,
+                    c.garden_diggers,
+                    u8::from(c.garden_first),
+                    u8::from(c.garden_needed),
+                    c.annex_processed,
+                    c.garden_progress
                 )?;
             }
             writeln!(line)?;

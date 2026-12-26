@@ -285,6 +285,19 @@ void main(){
             float layer = sin(rest.y * 26.0 + clump.x * 1.8 + sin(rest.x * 2.2));
             float grain = dot(relief, vec2(0.74, 0.55)) + clump.y * 0.6;
             c *= clamp(0.88 + grain + 0.08 * layer, 0.23, 1.74);
+            if (uv.x < 0.0) {
+                // Light falls off as the face recedes. Curved scratches
+                // break up the two bite zones in the newly exposed clay.
+                float depth = -uv.x * uv.y;
+                vec2 clay = rest.xy - vec2(0.55, 0.98);
+                vec2 cut = vec2(abs(clay.x) - 0.41, clay.y);
+                float score = abs(sin(78.0 * (cut.y + 1.7 * cut.x * cut.x) + 0.63 * grit.x));
+                float marks = (1.0 - smoothstep(0.06, 0.26, length(cut) + 0.04 * clump.x))
+                    * smoothstep(0.0, 0.24, depth) * (1.0 - smoothstep(0.0, 0.46, score));
+                float stratum = sin(12.0 * clay.y + 1.4 * sin(2.1 * clay.x) + clump.y);
+                c *= 1.0 - 0.25 * depth + 0.12 * stratum - 0.37 * marks;
+                c += vec3(0.045, 0.021, 0.006) * marks;
+            }
         } else if (kind == -109) {
             float gritShade = clamp(0.87 + dot(relief, vec2(0.57, 0.67)) + 0.35 * clump.y, 0.22, 1.47);
             c *= gritShade;

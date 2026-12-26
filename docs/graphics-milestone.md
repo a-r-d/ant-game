@@ -8,6 +8,8 @@
 
 **A fork in the trail.** [Watch the first scout cross](https://a-r-d.github.io/ant-game/?view=root&start=3301), then [look for leaves on the crest](https://a-r-d.github.io/ant-game/?view=root&start=3416). The fork should read from above and along the trail in portrait. Watch for feet suspended over the bends, leaves clipping the bank or a jump in speed as the worker rejoins the soil. The root darkens at the wet edges. Its two lanes pick up a polish over the first 50 deliveries by the selected nest. Check that the pool ripples when the clock runs and stays still when paused.
 
+**The new garden.** [Start on sealed clay](https://a-r-d.github.io/ant-game/?view=annex&start=3478). The diggers' feet should stay on the wall as it moves. Look for flying grains beside the held pellet. [Inspect the starter](https://a-r-d.github.io/ant-game/?view=annex&start=3599) and [the mature bed](https://a-r-d.github.io/ant-game/?view=annex&start=3905) from the same camera. The comb grows into the recess while the front stays within reach of the gardener's jaws. Check that the controls leave the handoff clear at both orientations.
+
 **Original benchmark scene.** A thousand leafcutters stream across a fallen twig on the Belizean forest floor. Empty workers head toward fresh foliage. Loaded workers carry irregular crescents of green back toward the nest. Click one and follow her all the way across.
 
 The scene succeeds if the direction of the harvest is obvious from above, a single worker rewards watching up close, and the camera can move between those views without a hitch. Would someone stay for ten minutes when there is nothing to win?

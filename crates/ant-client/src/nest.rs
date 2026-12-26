@@ -3,6 +3,8 @@
 use super::*;
 use locomotion::ease;
 
+#[path = "annex.rs"]
+pub(super) mod annex;
 #[path = "excavation.rs"]
 mod excavation;
 #[path = "feeding.rs"]
@@ -298,7 +300,9 @@ pub(super) fn draw(
     } else {
         0.
     };
-    let indoors = indoor_workers(nest);
+    // Workers assigned below the central vault cannot also staff this room.
+    let digging = data[SECOND_BED + side as usize * SECOND_BED_STRIDE + 1];
+    let indoors = indoor_workers(nest).saturating_sub(digging);
     let mut assigned = u32::from(delivery.is_some());
     let [dig, store] = excavation::Face::projects(data, side, indoors.saturating_sub(assigned));
     let bank = dig.bank;

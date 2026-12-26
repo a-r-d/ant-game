@@ -17,6 +17,7 @@ onmessage = async ({data})=>{
     }
     if(data.dig)sim.dig(...data.dig);
     if(data.store)sim.favor_store(...data.store);
+    if(data.garden)sim.favor_garden(...data.garden);
     if(data.soil)sim.close_soil(...data.soil);
     const n=sim.advance(data.seconds||0);
     if(!n)throw Error('Simulation snapshot too large');

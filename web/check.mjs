@@ -1,13 +1,14 @@
 // End-to-end protocol test without a browser or npm dependencies.
 // Uses a fresh native trace as the reference for the compiled Wasm worker.
 import { checkFrontier, trackExpansion } from './check-frontier.mjs';
+import { checkAnnex, trackGarden } from './check-annex.mjs';
 import { checkRoot, trackRoot } from './check-root.mjs';
 import { checkRider } from './check-rider.mjs';
 import { checkFeeding } from './check-feeding.mjs';
 import { checkRefuse } from './check-refuse.mjs';
 import { checkQueen } from './check-queen.mjs';
 import { adapters, REPORTS, REPORT, PATCH_REPORT, WINNER, CANOPY, PROCESSED, NURSERY_WORK,
-  DIG, DIG_STRIDE, STORE, STORE_STRIDE, ROOT, ROOT_STRIDE, HEADER, meshCount, glade } from './check-bundle.mjs';
+  DIG, DIG_STRIDE, STORE, STORE_STRIDE, ROOT, ROOT_STRIDE, GARDEN, GARDEN_STRIDE, HEADER, meshCount, glade } from './check-bundle.mjs';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -27,7 +28,7 @@ function load(name) {
 }
 try {
   const sim=load('worker'),client=load('client');
-  assert.equal(client.version(),8);
+  assert.equal(client.version(),9);
   assert.equal(sim.begin(2027,0),client.version());
   const {loadRig}=adapters(bundle);
   const poses=loadRig(client);
@@ -83,8 +84,12 @@ try {
     const branch=frame.subarray(ROOT+ROOT_STRIDE*side,ROOT+ROOT_STRIDE*(side+1));
     assert.deepEqual([...branch],patches===4?row.slice(40,46).map(Number):[0,0,0,0,0,0]);
     assert(branch[4]<=(delivered[4]??0),'A root load was not delivered to the nest');
+    const garden=frame.subarray(GARDEN+side*GARDEN_STRIDE,GARDEN+(side+1)*GARDEN_STRIDE);
+    const annex=patches===4?row.slice(46,51).map(Number):[0,0,0,0,0];
+    assert.deepEqual([...garden],[...annex,+row[6]]);
+    assert(garden[4]<=frame[PROCESSED+side],'Second bed exceeded total leaf processing');
     // Every indoor worker is either resting, tending the garden, nursing or digging.
-    const excavators=dig[1]+store[1];
+    const excavators=dig[1]+store[1]+garden[1];
     assert(excavators<=2);
     assert.equal(frame[j+1]-frame[j+2]-frame[j+3],Number(row[5])+Number(row[6])+Number(row[7])+excavators);
     assert(frame[j+9]<=dig[0],'Brood exceeded the excavated space');
@@ -104,6 +109,8 @@ try {
     for(const side of [0,1]){
       if(mode==='no-dig')sim.dig(side,0);
       if(mode==='store-first')sim.favor_store(side,1);
+      if(mode==='garden-first')sim.favor_garden(side,1);
+      if(mode==='no-annex')sim.allow_annex(side,0);
       if(mode==='close-soil')sim.close_soil(side,1);
     }
     return csv('colonies',run);
@@ -152,8 +159,10 @@ try {
     let cursor=0;
     const first=advance(0);
     const checkDigging=mode==='classic'?null:trackExpansion(mode);
+    const checkGarden=trackGarden(mode);
     const checkBranch=trackRoot(trips,mode==='close-soil');
     checkDigging?.(first);
+    checkGarden(first);
     checkBranch(first);
     checkCanopy(first,0);
     for(const side of [0,1])checkColony(first,colonies[side],side,patches);
@@ -164,6 +173,7 @@ try {
       assert.equal(frame[WINNER],0);
       assert.equal(frame[2],frame.length);
       checkDigging?.(frame);
+      const partial=checkGarden(frame);
       checkBranch(frame);
       for(let i=HEADER;i<frame.length;i+=6) {
         const [s,id,route,scout,start,end]=frame.subarray(i,i+6);
@@ -172,6 +182,7 @@ try {
       if(t%60===0) for(let side=0;side<2;side++){
         const row=colonies[t/60*2+side];
         checkColony(frame,row,side,patches);
+        if(patches===4)assert.equal(partial[side],+row[51]);
         const heliconia=mode==='close-soil' && frame[ROOT+side*ROOT_STRIDE+2] ? 112 : 104;
         for(let p=1;p<=patches;p++){
           const i=REPORTS+side*REPORT+6+(p-1)*PATCH_REPORT;
@@ -621,6 +632,14 @@ try {
   sim.favor_store(0,0);
   assert.deepEqual(frames.at(-1),advance(0));
   assert.equal(frames.at(-1)[STORE+3],0);
+  await send({garden:[1,1]});
+  sim.favor_garden(1,1);
+  assert.deepEqual(frames.at(-1),advance(0));
+  assert.equal(frames.at(-1)[GARDEN+GARDEN_STRIDE+2],1);
+  await send({garden:[1,0]});
+  sim.favor_garden(1,0);
+  assert.deepEqual(frames.at(-1),advance(0));
+  assert.equal(frames.at(-1)[GARDEN+GARDEN_STRIDE+2],0);
   await send({dig:[1,1]});
   sim.dig(1,1);
   assert.deepEqual(frames.at(-1),advance(0));
@@ -634,6 +653,8 @@ try {
   assert.deepEqual(frames.at(-1),advance(0));
   checkTrace(2027,'no-dig');
   checkTrace(2027,'store-first');
+  checkTrace(2027,'garden-first');
+  checkTrace(2027,'no-annex');
   for(const seed of [2027,2]){
     const cuts=checkTrace(seed,'frontier');
     for(const side of [0,1]){
@@ -645,10 +666,11 @@ try {
 
   const detours=checkTrace(2027,'close-soil');
   checkRoot(load,loadRig,sim,advance,detours,checkPickup);
+  checkAnnex(load,loadRig,sim,advance);
 
   // Keep the full day cheap by omitting the trip log and advancing by the
   // browser's maximum batch. Compare both colonies at every minute boundary.
-  for(const mode of ['classic','frontier','no-dig','store-first','close-soil']){
+  for(const mode of ['classic','frontier','no-dig','store-first','garden-first','no-annex','close-soil']){
     const run=mode+'-day',frontier=mode!=='classic',noDig=mode==='no-dig';
     const day=startRun(run,2027,mode,['--hours','24']);
     assert.equal(day.length,2*(1440+1));
@@ -663,6 +685,12 @@ try {
       assert(+end[31]>+noon[31],end[1]+' stopped delivering Heliconia in the second half of the day');
       assert.deepEqual(end.slice(32,36).map(Number),noDig?[6,0,0,0]:[10,0,360,1]);
       assert.deepEqual(end.slice(36,40).map(Number),noDig?[20,0,0,0]:[36,0,180,Number(mode==='store-first')]);
+      const disabled=mode==='no-annex';
+      assert.deepEqual(end.slice(46,50).map(Number),[
+        noDig || disabled ? 0 : 240,0,Number(mode==='garden-first'),Number(!disabled),
+      ]);
+      if(noDig || disabled)assert.equal(+end[50],0);
+      else assert(+end[50]>+noon[50],'The second garden stopped processing leaves');
       assert(+end[44]>+noon[44],'No root deliveries in the second half of the day');
       assert.equal(+end[45],Number(mode==='close-soil'));
       if(mode==='close-soil')assert.equal(+end[31],+end[44]);

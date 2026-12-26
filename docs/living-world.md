@@ -44,7 +44,7 @@ On seed 2027 East sends a scout after bringing home 700 Heliconia loads. When We
 
 **Try a closure.** [Start at 10:00](https://a-r-d.github.io/ant-game/?view=root&start=600). At 10:20, select **Close soil trail** in West. Worker 73 leaves at 10:26 as a scout. She reports at 11:22 and worker 60 leaves over the root. The first leaf arrives at **13:14**. Leave the soil trail open instead and worker 73 brings home the first leaf at **12:10**. Press **C** to see how East reacts to the change in competition.
 
-The two paths draw from one stock. A hauler reserves a fragment when she leaves, cuts it halfway through the trip and delivers it on arrival. Neither a closure nor a new discovery changes her route in flight. Reopening soil before any scout has returned that way still requires a report. Over [24 hours](dynamics.md#the-longer-route), the colonies delivered 35,972 Heliconia cuttings, including 27,884 over the root.
+The two paths draw from one stock. A hauler reserves a fragment when she leaves, cuts it halfway through the trip and delivers it on arrival. Neither a closure nor a new discovery changes her route in flight. Reopening soil before any scout has returned that way still requires a report. Over [24 hours](dynamics.md#the-longer-route), the colonies delivered 35,918 Heliconia cuttings, including 27,971 over the root.
 
 ## What grows underground
 
@@ -100,24 +100,60 @@ These [headless runs](headless.md#run-the-expanded-map) use seed 2027 and the sa
 | West opens bay | 07:53 | 05:22 | Never |
 | Adults at ten minutes | 89 / 70 | 84 / 70 | 74 / 68 |
 | First flight | 21:24 / 25:18 | 21:24 / 24:36 | 27:30 / 32:42 |
-| Deliveries in 24 hours | 65,003 / 64,854 | 64,883 / 64,859 | 59,518 / 57,312 |
+| Deliveries in 24 hours | 64,693 / 64,406 | 65,044 / 64,706 | 59,518 / 57,312 |
 | Discarded cuttings | 0 / 0 | 0 / 0 | 9 / 1 |
-| Flights in 24 hours | 124 / 123 | 124 / 124 | 84 / 67 |
+| Flights in 24 hours | 123 / 122 | 126 / 124 | 84 / 67 |
 | Seconds hungry | 0 / 0 | 0 / 0 | 0 / 0 |
 
-The larger queue lets the colony send more workers out when nearly stocked. That changes which leaves each nest claims, even before the new bay fills. The result depends on the seed and on what the other colony does. Changing only West to storage first at 01:43 and leaving East on nursery first gave West 125 flights instead of the 124 in the middle column.
+The larger queue lets the colony send more workers out when nearly stocked. That changes which leaves each nest claims, even before the new bay fills. The result depends on the seed and on what the other colony does. Changing only West to storage first at 01:43 and leaving East on nursery first gave West 124 flights instead of the 126 in the middle column.
 
 ### Hold the nursery constant
 
-To isolate the store, start both runs with the default policies. [Pause at 07:52](https://a-r-d.github.io/ant-game/?view=store&start=472) and stop digging in West only. It has all ten nursery places and 179 of 180 worker-seconds in the store. Let the other run finish the last second of work. The [regression test](../crates/ant-sim/tests/excavation.rs) forks this exact state and checks the dispatch and queue differences during the first hour.
+To isolate the store over a full day, run both nests with the second garden disabled using `--no-annex`. The first hour before the second garden opens can also be watched in free play. [Pause at 07:52](https://a-r-d.github.io/ant-game/?view=store&start=472) and stop digging in West only. It has all ten nursery places and 179 of 180 worker-seconds in the store. Let the other run finish the last second of work. The [regression test](../crates/ant-sim/tests/excavation.rs) forks this state in free play and checks the dispatch and queue differences during the first hour.
 
 Over 24 hours, West with the bay processed 65,000 of 65,003 deliveries and launched 124 flights. Three cuttings were still waiting at midnight. West with the smaller store processed 61,600 of 61,607 deliveries and launched 99 flights. It discarded seven cuttings. The main difference was how many loads the nest could send workers to collect.
+
+## A second fungus garden
+
+[Watch the first diggers arrive at 57:59](https://a-r-d.github.io/ant-game/?view=annex&start=3478). West has processed 2,500 cuttings and still has a backlog. After six consecutive seconds with at least two cuttings waiting, the colony commits to a new garden. Clearing the queue later will not cancel the work.
+
+[![Two workers removing clay from the recessed face above the new garden floor](../assets/scene/annex-dig.jpg)](https://a-r-d.github.io/ant-game/?view=annex)
+
+The two diggers share their time with the nursery and the leaf store. The new room takes 240 worker-seconds. [At 59:59](https://a-r-d.github.io/ant-game/?view=annex&start=3599), a starter comb appears. One second later West finishes two leaves together. Press **C** to see East, where digging starts at 1:00:59 and the first second-bed cutting is processed at 1:03:01.
+
+[![A cutting held between two workers in front of the second comb](../assets/scene/annex.jpg)](https://a-r-d.github.io/ant-game/?view=annex&start=3905)
+
+The comb grows with the first 48 cuttings completed there. The courier and gardener illustrate a handoff. The queue and processing totals come directly from the colony. Both beds draw from one queue and one food store. Every cutting takes eight worker-seconds. A partly prepared cutting keeps its progress. The second bed can double the rate only if workers, queued leaves and food storage are all available.
+
+### Stop one second short
+
+The [paired test](../crates/ant-sim/tests/garden.rs) copies West and East at **59:58**, when West has spent 239 worker-seconds on the garden. It pauses digging only in West in one copy. At 1:00:10 both copies have received 2,645 leaves. The finished room has helped West clear the queue, while the unfinished one still has nine waiting. By 1:05:07 both have received 2,887. The queues are now zero and 18.
+
+### Which room should come first?
+
+[Start at 00:00](https://a-r-d.github.io/ant-game/?view=annex&start=0), choose **Dig early** in West and switch to East to compare. Early priority removes the 2,500-cutting threshold and gives the garden first claim on available diggers. It still needs a backlog and food above the reserve. **Automatic** restores the nursery and store order.
+
+These [24-hour runs](headless.md#run-the-expanded-map) use seed 2027 and the same order in both colonies. Paired numbers are West / East.
+
+| Outcome | One garden | Automatic | Garden first |
+| --- | ---: | ---: | ---: |
+| West opens second garden | Never | 59:59 | 04:15 |
+| West opens tenth nursery place | 06:30 | 06:30 | 08:26 |
+| West opens store bay | 07:53 | 07:53 | 09:21 |
+| Mean cuttings waiting | 4.92 / 4.97 | 0.19 / 0.15 | 0.02 / 0.02 |
+| Seconds with more than 20 waiting | 1,173 / 1,282 | 21 / 10 | 0 / 0 |
+| Processed in the second bed | 0 / 0 | 11,118 / 11,290 | 11,533 / 11,590 |
+| Processed across both beds | 65,000 / 64,834 | 64,693 / 64,406 | 64,512 / 64,273 |
+| Flights | 124 / 123 | 123 / 122 | 122 / 120 |
+| Seconds hungry | 0 / 0 | 0 / 0 | 15 / 0 |
+
+In this run the shortest queues came at a cost. West lost a worker to hunger with the garden first. All three plans avoided overflow, so faster processing mostly changed when food became available. It also changed subsequent foraging and which nest claimed each cutting. Try another seed before choosing a favorite.
 
 ## What comes next
 
 1. Give scouts a choice of search areas and a limited time to explore. Let a failed search or an earlier harvest by a rival influence the next attempt.
 2. Let rising water flood low trails. Scouts could revisit a ford when the rain stops.
-3. Let colonies weigh a second fungus garden against the demands of digging and foraging. Measure how much a processing backlog costs each colony.
+3. Let colonies compare the age of the queue, food reserves and remaining brood space when deciding which room deserves the next worker.
 
 ## Verification
 

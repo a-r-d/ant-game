@@ -1,4 +1,4 @@
-//! The rendered diggers divide the colony's worker-seconds between two
+//! The rendered diggers divide the colony's worker-seconds between three
 //! stations. The snapshot includes the last second's work, so play that
 //! increment across its fractional frames and hold the pose between shifts.
 use super::*;
@@ -18,19 +18,29 @@ pub(super) struct Face {
     pub crew: u32,
     work: u32,
     active: u32,
-    store: bool,
+    site: Site,
+}
+
+enum Site {
+    Nursery,
+    Store,
+    Garden,
 }
 
 impl Face {
-    fn project(work: u32, active: u32, store: bool) -> Self {
-        let limit = if store { STORE_WORK } else { WORK };
+    fn project(work: u32, active: u32, site: Site) -> Self {
+        let limit = match site {
+            Site::Nursery => WORK,
+            Site::Store => STORE_WORK,
+            Site::Garden => ant_protocol::GARDEN_WORK,
+        };
         let work = work.min(limit);
         Self {
             bank: 1. - work as f32 / limit as f32,
             crew: 0,
             work,
             active: active.min(DIG_CREW).min(work),
-            store,
+            site,
         }
     }
 
@@ -39,16 +49,20 @@ impl Face {
     // priority flag only breaks ties when both sites are waiting for work.
     pub fn projects(data: &[u32], side: u32, available: u32) -> [Self; 2] {
         if data[REPORTS + REPORT - 1] == 0 {
-            return [Self::project(WORK, 0, false), Self::project(0, 0, true)];
+            return [
+                Self::project(WORK, 0, Site::Nursery),
+                Self::project(0, 0, Site::Store),
+            ];
         }
         let n = DIG + side as usize * DIG_STRIDE;
         let s = STORE + side as usize * STORE_STRIDE;
         let mut sites = [
-            Self::project(data[n + 2], data[n + 1], false),
-            Self::project(data[s + 2], data[s + 1], true),
+            Self::project(data[n + 2], data[n + 1], Site::Nursery),
+            Self::project(data[s + 2], data[s + 1], Site::Store),
         ];
         let priority = usize::from(data[s + 3] != 0);
-        let mut spare = available.min(DIG_CREW);
+        let below = data[SECOND_BED + side as usize * SECOND_BED_STRIDE + 1];
+        let mut spare = available.min(DIG_CREW.saturating_sub(below));
         for i in [priority, 1 - priority] {
             sites[i].crew = sites[i].active.min(spare);
             spare -= sites[i].crew;
@@ -92,6 +106,12 @@ impl Face {
         }
     }
 
+    pub(super) fn garden(work: u32, active: u32) -> Self {
+        let mut face = Self::project(work, active, Site::Garden);
+        face.crew = face.active;
+        face
+    }
+
     pub fn draw(&self, i: u32, fraction: f32, clay: &mut Vec<Matrix>) -> Matrix {
         // If both sites are active, each can have only one representative.
         // Use the lane that received the current worker-second.
@@ -107,18 +127,22 @@ impl Face {
         let sign = if i == 0 { -1. } else { 1. };
         // Match the graded portion of chamber.py and the shader's bank
         // displacement. The local walking plane stands upright on the wall.
-        let (origin, target, width) = if self.store {
-            (
+        let (origin, target, width) = match self.site {
+            Site::Garden => (
+                V(0.55, 0., -2.06 + 1.98 * self.bank),
+                V(0.55 + sign * 1.08, 0., 0.33),
+                0.98,
+            ),
+            Site::Store => (
                 SILL - Z * self.depth(),
                 SILL + V(sign * 0.54, 0., -0.04),
                 0.52,
-            )
-        } else {
-            (
+            ),
+            Site::Nursery => (
                 V(3.53, 0., -1.95 + 0.96 * self.bank),
                 V(3.53 + sign * 1.03, 0., -0.67),
                 1.,
-            )
+            ),
         };
         let (ant, jaw) = digger(t, sign, origin);
         // Spoil banks build in the lulls between bites. Vary the placement

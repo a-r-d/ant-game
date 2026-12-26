@@ -38,7 +38,7 @@ The crowd worker uses vertices from the full mesh, with the same joints, normals
 
 ## From blade to jaws
 
-The full blade uses -8 for the permanent portion and -9 through -12 for the inserts. Each insert vertex stores its nearest seam point along the same transverse row in the RGB channel. Four weights in the blade instance matrix collapse the inserts onto their seams or unfold them again. The [Rust client](../../../crates/ant-client/src/harvest.rs) computes these weights from cut ages, plant fullness and approaching loads in the version 8 snapshot.
+The full blade uses -8 for the permanent portion and -9 through -12 for the inserts. Each insert vertex stores its nearest seam point along the same transverse row in the RGB channel. Four weights in the blade instance matrix collapse the inserts onto their seams or unfold them again. The [Rust client](../../../crates/ant-client/src/harvest.rs) computes these weights from cut ages, plant fullness and approaching loads in the version 9 snapshot.
 
 `cuts.bin` stores four column-major 4 × 4 transforms from cargo space to blade space. Bake the full leaf before the cargo meshes. Each cargo vertex needs the corresponding insert's original position in its RGB channel to keep dew in place through the cut. The tests check every position and all four seams.
 
@@ -77,6 +77,10 @@ Once the store opens, each cutting in the processing queue beyond the first twen
 `clod.bin` (marker -108) holds a rough pellet with small grains embedded in its surface. The same mesh serves as the jawful, airborne crumbs and spoil on the floor. Keep the pellet centered on the origin. Rust places it at the animated bite until release. Each lane advances with its share of completed work, so a paused digger can keep holding a pellet. Each throw lands before the next shift boundary.
 
 [The garden](garden.py) builds three separate meshes. A surface net traces the porous comb (-102), with filaments and small clusters on its ridges. A heap of cut fragments (-103) and a cluster of eggs and curled larvae (-104) sit on either side. Each bed scales about its base in Rust. A negative tint on joint 27 gives the size of an indoor scrap relative to the worker's grip. Both shaders scale the fragment about the bite before animating the jaw.
+
+The [second garden](vault.py) has its own gallery and a sealed clay face. In `vault.bin` (marker -101), U holds the signed distance along Z from the sealed face to the finished wall. W in the fourth matrix column gives the fraction of 240 worker-seconds still to dig. Subtracting U × W from Z lets the wall recede from −0.08 to −2.06 without moving the entrance at X = −2.36. Each mineral grain inherits the displacement of its anchor.
+
+`mycelium.bin` (marker -102) uses the same surface net as the main comb with a different growth field. Three porous lobes rise above a low shelf where the [gardeners](../../../crates/ant-client/src/annex.rs) press cuttings. The bed grows from its front edge at Z = 0.18. Its full dimensions are 2.48 × 1.57 × 1.88 body lengths. The [geometry tests](test_vault.py) check access through the tunnel, both digging stations and contact at all three feeding points.
 
 [The queen](queen.py) has a separate rest mesh. Marker -120 fixes her legs and thorax. Marker -121 rocks the gaster, -122 pitches the head, and -123 and -124 sweep the antennae before the head moves. Keep the neck, waist and antennal pivots in both versions of `queenPose` aligned with the model. The shaders use the worker’s shell, eye and hair materials.
 
