@@ -1,5 +1,5 @@
-//! Presentation-only gait, passing and contact with bark and soil.
-//! The simulation owns departure, pickup and return times.
+//! Follow the simulation's return reservations on the measured bark.
+//! Gait, fine steering and foot placement are sampled without frame history.
 use super::*;
 
 // web/build.py packs the two paths, both arc-length tables, then the
@@ -64,8 +64,11 @@ pub(super) fn remaining(lanes: &[f32], lane: usize, z: f32, left: f32, branch: f
 
 // Stagger consecutive haulers on a packed trail. Keep the same ordering
 // through an overtake, including when two workers exchange places.
-fn rank(w: &Walker) -> (bool, u32, u32, u32) {
-    (w.scout, w.depart % 2, w.depart, w.id)
+fn rank(w: &Walker) -> (bool, bool, u32, u32, u32) {
+    // Keep the same lateral order after leaving the fork, even if two
+    // returning carriers stay level right up to the entrance.
+    let outside = w.until_cut < 0. && w.outer_return == Some(true);
+    (!outside, w.scout, w.depart % 2, w.depart, w.id)
 }
 
 // The earth widens where the trail leaves the twig. Compare longitudinal
@@ -135,6 +138,28 @@ fn shoulder(w: &Walker, traffic: &[Walker], lanes: &[f32]) -> (f32, f32) {
     (chosen, dx)
 }
 
+// Ease the two homeward grooves into the original approach at both ends.
+// Follow the surveyed curve rather than world X. The twig bends more
+// than a body width and the shoulder narrows substantially near z = 5.
+fn fork(z: f32) -> f32 {
+    ease((10.4 - z.abs()) / 4.4)
+}
+
+fn groove(lanes: &[f32], z: f32, lane: usize, outer: bool) -> f32 {
+    let center = path(lanes, lane, z).0;
+    // Leave a half stance on the low side. Move both lines inboard
+    // together where the home path is already close to the edge.
+    let shoulder = (path(lanes, 0, z).0 - 0.47).clamp(-1.14, -0.64);
+    let line = if lane == 1 {
+        (shoulder + 1.815).min(1.03)
+    } else if outer {
+        shoulder
+    } else {
+        (shoulder + 0.93).min(0.23)
+    };
+    center + fork(z) * (line - center)
+}
+
 // Compare original positions before moving anybody. The snapshot caps
 // this live set at 256. No persistent steering state or frame history.
 pub(super) fn weave(walkers: &mut [Walker], lanes: &[f32]) {
@@ -152,6 +177,7 @@ pub(super) fn weave(walkers: &mut [Walker], lanes: &[f32]) {
         let mut yaw = 0.0_f32;
         let mut inside = 0.0_f32;
         let mut outside = 0.0_f32;
+        let mut same_groove = [0.0_f32; 2];
         for other in walkers.iter() {
             let dz = other.pos.2 - w.pos.2;
             let gap = dz.abs();
@@ -167,6 +193,12 @@ pub(super) fn weave(walkers: &mut [Walker], lanes: &[f32]) {
                 yaw += 0.28 * yield_to * dz * (2. - gap);
             } else {
                 let dodge = across * 0.34 * ease((1.48 - gap) / 0.91);
+                if w.outer_return.is_some()
+                    && (w.until_cut > 0. || w.outer_return == other.outer_return)
+                {
+                    let k = usize::from(rank(w) < rank(other));
+                    same_groove[k] = same_groove[k].max(ease((1.54 - gap) / 0.86));
+                }
                 // A faster scout slips inside. Turn both bodies slightly as
                 // she approaches, then unwind the turn when she's past.
                 if w.scout != other.scout {
@@ -179,12 +211,39 @@ pub(super) fn weave(walkers: &mut [Walker], lanes: &[f32]) {
                 }
             }
         }
-        shifts[i] = (reach * (outside - inside), reach * yaw.clamp(-0.24, 0.24));
+        let mut shift = reach * (outside - inside);
+        yaw = reach * yaw.clamp(-0.24, 0.24);
+        if let Some(outer) = w.outer_return {
+            let z = w.pos.2;
+            let weight = fork(z);
+            let lane = usize::from(w.until_cut > 0.);
+            // A scout can still catch a laden worker between reservations.
+            // Give her the inside of the groove. On the edges most of
+            // the separation has to come from the ant nearer the middle.
+            let dodge = if lane == 1 {
+                0.345 * (same_groove[1] - same_groove[0])
+            } else if outer {
+                0.10 * same_groove[1] - 0.385 * same_groove[0]
+            } else {
+                0.265 * (same_groove[1] - same_groove[0])
+            };
+            let base = path(lanes, lane, z).0;
+            let correction = groove(lanes, z, lane, outer) - base;
+            let sign = w.until_cut.signum();
+            shift += sign * correction + weight * (dodge - shift - 0.6 * sign * (w.pos.0 - base));
+            yaw *= 1. - weight;
+        }
+        shifts[i] = (shift, yaw);
     }
     for ((w, (shift, yaw)), (target, slope)) in walkers.iter_mut().zip(shifts).zip(rim) {
         if w.pos.2 < 13.4 {
             let blend = ease((-10.6 - w.pos.2) / 1.4);
-            let base = w.pos.0 + shift * w.until_cut.signum();
+            let mut base = w.pos.0 + shift * w.until_cut.signum();
+            if w.outer_return.is_some() {
+                // Keep the longest sideways stance inside the sampled bark field.
+                let limit = ease((11.7 - w.pos.2.abs()) * 0.86);
+                base += limit * (base.clamp(-1.25, 1.30) - base);
+            }
             let x = base + (target - base) * blend;
             (w.pos, w.up) = surface(lanes, x, w.pos.2, w.size);
             w.forward.0 += yaw;
@@ -193,8 +252,11 @@ pub(super) fn weave(walkers: &mut [Walker], lanes: &[f32]) {
             let bark = ease(11.5 - w.pos.2.abs());
             if bark > 0. {
                 let lane = usize::from(w.until_cut > 0.);
-                let across =
-                    path(lanes, lane, w.pos.2 + 0.6).0 - path(lanes, lane, w.pos.2 - 0.6).0;
+                let line = |z| match w.outer_return {
+                    Some(outer) => groove(lanes, z, lane, outer),
+                    None => path(lanes, lane, z).0,
+                };
+                let across = line(w.pos.2 + 0.6) - line(w.pos.2 - 0.6);
                 let axis = V((across / 1.2) * w.forward.2 + yaw, 0., w.forward.2);
                 // Keep a loaded thorax closer to upright. Fit the pitch to
                 // the support plane without changing the heading in XZ.
@@ -281,6 +343,41 @@ pub(super) fn plant_feet(mut m: Matrix, w: &Walker, lanes: &[f32]) -> Matrix {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_reserved_outer_worker_keeps_her_side_through_both_merges() {
+        let mut lanes = [0.; WORDS];
+        for (i, p) in lanes[..2 * SAMPLES * 6]
+            .as_chunks_mut::<6>()
+            .0
+            .iter_mut()
+            .enumerate()
+        {
+            p[0] = if i < SAMPLES { -0.62 } else { 0.62 };
+            p[2] = (i % SAMPLES) as f32 / 8. - 11.5;
+        }
+        // Equal arrival but different trails. Ordinary departure order
+        // would send the later carrier across the first one's path.
+        let mut inner = walker(&lanes, &[0, 55, 4, 0, 2853, 2957], 2945.);
+        let mut outer = walker(&lanes, &[0, 77, 2, 0, 2895, 2957], 2945.);
+        inner.outer_return = Some(false);
+        outer.outer_return = Some(true);
+        // From the far end of the surveyed twig to the nest lip. Beyond
+        // z=11.5 the two supply trails turn onto different bankside paths.
+        for i in -150..=115 {
+            let z = i as f32 * 0.1;
+            let mut group = [inner, outer];
+            for ant in &mut group {
+                ant.pos = V(-0.62, 0., z);
+            }
+            let mut reverse = [group[1], group[0]];
+            weave(&mut group, &lanes);
+            weave(&mut reverse, &lanes);
+            assert!(group[0].pos.0 - group[1].pos.0 > 0.54, "merge at z={z}");
+            assert_eq!(group[0].pos.0, reverse[1].pos.0);
+            assert_eq!(group[1].pos.0, reverse[0].pos.0);
+        }
+    }
 
     #[test]
     fn paired_carriers_hold_separate_lines_on_the_slope_against_traffic() {

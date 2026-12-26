@@ -4,7 +4,7 @@
 // Add --allow-write=frame.png before the script and frame.png after it to save a still.
 // A second positional argument selects the starting game second, default 1066.
 // To save the URL views and tour stills, pass --allow-write=shots and use the arguments
-// shots/run views. This creates run-{carrier,harvest,rider,rider-portrait,rider-dismount,guava-full,guava-half,guava-bare,descent,deposited,upper,upper-portrait,entrance,entrance-portrait,piper,piper-portrait,inga,inga-portrait,cacao,cacao-portrait,cacao-east,cacao-east-portrait,cacao-bare,cacao-bare-portrait,wing-dig,wing-dig-portrait,wing,wing-portrait,nurse,nurse-portrait,nurse-wing,nurse-wing-portrait,cutting,cutting-portrait,cutting-pickup,cutting-pickup-portrait,cutting-press,cutting-press-portrait,cutting-fed,cutting-fed-portrait,scrap-pickup,scrap-pickup-portrait,scrap,scrap-portrait,scrap-drop,scrap-drop-portrait,pile,pile-portrait,compost,compost-portrait,bay,bay-portrait,bay-drop,bay-drop-portrait,bay-full,bay-full-portrait,heliconia,heliconia-portrait,root,root-portrait,nursery,dig,dig-portrait,expanded,store,store-portrait,stocked,annex-empty,annex-dig,annex-dig-portrait,annex-starter,annex,annex-portrait,young,nest,garden,garden-portrait,queen,waste,waste-portrait,fern,tour-carrier,tour-ramp,tour-drop,tour-garden,tour-bite,tour-press}.png.
+// shots/run views. This creates run-{carrier,harvest,rider,rider-portrait,rider-dismount,guava-full,guava-half,guava-bare,descent,deposited,upper,upper-portrait,entrance,entrance-portrait,passing,passing-portrait,piper,piper-portrait,inga,inga-portrait,cacao,cacao-portrait,cacao-east,cacao-east-portrait,cacao-bare,cacao-bare-portrait,wing-dig,wing-dig-portrait,wing,wing-portrait,nurse,nurse-portrait,nurse-wing,nurse-wing-portrait,cutting,cutting-portrait,cutting-pickup,cutting-pickup-portrait,cutting-press,cutting-press-portrait,cutting-fed,cutting-fed-portrait,scrap-pickup,scrap-pickup-portrait,scrap,scrap-portrait,scrap-drop,scrap-drop-portrait,pile,pile-portrait,compost,compost-portrait,bay,bay-portrait,bay-drop,bay-drop-portrait,bay-full,bay-full-portrait,heliconia,heliconia-portrait,root,root-portrait,nursery,dig,dig-portrait,expanded,store,store-portrait,stocked,annex-empty,annex-dig,annex-dig-portrait,annex-starter,annex,annex-portrait,young,nest,garden,garden-portrait,queen,waste,waste-portrait,fern,tour-carrier,tour-ramp,tour-drop,tour-garden,tour-bite,tour-press}.png.
 
 import { adapters, vault, mycelium, sprites, GARDEN, RANGE, STOCK, PORT, STORE, INTERIOR, REPORTS, WING, SITES, SITE_STRIDE,
   HEADER, VISITS, wing, piper, reach, tuft, storeLeaf, beds, stage, egg, larva, pupa, lining,
@@ -95,6 +95,7 @@ const views = {
   deposited: {start:67, action:9, arg:2, interior:true, advance:9},
   upper: {start:299, action:13, arg:1, interior:true},
   entrance: {start:3439, side:1, action:11, arg:0, fraction:.25, wilds:true},
+  passing: {start:1162, action:11, arg:11, wilds:true},
   piper: {start:444, action:11, arg:8, wilds:true},
   inga: {start:910, action:11, arg:9, wilds:true},
   cacao: {start:1644, fraction:.35, action:11, arg:10, wilds:true, canopy:true, id:51},
@@ -137,7 +138,8 @@ const views = {
 function prepareView(scene, view, aspect) {
   const shot = views[view];
   loadRig(scene);
-  (shot.bay?sim.begin_lush_waste_bay:shot.canopy?sim.begin_canopy:shot.sanitation?sim.begin_sanitation:shot.cultivation?sim.begin_cultivation:
+  (view==='passing'?sim.begin_waste_bay:shot.bay?sim.begin_lush_waste_bay:shot.canopy?sim.begin_canopy:
+    shot.sanitation?sim.begin_sanitation:shot.cultivation?sim.begin_cultivation:
     shot.visits?sim.begin_visits:shot.wilds?sim.begin_wilds:shot.interior?sim.begin_interior:
     shot.range?sim.begin_range:shot.frontier?sim.begin_frontier:sim.begin)(shot.seed??2027,shot.start);
   sample(0,scene);
@@ -184,6 +186,9 @@ function prepareView(scene, view, aspect) {
     const loaded=approach.filter(m=>m[15]>=24).sort((a,b)=>a[14]-b[14]);
     if(loaded.length!==6 || [0,2,4].some(i=>Math.abs(loaded[i][12]-loaded[i+1][12])<.4))
       throw Error('Expected three pairs of returning carriers walking side by side');
+  } else if(view==='passing'){
+    if(status[0] || status[1]!==16 || status[2]!==37 || camera[7]<0 || counts[0]!==1)
+      throw Error('Missing the approaching pair on the creek crossing');
   } else if(shot.wilds && shot.action===11){
     const index=shot.arg-8;
     const at=SITES+index*SITE_STRIDE;
@@ -321,6 +326,7 @@ function prepareView(scene, view, aspect) {
     throw Error('Wrong worker or camera for '+view);
   }
   const url=view==='entrance'?'?view=entrance&side=east&start=3439':
+    view==='passing'?'?view=passing&start='+shot.start:
     shot.bay?(shot.action===18?'?bay=busy&view=scrap&scrap='+shot.arg:'?view=bay')+'&start='+shot.start:
     shot.canopy?'?view=cacao&start='+shot.start+(shot.side?'&seed=2&side=east':''):
     shot.sanitation?(shot.ids?'?sanitation&view=waste':'?view=scrap&scrap='+shot.arg)+'&start='+shot.start:
@@ -378,6 +384,20 @@ async function render(width, height, {cut=false, benchmark=null, view=null}={}) 
       await requireVisible(9,6,1,.025);
       if(index<counts[3])await requireVisible(3,index,1,.001);
       else await requireVisible(4,index-counts[3],1,.001);
+    }
+  }
+  if(view==='passing'){
+    // Isolate the two bodies and their different sections separately.
+    // Seeing one fragment across both workers should not pass this shot.
+    const mem=scene.memory.buffer,counts=new Uint32Array(mem,scene.counts(),meshes.length);
+    for(const [id,depart] of [[16,1033],[37,1112]]){
+      for(const mesh of [3,5+Math.floor(depart*42/60)%4]){
+        const offset=counts.slice(0,mesh).reduce((a,b)=>a+b,0);
+        const rows=Array.from({length:counts[mesh]},(_,i)=>new Float32Array(mem,ptr+64*(offset+i),16));
+        const index=rows.findIndex(m=>m[3]===workerTone(id));
+        if(index<0)throw Error('Missing creek carrier or fragment for #'+id);
+        await requireVisible(mesh,index,1,.003);
+      }
     }
   }
   if(view==='entrance'){
@@ -617,7 +637,7 @@ try {
   if(saveViews)await save(Deno.args[0]+'-upper-portrait.png',upper,384,832);
   const annex = await render(384,832,{view:'store'});
   if (saveViews) await save(Deno.args[0]+'-store-portrait.png',annex,384,832);
-  for (const view of ['entrance','piper','inga','cacao','cacao-east','cacao-bare','wing-dig','wing','nurse','nurse-wing',
+  for (const view of ['entrance','passing','piper','inga','cacao','cacao-east','cacao-bare','wing-dig','wing','nurse','nurse-wing',
     'cutting','cutting-pickup','cutting-press','cutting-fed','scrap-pickup','scrap','scrap-drop',
     'pile','compost','bay','bay-drop','bay-full','annex-dig','annex']) {
     const shot=await render(384,832,{view});

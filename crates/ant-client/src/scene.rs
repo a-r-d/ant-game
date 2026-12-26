@@ -87,6 +87,8 @@ enum Room {
 #[derive(Clone, Copy)]
 struct Walker {
     id: u32,
+    // The native trip owns the homeward groove through both merges.
+    outer_return: Option<bool>,
     patch: u32,
     site: Option<wilds::Site>,
     depart: u32,
@@ -350,6 +352,7 @@ fn travel(lanes: &[f32], r: &[u32], now: f32, trail: Option<&wilds::Trail>) -> W
     };
     Walker {
         id,
+        outer_return: None,
         patch: r[2],
         site: trail.map(|t| t.site),
         depart: r[4],
@@ -708,7 +711,9 @@ impl Scene {
         // Fit both the fork and the flower spike after the first viewport
         // arrives. A manual orbit or pan takes ownership of the camera.
         if let Some(site) = self.far_lens {
-            self.camera = if site >= 8 {
+            self.camera = if site == 11 {
+                Camera::passing(self.camera.aspect)
+            } else if site >= 8 {
                 wilds::camera(&self.trails, site - 3, self.camera.aspect).unwrap_or(self.camera)
             } else if site == 0 {
                 Camera::entrance(self.camera.aspect)
@@ -733,13 +738,21 @@ impl Scene {
         }
         self.delivery = None;
         self.room = Room::Main;
-        for r in self.input[HEADER..self.len].as_chunks::<TRIP>().0.iter() {
+        for (row, r) in self.input[HEADER..self.len]
+            .as_chunks::<TRIP>()
+            .0
+            .iter()
+            .enumerate()
+        {
             if r[0] == self.side {
                 let trail = r[2]
                     .checked_sub(5)
                     .and_then(|i| self.trails.get(i as usize))
                     .and_then(Option::as_ref);
                 let mut w = travel(&self.lanes, r, now, trail);
+                if self.input[WASTE_BAY] != 0 {
+                    w.outer_return = Some(outer_return(&self.input, row));
+                }
                 harvest::assign(&mut w, &self.input);
                 harvest::visit(&mut w, &self.cuts, &self.lanes, r, trail);
                 self.walkers.push(w);
@@ -895,6 +908,7 @@ impl Scene {
                 .for_each(|column| column[3] = 1.);
         }
         let mut carrying = 0;
+        let mut nearest = [f32::INFINITY; 2];
         for w in &self.walkers {
             if w.loaded {
                 carrying += 1;
@@ -903,12 +917,37 @@ impl Scene {
                 self.status[1] = w.patch;
                 self.status[2] = u32::from(w.loaded);
                 self.status[3] = u32::from(w.scout);
+                if w.until_cut <= 0.
+                    && w.pos.2.abs() <= 6.
+                    && let Some(outer) = w.outer_return
+                {
+                    self.status[6] |= if outer { 32 } else { 16 };
+                }
             }
             let d = w.pos - V::from(&self.view[0]);
             let depth = d.dot(V::from(&self.view[3]));
             let side = d.dot(V::from(&self.view[1])).abs();
             if depth < -2. * body || side > 2.2 * body + depth * self.camera.aspect / 2.65 {
                 continue;
+            }
+            // In the untracked passing shot expose the nearest visible
+            // carrier on each route. Never offer a worker outside the lens.
+            if self.far_lens == Some(11)
+                && self.selected == 0
+                && w.loaded
+                && let Some(outer) = w.outer_return
+            {
+                let lane = usize::from(outer);
+                let gap = (w.pos.2 - lens.center.2).abs();
+                let vertical = d.dot(V::from(&self.view[2])).abs();
+                if gap < nearest[lane]
+                    && w.pos.2.abs() <= 6.
+                    && side < depth * self.camera.aspect * 0.32
+                    && vertical < depth * 0.31
+                {
+                    nearest[lane] = gap;
+                    self.status[1 + lane] = w.id;
+                }
             }
             let m = body_pose(w);
             // Tall viewports pull these cameras back. Keep full detail
@@ -982,12 +1021,14 @@ impl Scene {
             } else {
                 dt
             };
-            self.camera.center = if w.patch == 7 && dt == 0. && self.status[0] != w.id {
-                // A direct far-trail link may open on a paused clock.
-                dest
-            } else {
-                self.camera.center.lerp(dest, 1. - (-motion * 8.).exp())
-            };
+            self.camera.center =
+                if (w.patch == 7 || w.outer_return.is_some()) && dt == 0. && self.status[0] != w.id
+                {
+                    // A direct far-trail link may open on a paused clock.
+                    dest
+                } else {
+                    self.camera.center.lerp(dest, 1. - (-motion * 8.).exp())
+                };
             if self.auto {
                 self.camera.distance +=
                     (4.9 + 1.32 * narrow - self.camera.distance) * (1. - (-dt * 1.8).exp());
@@ -1049,7 +1090,7 @@ impl Scene {
         }
         self.follow_cutting = (action == 17).then_some(x as u32);
         self.follow_scrap = (action == 18 && x > 0.).then_some(x as u32);
-        self.far_lens = (action == 11 && matches!(x as u32, 0 | 6..=10)).then_some(x as u32);
+        self.far_lens = (action == 11 && matches!(x as u32, 0 | 6..=11)).then_some(x as u32);
         self.auto = false;
         self.seek_cut = false;
         if let RideView::Following(lens) = self.ride {
@@ -1227,7 +1268,9 @@ impl Scene {
             }
             11 => {
                 self.selected = 0;
-                self.camera = if x >= 8. {
+                self.camera = if x == 11. {
+                    Camera::passing(self.camera.aspect)
+                } else if x >= 8. {
                     wilds::camera(&self.trails, (x as u32) - 3, self.camera.aspect)
                         .unwrap_or(self.camera)
                 } else {

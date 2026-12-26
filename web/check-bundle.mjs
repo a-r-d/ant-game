@@ -1,4 +1,4 @@
-// Independent word offsets and batch slots for the v18 Wasm contract.
+// Independent word offsets and batch slots for the v19 Wasm contract.
 // All scenarios use seven rows per nest. Heliconia remains the fourth row.
 export const PATCHES=7, REPORTS=23, REPORT=41, PATCH_REPORT=5, HELICONIA=21, WINNER=105, CANOPY=106;
 export const PROCESSED=127, EXPLORATION=129, NURSERY_WORK=213;
@@ -10,7 +10,8 @@ export const WILDS=2164, SITES=2165, SITE_STRIDE=4, WING=2177, WING_STRIDE=3;
 export const BROOD_AT=2183, BROOD_STRIDE=18, VISITS=2219, VISIT_AT=2220, VISIT_STRIDE=40;
 export const CULTIVATION=2300, CULTIVATE_AT=2301, CULTIVATE_STRIDE=87;
 export const SANITATION=2475, SANITATION_AT=2476, SANITATION_STRIDE=23, CANOPY_ROUTE=2522;
-export const WASTE_BAY=2523, BAY_AT=2524, BAY_STRIDE=19, HEADER=2562;
+export const WASTE_BAY=2523, BAY_AT=2524, BAY_STRIDE=19, OUTER_RETURN=2562, HEADER=2570;
+export const outside=(frame,index)=>!!(frame[OUTER_RETURN+(index>>>5)] & (1<<(index%32)));
 export const bay=(frame,side)=>frame.subarray(BAY_AT+side*BAY_STRIDE,BAY_AT+(side+1)*BAY_STRIDE);
 export const hollow=18, midden=19, husk=20;
 export const sanitation=(frame,side)=>frame.subarray(SANITATION_AT+side*SANITATION_STRIDE,SANITATION_AT+(side+1)*SANITATION_STRIDE);
@@ -75,6 +76,19 @@ export function workerTone(id){
   n=Math.imul(n^(n>>>16),0x85ebca6b);
   const f=Math.fround;
   return f(f(.83)+f(f(.34)*f(((n^(n>>>13))>>>0)/4294967296)));
+}
+
+// Views over the actual transform stream. Copy any poses retained across renders.
+export function outdoor(scene,fraction,aspect=1.6,dt=1/60){
+  const ptr=scene.render(fraction,dt,aspect),mem=scene.memory.buffer;
+  const counts=new Uint32Array(mem,scene.counts(),meshCount);
+  const status=new Uint32Array(mem,scene.status(),8);
+  const camera=new Float32Array(mem,scene.camera(),16);
+  const batch=(i,n=counts[i])=>{
+    const at=counts.subarray(0,i).reduce((a,b)=>a+b,0);
+    return Array.from({length:n},(_,j)=>new Float32Array(mem,ptr+64*(at+j),16));
+  };
+  return {workers:batch(3,counts[3]+counts[4]),batch,status,camera};
 }
 
 // Share the browser's Wasm initialization with the Node and Deno checks.

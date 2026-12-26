@@ -2,6 +2,7 @@
 //! I/O or entropy. All accounting uses integers. See docs/headless.md.
 mod interior;
 mod nest;
+mod twig;
 mod wilds;
 mod workers;
 pub use ant_protocol::*;
@@ -337,7 +338,8 @@ impl World {
         self.canopy
     }
     /// Expand a repeatedly full waste chamber using spare diggers.
-    /// Includes the canopy and the entire indoor economy.
+    /// Includes the canopy, the entire indoor economy and two return
+    /// grooves across the creek.
     ///
     /// # Panics
     /// Choose the excavation model before advancing the world.
@@ -486,6 +488,15 @@ impl World {
     pub fn trips(&self, s: Side) -> impl Iterator<Item = Trip> + '_ {
         self.nests[s.index()].workers.trips()
     }
+    /// Same order as `trips`, paired with each homeward groove for snapshots.
+    pub fn routed_trips(&self, side: Side) -> impl Iterator<Item = (Trip, bool)> + '_ {
+        self.nests[side.index()].workers.routed_trips()
+    }
+    /// The homeward creek groove, reserved at departure. Private shrubs,
+    /// idle workers, ants already inside and earlier scenarios return false.
+    pub fn outer_return(&self, side: Side, ant: AntId) -> bool {
+        self.nests[side.index()].workers.outer_return(ant)
+    }
     pub fn task(&self, s: Side, id: AntId) -> Option<Task> {
         self.nests[s.index()].workers.task(id)
     }
@@ -545,11 +556,17 @@ impl World {
             for p in Patch::GENERATED {
                 let i = p.index();
                 let plant = &mut self.plants[i];
-                if let Some(site) = self.sites[i]
+                if let Some(mut site) = self.sites[i]
                     && plant.capacity == 0
                 {
                     plant.capacity = site.capacity;
                     plant.stock = site.capacity * LEAF;
+                    let points = Patch::GENERATED
+                        .map(|p| self.site(p).map_or((0, 0, 0), |s| (s.x, s.z, s.key)));
+                    // Measure the same curve the scene samples. Quantize
+                    // only once, before the first scout books the crossing.
+                    site.length = (approach_length(p, points) + 5) / 10;
+                    self.sites[i] = Some(site);
                     for n in &mut self.nests {
                         n.travel[i] = site.travel;
                     }
@@ -599,8 +616,12 @@ impl World {
                 }
             }
         }
+        let split = self.waste_bay_enabled();
         for n in &mut self.nests {
             n.harvest_home(t);
+            if split {
+                n.workers.reserve_returns(t, &self.sites);
+            }
             if self.frontier {
                 n.excavate();
             }

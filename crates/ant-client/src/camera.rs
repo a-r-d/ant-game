@@ -44,6 +44,19 @@ impl Camera {
         }
     }
 
+    pub fn passing(aspect: f32) -> Self {
+        // Look down across the grooves on a wide screen. On a phone
+        // put the length of the twig along the longer side instead.
+        let tall = ease((1.18 - aspect) / 0.72);
+        Self {
+            center: V(-0.36 - 0.3 * tall, 0.51, 0.),
+            yaw: -2.97 + 1.42 * tall,
+            pitch: 1.055 + 0.105 * tall,
+            distance: 6.42 + 3.28 * tall,
+            aspect,
+        }
+    }
+
     pub fn entrance(aspect: f32) -> Self {
         // An oblique view separates consecutive leaf blades. On phones look
         // up the approach so the mouth and twig both fit within the frame.

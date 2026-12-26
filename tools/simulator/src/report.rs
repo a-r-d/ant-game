@@ -161,7 +161,11 @@ impl<'a> Report<'a> {
         let mut trips = None;
         if opt.trips {
             let mut file = open("trips.csv")?;
-            writeln!(file, "side,ant,route,scout,depart,arrive")?;
+            writeln!(
+                file,
+                "side,ant,route,scout,depart,arrive{}",
+                if opt.waste_bay { ",outer" } else { "" }
+            )?;
             trips = Some(file);
         }
         let mut transit = None;
@@ -226,7 +230,7 @@ impl<'a> Report<'a> {
                 details.push_str(" · Cacao beyond Inga");
             }
             if opt.waste_bay {
-                details.push_str(" · Waste bay");
+                details.push_str(" · Waste bay · Two return grooves");
             }
             if opt.close_soil {
                 details.push_str(" · Soil path closed");
@@ -390,13 +394,16 @@ impl<'a> Report<'a> {
                     )?;
                 }
             }
-            for trip in world.trips(s).filter(|t| t.depart == world.seconds()) {
+            for (trip, outer) in world
+                .routed_trips(s)
+                .filter(|(t, _)| t.depart == world.seconds())
+            {
                 let patch = if trip.patch.is_some() {
                     name(trip.patch)
                 } else {
                     "Home"
                 };
-                writeln!(
+                write!(
                     file,
                     "{s},{},{patch},{},{},{}",
                     trip.ant,
@@ -404,6 +411,10 @@ impl<'a> Report<'a> {
                     trip.depart,
                     trip.arrive
                 )?;
+                if world.waste_bay_enabled() {
+                    write!(file, ",{}", u8::from(outer))?;
+                }
+                writeln!(file)?;
             }
         }
         Ok(())
@@ -581,14 +592,26 @@ impl<'a> Report<'a> {
     }
     pub fn finish(mut self, world: &World) -> io::Result<()> {
         if let Some(mut sites) = self.sites {
-            writeln!(sites, "patch,key,x,z,capacity,travel")?;
+            writeln!(
+                sites,
+                "patch,key,x,z,capacity,travel{}",
+                if world.waste_bay_enabled() {
+                    ",length"
+                } else {
+                    ""
+                }
+            )?;
             for patch in Patch::GENERATED {
                 if let Some(site) = world.site(patch) {
-                    writeln!(
+                    write!(
                         sites,
                         "{patch},{},{},{},{},{}",
                         site.key, site.x, site.z, site.capacity, site.travel
                     )?;
+                    if world.waste_bay_enabled() {
+                        write!(sites, ",{}", site.length)?;
+                    }
+                    writeln!(sites)?;
                 }
             }
             sites.flush()?;

@@ -11,6 +11,8 @@ pub struct Site {
     pub travel: Seconds,
     pub capacity: u32,
     pub key: u32,
+    /// One-way path in hundredths of a body length, measured on discovery.
+    pub length: u32,
 }
 
 pub(super) const LONGEST: Seconds = 152;
@@ -61,6 +63,7 @@ impl Site {
                 travel: inga.travel + 4 * u64::from(cost.div_ceil(4).min(10)),
                 capacity: 144 + draw(seed, 2072, 25),
                 key,
+                length: 0,
             };
         }
         let index = u64::from(p == Patch::Inga);
@@ -84,6 +87,7 @@ impl Site {
             travel,
             capacity: min + sample(2, spread),
             key: 2 * sample(3, u32::MAX / 2) + 1 + index as u32,
+            length: 0,
         }
     }
 }

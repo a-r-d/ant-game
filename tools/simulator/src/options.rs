@@ -20,7 +20,7 @@ pub const USAGE: &str = "Run two autonomous leafcutter colonies in accelerated g
   --sanitation                      Carry scraps to the compost pile (includes --cultivation)
                                     Add --trips and --out to record sanitation.csv every second
   --canopy                          Search for Cacao beyond Inga (includes --sanitation)
-  --waste-bay                       Dig four more compost places after repeated pressure (includes --canopy)
+  --waste-bay                       Expand a crowded compost pile and split return traffic (includes --canopy)
   --interior                        Follow haulers through real storage slots (includes --range)
   --range                           Start with finite Guava and Vine, no home shrub (includes --frontier)
   --no-dig                          Suspend all excavation in both frontier colonies

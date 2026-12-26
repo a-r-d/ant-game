@@ -71,6 +71,7 @@ fn traveler(lanes: &[f32], ring: u32, slot: u32, now: f32) -> Walker {
     let phase = 24. * (s / (stride * size) + noise(id + 501)).fract();
     Walker {
         id,
+        outer_return: None,
         patch: 2,
         site: None,
         depart: seed + slot,

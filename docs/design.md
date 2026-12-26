@@ -6,6 +6,8 @@ The idea came from watching leafcutter ants in Belize. From a few steps back, yo
 
 That's the camera move we want to get right. Pull back far enough and the same twig is a bridge two colonies depend on.
 
+[Watch two leaves meet over the creek](living-world.md#passing-on-the-twig). The longer trip started 79 seconds earlier. By the time the workers reach the twig they need to make room for each other. Let a player follow either leaf all the way into storage.
+
 **Make a piece of Belizean jungle so beautiful and alive that people leave it running for the pleasure of seeing what happens next.** This is an open-source project for fun. Someone who uses it only as a screensaver is getting a complete experience.
 
 ## What matters most

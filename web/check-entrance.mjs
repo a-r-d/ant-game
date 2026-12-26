@@ -1,7 +1,7 @@
 // Test the actual worker and cargo batches at the surface opening.
 // A queue inside the gallery must not stack workers on the approach.
 import assert from 'node:assert/strict';
-import { HEADER, PORT, PORT_STRIDE, TRANSIT, meshCount, workerTone as tone } from './check-bundle.mjs';
+import { HEADER, PORT, PORT_STRIDE, TRANSIT, outdoor, workerTone as tone } from './check-bundle.mjs';
 
 export function checkEntrance(load,loadRig,sim,advance,surface,stance){
   const scene=load('client');
@@ -14,17 +14,7 @@ export function checkEntrance(load,loadRig,sim,advance,surface,stance){
     scene.control(11,0,0);
     return go(0);
   }
-  function draw(fraction,aspect=1.6){
-    const ptr=scene.render(fraction,1/60,aspect),mem=scene.memory.buffer;
-    const counts=new Uint32Array(mem,scene.counts(),meshCount);
-    const status=new Uint32Array(mem,scene.status(),8);
-    const camera=new Float32Array(mem,scene.camera(),16);
-    const batch=(i,n=counts[i])=>{
-      const at=counts.subarray(0,i).reduce((a,b)=>a+b,0);
-      return Array.from({length:n},(_,j)=>new Float32Array(mem,ptr+64*(at+j),16));
-    };
-    return {workers:batch(3,counts[3]+counts[4]),batch,status,camera};
-  }
+  const draw=(fraction,aspect)=>outdoor(scene,fraction,aspect);
 
   // Use the twig test's close-pair thresholds on the entrance side of
   // the seam. Count each unordered pair once at 4 Hz.

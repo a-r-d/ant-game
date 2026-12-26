@@ -1,3 +1,4 @@
+use crate::twig::Passage;
 use crate::{AntId, Cultivation, Seconds, Transit, Trip, Visit, WasteRun, draw};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,6 +26,7 @@ pub(crate) struct Workers {
     pub task: Vec<Task>,
     pub retire: Vec<Seconds>,
     pub sample: Vec<Option<u32>>,
+    pub passage: Vec<Option<Passage>>,
     next: AntId,
     cursor: usize,
 }
@@ -35,6 +37,7 @@ impl Workers {
             task: Vec::with_capacity(128),
             retire: Vec::with_capacity(128),
             sample: Vec::with_capacity(128),
+            passage: Vec::with_capacity(128),
             next: 1,
             cursor: 0,
         }
@@ -47,11 +50,13 @@ impl Workers {
             .push(now + 2100 + u64::from(draw(seed, id + 200, 1801)));
         self.task.push(Task::Rest);
         self.sample.push(None);
+        self.passage.push(None);
     }
     pub fn remove(&mut self, i: usize) -> Task {
         self.ids.swap_remove(i);
         self.retire.swap_remove(i);
         self.sample.swap_remove(i);
+        self.passage.swap_remove(i);
         self.task.swap_remove(i)
     }
     pub fn len(&self) -> u32 {

@@ -8,6 +8,7 @@ import { checkCuttings, trackCultivation, checkCultivationViews } from './check-
 import { checkSanitation, trackSanitation, checkSanitationViews } from './check-sanitation.mjs';
 import { checkInterior, trackInterior, checkPort } from './check-interior.mjs';
 import { checkEntrance } from './check-entrance.mjs';
+import { checkPassing, trackGrooves } from './check-passing.mjs';
 import { checkRange, checkRangeStock, trackRange } from './check-range.mjs';
 import { checkFrontier, trackExpansion } from './check-frontier.mjs';
 import { checkAnnex, trackGarden } from './check-annex.mjs';
@@ -39,7 +40,7 @@ function load(name) {
 }
 try {
   const sim=load('worker'),client=load('client');
-  assert.equal(client.version(),18);
+  assert.equal(client.version(),19);
   assert.equal(sim.begin(2027,0),client.version());
   const chart=chartSurface(),{loadRig,territory}=adapters(bundle,undefined,chart);
   const poses=loadRig(client);
@@ -158,6 +159,10 @@ try {
     const colonies=startRun(run,seed,mode,['--minutes',String(minutes),'--trips']);
     const raw=csv('trips',run);
     const trips=raw.filter(row=>row[2]!=='Home');
+    const sites=wild(mode)?csv('sites',run):[];
+    const checkGrooves=trackGrooves(trips,wasteBay(mode),sites,routes);
+    if(mode==='waste_bay')assert.deepEqual(raw.map(r=>r.slice(0,6)),csv('trips','canopy-'+seed),
+      'Groove choice changed trip identities or times');
     const plants=csv('plants',run);
     assert.equal(plants.length,(minutes+1)*patches);
     // Reconstruct each margin from native trip times, independent of Wasm's
@@ -170,7 +175,7 @@ try {
     const checkStock=range?trackRange(raw,plants,harvests):null;
     const indoor=mode==='interior'||wild(mode)?trackInterior(trips,csv('transit',run),routes):null;
     const events=wild(mode)?csv('events',run):null;
-    const expedition=wild(mode)?trackWilds(csv('sites',run),trips,events,indoor.deposits):null;
+    const expedition=wild(mode)?trackWilds(sites,trips,events,indoor.deposits):null;
     const waste=cleans(mode)?trackSanitation(csv('sanitation',run)):null;
     const cultivation=cultivates(mode)?trackCultivation(csv('cultivation',run),waste):null;
     const brood=wild(mode)?trackBrood(colonies,visits(mode)?csv('visits',run):null,events,seed,cultivation):null;
@@ -186,6 +191,7 @@ try {
       assert.equal(frame[SANITATION],Number(cleans(mode)));
       assert.equal(frame[CANOPY_ROUTE],Number(canopy(mode)));
       assert.equal(frame[WASTE_BAY],Number(wasteBay(mode)));
+      checkGrooves(frame);
       indoor?.step(frame);
       expedition?.step(frame);
       brood?.step(frame);
@@ -242,7 +248,8 @@ try {
       checkBranch(frame);
       for(let i=HEADER;i<frame.length;i+=6) {
         const [s,id,route,scout,start,end]=frame.subarray(i,i+6);
-        if(start===t) assert.deepEqual([s?'East':'West',String(id),routes[route],String(scout),String(start),String(end)],trips[cursor++]);
+        if(start===t)assert.deepEqual([s?'East':'West',String(id),routes[route],String(scout),
+          String(start),String(end)],trips[cursor++].slice(0,6));
       }
       if(t%60===0) for(let side=0;side<2;side++){
         const row=colonies[t/60*2+side];
@@ -800,8 +807,12 @@ try {
     const day=startRun(run,2027,mode,['--hours','24']);
     assert.equal(day.length,2*(1440+1));
     if(mode==='range'||mode==='interior'||wild(mode))checkRangeStock(day,csv('plants',run));
-    if(wild(mode))assert.deepEqual(csv('sites',run),mode.startsWith('lush')?[]:
-      csv('sites',canopy(mode)?'canopy-2027':'wilds-2027'));
+    if(wild(mode)){
+      const stands=csv('sites',run);
+      if(wasteBay(mode))assert.deepEqual(stands,csv('sites',mode+'-2027'));
+      assert.deepEqual(stands.map(row=>row.slice(0,6)),mode.startsWith('lush')?[]:
+        csv('sites',canopy(mode)?'canopy-2027':'wilds-2027'));
+    }
     for(let minute=0;minute<=1440;minute++){
       const frame=advance(minute?60:0);
       assert.equal(frame[1],minute*60);
@@ -855,6 +866,7 @@ try {
   }
   const {surface,stance}=await import('./check-footing.mjs');
   checkEntrance(load,loadRig,sim,advance,surface,stance);
+  checkPassing(load,loadRig,sim,advance,surface,stance);
 } finally {
   rmSync(dir,{recursive:true,force:true});
 }

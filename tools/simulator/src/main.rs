@@ -39,6 +39,7 @@ fn run(options: Options, mut report: Option<Report<'_>>) -> Result<(), Box<dyn s
     if options.waste_bay {
         world = world.with_waste_bay();
         println!("Repeated pressure on the compost pile calls for a new bay");
+        println!("Returning ants can pass in a second groove on the creek twig");
     }
     if options.frontier {
         world = world.with_frontier();

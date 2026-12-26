@@ -1,5 +1,31 @@
 # Beyond the Vine trail
 
+## Passing on the twig
+
+[Watch the crossing at 19:22](https://a-r-d.github.io/ant-game/?view=passing) on seed 2027. Two workers have come from different trees. They have to fit their leaves past each other on the same strip of bark. Press **Space** and look for the curve of the low shoulder under worker 37's feet.
+
+[![Worker 37 crossing the lower slope beside worker 16 and her Inga cutting in Firefox](../assets/scene/grooves.jpg)](https://a-r-d.github.io/ant-game/?view=passing&ant=37)
+
+Each nest makes its own forecast when it sends a worker out. A quiet crossing favors the inner groove. If another worker will be in the way, the new traveler can take the outside instead. A leaf needs more room than a scout. The choice lasts for that trip, even as workers arrive, retire or leave on other trails. The return paths bend back together on the banks. The nest credits a cutting only when its carrier puts it down.
+
+| West worker | Plant | Departure | Return path | At the arch | Deposited |
+| --- | --- | --- | --- | --- | --- |
+| [16](https://a-r-d.github.io/ant-game/?view=passing&ant=16) | Inga | 17:13 | Inner | 19:33 | 19:38 |
+| [37](https://a-r-d.github.io/ant-game/?view=passing&ant=37) | Cecropia | 18:32 | Outer | 19:34 | 19:39 |
+| [55](https://a-r-d.github.io/ant-game/?view=passing&start=2945&ant=55) | Heliconia | 47:33 | Inner | 49:17 | 49:22 |
+| [77](https://a-r-d.github.io/ant-game/?view=passing&start=2945&ant=77) | Cecropia | 48:15 | Outer | 49:17 | 49:23 |
+
+Compare [the busy crossing at 49:05](https://a-r-d.github.io/ant-game/?view=passing&start=2945) with [the earlier forest at the same second](https://a-r-d.github.io/ant-game/?view=passing&canopy&start=2945). Scout 100 catches the two carriers while worker 70 is coming the other way. Both leaves reach the arch together. Worker 77 has to wait for space downstairs.
+
+The [crossing check](../web/check-passing.mjs) samples both colonies four times a second for the first hour without orders. In the middle twelve body lengths it recorded 225,854 worker observations in each run. With less than 0.86 body lengths between centers along the trail, the following counts measure lateral crowding. A pair that stays close can appear in several samples.
+
+| Pair samples | Earlier middle | New middle | Earlier ends | New ends |
+| --- | ---: | ---: | ---: | ---: |
+| Workers within 0.26 body lengths across the trail | 42 | 2 | 59 | 41 |
+| Loaded workers within 0.79 body lengths across the trail | 2,651 | 251 | 2,372 | 1,494 |
+
+The ends cover the next 4.5 body lengths on each bank. The paths still get crowded there. These distances cannot rule out intersecting leaves or legs. The [headless check](headless.md#compare-the-creek-crossing) separates the effect of traffic from plant choice and trip timing.
+
 ## The fork beyond Inga
 
 Free play uses `--waste-bay --scout-detours`. The earlier `--canopy` replay keeps the same forest with an eight-place heap. The first two expeditions extend the map from Heliconia to Piper and Inga. A colony can look beyond Inga only after it deposits an Inga cutting, learns there is nothing left to claim there and needs leaves. Its reports from Cecropia and Heliconia must also add up to at most one round trip of cuts on each trail. The colony uses its own observations. A rival can take the last piece without immediately telling the other nest.

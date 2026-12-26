@@ -15,6 +15,17 @@ cargo run --locked --release -p simulator -- --waste-bay --scout-detours --seed 
 
 `--waste-bay` adds excavation to `--canopy`, which includes `--sanitation` and opens [a third trail beyond Inga](living-world.md#the-fork-beyond-inga) if supplies run low. Compare `sites.csv` across the four runs. With ample growth the file has only its header. Follow the West Cacao trip for worker 51 from `trips.csv` into `transit.csv` by matching side, worker and departure second 1558. The surface trip ends at 1730. The transition to phase 3 at 1735 records the deposit. Check both colonies’ Cacao totals in `colonies.csv` against the site capacity.
 
+## Compare the creek crossing
+
+```sh
+cargo run --locked --release -p simulator -- --waste-bay --scout-detours --seed 2027 --hours 2 --trips --out runs/passing
+cargo run --locked --release -p simulator -- --canopy --scout-detours --seed 2027 --hours 2 --trips --out runs/earlier
+```
+
+With `--waste-bay`, `trips.csv` adds `outer` (1 for the outer bark and 0 for the inner groove) and `sites.csv` adds `length` in hundredths of a body length. The first six fields of all 7,316 trips agree in this comparison. There are 2,534 outer returns. The earlier forest also has a fixed heap, which does not change the trip schedule on this seed at ordinary growth.
+
+Look for West 3 at second 25 and West 4 at second 26. Both go to Guava. Worker 4 takes the outside. The [controlled test](../crates/ant-sim/src/twig.rs) removes worker 3's reservation and dispatches the identical trip for worker 4. She takes the inside and still reaches the arch at second 72. [Watch the next group](https://a-r-d.github.io/ant-game/?view=passing&start=66).
+
 ## Compare waste capacity
 
 ```sh

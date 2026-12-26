@@ -592,6 +592,7 @@ impl Nest {
                 if t < trip.arrive {
                     continue;
                 }
+                self.workers.passage[i] = None;
                 if trip.scout {
                     if let (Some(p), Some(sample)) = (trip.patch, self.workers.sample[i])
                         && self.usable_sample(p, sample)

@@ -1,6 +1,8 @@
 //! Types shared by the portable simulation, native recorder and future client.
 //! These are logical types, not a raw-memory wire format.
 use core::fmt;
+pub mod approach;
+pub use approach::approach_length;
 
 pub const HZ: u64 = 20;
 pub const FOUNDING_WORKERS: u32 = 24;
@@ -201,7 +203,7 @@ mod tests {
 /// Browser snapshots are explicitly laid out little-endian u32 words.
 /// A trip carries its timing, so the client interpolates without per-frame IPC.
 pub mod snapshot {
-    pub const VERSION: u32 = 18;
+    pub const VERSION: u32 = 19;
     pub const PATCHES: usize = super::Patch::ALL.len();
     pub const NEST: usize = 10;
     pub const REPORTS: usize = 3 + 2 * NEST;
@@ -296,7 +298,15 @@ pub mod snapshot {
     // Work, crew count, usable capacity, pressure, two digger IDs,
     // the porter's slot and a physical slot for each deposited scrap.
     pub const BAY_STRIDE: usize = 7 + super::WASTE_LIMIT as usize;
-    pub const HEADER: usize = BAY_AT + 2 * BAY_STRIDE;
+    // One bit per shared trip in this packet, including the other bank.
+    // Workers can change row when other trips finish. The simulation
+    // owns the choice for the full trip and repacks it on every snapshot.
+    pub const OUTER_RETURN: usize = BAY_AT + 2 * BAY_STRIDE;
+    pub const HEADER: usize = OUTER_RETURN + MAX_TRIPS.div_ceil(32);
+
+    pub fn outer_return(data: &[u32], row: usize) -> bool {
+        data[OUTER_RETURN + row / 32] & (1 << (row % 32)) != 0
+    }
     pub const WALK_TO_BED: u32 = 1;
     pub const TEND: u32 = 2;
     pub const WALK_BACK: u32 = 3;
@@ -742,6 +752,17 @@ pub mod snapshot {
             || !(data.len() - HEADER).is_multiple_of(TRIP)
         {
             return false;
+        }
+        let routes = if data[WASTE_BAY] == 0 {
+            0
+        } else {
+            (data.len() - HEADER) / TRIP
+        };
+        for (i, &word) in data[OUTER_RETURN..HEADER].iter().enumerate() {
+            let used = routes.saturating_sub(i * 32);
+            if used < 32 && word >> used != 0 {
+                return false;
+            }
         }
         let now = data[SECONDS];
         let mut reachable = super::Patch::AUTHORED.len() as u32;

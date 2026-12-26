@@ -138,7 +138,13 @@ fn ordinary_growth_leaves_the_bay_undug() {
         for side in Side::ALL {
             let c = w.census(side);
             assert_eq!((c.waste_work, c.waste_capacity), (0, 8));
-            assert_eq!(c.totals, old.census(side).totals);
+            let control = old.census(side);
+            assert_eq!((c.totals, c.food), (control.totals, control.food));
+            // Return grooves change a path, never the ant, the trip
+            // clock or the order in which leaves reach the store.
+            assert!(old.routed_trips(side).eq(w.trips(side).map(|t| (t, false))));
+            assert!(old.transit(side).eq(w.transit(side)));
+            assert_eq!(old.stored_ids(side), w.stored_ids(side));
             assert_eq!(w.sanitation(side).pile, old.sanitation(side).pile);
         }
     }

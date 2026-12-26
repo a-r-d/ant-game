@@ -5,6 +5,7 @@
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?seed=2027&amp;start=0">Start a colony</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=cacao">Explore the forest</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=harvest">Watch a cut</a>
+  &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=passing">Watch the crossing</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=cutting">Follow a cutting</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=scrap">Follow a scrap</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=bay">Watch a waste bay open</a>
@@ -25,6 +26,14 @@ The idea came from stopping to watch a line of leafcutters in Belize. From a few
 Leafcutters is an open-source strategy game you can leave running like a screensaver. Two colonies forage, tend fungus gardens and raise brood. [Follow a carrier](https://a-r-d.github.io/ant-game/?view=carrier) over the creek or [take the camera tour](https://a-r-d.github.io/ant-game/?tour). Watch her turn the blade past the tunnel wall and lay it on the cuttings pile. Press **M** for creek and leaf sounds.
 
 On the crossing, zoom in until you can see the claws. Watch the downhill feet reach into a furrow while the worker tips her leaf back uphill. Press **Space** to freeze a step. For a view from the water, [look up through the fan maidenhair](https://a-r-d.github.io/ant-game/?view=fern).
+
+## Room for two
+
+[Watch West at 19:22](https://a-r-d.github.io/ant-game/?view=passing). Worker 16 has been out for over two minutes. Worker 37 left 79 seconds later for a much closer tree. Now their leaves are almost touching. Look for 37 on the low side of the twig, with the outgoing workers streaming past higher up.
+
+[![Two lines of loaded leafcutters beside outbound workers on the wet bark at 36:42 in Firefox](assets/scene/passing.jpg)](https://a-r-d.github.io/ant-game/?view=passing&start=2202)
+
+Tap a leaf or [ride with worker 37](https://a-r-d.github.io/ant-game/?view=passing&ant=37). She carries her Cecropia cutting down into the nest and puts it away at **19:39**. Press **P** to return to the crossing. [See how the workers choose a way through](docs/living-world.md#passing-on-the-twig).
 
 ## Beyond Inga
 
@@ -246,6 +255,7 @@ Replay it and use **? → Foraging preference** to favor Cecropia before she ret
 | Inspect supplies | Tap the pile, fungus garden or a reported plant. **I** opens the store count |
 | Follow a worker | Click an ant or her leaf, or press **A** to find a carrier |
 | Explore the twig | Drag to pan, right-drag to orbit, scroll or pinch to zoom |
+| Watch the creek crossing in free play | **P**, then tap a carrier or press **A** to follow |
 | Look down from above / reset the view | **O** / **Home** |
 | Switch colonies / open the field guide | **C** / **?** |
 | Inspect trails / choose a race | **T** / **R** |

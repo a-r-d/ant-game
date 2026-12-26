@@ -412,6 +412,14 @@ fn report_is_reproducible_and_cannot_overwrite_an_earlier_run() -> io::Result<()
         .output()?;
     assert!(result.status.success(), "{result:?}");
     let detail = fs::read_to_string(bay.join("sanitation.csv"))?;
+    let trips = fs::read_to_string(bay.join("trips.csv"))?;
+    assert!(trips.starts_with("side,ant,route,scout,depart,arrive,outer\n"));
+    assert!(trips.contains("West,17,Heliconia,0,506,610,0\n"));
+    assert!(trips.contains("West,35,Cecropia,0,548,610,1\n"));
+    assert_eq!(
+        fs::read_to_string(bay.join("sites.csv"))?,
+        "patch,key,x,z,capacity,travel,length\n"
+    );
     assert!(detail.lines().all(|row| row.split(',').count() == 45));
     assert!(
         detail

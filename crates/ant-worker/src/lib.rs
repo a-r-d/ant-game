@@ -158,6 +158,7 @@ impl Driver {
             );
         }
         words[RACE_WINNER] = self.race.unwrap_or_default();
+        words[OUTER_RETURN..HEADER].fill(0);
         let mut n = HEADER;
         // A reservation is still physically attached until the midpoint.
         // Keep this observation separate from potentially stale scout reports.
@@ -354,7 +355,7 @@ impl Driver {
                 shrub.capacity,
             ]);
             // The private shrub is on the nest bank, off the crossing.
-            for trip in w.trips(side) {
+            for (trip, outer) in w.routed_trips(side) {
                 let Some(patch) = trip.patch else {
                     if !trip.scout && !trip.carrying(w.seconds() * HZ) {
                         words[home + 1] += 1;
@@ -369,6 +370,10 @@ impl Driver {
                 }
                 if n + TRIP > CAPACITY {
                     return 0;
+                }
+                if outer {
+                    let row = (n - HEADER) / TRIP;
+                    words[OUTER_RETURN + row / 32] |= 1 << (row % 32);
                 }
                 words[n..n + TRIP].copy_from_slice(&[
                     side.index() as u32,
@@ -605,6 +610,49 @@ mod tests {
     use super::*;
 
     #[test]
+    fn return_reservations_follow_trips_across_packet_reordering() {
+        use std::collections::BTreeMap;
+        let mut driver = Driver::start(2027, 930, Scenario::WasteBay);
+        let mut reservations = BTreeMap::new();
+        let mut moved_outer = [false; 2];
+        for _ in 0..410 {
+            driver.advance(1);
+            // Reused memory must never leave a bit on an unrelated trip.
+            driver.words[OUTER_RETURN..HEADER].fill(u32::MAX);
+            let n = driver.snapshot();
+            let data = &driver.words[..n];
+            assert!(valid(data));
+            let rows = data[HEADER..].as_chunks::<TRIP>().0;
+            for (row, &[side, id, _, _, depart, _]) in rows.iter().enumerate() {
+                let outer = outer_return(data, row);
+                let bank = side as usize;
+                assert_eq!(
+                    outer,
+                    driver.world.outer_return(Side::ALL[bank], id as AntId)
+                );
+                if let Some((before, previous)) =
+                    reservations.insert((side, id, depart), (outer, row))
+                {
+                    assert_eq!(before, outer);
+                    moved_outer[bank] |= outer && previous != row;
+                }
+            }
+            let end = rows.len();
+            if end < MAX_TRIPS {
+                let mut bad = data.to_vec();
+                bad[OUTER_RETURN + end / 32] |= 1 << (end % 32);
+                assert!(!valid(&bad));
+            }
+        }
+        assert_eq!(moved_outer, [true, true]);
+        let mut old = Driver::start(2027, 1162, Scenario::Canopy);
+        let n = old.snapshot();
+        assert!(valid(&old.words[..n]));
+        old.words[OUTER_RETURN] = 1;
+        assert!(!valid(&old.words[..n]));
+    }
+
+    #[test]
     fn cacao_orders_wait_for_each_colonys_own_report() {
         let mut d = Driver::start(2027, 1470, Scenario::Canopy);
         let site = SITES + 2 * SITE_STRIDE;
@@ -689,7 +737,7 @@ mod tests {
     fn diggers_open_real_places_before_the_first_bay_deposit() {
         assert_eq!(
             (VERSION, CANOPY_ROUTE, WASTE_BAY, BAY_AT, BAY_STRIDE, HEADER),
-            (18, 2522, 2523, 2524, 19, 2562)
+            (19, 2522, 2523, 2524, 19, 2570)
         );
         let mut d = Driver::start(2027, 2182, Scenario::LushWasteBay);
         let mut last = 0;
@@ -789,7 +837,7 @@ mod tests {
     fn waste_is_reserved_then_carried_then_composted_once() {
         assert_eq!(
             (VERSION, SANITATION_AT, SANITATION_STRIDE, HEADER),
-            (18, 2476, 23, 2562)
+            (19, 2476, 23, 2570)
         );
         let mut driver = Driver::start(2027, 151, Scenario::Sanitation);
         for t in 152..=206 {

@@ -108,14 +108,29 @@ void main(){
     bool bark=kind==-5;
     if(bark)c=vec3(1.);
     bool leaf=kind==27||kind==-1;
+    vec3 texel=vec3(1.);
     if(bark||leaf){
-        vec3 texel=textureGrad(diffuse,uv,du,dv).rgb;
+        texel=textureGrad(diffuse,uv,du,dv).rgb;
         c*=texel*texel;
     }
     float wet=0.;
     float greens=kind==-2?smoothstep(.025,.17,(c.g-c.r)/(.1+c.g)):0.;
     vec3 face=n;
     float grainScale=max(footprint.x,max(footprint.y,footprint.z));
+    if(leaf && grainScale<.038){
+        // The ribs of an insert still match the blade it came from.
+        vec3 relief=vec3(.68,.32,0.);
+        vec3 sx=textureGrad(diffuse,uv+du,du,dv).rgb;
+        vec3 sy=textureGrad(diffuse,uv+dv,du,dv).rgb;
+        vec3 base=texel;
+        vec3 rx=cross(dy,face),ry=cross(face,dx);
+        float det=dot(dx,rx);
+        vec3 grad=rx*dot(sx-base,relief)+ry*dot(sy-base,relief);
+        float detail=1.-smoothstep(.009,.038,grainScale);
+        n=normalize(face-.011*detail*grad*sign(det)/max(abs(det),1e-12));
+        vec2 fleck=noise2(rest.xz*82.);
+        c*=1.+detail*(.32*fleck.x+.17*fleck.y);
+    }
     if(kind==-2&&uv.y>1.5&&uv.y<3.5){
         // Fan maidenhair. U spreads outward from the stalk with V.
         float radius=max(uv.y-2.,.04);
@@ -520,6 +535,10 @@ void main(){
     vec3 key=vec3(1.61,1.33,.85);
     float back=max(0.,dot(-n,light))*(leaf?1.:greens*.79);
     vec3 result=c*(ambient+direct*(key*diffuseLight+back*vec3(1.58,1.55,.69)))+direct*sunlight;
+    if(!inside && shell){
+        float bounce=(1.-smoothstep(.05,.85,direct))*(.64+.36*abs(n.x));
+        result+=c*bounce*vec3(.24,.166,.093);
+    }
     if (inside) {
         // Soft key through the open face with warm bounce from the floor
         // and a cool rim along the upper edge of the fungus comb.

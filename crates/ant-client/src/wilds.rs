@@ -11,9 +11,7 @@ const BACKDROP: usize = 35;
 const CACAO: usize = 40;
 const STANDS: [usize; Patch::GENERATED.len()] = [PIPER, INGA, CACAO];
 pub(super) type Trails = [Option<Trail>; Patch::GENERATED.len()];
-const FORK: f32 = 45.;
-const LEAD: f32 = FORK + 15.4;
-const STEPS: usize = 20;
+use ant_protocol::approach::{LEAD, STEPS, trace};
 const FIRST_ROWS: u32 = 4;
 const FIRST_EDGE: f32 = 56. + 8. * FIRST_ROWS as f32;
 
@@ -106,55 +104,22 @@ pub(super) struct Trail {
 impl Trail {
     pub fn read(data: &[u32], patch: u32) -> Option<Self> {
         let site = Site::read(data, patch)?;
-        let first = Site::read(data, 5)?;
-        let start = V(9.6, 0., FORK);
-        let mut path = vec![Sample {
-            distance: LEAD,
-            center: start,
-            forward: Z,
-        }];
-        let mut arc = |end: V, from: V, to: V| {
-            let a = path[path.len() - 1].center;
-            let b = a + from;
-            let c = end - to;
-            for j in 1..=STEPS {
-                let t = j as f32 / STEPS as f32;
-                let mid = b.lerp(c, t);
-                let lo = a.lerp(b, t).lerp(mid, t);
-                let hi = mid.lerp(c.lerp(end, t), t);
-                let center = lo.lerp(hi, t);
-                let previous = path[path.len() - 1];
-                let step = center - previous.center;
-                path.push(Sample {
-                    distance: previous.distance + step.dot(step).sqrt(),
-                    center,
-                    forward: (hi - lo).unit(),
-                });
+        let mut sites = [(0, 0, 0); 3];
+        for (i, record) in sites.iter_mut().enumerate().take((patch - 4) as usize) {
+            let at = SITES + i * SITE_STRIDE;
+            if data[at] == 0 {
+                return None;
             }
-        };
-        // All three paths skirt the western Heliconia stem. The second
-        // search rounds the far side of Piper before climbing to Inga.
-        arc(V(7.27, 0., 52.), Z * 3., Z * 2.9);
-        arc(V(7.42, 0., 56.), Z * 1.5, V(0.33, 0., 1.4));
-        if site.species != Patch::Piper {
-            let turn = first.pos + V(3.91 + noise(first.key), 0., -2.5);
-            arc(turn, V(0.88, 0., 3.9), V(1., 0., 3.8));
-            if site.species == Patch::Cacao {
-                let inga = Site::read(data, 6)?.pos;
-                let direction = (site.pos.0 - inga.0).signum();
-                // Pass outside the existing cutting lanes, allowing
-                // extra room for the flowering crown on the east.
-                let bend = inga + V(if direction > 0. { 7.46 } else { -5.87 }, 0., -2.24);
-                let tangent = V(direction * 2.37, 0., 3.92);
-                arc(bend, V(1., 0., 3.8), tangent);
-                arc(site.pos - Z * 6., tangent, Z * 4.32);
-            } else {
-                arc(site.pos - Z * 6., V(1., 0., 3.8), Z * 3.);
-            }
-        } else {
-            arc(site.pos - Z * 6., V(0.5, 0., 2.1), Z * 2.);
+            *record = (data[at + 1] as i32, data[at + 2] as i32, data[at + 3]);
         }
-        let length = path[path.len() - 1].distance + 3.32;
+        let mut path = Vec::with_capacity(1 + (patch as usize - 2) * STEPS);
+        let length = trace(site.species, sites, |distance, [x, z], [dx, dz]| {
+            path.push(Sample {
+                distance,
+                center: V(x, 0., z),
+                forward: V(dx, 0., dz).unit(),
+            });
+        });
         Some(Self { site, path, length })
     }
 

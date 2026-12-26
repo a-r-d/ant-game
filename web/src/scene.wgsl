@@ -599,14 +599,31 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
     let bark = s.material == -5;
     if (bark) { c = vec3f(1.0); }
     let leaf = s.material == 27 || s.material == -1;
+    var texel = vec3f(1.0);
     if (bark || leaf) {
-        let texel = textureSampleGrad(diffuse, linearSampler, s.uv, du, dv).rgb;
+        texel = textureSampleGrad(diffuse, linearSampler, s.uv, du, dv).rgb;
         c *= texel * texel;
     }
     var wet = 0.0;
     let greens = select(0.0, smoothstep(0.025, 0.17, (c.g - c.r) / (0.1 + c.g)), s.material == -2);
     let face = n;
     let grainScale = max(footprint.x, max(footprint.y, footprint.z));
+    if (leaf && grainScale < 0.038) {
+        // Read the raised ribs from the leaf itself. A cutting keeps the
+        // network on its parent blade even when it tilts toward the light.
+        let relief = vec3f(0.68, 0.32, 0.0);
+        let sx = textureSampleGrad(diffuse, linearSampler, s.uv + du, du, dv).rgb;
+        let sy = textureSampleGrad(diffuse, linearSampler, s.uv + dv, du, dv).rgb;
+        let base = texel;
+        let rx = cross(dy, face);
+        let ry = cross(face, dx);
+        let det = dot(dx, rx);
+        let grad = rx * dot(sx - base, relief) + ry * dot(sy - base, relief);
+        let detail = 1.0 - smoothstep(0.009, 0.038, grainScale);
+        n = normalize(face - 0.011 * detail * grad * sign(det) / max(abs(det), 1e-12));
+        let fleck = noise2(s.rest.xz * 82.0);
+        c *= 1.0 + detail * (0.32 * fleck.x + 0.17 * fleck.y);
+    }
     if (s.material == -2 && s.uv.y > 1.5 && s.uv.y < 3.5) {
         // Fan maidenhair. U spreads outward from the stalk with V.
         let radius = max(s.uv.y - 2.0, 0.04);
@@ -1018,6 +1035,12 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
     let key = vec3f(1.61, 1.33, 0.85);
     let back = max(0.0, dot(-n, light)) * select(greens * 0.79, 1.0, leaf);
     var result = c * (ambient + direct * (key * ndl + back * vec3f(1.58, 1.55, 0.69))) + direct * sunlight;
+    if (!inside && shell) {
+        // Diffuse light bounced off the wet twig reaches the shell
+        // even in the shade beneath a leaf.
+        let bounce = (1.0 - smoothstep(0.05, 0.85, direct)) * (0.64 + 0.36 * abs(n.x));
+        result += c * bounce * vec3f(0.24, 0.166, 0.093);
+    }
     if (inside) {
         // Soft key through the open face with warm bounce from the floor
         // and a cool rim along the upper edge of the fungus comb.
