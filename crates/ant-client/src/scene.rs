@@ -31,7 +31,7 @@ mod rider;
 mod rider_view;
 #[path = "wilds.rs"]
 mod wilds;
-pub const MESHES: usize = 43;
+pub const MESHES: usize = 45;
 const TWIG: usize = 0;
 const BANKS: usize = 1;
 const LEAF: usize = 2;
@@ -65,7 +65,7 @@ const LARVA: usize = 37;
 const PUPA: usize = 38;
 const LINING: usize = 39;
 const RECESS: usize = 41;
-const SPRITES: usize = 42;
+const SPRITES: usize = 44;
 
 #[derive(Clone, Copy)]
 enum RideView {
@@ -545,7 +545,7 @@ impl Scene {
             return false;
         }
         self.len = len;
-        self.trails = std::array::from_fn(|i| wilds::Trail::read(&self.input, 5 + i as u32));
+        wilds::refresh(&mut self.trails, &self.input);
         self.flights.observe(&self.input[..len]);
         true
     }
@@ -994,11 +994,30 @@ impl Scene {
         crate::air::pollen(self.view, &mut self.batches[SPRITES]);
         self.flights.draw(self.side, now, &mut self.batches[ALATES]);
         self.status[5] = carrying;
-        self.pack();
+        self.pack(Some(lens));
     }
-    fn pack(&mut self) {
+
+    fn pack(&mut self, lens: Option<Camera>) {
         self.models.clear();
-        for (count, batch) in self.counts.iter_mut().zip(&self.batches) {
+        // Omit the crossing only while both the camera and the shadow
+        // map miss it. Keep the cached batches intact for a return orbit.
+        let far = self.view[0][2] > 60. && self.trails[2].is_some();
+        let visible = lens.filter(|_| far).map(wilds::visible_in_grove);
+        let omit = |center, half| visible.as_ref().is_some_and(|test| !test(center, half));
+        let twig = omit(V::default(), V(5., 6., 13.));
+        // The high canopy rises above the bank. Its lower edge determines
+        // how far the projected shadow can extend toward Cacao.
+        let bank = omit(V(0., 7., 0.), V(44., 12.5, 72.5));
+        let fronds = omit(V::default(), V(60., 26., 57.));
+        let glade = omit(V::default(), V(44., 6., 61.));
+        for (i, (count, batch)) in self.counts.iter_mut().zip(&self.batches).enumerate() {
+            let batch = match i {
+                TWIG if twig => &[][..],
+                BANKS if bank => &[],
+                GLADE if glade => &[],
+                LEAF if fronds => &batch[self.evergreen..],
+                _ => batch.as_slice(),
+            };
             *count = batch.len() as u32;
             self.models.extend(batch);
         }

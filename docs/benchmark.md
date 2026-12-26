@@ -53,10 +53,28 @@ Run `cargo test --locked -p ant-client` for framing, route continuity and repeat
 ```sh
 node web/compare-gl.mjs before.html after.html carrier > carrier.json
 node web/compare-gl.mjs before.html after.html opening > opening.json
+node web/compare-gl.mjs before.html after.html cacao > cacao.json
+node web/compare-gl.mjs before.html after.html approach > approach.json
+node web/compare-gl.mjs before.html after.html margin > margin.json
+node web/compare-gl.mjs before.html after.html lift > lift.json
 ```
 
-Both runs start with worker 30 carrying a piece of Vine at 17:46 on seed 2027. The opening camera is 10.5 body lengths away. The carrier test pauses the simulation and advances the camera five times by 740 ms to reach a distance of 4.907 body lengths. Freezing time on the first frame would leave the camera at the crossing even though the worker is selected.
+The two creek shots start with worker 30 carrying a piece of Vine at 17:46 on seed 2027. The opening camera is 10.5 body lengths away. The carrier test pauses the simulation and advances the camera five times by 740 ms to reach a distance of 4.907 body lengths. Freezing time on the first frame would leave the camera at the crossing even though the worker is selected.
 
-Each command loads A, B, B, A at 820 × 520. Each load gets five warm-up frames and twelve timed frames. The script checks the renderer, drawing buffer, worker, clock and all 16 camera values. It also checks that each frame submitted a camera. The JSON includes the two build hashes, individual samples and pooled medians. Swap the file arguments and repeat if the machine is warming up.
+The Cacao comparisons use 960 × 600. The stand view starts in free play at 27:24 and presses **7**. The other three follow worker 51 on the bend at 27:18, at the blade at 27:23 and lifting the first piece at 27:24. Each shot advances 350 ms before the fixed-camera samples. Use the same machine and browser for both builds. Compare the median and 95th percentile in milliseconds and inspect the samples for drift between passes.
+
+Each command loads A, B, B, A. The two creek shots use 820 × 520. Each load gets five warm-up frames and twelve timed frames. The script checks the renderer, drawing buffer, worker, clock and all 16 camera values. It also checks that each frame submitted a camera. The JSON includes the two build hashes, individual samples and pooled medians. Swap the file arguments and repeat if the machine is warming up.
 
 Timing includes a synchronous one-pixel readback on each frame. This makes the browser wait for rendering to finish. It also adds synchronization cost. Use these numbers to compare builds in the same environment. Use the moving crowd test above for frame pacing.
+
+### Cacao forest comparison
+
+A separate Firefox 157 WebGL 2 run on Linux compared the original Cacao clearing at `ff6f663` with the layered grove. Mesa llvmpipe rendered at 960 × 600. Each view used two loads of each build in A, B, B, A order. After the initial frame and five warm-up frames, the probe advanced 1/60 second per sample within the same simulation tick. It waited for GL completion and read one pixel. The comparison checked all 16 camera values and the worker state on each frame. The fixed shots above hold a single instant for easier spot checks.
+
+| View in seed 2027 | Before median / p95 (ms) | Grove median / p95 (ms) | Triangles per frame, before / grove |
+| --- | ---: | ---: | ---: |
+| Stand at 27:24 | 185 / 228 | 210.5 / 253 | 1,111,267 / 658,081 |
+| Worker 51 on the bend at 27:18 | 103 / 107 | 113.5 / 125 | 973,341 / 774,429 |
+| Worker 51 at the margin at 27:23 | 116 / 129 | 122 / 130 | 944,191 / 630,597 |
+
+Each timing summarizes 24 samples per build and view. Triangle counts include both shadow and color passes plus the final screen triangle. Both builds slowed during the second wide pass. Culling cut the number of triangles by 20% to 41%, but rendering the denser vegetation and light cost 5% to 14% more time on this software renderer. Physical GPU performance remains unmeasured.

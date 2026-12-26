@@ -55,9 +55,9 @@ Tap a leaf or [ride with worker 37](https://a-r-d.github.io/ant-game/?view=passi
 
 [Follow scout 51](https://a-r-d.github.io/ant-game/?canopy&view=delivery&ant=51&seed=2027&start=1508). Inga has run out. Watch her reach a tree with ribbed yellow pods growing straight from the trunk. She turns for home without a leaf. Until she gets back at **25:57**, West cannot send anyone to cut there.
 
-[![The first Cacao workers beneath a flush of copper leaves in Firefox](assets/scene/cacao.jpg)](https://a-r-d.github.io/ant-game/?view=cacao&seed=2027&start=1659)
+[![Worker 51 lifts a cutting under the Cacao tree, with the forest rising behind her in Firefox](assets/scene/cacao.jpg)](https://a-r-d.github.io/ant-game/?view=cacao&bay&seed=2027&start=1644)
 
-[Ride home with the same worker](https://a-r-d.github.io/ant-game/?canopy&view=delivery&ant=51&seed=2027&start=1643). After reporting, she took the first hauling job herself. She cuts at **27:24**, reaches the [nest entrance](https://a-r-d.github.io/ant-game/?canopy&view=delivery&ant=51&seed=2027&start=1727) at **28:50** and deposits five seconds later.
+[Follow her back through the leaf litter](https://a-r-d.github.io/ant-game/?view=delivery&bay&ant=51&seed=2027&start=1638). After reporting, she takes the first hauling job herself. Watch for the moment the green fragment tips upright between her jaws. She cuts at **27:24**, reaches the [nest entrance](https://a-r-d.github.io/ant-game/?view=delivery&bay&ant=51&seed=2027&start=1727) at **28:50** and deposits five seconds later.
 
 Press **B** for the map, **T** for reports or **7** to visit Cacao after a report. Tap the blade at [30:05](https://a-r-d.github.io/ant-game/?view=cacao&seed=2027&start=1805). All 42 remaining pieces already belong to workers on their way. [By 31:31](https://a-r-d.github.io/ant-game/?view=cacao&seed=2027&start=1891) the last blade is down to its midrib.
 

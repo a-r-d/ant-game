@@ -7,14 +7,20 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 
 const [a,b,shot='carrier'] = process.argv.slice(2);
-if (!a || !b || !['opening','carrier'].includes(shot))
-  throw Error('Usage: node web/compare-gl.mjs before.html after.html [carrier|opening]');
+const grove = new Map([
+  ['cacao',    {start:1644, distance:13.48, worker:''}],
+  ['approach', {start:1638, distance:5.4, worker:'Worker #51 · Cacao'}],
+  ['margin',   {start:1643, distance:5.4, worker:'Worker #51 · Cacao'}],
+  ['lift',     {start:1644, distance:5.4, worker:'Worker #51 · Cacao · Carrying'}],
+]).get(shot);
+if (!a || !b || (!grove && !['opening','carrier'].includes(shot)))
+  throw Error('Usage: node web/compare-gl.mjs before.html after.html [carrier|opening|cacao|approach|margin|lift]');
 const {firefox} = createRequire(import.meta.url)('playwright-core');
 const browser = await firefox.launch({
   headless:true, executablePath:process.env.FIREFOX_BIN,
   firefoxUserPrefs:{'webgl.force-enabled':true,'webgl.disabled':false,'gfx.webrender.software':true},
 });
-const viewport = {width:820,height:520};
+const viewport = grove ? {width:960,height:600} : {width:820,height:520};
 const warmup = 5, frames = 12;
 const runs = [];
 const median = xs => {
@@ -45,10 +51,17 @@ try {
   // Reverse order in the second pair to balance warm caches and clock drift.
   for (const label of ['A','B','B','A']) {
     const url = pathToFileURL(label==='A'?a:b);
-    url.search = '?gpu=gl&view=carrier&seed=2027&start=1066';
+    url.search = grove ? '?gpu=gl&seed=2027&start='+grove.start : '?gpu=gl&view=carrier&seed=2027&start=1066';
+    if (grove?.worker) url.search += '&bay&view=delivery&ant=51';
     await page.goto(url.href);
     await page.waitForFunction(()=>window.step(),null,{polling:175});
-    if (shot==='carrier') {
+    if (grove) {
+      // Visit the tree via the ordinary free-play control. Advance less
+      // than one tick to freeze on the pickup before the worker turns.
+      if (!grove.worker) await page.keyboard.press('7');
+      await page.keyboard.press('h');
+      await page.evaluate(()=>window.step(350));
+    } else if (shot==='carrier') {
       await page.keyboard.press('Space');
       await page.evaluate(()=>{for(let i=0;i<5;i++)window.step(740)});
     }
@@ -79,18 +92,24 @@ try {
     assert.deepEqual(errors,[]);
     assert.equal(setup.width,viewport.width);
     assert.equal(setup.height,viewport.height);
-    assert.equal(setup.clock,'17:46');
-    assert.equal(setup.worker,'Worker #30 · Vine · Carrying');
-    assert(Math.abs(setup.camera[15]-(shot==='carrier'?4.907175:10.5))<.0001);
+    const clock = grove ? '27:'+grove.start%60 : '17:46';
+    const distance = grove?.distance ?? (shot==='carrier' ? 4.907175 : 10.5);
+    assert.equal(setup.clock,clock);
+    assert.equal(setup.worker,grove?.worker ?? 'Worker #30 · Vine · Carrying');
+    assert(Math.abs(setup.camera[15]-distance)<.0001);
+    if (grove && !grove.worker) assert.match(await page.locator('#place').textContent(),/CACAO/i);
     if (runs.length) assert.deepEqual(setup,runs[0].setup);
     runs.push({label,setup,medianMs:median(samples),samples});
     console.error(label,shot,median(samples),'ms');
   }
-  const result = label=>median(runs.filter(r=>r.label===label).flatMap(r=>r.samples));
+  const result = label=>runs.filter(r=>r.label===label).flatMap(r=>r.samples).sort((a,b)=>a-b);
+  const percentile95 = xs=>xs[Math.ceil(.95*xs.length)-1];
+  const before=result('A'), after=result('B');
   const hash = file=>createHash('sha256').update(readFileSync(file)).digest('hex');
   console.log(JSON.stringify({
     shot,browser:browser.version(),warmup,frames,sha256:[hash(a),hash(b)],
-    beforeMs:result('A'),afterMs:result('B'),runs,
+    beforeMs:median(before),afterMs:median(after),
+    beforeP95Ms:percentile95(before),afterP95Ms:percentile95(after),runs,
   },null,2));
   await page.goto('about:blank');
   await page.close();

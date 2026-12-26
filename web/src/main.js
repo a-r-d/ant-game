@@ -3,7 +3,7 @@ const fail=e=>{ $('message').hidden=false; $('message').textContent=e.message||S
 const decode=s=>Uint8Array.from(atob(s), c=>c.charCodeAt(0));
 const names=['twig','banks','leaf-low','worker','worker-low','cargo1','cargo2','cargo3','cargo4','leaf','alate',
   'chamber','garden','cache','brood','queen','alcove','egg','hollow','midden','husk','ration','flake','tip','glade','clod','annex','store-leaf','vault','mycelium',
-  'reach','piper','inga','tuft','backdrop','wing','larva','pupa','lining','cacao','recess'];
+  'reach','piper','inga','tuft','backdrop','wing','larva','pupa','lining','cacao','recess','duff','understory'];
 // Match ant_protocol::snapshot. Inactive or ungenerated destinations
 // have zero travel time. Only home reports enable orders.
 const PATCHES=7, REPORT=6+PATCHES*5, WINNER=23+2*REPORT;

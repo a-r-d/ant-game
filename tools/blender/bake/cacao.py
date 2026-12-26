@@ -3,6 +3,7 @@
 from math import cos, sin, tau
 
 from banks import Banks
+from cacao_grove import root_garden
 from glade import dew
 from harvest import cross, leaf, stem
 from terrain import UP, angle, color, mix, mul, normal, shift
@@ -156,4 +157,5 @@ def cacao():
             base = shift(attach, angle(az + offset), 0.18, 0.044)
             stem(mesh, attach, base, 0.023, color("b29038"))
             blade(mesh, base, az + offset, (5 * k + 2) % 16, i >= 3 and j != 0)
+    root_garden(mesh)
     return mesh.vertices, mesh.indices

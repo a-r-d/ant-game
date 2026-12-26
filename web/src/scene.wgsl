@@ -608,6 +608,9 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
     let greens = select(0.0, smoothstep(0.025, 0.17, (c.g - c.r) / (0.1 + c.g)), s.material == -2);
     let face = n;
     let grainScale = max(footprint.x, max(footprint.y, footprint.z));
+    // The canopy closes over the last ascent beyond Inga. Anchor its
+    // colour and light to the ground across tile seams and camera cuts.
+    let grove = smoothstep(85.0, 96.0, s.world.z);
     if (leaf && grainScale < 0.038) {
         // Read the raised ribs from the leaf itself. A cutting keeps the
         // network on its parent blade even when it tilts toward the light.
@@ -751,6 +754,13 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
             wear = min(wear, 1.0);
             c = mix(c, c * vec3f(1.2, 0.97, 0.74) + vec3f(0.071, 0.039, 0.012), wear);
             grit *= 1.0 - 0.34 * wear;
+        }
+        if (grove > 0.0 && s.uv.y == 0.0 && s.world.y < 0.14) {
+            let loam = noise2(s.world.xz * 0.83 + 0.09 * coarse);
+            let moss = smoothstep(0.13, 0.43, loam.x + 0.24 * coarse.x + 0.14 * rough.y);
+            let soil = c * vec3f(0.63, 0.78, 0.91) * (0.89 + 0.47 * loam.y);
+            let film = vec3f(0.062, 0.105, 0.014) * (0.85 + 0.44 * coarse.y + 0.53 * rough.x);
+            c = mix(c, mix(soil, film, moss * 0.89), grove * (1.0 - greens));
         }
         let bumpy = dot(grit, vec2f(0.58, 0.59));
         c *= clamp(0.90 + bumpy, 0.38, 1.47);
@@ -1023,7 +1033,14 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
     let ndl = max(0.0, dot(n, light));
     let sway = 0.13 * vec2f(sin(t * 0.28), cos(t * 0.25));
     let canopyUV = sunPlane(s.world) + sway;
-    let canopy = smoothstep(0.26, 0.69, clouds(canopyUV) + 0.075 * sin(5.9 * canopyUV.x + 4.5 * canopyUV.y + sin(t * 0.4)));
+    var canopy = smoothstep(0.26, 0.69, clouds(canopyUV) + 0.075 * sin(5.9 * canopyUV.x + 4.5 * canopyUV.y + sin(t * 0.4)));
+    // Project the lower canopy across soil, shell and cargo.
+    if (grove > 0.0) {
+        let leaves = noise2(vec2f(canopyUV.x + 0.41 * canopyUV.y, canopyUV.y - 0.56 * canopyUV.x)
+            * vec2f(0.83, 1.37) + vec2f(0.37 * canopy));
+        let gap = smoothstep(0.23, 0.53, 0.48 * canopy + 0.63 * leaves.x + 0.34 * leaves.y);
+        canopy = mix(canopy, 0.14 * canopy + 1.16 * gap, grove);
+    }
     let spread = select(1.0, 1.8, s.material == -2);
     let sh = shade(s.world, ndl, spread);
     var direct = sh * (0.09 + 1.18 * canopy);
@@ -1190,6 +1207,8 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
     let haze = smoothstep(4.0, 46.0, s.depth - 0.73 * camera[3].w) * 0.71;
     if (!inside) {
         result = mix(result, vec3f(0.037, 0.122, 0.101), haze) + vec3f(1.0, 0.86, 0.49) * shaft * glow;
+        let mist = grove * smoothstep(3.0, 24.0, s.depth - camera[3].w);
+        result = mix(result, vec3f(0.075, 0.179, 0.163) + vec3f(0.22, 0.21, 0.112) * shaft, 0.36 * mist);
     }
     let q = s.world - camera[0].xyz;
     let pos = vec2f(dot(q, camera[1].xyz) / abs(camera[1].w), dot(q, camera[2].xyz))
@@ -1198,6 +1217,7 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
     let focus = camera[3].w;
     var blur = clamp((abs(s.depth - focus) / focus - 0.115) * 2.4, 0.0, 1.0)
         * (1.0 - smoothstep(12.0, 24.0, focus));
+    blur *= 1.0 - 0.22 * grove * smoothstep(7.0, 12.0, focus);
     if (inside) { blur *= 0.24; }
     return vec4f(sqrt(max(mapped, vec3f(0.0))) * (1.0 - 0.39 * dot(pos, pos)), blur);
 }

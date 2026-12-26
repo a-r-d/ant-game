@@ -117,6 +117,9 @@ void main(){
     float greens=kind==-2?smoothstep(.025,.17,(c.g-c.r)/(.1+c.g)):0.;
     vec3 face=n;
     float grainScale=max(footprint.x,max(footprint.y,footprint.z));
+    // The canopy closes over the last ascent beyond Inga. Anchor its
+    // colour and light to the ground across tile seams and camera cuts.
+    float grove=smoothstep(85.,96.,P.z);
     if(leaf && grainScale<.038){
         // The ribs of an insert still match the blade it came from.
         vec3 relief=vec3(.68,.32,0.);
@@ -262,6 +265,13 @@ void main(){
             wear=min(wear,1.);
             c=mix(c,c*vec3(1.2,.97,.74)+vec3(.071,.039,.012),wear);
             grit*=1.-.34*wear;
+        }
+        if(grove>0. && uv.y==0. && P.y<.14){
+            vec2 loam=noise2(P.xz*.83+.09*coarse);
+            float moss=smoothstep(.13,.43,loam.x+.24*coarse.x+.14*rough.y);
+            vec3 soil=c*vec3(.63,.78,.91)*(.89+.47*loam.y);
+            vec3 film=vec3(.062,.105,.014)*(.85+.44*coarse.y+.53*rough.x);
+            c=mix(c,mix(soil,film,moss*.89),grove*(1.-greens));
         }
         float bumpy=dot(grit,vec2(.58,.59));
         c*=clamp(.90+bumpy,.38,1.47);
@@ -526,6 +536,14 @@ void main(){
     float sh=shade(P,diffuseLight,spread);
     vec2 canopyUV=P.xz+vec2(.52,-.68)*P.y+.13*vec2(sin(time*.28),cos(time*.25));
     float canopy=smoothstep(.26,.69,clouds(canopyUV)+.075*sin(5.9*canopyUV.x+4.5*canopyUV.y+sin(time*.4)));
+    // Gaps in a lower tier of foliage break the broad sun patches into
+    // smaller flecks. The same projection crosses soil, shell and cargo.
+    if(grove>0.){
+        vec2 leaves=noise2(vec2(canopyUV.x+.41*canopyUV.y,canopyUV.y-.56*canopyUV.x)
+                          *vec2(.83,1.37)+.37*canopy);
+        float gap=smoothstep(.23,.53,.48*canopy+.63*leaves.x+.34*leaves.y);
+        canopy=mix(canopy,.14*canopy+1.16*gap,grove);
+    }
     float direct=sh*(.09+1.18*canopy);
     // Large foliage filters stray sunlight through the canopy, lifting
     // shadows without losing the contact silhouette of a passing worker.
@@ -680,12 +698,15 @@ void main(){
     float haze=smoothstep(4.,46.,depth-.73*camera[3].w)*.71;
     if (!inside) {
         result=mix(result,vec3(.037,.122,.101),haze)+vec3(1.,.86,.49)*shaft*glow;
+        float mist=grove*smoothstep(3.,24.,depth-camera[3].w);
+        result=mix(result,vec3(.075,.179,.163)+vec3(.22,.21,.112)*shaft,.36*mist);
     }
     // Soft shoulder, approximate display transform and lens falloff.
     vec2 pos=gl_FragCoord.xy/screen-.5;
     vec3 mapped=result*(1.30+result*.17)/(1.+result);
     float focus=camera[3].w;
     float blur=clamp((abs(depth-focus)/focus-.115)*2.4,0.,1.)*(1.-smoothstep(12.,24.,focus));
+    blur*=1.-.22*grove*smoothstep(7.,12.,focus);
     if (inside) { blur *= 0.24; }
     pixel=vec4(sqrt(max(mapped,vec3(0.)))*(1.-.39*dot(pos,pos)),blur);
 }

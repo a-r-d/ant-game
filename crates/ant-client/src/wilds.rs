@@ -9,6 +9,8 @@ const INGA: usize = 33;
 const TUFT: usize = 34;
 const BACKDROP: usize = 35;
 const CACAO: usize = 40;
+const DUFF: usize = 42;
+const UNDERSTORY: usize = 43;
 const STANDS: [usize; Patch::GENERATED.len()] = [PIPER, INGA, CACAO];
 pub(super) type Trails = [Option<Trail>; Patch::GENERATED.len()];
 use ant_protocol::approach::{LEAD, STEPS, trace};
@@ -99,6 +101,7 @@ struct Sample {
 pub(super) struct Trail {
     pub site: Site,
     path: Vec<Sample>,
+    understory: Vec<(usize, Matrix)>,
     pub length: f32,
 }
 impl Trail {
@@ -120,7 +123,17 @@ impl Trail {
                 forward: V(dx, 0., dz).unit(),
             });
         });
-        Some(Self { site, path, length })
+        let understory = if site.species == Patch::Cacao {
+            cacao_edge(site, V(sites[1].0 as f32, 0., sites[1].1 as f32), &path)
+        } else {
+            Vec::new()
+        };
+        Some(Self {
+            site,
+            path,
+            length,
+            understory,
+        })
     }
 
     pub fn point(&self, distance: f32, lane: f32) -> Option<(V, V)> {
@@ -137,6 +150,22 @@ impl Trail {
         let forward = a.forward.lerp(b.forward, t.min(1.)).unit();
         let mid = a.center.lerp(b.center, t.min(1.)) + Z * (distance - b.distance).max(0.);
         Some((mid + Y.cross(forward) * lane, forward))
+    }
+}
+
+// Site geometry is independent of the current owner, harvest progress
+// and approach traffic. A changed starting point invalidates every later
+// bend as well, even when replaying a different world in the same scene.
+pub(super) fn refresh(trails: &mut Trails, data: &[u32]) {
+    let mut changed = false;
+    for (i, trail) in trails.iter_mut().enumerate() {
+        let patch = 5 + i as u32;
+        let identity = |s: Site| (s.key, s.pos.0, s.pos.2);
+        changed |=
+            trail.as_ref().map(|t| identity(t.site)) != Site::read(data, patch).map(identity);
+        if changed {
+            *trail = Trail::read(data, patch);
+        }
     }
 }
 
@@ -242,66 +271,232 @@ fn cover(batches: &mut [Vec<Matrix>; MESHES], trails: &Trails, key: u32, center:
     }
 }
 
-// Even a completely stripped stand should sit inside the understorey.
-// Several overlapping fans, with the darkest and tallest farthest away,
-// frame the pods without hanging across the blade or the walking lanes.
-fn cacao_edge(batches: &mut [Vec<Matrix>; MESHES], trail: &Trail) {
-    let site = trail.site;
-    for i in 0..15 {
-        let key = site.key.wrapping_add(903 + 43 * i);
-        let offset = V(
-            -16. + 1.77 * i as f32 + noise(key),
+// Reserve the actual bend, including the inside of the turn, instead
+// of borrowing the broad clearance for *future* trails used by cover().
+// A carrier swings almost three lengths out at the cutting margin. Keep
+// the leaf tip clear for the scout that rounds it without cutting.
+fn cacao_room(p: V, site: Site, inga: V, path: &[Sample]) -> f32 {
+    let offset = p - site.pos;
+    let margin = |width: f32, start, end| {
+        let dx = (offset.0.abs() - width).max(0.);
+        let dz = offset.2 - offset.2.clamp(start, end);
+        (dx * dx + dz * dz).sqrt()
+    };
+    let room = margin(2.29, -7.86, 0.48).min(margin(3.94, -6.52, -3.18));
+    let mut nearest = f32::INFINITY;
+    for pair in path.windows(2).rev().take(2 * STEPS) {
+        let to = p - pair[0].center;
+        let step = pair[1].center - pair[0].center;
+        let gap = to - step * (to.dot(step) / step.dot(step)).clamp(0., 1.);
+        nearest = nearest.min(gap.dot(gap));
+    }
+    // The inside bank can curl back towards the earlier Inga blade.
+    let old = p - inga;
+    room.min(nearest.sqrt() - 1.86)
+        .min(old.dot(old).sqrt() - 8.6)
+}
+
+// The dark fans sit behind the trunks, with small groups of much younger
+// plants beside the tree. Keep the foreground low in both camera aspects.
+fn cacao_edge(site: Site, inga: V, path: &[Sample]) -> Vec<(usize, Matrix)> {
+    let mut edge = Vec::with_capacity(192);
+    let leaf = |p, angle: f32, rise, size, tint| {
+        let (s, c) = angle.sin_cos();
+        let front = V(s, rise, c).unit();
+        model(
+            p,
+            front,
+            front.cross(Y).cross(front).unit(),
+            V(size * 0.83, size, size),
             0.,
-            4.1 + 2.8 * noise(key.wrapping_add(9)),
-        );
-        let p = site.pos + offset;
-        for j in 0u32..4 {
+            tint,
+        )
+    };
+    for i in 0..9 {
+        let key = site.key.wrapping_add(903 + 43 * i);
+        let p = site.pos
+            + V(
+                -14. + 2.87 * i as f32 + 2.2 * noise(key),
+                -0.24,
+                14. + 4. * noise(key.wrapping_add(9)),
+            );
+        for j in 0u32..3 {
             let r = |n| noise(key.wrapping_add(10 * j + n));
-            let spread = j as f32 * 0.71 - 0.96;
-            let (s, c) = (spread + 0.54 * (r(2) - 0.5)).sin_cos();
-            let size = 0.75 + 0.48 * r(5);
-            let front = V(s, 0.56 + 1.4 * r(3), c).unit();
-            let up = front.cross(Y).cross(front).unit();
-            batches[LEAF].push(model(
-                p + V(s * 0.35, -0.31, c * 0.41),
-                front,
-                up,
-                V(size * 1.21, size, size),
-                0.,
-                0.14 + 0.34 * r(6),
+            let angle = (j as f32 - 1.) * 0.82 + 0.73 * (r(2) - 0.5);
+            edge.push((
+                LEAF,
+                leaf(
+                    p,
+                    angle,
+                    0.53 + 2.1 * r(3),
+                    0.58 + 0.92 * r(5),
+                    0.11 + 0.2 * r(6),
+                ),
             ));
         }
     }
-    // A scatter of damp moss, fallen leaves and young ferns follows
-    // the last curve. Keep space for a carrier with a fully raised load.
-    for (i, step) in trail.path.iter().rev().take(STEPS).enumerate().step_by(2) {
-        for side in [0, 1] {
-            let key = site.key.wrapping_add(600 + i as u32 * 11 + side * 5);
-            let r = |n| noise(key.wrapping_add(n));
-            let bank = if side == 0 { -1. } else { 1. };
-            let p = step.center + Y.cross(step.forward) * (bank * (3.79 + r(2) * 1.85));
-            let gap = p - site.pos;
-            // On a tight inside bend a point off one segment can fall
-            // next to a later one. Check the whole approach, both ways.
-            if (gap.2 > -6. && gap.0.abs() < 3.13)
-                || trail.path.iter().rev().take(2 * STEPS).any(|sample| {
-                    let d = p - sample.center;
-                    d.dot(d) < 7.29
-                })
-            {
-                continue;
-            }
-            let size = 0.36 + r(3) * 0.83;
-            let (s, c) = (2. * PI * r(4)).sin_cos();
-            batches[TUFT].push(model(
-                p,
-                V(s, 0., c),
-                Y,
-                V(size, size, size),
-                0.,
-                0.7 + 0.34 * r(1),
+    // Litter catches against mossy humps in irregular drifts. Independent
+    // width, height and tone keep the youngest clumps close to the soil.
+    let mut drift = |p: V, key: u32, scale: f32, leaves: u32| {
+        let r = |i| noise(key.wrapping_add(i));
+        let room = cacao_room(p, site, inga, path);
+        let size = scale.min(room / 1.26);
+        if size > 0.31 {
+            let (s, c) = (2. * PI * r(1)).sin_cos();
+            edge.push((
+                TUFT,
+                model(
+                    p,
+                    V(s, 0., c),
+                    Y,
+                    V(
+                        size * (0.64 + 0.36 * r(2)),
+                        size * (0.59 + 0.86 * r(3)),
+                        size,
+                    ),
+                    0.,
+                    0.52 + 0.49 * r(4),
+                ),
             ));
         }
+        if room > 1.45 && leaves > 0 {
+            let angle = (p.0 - site.pos.0).signum() * 1.63;
+            for j in 0..leaves {
+                let a = angle + 0.76 * (j as f32 - 1.) + 0.33 * r(85 + j);
+                let size = (0.18 + 0.25 * r(90 + j)).min(room / 8.9);
+                edge.push((
+                    LEAF,
+                    leaf(
+                        p - Y * 0.06,
+                        a,
+                        0.42 + r(97 + j),
+                        size,
+                        0.37 + 0.48 * r(102 + j),
+                    ),
+                ));
+            }
+        }
+        for j in 0..4 {
+            let k = 12 * j + 7;
+            let (s, c) = (2. * PI * r(k)).sin_cos();
+            let center = p + V(s, 0., c) * (0.58 + 1.72 * r(k + 1));
+            let size = (0.34 + 0.79 * r(k + 2)).min(cacao_room(center, site, inga, path) / 1.15);
+            if size > 0.24 {
+                let (s, c) = (2. * PI * r(k + 3)).sin_cos();
+                edge.push((
+                    DUFF,
+                    model(
+                        center + Y * 0.006,
+                        V(s, 0., c),
+                        Y,
+                        V(size * (0.57 + 0.43 * r(k + 4)), 0.6 + 0.65 * r(k + 5), size),
+                        0.,
+                        0.54 + 0.69 * r(k + 6),
+                    ),
+                ));
+            }
+        }
+    };
+    for (i, (x, z, size, leaves)) in [
+        (-7.6, 2.3, 1.4, 3),
+        (-5.4, 0.1, 0.78, 2),
+        (-4.4, -1.7, 0.41, 0),
+        (-6.8, -2.9, 0.91, 3),
+        (-5.7, -4.9, 0.45, 0),
+        (-3.5, -8.1, 0.61, 0),
+        (-2.5, 2.2, 0.82, 0),
+        (0.4, 1.75, 0.53, 0),
+        (2.1, 2.35, 1.21, 3),
+        (4.4, 0.51, 1.13, 3),
+        (3.4, -1.2, 0.58, 0),
+        (5.3, -2.2, 0.73, 0),
+        (6.3, -3.52, 1.07, 3),
+        (5.43, -5.2, 0.49, 0),
+        (4.7, -6.1, 0.36, 0),
+        (7.3, -6.9, 0.77, 2),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let key = site.key.wrapping_add(1870 + 203 * i as u32);
+        let p = site.pos
+            + V(
+                x + noise(key) - 0.5,
+                0.,
+                z + noise(key.wrapping_add(81)) - 0.5,
+            );
+        drift(p, key, size, leaves);
+    }
+    for (i, step) in path.iter().rev().take(STEPS).enumerate().step_by(3) {
+        for side in 0..2 {
+            let key = site.key.wrapping_add(5003 + i as u32 * 251 + side * 116);
+            let bank = if side == 0 { -1. } else { 1. };
+            let p = step.center + Y.cross(step.forward) * (bank * (3.12 + noise(key) * 1.48));
+            drift(p, key, 0.42 + noise(key.wrapping_add(67)) * 0.86, 0);
+        }
+    }
+    // Windrows of the smallest scraps sit closer to the trail than the
+    // hummocks. Follow the tangent, then let a few lie across the grain.
+    for (i, step) in path.iter().rev().take(STEPS).enumerate() {
+        let key = site.key.wrapping_add(11937 + 19 * i as u32);
+        let r = |n| noise(key.wrapping_add(n));
+        let side = if i % 2 == 0 { 1. } else { -1. };
+        let across = Y.cross(step.forward) * side;
+        let center = step.center + across * (2.32 + 0.56 * r(1)) + step.forward * (r(2) - 0.5);
+        let size = (0.44 + 0.46 * r(3)).min(cacao_room(center, site, inga, path) / 1.15);
+        if size > 0.32 {
+            let (s, c) = (2.6 * r(4) - 1.1).sin_cos();
+            edge.push((
+                DUFF,
+                model(
+                    center + Y * 0.009,
+                    step.forward * c + across * s,
+                    Y,
+                    V(size * 0.82, 0.51 + 0.29 * r(5), size),
+                    0.,
+                    0.73 + 0.56 * r(6),
+                ),
+            ));
+        }
+    }
+    edge
+}
+
+// The two render passes share instance lists. A plant may cast a shadow
+// onto the path even when the lens looks away from it.
+pub(super) fn visible_in_grove(camera: Camera) -> impl Fn(V, V) -> bool {
+    let [eye, right, up, front] = camera.frame(0.);
+    let horizontal = V::from(&front) * (right[3].abs() / eye[3]);
+    let vertical = V::from(&front) * (1. / eye[3]);
+    let looking_ahead = front[2] * eye[3] > up[2].abs() + right[2].abs() * right[3].abs();
+    let eye = V::from(&eye);
+    let right = V::from(&right);
+    let up = V::from(&up);
+    let planes = [
+        horizontal + right,
+        horizontal - right,
+        vertical + up,
+        vertical - up,
+    ];
+    // Enclose both the ordinary focus and the Cacao lens's extra 1.28
+    // units along front. Include snapping to a 1 / 51.2 shadow texel.
+    let shift = V::from(&front) * 0.64;
+    let center = camera.center + shift;
+    move |p, half| {
+        // Match the 40-unit square in both shadow shaders.
+        if (p.0 + 0.52 * p.1 - center.0).abs() <= 20.08 + shift.0.abs() + half.0 + 0.52 * half.1
+            && (p.2 - 0.68 * p.1 - center.2).abs() <= 20.08 + shift.2.abs() + half.2 + 0.68 * half.1
+        {
+            return true;
+        }
+        // A broad grove can span every side plane while sitting fully
+        // behind the eye. Only discard it if all four rays point ahead.
+        if looking_ahead && p.2 + half.2 < eye.2 {
+            return false;
+        }
+        planes
+            .iter()
+            .all(|&n| (eye - p).dot(n) <= half.dot(V(n.0.abs(), n.1.abs(), n.2.abs())))
     }
 }
 
@@ -319,6 +514,7 @@ pub(super) fn draw(
     if camera.center.2 + camera.distance.max(14.) < 34. {
         return;
     }
+    let evergreen = batches[LEAF].len();
     for (i, trail) in trails.iter().enumerate() {
         let Some(trail) = trail else {
             continue;
@@ -341,8 +537,14 @@ pub(super) fn draw(
             crown[3][3] = 12.;
         }
         batches[STANDS[i]].push(crown);
-        if site.species == Patch::Cacao && site.pos.2 - camera.center.2 < 30. + camera.distance {
-            cacao_edge(batches, trail);
+        if site.species == Patch::Cacao {
+            if site.pos.2 - camera.center.2 < 30. + camera.distance {
+                batches[UNDERSTORY].push(model(site.pos, Z, Y, V(1., 1., 1.), 0., 1.));
+                for &(batch, matrix) in &trail.understory {
+                    batches[batch].push(matrix);
+                }
+            }
+            continue;
         }
         // Clumps of low litter, moss and young fruiting bodies around
         // the crown frame a clear strip of mud at the cutting edge.
@@ -355,11 +557,8 @@ pub(super) fn draw(
             if offset.2 < -2.7 && offset.0.abs() < 2.8 {
                 continue;
             }
-            // Keep the inside of the bend low. A returning cutter swings
-            // three units off the midrib with her leaf upright here.
-            let bend = site.species == Patch::Cacao && offset.2 < -2.;
-            let point = site.pos + if bend { offset * 1.26 } else { offset };
-            let k = (0.41 + noise(seed.wrapping_add(1)) * 0.85) * if bend { 0.68 } else { 1. };
+            let point = site.pos + offset;
+            let k = 0.41 + noise(seed.wrapping_add(1)) * 0.85;
             batches[TUFT].push(model(
                 point,
                 V(sin, 0., cos),
@@ -401,6 +600,36 @@ pub(super) fn draw(
             );
         }
     }
+    if camera.center.2 > FIRST_EDGE {
+        let visible = visible_in_grove(camera);
+        for (mesh, half) in [
+            (PIPER, V(5., 4., 3.6)),
+            (INGA, V(5.6, 4.6, 4.1)),
+            (REACH, V(4.1, 0.12, 4.1)),
+            (DUFF, V(1.32, 0.28, 1.32)),
+        ] {
+            batches[mesh].retain(|m| visible(V::from(&m[3]), half));
+        }
+        batches[TUFT].retain(|m| {
+            let axis = V::from(&m[2]);
+            let extent = axis.dot(axis).sqrt() * 1.3;
+            visible(V::from(&m[3]), V(extent, m[1][1] * 0.8, extent))
+        });
+        // The crossing's persistent leaf prefix belongs to Scene::pack.
+        // The low leaf mesh reaches from -0.91 to 8.5 along the midrib.
+        // Include its wind bend in the transformed bounds.
+        let mut keep = evergreen;
+        let abs = |v: V| V(v.0.abs(), v.1.abs(), v.2.abs());
+        batches[LEAF].retain(|m| {
+            if keep > 0 {
+                keep -= 1;
+                return true;
+            }
+            let axis = V::from(&m[2]);
+            let half = abs(V::from(&m[0])) * 2.3 + abs(V::from(&m[1])) * 1.1 + abs(axis) * 4.8;
+            visible(V::from(&m[3]) + axis * 3.8, half)
+        });
+    }
 }
 
 #[cfg(test)]
@@ -436,6 +665,128 @@ mod tests {
         }
         assert!(scene.accept(HEADER));
         scene
+    }
+
+    #[test]
+    fn a_hidden_clump_stays_if_either_shadow_focus_can_see_it() {
+        let camera = Camera {
+            center: V(0., 2., 100.),
+            yaw: -PI * 0.5,
+            pitch: 0.,
+            distance: 10.,
+            aspect: 0.46,
+        };
+        let visible = visible_in_grove(camera);
+        let point = V::default();
+        // Behind the lens. The first canopy projects to z=80.28.
+        assert!(visible(V(0., 4., 83.), point));
+        assert!(!visible(V(0., 4., 82.), point));
+        // Outside the portrait frustum but inside the shifted shadow map.
+        assert!(visible(V(12., 0., 121.25), point));
+        let grove = V(60., 26., 57.);
+        assert!(!visible(V::default(), grove));
+        let reverse = visible_in_grove(Camera {
+            yaw: PI * 0.5,
+            ..camera
+        });
+        assert!(reverse(V::default(), grove));
+    }
+
+    #[test]
+    fn reuse_paths_until_a_site_changes_or_disappears() {
+        let mut scene = scene(3);
+        let Some(old) = &scene.trails[2] else {
+            panic!("missing cacao")
+        };
+        let foliage = old.understory.as_ptr();
+        let length = old.length;
+        scene.input[SECONDS] += 1;
+        scene.input[STOCK + 6 * STOCK_STRIDE + 1] -= 1;
+        refresh(&mut scene.trails, &scene.input);
+        assert_eq!(
+            scene.trails[2].as_ref().map(|t| t.understory.as_ptr()),
+            Some(foliage)
+        );
+
+        // Same destination, but a different seed moved the first stand.
+        scene.input[SITES + 1] += 2;
+        refresh(&mut scene.trails, &scene.input);
+        assert!(scene.trails[2].as_ref().is_some_and(|t| t.length != length));
+        scene.input[SITES..SITES + 3 * SITE_STRIDE].fill(0);
+        refresh(&mut scene.trails, &scene.input);
+        assert!(scene.trails.iter().all(Option::is_none));
+    }
+
+    #[test]
+    fn edge_clumps_clear_both_approaches_and_the_loaded_turn() {
+        let mut data = scene(3).input;
+        for (inga, cacao, key) in [
+            ([23, 83], [8, 99], 3044999028),
+            ([26, 88], [46, 110], 2),
+            ([20, 82], [0, 96], 384),
+            ([20, 82], [34, 96], 1204),
+        ] {
+            data[SITES + SITE_STRIDE + 1..SITES + SITE_STRIDE + 3].copy_from_slice(&inga);
+            let at = SITES + 2 * SITE_STRIDE;
+            data[at + 1..at + 4].copy_from_slice(&[cacao[0], cacao[1], key]);
+            let Some(trail) = Trail::read(&data, 7) else {
+                panic!("missing cacao")
+            };
+            let mut litter = 0;
+            let mut triangles = 0;
+            for &(mesh, m) in &trail.understory {
+                let (extent, cost) = match mesh {
+                    LEAF => (8.9, 282),
+                    TUFT => (1.26, 798),
+                    DUFF => {
+                        litter += 1;
+                        (1.15, 160)
+                    }
+                    _ => panic!("unexpected ground cover"),
+                };
+                triangles += cost;
+                let v = V::from(&m[2]);
+                let radius = extent * v.dot(v).sqrt();
+                let p = V::from(&m[3]);
+                for sample in &trail.path {
+                    let d = p - sample.center;
+                    assert!(d.dot(d).sqrt() >= radius + 1.85);
+                }
+                let q = p - trail.site.pos;
+                for side in [-1., 1.] {
+                    let turn = q - V(2.97 * side, 0., -6.75 * 0.73);
+                    assert!(turn.dot(turn).sqrt() > radius + 0.95);
+                }
+            }
+            assert!(litter >= 45);
+            assert!(triangles < 69000, "{triangles} triangles");
+        }
+    }
+
+    #[test]
+    fn far_lens_omits_the_crossing_only_while_looking_away() {
+        let mut s = scene(3);
+        s.control(11, 10., 0.);
+        for aspect in [1.6, 390. / 844.] {
+            s.frame(0., 0., aspect);
+            assert_eq!(s.counts[TWIG], 0);
+            assert_eq!(s.counts[GLADE], 0);
+            assert_eq!(s.counts[UNDERSTORY], 1);
+            assert!(s.counts[DUFF] > 0);
+            let facing = s.models.clone();
+            // The cached trees on the banks must survive a manual orbit.
+            s.control(1, PI * 0.5 - s.camera.yaw, -s.camera.pitch);
+            s.frame(0., 0., aspect);
+            assert_eq!(s.counts[TWIG], 1);
+            assert_eq!(s.counts[GLADE], 1);
+            s.control(11, 10., 0.);
+            s.frame(0., 0., aspect);
+            assert_eq!(s.models, facing);
+        }
+        s.control(0, 0., 0.);
+        s.frame(0., 0., 1.6);
+        assert_eq!(s.counts[TWIG], 1);
+        assert_eq!(s.counts[UNDERSTORY] + s.counts[DUFF], 0);
     }
 
     #[test]

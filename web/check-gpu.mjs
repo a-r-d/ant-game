@@ -4,13 +4,13 @@
 // Add --allow-write=frame.png before the script and frame.png after it to save a still.
 // A second positional argument selects the starting game second, default 1066.
 // To save the URL views and tour stills, pass --allow-write=shots and use the arguments
-// shots/run views. This creates run-{carrier,harvest,rider,rider-portrait,rider-dismount,guava-full,guava-half,guava-bare,descent,deposited,upper,upper-portrait,entrance,entrance-portrait,passing,passing-portrait,piper,piper-portrait,inga,inga-portrait,cacao,cacao-portrait,cacao-east,cacao-east-portrait,cacao-bare,cacao-bare-portrait,wing-dig,wing-dig-portrait,wing,wing-portrait,nurse,nurse-portrait,nurse-wing,nurse-wing-portrait,cutting,cutting-portrait,cutting-pickup,cutting-pickup-portrait,cutting-press,cutting-press-portrait,cutting-fed,cutting-fed-portrait,scrap-pickup,scrap-pickup-portrait,scrap,scrap-portrait,scrap-drop,scrap-drop-portrait,pile,pile-portrait,compost,compost-portrait,bay,bay-portrait,bay-drop,bay-drop-portrait,bay-full,bay-full-portrait,heliconia,heliconia-portrait,root,root-portrait,nursery,dig,dig-portrait,expanded,store,store-portrait,stocked,annex-empty,annex-dig,annex-dig-portrait,annex-starter,annex,annex-portrait,young,nest,garden,garden-portrait,queen,waste,waste-portrait,fern,tour-carrier,tour-ramp,tour-drop,tour-garden,tour-bite,tour-press}.png.
+// shots/run views. This creates run-{carrier,harvest,rider,rider-portrait,rider-dismount,guava-full,guava-half,guava-bare,descent,deposited,upper,upper-portrait,entrance,entrance-portrait,passing,passing-portrait,piper,piper-portrait,inga,inga-portrait,cacao,cacao-portrait,cacao-east,cacao-east-portrait,cacao-bare,cacao-bare-portrait,cacao-approach,cacao-approach-portrait,cacao-lift,cacao-lift-portrait,wing-dig,wing-dig-portrait,wing,wing-portrait,nurse,nurse-portrait,nurse-wing,nurse-wing-portrait,cutting,cutting-portrait,cutting-pickup,cutting-pickup-portrait,cutting-press,cutting-press-portrait,cutting-fed,cutting-fed-portrait,scrap-pickup,scrap-pickup-portrait,scrap,scrap-portrait,scrap-drop,scrap-drop-portrait,pile,pile-portrait,compost,compost-portrait,bay,bay-portrait,bay-drop,bay-drop-portrait,bay-full,bay-full-portrait,heliconia,heliconia-portrait,root,root-portrait,nursery,dig,dig-portrait,expanded,store,store-portrait,stocked,annex-empty,annex-dig,annex-dig-portrait,annex-starter,annex,annex-portrait,young,nest,garden,garden-portrait,queen,waste,waste-portrait,fern,tour-carrier,tour-ramp,tour-drop,tour-garden,tour-bite,tour-press}.png.
 
 import { adapters, vault, mycelium, sprites, GARDEN, RANGE, STOCK, PORT, STORE, INTERIOR, REPORTS, WING, SITES, SITE_STRIDE,
   HEADER, VISITS, wing, piper, reach, tuft, storeLeaf, beds, stage, egg, larva, pupa, lining,
   nurse, matchesNurse, bedInstance, CULTIVATION, gardenScene,
   SANITATION, sanitation, wasteScene, hollow, midden, husk, CANOPY_ROUTE,
-  workerTone, cacao, STOCK_STRIDE, WASTE_BAY, bay, recess } from './check-bundle.mjs';
+  workerTone, cacao, duff, understory, STOCK_STRIDE, WASTE_BAY, bay, recess } from './check-bundle.mjs';
 async function convert(bytes, input, output) {
   const process = new Deno.Command('ffmpeg', {
     args:['-loglevel','error',...input,'-i','pipe:0','-frames:v','1',...output,'pipe:1'],
@@ -101,6 +101,8 @@ const views = {
   cacao: {start:1644, fraction:.35, action:11, arg:10, wilds:true, canopy:true, id:51},
   'cacao-east': {start:1566, fraction:.35, seed:2, side:1, action:11, arg:10, wilds:true, canopy:true, id:49},
   'cacao-bare': {start:1896, action:11, arg:10, wilds:true, canopy:true, bare:true},
+  'cacao-approach': {start:1638, fraction:.3, action:9, arg:51, wilds:true, canopy:true},
+  'cacao-lift': {start:1644, fraction:.35, action:9, arg:51, wilds:true, canopy:true},
   'wing-dig': {start:1850, action:13, arg:3, wilds:true},
   wing: {start:2100, action:13, arg:3, wilds:true},
   nurse: {start:45, action:16, arg:0, wilds:true, visits:true, id:2},
@@ -138,7 +140,7 @@ const views = {
 function prepareView(scene, view, aspect) {
   const shot = views[view];
   loadRig(scene);
-  (view==='passing'?sim.begin_waste_bay:shot.bay?sim.begin_lush_waste_bay:shot.canopy?sim.begin_canopy:
+  (view==='passing'||(shot.canopy&&shot.action===9)?sim.begin_waste_bay:shot.bay?sim.begin_lush_waste_bay:shot.canopy?sim.begin_canopy:
     shot.sanitation?sim.begin_sanitation:shot.cultivation?sim.begin_cultivation:
     shot.visits?sim.begin_visits:shot.wilds?sim.begin_wilds:shot.interior?sim.begin_interior:
     shot.range?sim.begin_range:shot.frontier?sim.begin_frontier:sim.begin)(shot.seed??2027,shot.start);
@@ -202,6 +204,10 @@ function prepareView(scene, view, aspect) {
       if(!input[CANOPY_ROUTE] || held!==(shot.bare?0:capacity-1))
         throw Error('Wrong Cacao harvest state');
     }
+  } else if(shot.canopy){
+    if(status[0]!==shot.arg || status[1]!==7 || status[2]!==Number(view==='cacao-lift') ||
+       status[3] || !counts[duff] || !counts[understory] || !counts[cacao])
+      throw Error('Lost the first Cacao cutter on approach');
   } else if(shot.bay){
     const frame=new Uint32Array(memory,scene.input(),HEADER);
     const [work,crew,capacity,,,,reserved]=bay(frame,0);
@@ -328,6 +334,7 @@ function prepareView(scene, view, aspect) {
   const url=view==='entrance'?'?view=entrance&side=east&start=3439':
     view==='passing'?'?view=passing&start='+shot.start:
     shot.bay?(shot.action===18?'?bay=busy&view=scrap&scrap='+shot.arg:'?view=bay')+'&start='+shot.start:
+    shot.canopy&&shot.action===9?'?view=delivery&bay&ant='+shot.arg+'&start='+shot.start:
     shot.canopy?'?view=cacao&start='+shot.start+(shot.side?'&seed=2&side=east':''):
     shot.sanitation?(shot.ids?'?sanitation&view=waste':'?view=scrap&scrap='+shot.arg)+'&start='+shot.start:
     shot.cultivation?'?view=cutting&cutting='+shot.arg+'&start='+shot.start:
@@ -352,15 +359,17 @@ async function render(width, height, {cut=false, benchmark=null, view=null}={}) 
   async function requireVisible(mesh,first,count,minimum,rows=height){
     const mem=scene.memory.buffer;
     const counts=new Uint32Array(mem,scene.counts(),meshes.length);
-    const at=counts.slice(0,mesh).reduce((a,b)=>a+b,first);
-    const batch=new Float32Array(mem,ptr+64*at,16*(count??counts[mesh]));
-    const saved=batch.slice();
+    const targets=[].concat(mesh).map(id=>{
+      const at=counts.slice(0,id).reduce((a,b)=>a+b,first);
+      const batch=new Float32Array(mem,ptr+64*at,16*(count??counts[id]));
+      return {batch,saved:batch.slice()};
+    });
     let bare;
     try {
-      for(let i=13;i<batch.length;i+=16)batch[i]=-1000;
+      for(const {batch} of targets)for(let i=13;i<batch.length;i+=16)batch[i]=-1000;
       bare=await capture(scene,ptr,width,height);
     } finally {
-      batch.set(saved);
+      for(const {batch,saved} of targets)batch.set(saved);
     }
     let visible=0;
     for(let i=0;i<4*width*rows;i+=4)
@@ -372,18 +381,34 @@ async function render(width, height, {cut=false, benchmark=null, view=null}={}) 
     // A side branch can hide behind a neighboring crown. Isolate all
     // three subjects in the actual framebuffer on each approach.
     const shot=views[view];
-    await requireVisible(cacao,0,1,shot.bare ? .015 : .04);
+    if(shot.action===11){
+      await requireVisible(cacao,0,1,shot.bare ? .015 : .04);
+      // The far edge must be screened by the combined fronds and forest.
+      // Separately test the inset trunk layer and low litter at the soil.
+      await requireVisible([2,understory],0,null,.80,Math.floor(height/8));
+      await requireVisible(understory,0,1,.10);
+      await requireVisible(duff,0,null,.008);
+    }
     if(!shot.bare){
-      // Fronds must cover the far edge of the world in the upper band.
-      await requireVisible(2,0,null,.55,Math.floor(height/8));
       const mem=scene.memory.buffer,counts=new Uint32Array(mem,scene.counts(),meshes.length);
       const first=counts.slice(0,3).reduce((a,b)=>a+b,0);
       const workers=Array.from({length:counts[3]+counts[4]},(_,i)=>new Float32Array(mem,ptr+64*(first+i),16));
-      const index=workers.findIndex(m=>m[3]===workerTone(shot.id));
+      const index=workers.findIndex(m=>m[3]===workerTone(shot.id??shot.arg));
       if(index<0)throw Error('Missing first Cacao worker at '+view);
-      await requireVisible(9,6,1,.025);
-      if(index<counts[3])await requireVisible(3,index,1,.001);
-      else await requireVisible(4,index-counts[3],1,.001);
+      if(view!=='cacao-approach')await requireVisible(9,6,1,.025);
+      const area=shot.action===9 ? (width===1280 ? .007 : .022) : .001;
+      if(index<counts[3])await requireVisible(3,index,1,area);
+      else await requireVisible(4,index-counts[3],1,area);
+      if(view==='cacao-lift'){
+        // The first West carrier set out at 1558. During the lift her
+        // insert has a negative phase and uses the blade's own texture.
+        const section=5+Math.floor(1558*42/60)%4;
+        const start=counts.slice(0,section).reduce((a,b)=>a+b,0);
+        const loads=Array.from({length:counts[section]},(_,i)=>new Float32Array(mem,ptr+64*(start+i),16));
+        const cutting=loads.findIndex(m=>m[15]<0);
+        if(cutting<0)throw Error('Missing Cacao cutting in the jaws');
+        await requireVisible(section,cutting,1,width===1280 ? .014 : .03);
+      }
     }
   }
   if(view==='passing'){
@@ -637,7 +662,7 @@ try {
   if(saveViews)await save(Deno.args[0]+'-upper-portrait.png',upper,384,832);
   const annex = await render(384,832,{view:'store'});
   if (saveViews) await save(Deno.args[0]+'-store-portrait.png',annex,384,832);
-  for (const view of ['entrance','passing','piper','inga','cacao','cacao-east','cacao-bare','wing-dig','wing','nurse','nurse-wing',
+  for (const view of ['entrance','passing','piper','inga','cacao','cacao-east','cacao-bare','cacao-approach','cacao-lift','wing-dig','wing','nurse','nurse-wing',
     'cutting','cutting-pickup','cutting-press','cutting-fed','scrap-pickup','scrap','scrap-drop',
     'pile','compost','bay','bay-drop','bay-full','annex-dig','annex']) {
     const shot=await render(384,832,{view});

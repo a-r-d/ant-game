@@ -58,6 +58,39 @@ def reach():
     return mesh.vertices, mesh.indices
 
 
+def duff():
+    """A curled, perforated leaf beside a snapped twig on the Cacao trail."""
+    mesh = Banks()
+    r = mesh.rng
+
+    class Level:
+        @staticmethod
+        def at(x, z):
+            return x, 0.012, z
+
+    mesh.soil = Level()
+    fallen(mesh, r, -0.09, 0.04, 1.64, 1.73, 0.267, "b76832")
+    # Reuse the original curl and UVs. At trail scale the shader supplies
+    # the fine ribs, so omit the supporting rows on either side of each vein.
+    mesh.vertices = [mesh.vertices[i * 7 + j] for i in range(0, 29, 2) for j in (0, 1, 3, 5, 6)]
+    mesh.indices.clear()
+    for row in range(14):
+        mesh.surface(row * 5, 5)
+    tears = {(2, 0), (4, 3), (7, 1), (10, 3), (11, 3)}
+    mesh.indices = [v for i, v in enumerate(mesh.indices) if divmod(i // 6, 4) not in tears]
+    stem(mesh, mesh.vertices[2][:3], (0.02, 0.045, -1.09), 0.015, color("ce984d"), 4)
+    knot = (0.44, 0.048, -0.11)
+    for start, end, radius, tint in (
+        ((0.68, 0.033, -0.66), knot, 0.049, "5f3821"),
+        (knot, (0.41, 0.064, 0.32), 0.041, "704328"),
+        (knot, (0.78, 0.116, 0.16), 0.021, "aa7446"),
+    ):
+        stem(mesh, start, end, radius, color(tint))
+    for x, z in ((0.33, -0.32), (0.39, -0.37), (-0.62, 0.26), (-0.48, 0.22)):
+        grain(mesh, r, (x, 0.012, z), r.uniform(0.03, 0.064), color("946336"))
+    return mesh.vertices, mesh.indices
+
+
 def tuft():
     """A small eroded hummock with a curled leaf, young fern and moss."""
     mesh = Banks()

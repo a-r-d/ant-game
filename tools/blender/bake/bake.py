@@ -15,13 +15,14 @@ from queen import queen
 from royal import alcove, egg
 from lining import lining
 from cacao import cacao
+from cacao_grove import understory
 from recess import recess
 from nursery import larva, pupa
 from vault import mycelium, vault
 from garden import brood, cache, garden
 from banks import Banks
 from glade import glade
-from wilds import split_grove, reach, piper, inga, tuft
+from wilds import split_grove, reach, piper, inga, tuft, duff
 from cuticle import shade_cuticle
 from epiphytes import refine
 from trails import bank_texture, mark_bark
@@ -407,7 +408,7 @@ def bake(out):
     (out / "glade.png").write_bytes(bank_texture(glade=True))
     index["glade"] = save_mesh(out, "glade", b"".join(VERTEX.pack(*v) for v in grove), faces)
     for build in (
-        reach, piper, inga, tuft, cacao,
+        reach, piper, inga, tuft, cacao, duff, understory,
         chamber, garden, cache, brood, queen, alcove, egg, hollow, midden, husk,
         ration, flake, tip, clod, annex, store_leaf, vault, mycelium, wing, larva, pupa, lining, recess,
     ):

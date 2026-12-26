@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { SITES, SITE_STRIDE, STOCK, STOCK_STRIDE, REPORTS, REPORT, PATCH_REPORT, PORT, PORT_STRIDE,
-  TRANSIT, meshCount, workerTone, cacao, reach, tuft, gardenWork } from './check-bundle.mjs';
+  TRANSIT, meshCount, workerTone, cacao, reach, tuft, duff, understory, gardenWork } from './check-bundle.mjs';
 
 const site=SITES+2*SITE_STRIDE,stock=STOCK+6*STOCK_STRIDE;
 
@@ -51,7 +51,7 @@ export function checkCanopyViews(load,loadRig,sim,advance,chart,territory){
     start(seed,0,first-1);
     scene.control(11,9,0);
     const before=draw(1.6);
-    assert(!before.counts[cacao] && before.counts[9]===6);
+    assert(!before.counts[cacao] && !before.counts[understory] && !before.counts[duff] && before.counts[9]===6);
     const ground=before.batch(reach).map(m=>m.slice());
     // Hold the camera fixed over Inga so distance culling is unchanged.
     advance(1,scene);
@@ -86,7 +86,10 @@ export function checkCanopyViews(load,loadRig,sim,advance,chart,territory){
           scene.control(11,10,0);
           const {counts,camera,batch}=draw(aspect);
           assert(counts[cacao]===1 && counts[9]===7 && counts[tuft]);
+          assert(counts[understory]===1 && counts[duff]>0);
+          assert(counts.reduce((a,b)=>a+b,0)<=3584 && Math.max(...counts)<=1152);
           const [crown]=batch(cacao),blade=batch(9)[6];
+          assert.deepEqual(batch(understory)[0].slice(12,15),crown.slice(12,15));
           assert.deepEqual([crown[12],crown[14]],[frame[site+1],frame[site+2]]);
           const held=frame[stock+1],capacity=frame[stock+2];
           assert(Math.abs(crown[7]-.8*Math.max(0,held-40)/(capacity-40))<1e-6);

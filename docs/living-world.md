@@ -46,7 +46,7 @@ Free play uses `--waste-bay --scout-detours`. The earlier `--canopy` replay keep
 | Last deposit | 33:00 | 33:03 |
 | Cuttings delivered | 68 | 84 |
 
-[![The first returning West carrier turns away from the blade at Cacao](../assets/scene/cacao-carrier.jpg)](https://a-r-d.github.io/ant-game/?canopy&view=delivery&ant=51&seed=2027&start=1645)
+[![The first West carrier lifts her cutting with a second worker behind her](../assets/scene/cacao-carrier.jpg)](https://a-r-d.github.io/ant-game/?view=delivery&bay&ant=51&seed=2027&start=1644)
 
 [Choose a minute of Cacao at 25:57](https://a-r-d.github.io/ant-game/?canopy&map&seed=2027&start=1557) with **T**. Switch colonies with **C** to see East still waiting for its own scout. The stock card shows what is actually there. The trail book gives the last report and its age. An order leaves existing trips intact.
 
@@ -59,7 +59,7 @@ The [generator](../crates/ant-sim/src/wilds.rs) compares two outward walks, one 
 
 On seed 2 the longer approach wins because the ground costs less to cross. East makes the first deposit at 27:39 and eventually takes every piece. West also scouts the stand but keeps hauling from closer plants. On seed 2027 the last claim at 30:05 leaves 42 pieces attached and reserved. Both colonies switch to nearby plants at 30:06. The pods stay on the trunk when the leaves are gone.
 
-[![The stripped crown and last midrib with workers still returning to the nests](../assets/scene/cacao-bare.jpg)](https://a-r-d.github.io/ant-game/?view=cacao&seed=2027&start=1891)
+[![The stripped crown and last midrib against the same forest and root flare](../assets/scene/cacao-bare.jpg)](https://a-r-d.github.io/ant-game/?view=cacao&bay&seed=2027&start=1896)
 
 Cacao is the outer limit of this forest. After depletion the food forecast still covers haulers on the way home. Once they return, the long trail stops inflating the reserve. In a day with no orders, seed 2027 delivers 44,787 cuttings to West and 44,874 to East, with 15 flights each and no hunger or overflow. The [same seed with five times the local growth](https://a-r-d.github.io/ant-game/?canopy=lush&seed=2027&start=3600&map) opens no new stands in 24 hours. The longer trip can cost lives. On seed 15 East spends 36 seconds hungry and loses three adults to hunger. The earlier two-stand run on that seed has no hunger deaths.
 

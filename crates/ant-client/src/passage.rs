@@ -337,6 +337,6 @@ impl Scene {
             2 | u32::from(self.tour.is_some()),
             shade,
         ];
-        self.pack();
+        self.pack(None);
     }
 }

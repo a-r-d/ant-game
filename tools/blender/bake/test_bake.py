@@ -36,7 +36,7 @@ class TestBake(unittest.TestCase):
         self.assertEqual(len(indices) % 3, 0)
         self.assertLess(max(indices), len(vertices))
         if name in ("worker-low", "leaf-low", "banks", "glade", "clod", "annex", "store-leaf",
-                    "wing", "lining", "cacao", "recess"):
+                    "wing", "lining", "cacao", "understory", "recess"):
             # Sparse resampling must neither duplicate a point on a triangle
             # nor reverse its winding relative to the original normals.
             for triangle in struct.iter_unpack("<3I", data[split:]):
@@ -77,7 +77,9 @@ class TestBake(unittest.TestCase):
                 "piper",
                 "inga",
                 "cacao",
+                "understory",
                 "tuft",
+                "duff",
                 "wing",
                 "clod",
                 "annex",
@@ -148,15 +150,25 @@ class TestBake(unittest.TestCase):
                     self.assertEqual(vertices[index][-1], -7 if i < body else -6)
                 self.assertLess(self.index[name]["indices"] // 3, 1600)
                 self.assertEqual(sum(v[11] == -6 for v in vertices), 4 * 13 * 6)
+            elif name == "duff":
+                self.assertEqual(tags, {-2})
+                self.assertLess(self.index[name]["indices"] // 3, 161)
+                self.assertLessEqual(max(math.hypot(v[0], v[2]) for v in vertices), 1.15)
+                self.assertLessEqual(max(v[1] for v in vertices), 0.20)
             elif name in ("reach", "backdrop", "tuft"):
                 self.assertEqual(tags, {-2})
                 self.assertLess(self.index[name]["indices"] // 3, 3500)
+            elif name == "understory":
+                self.assertEqual(tags, {-2})
+                self.assertLessEqual(len(vertices), 6780)
+                self.assertLess(self.index[name]["indices"] // 3, 7400)
+                self.assertGreaterEqual(min(v[2] for v in vertices), 4)
             elif name in ("piper", "inga", "cacao"):
                 self.assertTrue(any(tag < -13 for tag in tags))
                 self.assertEqual({tag for tag in tags if tag > -13}, {-2})
                 ranks = 16 if name == "cacao" else 8
                 self.assertEqual({int(v[6] / 2) for v in vertices if v[11] < -13}, set(range(ranks)))
-                self.assertLess(self.index[name]["indices"] // 3, 5400)
+                self.assertLess(self.index[name]["indices"] // 3, 6600 if name == "cacao" else 5400)
             elif name in ("banks", "glade"):
                 self.assertEqual({t for t in tags if t > -13}, {-2, -3} if name == "banks" else {-2})
                 self.assertTrue(any(t < -13 for t in tags))
@@ -189,6 +201,11 @@ class TestBake(unittest.TestCase):
 
     def test_cacao_pods_are_permanent_and_every_rank_retracts_as_one(self):
         vertices = self.mesh("cacao")
+        # Keep the spreading root flare clear of the cutting surface.
+        self.assertLessEqual(len(vertices), 5250)
+        roots = [v for v in vertices if v[1] < 0.08]
+        self.assertLess(max(v[0] for v in roots), -0.9)
+        self.assertGreater(min(v[2] for v in roots), -1.15)
         pods = [v for v in vertices if v[10] == 11]
         self.assertTrue(all(v[-1] == -2 for v in pods))
         self.assertEqual(len([v for v in pods if v[9] == 0]), 40 * 3)
@@ -359,6 +376,29 @@ class TestBake(unittest.TestCase):
                     self.assertLess(math.dist(bake.transform(pose, load, 1), target), 2e-5)
                     exposed = dx + height / 128 * round(v[8] / 2) / 256 * part
                     self.assertAlmostEqual(rib + exposed, target[0], delta=0.5 / 128)
+
+    def test_grove_culling_encloses_the_baked_meshes(self):
+        # Keep room for the shader's wind displacement inside the bounds
+        # used by Scene::pack and wilds::draw for both render passes.
+        for name, center_y, half in [
+            ("twig", 0, (5, 6, 13)),
+            ("banks", 7, (44, 12.5, 72.5)),
+            ("glade", 0, (44, 6, 61)),
+            ("piper", 0, (5, 4, 3.6)),
+            ("inga", 0, (5.6, 4.6, 4.1)),
+        ]:
+            for x, y, z, *_ in self.mesh(name):
+                wind = 0.0042 * abs(y - 0.8)
+                self.assertLess(abs(x) + 6 * wind, half[0], name)
+                self.assertLess(abs(y - center_y), half[1], name)
+                self.assertLess(abs(z) + 2.5 * wind, half[2], name)
+        for x, y, z, *_ in self.mesh("tuft"):
+            self.assertLess(math.hypot(x, z), 1.3)
+            self.assertLess(abs(y), 0.8)
+        for x, y, z, *_ in self.mesh("leaf-low"):
+            self.assertLess(abs(x), 2.3)
+            self.assertLess(abs(y) + 0.0042 * z * z, 1.1)
+            self.assertLess(abs(z - 3.8), 4.8)
 
     def test_open_glade_and_rotatable_mud_tiles(self):
         # The distant backdrop must come away cleanly. A rising bank under
