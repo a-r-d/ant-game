@@ -13,6 +13,7 @@ from queen import queen
 from royal import alcove, egg
 from garden import brood, cache, garden
 from banks import Banks
+from glade import glade
 from cuticle import shade_cuticle
 from epiphytes import refine
 from trails import bank_texture, mark_bark
@@ -358,6 +359,9 @@ def bake(out):
     banks, faces = Banks().build()
     (out / "banks.png").write_bytes(bank_texture())
     index["banks"] = save_mesh(out, "banks", b"".join(VERTEX.pack(*v) for v in banks), faces)
+    grove, faces = glade(banks)
+    (out / "glade.png").write_bytes(bank_texture(glade=True))
+    index["glade"] = save_mesh(out, "glade", b"".join(VERTEX.pack(*v) for v in grove), faces)
     for build in (chamber, garden, cache, brood, queen, alcove, egg, hollow, midden, husk, ration, flake, tip):
         vertices, faces = build()
         packed = b"".join(VERTEX.pack(*v) for v in vertices)

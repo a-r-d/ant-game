@@ -1,3 +1,4 @@
+import { meshCount } from './check-bundle.mjs';
 import assert from 'node:assert/strict';
 
 const xyz=[0,1,2];
@@ -99,7 +100,7 @@ export function checkRider(load,loadRig,sim,advance,asset,info) {
     const state=new Uint32Array(scene.memory.buffer,scene.status(),8);
     assert.equal(state[0],0);
     assert.equal(state[6],action===15?4:0);
-    assert.equal(new Uint32Array(scene.memory.buffer,scene.counts(),26)[rider],0);
+    assert.equal(new Uint32Array(scene.memory.buffer,scene.counts(),meshCount)[rider],0);
     assert.deepEqual(advance(0,scene),initial);
   }
 
@@ -114,7 +115,7 @@ export function checkRider(load,loadRig,sim,advance,asset,info) {
       const render=()=>scene.render(tick%12/12,1/12,aspect);
       let ptr=render();
       const mem=scene.memory.buffer;
-      const counts=new Uint32Array(mem,scene.counts(),26);
+      const counts=new Uint32Array(mem,scene.counts(),meshCount);
       const status=new Uint32Array(mem,scene.status(),8);
       const group=slot=>{
         const start=counts.slice(0,slot).reduce((n,c)=>n+c,0);

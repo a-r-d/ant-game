@@ -60,11 +60,11 @@ def stamp(image, channel, start, end, strength):
                 image[at] = max(image[at], round(strength * w * w * (3 - 2 * w)))
 
 
-def masks():
-    """R, G and B follow Guava, Cecropia and Vine from the nest to both cut edges."""
+def masks(glade=False):
+    """Guava and Heliconia share red on opposite sides of the empty strip at Z=20."""
     samples = json.loads((CROSSING / "approaches.route.json").read_text())
     image = bytearray(WIDTH * HEIGHT * 3)
-    for channel, plant in enumerate(PLANTS):
+    for channel, plant in enumerate(() if glade else PLANTS):
         for path in samples["nest"]:
             for p, q in zip(path, path[1:]):
                 stamp(image, channel, p, q, 255)
@@ -72,15 +72,26 @@ def masks():
         for i, path in enumerate(samples[plant]):
             for p, q in zip(path, path[1:]):
                 stamp(image, channel, p, q, 90 if i == 4 else 255)
+    offset = 28 if glade else 0
+    for i, path in enumerate(samples["Heliconia"]):
+        # Clip long segments to avoid painting the shared approach over Guava.
+        for p, q in zip(path, path[1:]):
+            (x, z), (u, v) = sorted((p, q), key=lambda point: point[1])
+            if v <= 21:
+                continue
+            if z < 21:
+                x += (u - x) * (21 - z) / (v - z)
+                z = 21
+            stamp(image, 0, (x, z - offset), (u, v - offset), 90 if i == 4 else 255)
     return image
 
 
-def bank_texture():
+def bank_texture(glade=False):
     """Encode unfiltered RGB rows using only the Python standard library."""
     def chunk(tag, data):
         return pack(">I", len(data)) + tag + data + pack(">I", crc32(tag + data))
 
-    image = masks()
+    image = masks(glade)
     stride = 3 * WIDTH
     pixels = b"".join(b"\0" + image[i:i + stride] for i in range(0, len(image), stride))
     return (

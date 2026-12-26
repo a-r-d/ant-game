@@ -35,7 +35,7 @@ class TestBake(unittest.TestCase):
         self.assertEqual(len(vertices), counts["vertices"])
         self.assertEqual(len(indices) % 3, 0)
         self.assertLess(max(indices), len(vertices))
-        if name in ("worker-low", "leaf-low", "banks"):
+        if name in ("worker-low", "leaf-low", "banks", "glade"):
             # Sparse resampling must neither duplicate a point on a triangle
             # nor reverse its winding relative to the original normals.
             for triangle in struct.iter_unpack("<3I", data[split:]):
@@ -66,6 +66,7 @@ class TestBake(unittest.TestCase):
                 "flake",
                 "tip",
                 "banks",
+                "glade",
                 "twig",
                 "leaf",
                 "leaf-low",
@@ -109,10 +110,10 @@ class TestBake(unittest.TestCase):
                     self.assertEqual(vertices[index][-1], -7 if i < body else -6)
                 self.assertLess(self.index[name]["indices"] // 3, 1600)
                 self.assertEqual(sum(v[11] == -6 for v in vertices), 4 * 13 * 6)
-            elif name == "banks":
-                self.assertEqual({t for t in tags if t > -13}, {-2, -3})
+            elif name in ("banks", "glade"):
+                self.assertEqual({t for t in tags if t > -13}, {-2, -3} if name == "banks" else {-2})
                 self.assertTrue(any(t < -13 for t in tags))
-                self.assertLess(self.index[name]["indices"] // 3, 50000)
+                self.assertLess(self.index[name]["indices"] // 3, 50000 if name == "banks" else 15000)
             elif name == "leaf-low":
                 self.assertEqual(tags, {-1})
                 self.assertTrue(
@@ -208,7 +209,7 @@ class TestBake(unittest.TestCase):
         for channel, (plant, edge, tip) in enumerate((
             ("Guava", (-4.65, 15), (-2.77, 12.3)),
             ("Cecropia", (2, 22.75), (0, 20.6)),
-            ("Vine", (10, 28.7), (13.46, 31.82)),
+            ("Vine", (11.5, 29), (13.46, 31.82)),
         )):
             for pos, minimum, maximum in ((edge, 245, 255), (tip, 85, 90)):
                 values = list(sample(*pos))

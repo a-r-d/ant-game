@@ -1,9 +1,10 @@
+import { sprites } from './check-bundle.mjs';
 import assert from 'node:assert/strict';
 
 // Exercise the public link's startup order. The first control arrives before
 // the client learns the viewport aspect from its first rendered frame.
 export function checkQueen(load, loadRig, sim, advance) {
-  const queen=15, alcove=16, egg=17, sprites=25;
+  const queen=15, alcove=16, egg=17;
   const scene=load('client');
   loadRig(scene);
   function render(aspect,fraction=0,dt=0){

@@ -16,6 +16,8 @@ fn malformed_interventions_are_errors() -> io::Result<()> {
         "--seed -1",
         "--growth 900",
         "--block creek:0:1",
+        "--block heliconia:0:1",
+        "--frontier --prefer west:heliconia:1:1",
         "--reserve 601",
     ] {
         let output = simulator().args(args.split_whitespace()).output()?;
@@ -69,5 +71,34 @@ fn report_is_reproducible_and_cannot_overwrite_an_earlier_run() -> io::Result<()
             _ => {}
         }
     }
+    let output = simulator()
+        .args([
+            "--frontier",
+            "--scout-detours",
+            "--minutes",
+            "10",
+            "--trips",
+            "--prefer",
+            "west:heliconia:3:1",
+            "--out",
+        ])
+        .arg(root.join("frontier"))
+        .output()?;
+    assert!(output.status.success());
+    let read = |file: &str| fs::read_to_string(root.join("frontier").join(file));
+    let colonies = read("colonies.csv")?;
+    assert!(colonies.starts_with(&format!("{},heliconia\n",
+        fs::read_to_string(root.join("first/colonies.csv"))?.lines().next().expect("header"))));
+    assert!(colonies.lines().all(|line| line.split(',').count() == 32));
+    assert!(
+        colonies
+            .lines()
+            .rev()
+            .take(2)
+            .all(|line| !line.ends_with(",0"))
+    );
+    assert_eq!(read("plants.csv")?.lines().count(), 1 + 11 * 4);
+    assert!(read("events.csv")?.contains("180,West,prefer,,Heliconia"));
+    assert!(read("trips.csv")?.contains("West,19,Heliconia,1,78,130"));
     fs::remove_dir_all(root)
 }

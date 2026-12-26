@@ -25,7 +25,7 @@ mod retinue;
 mod rider;
 #[path = "rider_view.rs"]
 mod rider_view;
-pub const MESHES: usize = 26;
+pub const MESHES: usize = 27;
 const TWIG: usize = 0;
 const BANKS: usize = 1;
 const LEAF: usize = 2;
@@ -48,7 +48,8 @@ const RATION: usize = 21;
 const FLAKE: usize = 22;
 const TIP: usize = 23;
 const RIDER: usize = 24;
-const SPRITES: usize = 25;
+const GLADE: usize = 25;
+const SPRITES: usize = 26;
 
 #[derive(Clone, Copy)]
 enum RideView {
@@ -138,6 +139,7 @@ pub struct Scene {
     // Keep the outdoor composition while inspecting the two nests.
     surface: Option<Camera>,
     fit_chamber: Option<u32>,
+    fit_glade: bool,
     room: Room,
     approach: Option<passage::Approach>,
     delivery: Option<passage::Delivery>,
@@ -170,6 +172,7 @@ impl Default for Scene {
             camera: Camera::default(),
             surface: None,
             fit_chamber: None,
+            fit_glade: false,
             room: Room::Main,
             approach: None,
             delivery: None,
@@ -203,7 +206,7 @@ fn path(lanes: &[f32], lane: usize, z: f32) -> V {
     p
 }
 
-// Both banks use the same local coordinates. All three shared routes
+// Both banks use the same local coordinates. All shared routes
 // cross the same trunk and continue different distances past the fork.
 fn walker(lanes: &[f32], r: &[u32], now: f32) -> Walker {
     let id = r[1];
@@ -219,7 +222,8 @@ fn walker(lanes: &[f32], r: &[u32], now: f32) -> Walker {
     let length = match r[2] {
         1 => 30.8,
         2 => 40.,
-        _ => 52.,
+        3 => 52.,
+        _ => 68.,
     };
     let dist = length * (1. - (2. * progress - 1.).abs());
     // A worker varies her pace a little between the two fixed endpoints.
@@ -234,9 +238,17 @@ fn walker(lanes: &[f32], r: &[u32], now: f32) -> Walker {
     let mut forward = tangent.unit() * (if homeward { -1. } else { 1. });
     // Bend beyond the trunk and round the plant in a half circle.
     // At pickup the two lanes meet with the same heading.
-    let branch = (r[2] as f32 - 2.) * 0.64;
+    // The fourth route shares Vine's diagonal, then rounds the spur
+    // between Z=25 and 29 and continues along the level shelf at X=9.6.
+    let glade = r[2] == 4;
+    let branch = (r[2].min(3) as f32 - 2.) * 0.64;
     let left = length - dist;
-    if z > 11.5 {
+    if glade && z > 25. {
+        let t = ((z - 25.) * 0.25).min(1.);
+        pos.0 += 0.64 * (13. + 4. * t - 2. * t * t);
+        forward.0 = 0.64 * (1. - t) * forward.2;
+        forward = forward.unit();
+    } else if z > 11.5 {
         // Round both bends in the fork instead of snapping the heading.
         let entry = (z - 11.5).min(1.);
         let exit = ((left - 0.95) * 2.).clamp(0., 1.);
@@ -258,7 +270,12 @@ fn walker(lanes: &[f32], r: &[u32], now: f32) -> Walker {
         }) * PI
             * 0.5;
         let (sin, cos) = a.sin_cos();
-        pos.0 = branch * (length - 15.4 - 0.95 - 12.) + cos * 0.62;
+        let end = if glade {
+            9.6
+        } else {
+            branch * (length - 15.4 - 0.95 - 12.)
+        };
+        pos.0 = end + cos * 0.62;
         pos.2 = length - 15.4 - 0.95 + 0.62 * sin;
         forward = V(-sin, 0., cos);
     }
@@ -274,7 +291,8 @@ fn walker(lanes: &[f32], r: &[u32], now: f32) -> Walker {
     pos = pos + up.cross(forward).unit() * dx;
     let size = (0.92 + noise(id) * 0.14) * if scout { 0.81 } else { 1. };
     let stride = if loaded { 0.165 } else { 0.22 };
-    let walked = dist - locomotion::remaining(lanes, lane, z, left, branch);
+    let diagonal = if glade { (27.95 - z).max(0.) } else { left };
+    let walked = dist - locomotion::remaining(lanes, lane, z, diagonal, branch);
     let phase = (walked / (size * stride) + noise(id + 71)).rem_euclid(1.) * 24.;
     let phase = if loaded {
         24. + (24. - phase) % 24.
@@ -370,6 +388,10 @@ impl Scene {
         self.len = len;
         self.flights.observe(&self.input[..len]);
         true
+    }
+    fn frontier(&self) -> bool {
+        // In a classic scenario the last report row has no travel time.
+        self.input[REPORTS + REPORT - 1] > 0
     }
     fn decoration(&mut self) {
         let identity = model(V::default(), Z, Y, V(1., 1., 1.), 0., 1.);
@@ -493,6 +515,11 @@ impl Scene {
         let now = (second + fraction.max(0.)).min((second + 1.).next_down());
         self.camera.aspect = aspect.clamp(0.2, 6.);
 
+        // Fit both the fork and the flower spike after the first viewport
+        // arrives. A manual orbit or pan takes ownership of the camera.
+        if self.fit_glade {
+            self.camera = Camera::glade(self.camera.aspect);
+        }
         self.walkers.clear();
         if let Some(tour) = &mut self.tour {
             tour.advance(dt, now);
@@ -554,11 +581,9 @@ impl Scene {
             if let Some(approach) = &self.approach {
                 self.camera.center = approach.follow_center;
             }
-            self.track(if self.approach.is_some() && now == self.view[2][3] {
-                0.
-            } else {
-                dt
-            });
+            let advanced = now - self.view[2][3];
+            let paused_at_entrance = self.approach.is_some() && advanced == 0.;
+            self.track(if paused_at_entrance { 0. } else { dt }, advanced);
         }
         self.draw(now, 1.);
     }
@@ -619,13 +644,21 @@ impl Scene {
             self.decoration();
         }
         if live {
-            let start = EXPLORATION + self.side as usize * 3 * ROUTE;
-            let wear = [0, 1, 2].map(|i| self.input[start + i * ROUTE + 5].min(255));
+            let start = EXPLORATION + self.side as usize * PATCHES * ROUTE;
+            let wear = [0, 1, 2, 3].map(|i| self.input[start + i * ROUTE + 5].min(255));
             // An exact 24-bit integer plus one fits in an f32. The shader
             // recognizes the negative flag and restores the bank tint.
             let packed = wear[0] + (wear[1] << 8) + (wear[2] << 16);
             self.batches[BANKS][0][0][3] = -((packed + 1) as f32);
             self.batches[TWIG][0][1][3] = wear.into_iter().max().unwrap_or_default() as f32 / 255.;
+            // Do not submit the distant grove in close crossing shots or
+            // legacy races. Keep it in the view well before the spur.
+            if self.frontier() && lens.center.2 + lens.distance.max(10.) > 24. {
+                let mut glade = model(V::default(), Z, Y, V(1., 1., 1.), 0., -2.);
+                glade[1][3] = self.input[CANOPY + 3 * PLANT].min(1000) as f32 * 0.001;
+                glade[2][3] = wear[3] as f32 / 255.;
+                self.batches[GLADE].push(glade);
+            }
             harvest::decorate(
                 &mut self.batches,
                 &self.input,
@@ -633,6 +666,12 @@ impl Scene {
                 now.fract(),
                 &self.walkers,
             );
+            if wear[3] > 0 {
+                // Preserve all 1001 Guava stock levels and use the low byte
+                // for the fourth trail. Only negative values are packed.
+                self.batches[BANKS][0][1][3] =
+                    -((self.input[CANOPY].min(1000) * 256 + wear[3]) as f32);
+            }
         } else {
             self.batches[TWIG][0][1][3] = 0.;
             self.batches[BANKS][0]
@@ -709,7 +748,7 @@ impl Scene {
             self.models.extend(batch);
         }
     }
-    fn track(&mut self, dt: f32) {
+    fn track(&mut self, dt: f32, advanced: f32) {
         let target = self.walkers.iter().find(|w| w.id == self.selected);
 
         if let Some(w) = target {
@@ -719,7 +758,15 @@ impl Scene {
                 0.
             };
             let dest = w.pos + Y * if w.loaded { 0.48 } else { 0.2 } - Z * (0.28 * narrow);
-            self.camera.center = self.camera.center.lerp(dest, 1. - (-dt * 8.).exp());
+            // Follow a moving subject in simulation time. At 8x a new
+            // worker packet can cover several body lengths in one redraw.
+            // Keep initial acquisition and zoom in real time.
+            let motion = if self.status[0] == w.id {
+                dt.max(advanced)
+            } else {
+                dt
+            };
+            self.camera.center = self.camera.center.lerp(dest, 1. - (-motion * 8.).exp());
             if self.auto {
                 self.camera.distance +=
                     (4.9 + 1.32 * narrow - self.camera.distance) * (1. - (-dt * 1.8).exp());
@@ -746,6 +793,7 @@ impl Scene {
         if !x.is_finite() || !y.is_finite() {
             return;
         }
+        self.fit_glade = action == 11 && x as u32 == 6;
         self.auto = false;
         self.seek_cut = false;
         if let RideView::Following(lens) = self.ride {
@@ -831,7 +879,11 @@ impl Scene {
                 let right = V::from(&self.view[1]);
                 let amount = self.camera.distance * 2. / 2.65;
                 let v = self.camera.center + right * (-x * amount) + Y.cross(right) * (y * amount);
-                self.camera.center = V(v.0.clamp(-15., 20.), 0.48, v.2.clamp(-20., 38.));
+                self.camera.center = V(
+                    v.0.clamp(-15., 20.),
+                    0.48,
+                    v.2.clamp(-20., if self.frontier() { 56. } else { 38. }),
+                );
             }
             4 => {
                 let mut best = 0.16;
@@ -927,6 +979,53 @@ mod tests {
         }
         s
     }
+    #[test]
+    fn glade_workers_share_the_vine_fork_then_turn_onto_the_far_bank() {
+        let s = crossing();
+        let trip = [0, 17, 4, 0, 0, 104];
+        let at = |t| walker(&s.lanes, &trip, t);
+        let mut prev = at(0.);
+        for i in 1..=104 * 60 {
+            let next = at(i as f32 / 60.);
+            let delta = next.pos - prev.pos;
+            assert!(delta.dot(delta) < 0.0025);
+            if (14.0..25.).contains(&next.pos.2) {
+                assert!((next.pos.0 - 0.64 * (next.pos.2 - 12.)).abs() < 0.75);
+            }
+            if (29.0..49.).contains(&next.pos.2) {
+                assert!((next.pos.0 - 9.6).abs() < 0.75);
+                assert!(next.forward.0.abs() < 0.0001);
+            }
+            prev = next;
+        }
+        assert!(at(51.).pos.2 > 50.);
+        assert!(!at(51.).loaded && at(53.).loaded);
+        assert!(at(104.).pos.2 < -15.);
+    }
+
+    #[test]
+    fn tracking_handles_batched_scout_motion_on_a_phone() {
+        let mut s = crossing();
+        let n = HEADER + TRIP;
+        s.input[..3].copy_from_slice(&[VERSION, 78, n as u32]);
+        s.input[REPORTS + REPORT - 1] = 104;
+        s.input[HEADER..n].copy_from_slice(&[0, 19, 4, 1, 78, 130]);
+        s.control(9, 19., 0.);
+        // Alternate a frame waiting on the worker and the two-second
+        // update. A zero real-time delta must still move the lens.
+        for t in (78..128).step_by(2) {
+            s.input[SECONDS] = t;
+            assert!(s.accept(n));
+            s.frame(0.999, 0.25, 0.46);
+            s.input[SECONDS] = t + 2;
+            assert!(s.accept(n));
+            s.frame(0., 0., 0.46);
+            assert_eq!(s.status[0], 19);
+            let d = s.walkers[0].pos + Y * 0.2 - s.camera.center;
+            assert!(d.dot(d) < 0.01, "Lost the scout at {t}");
+        }
+    }
+
     #[test]
     fn load_rolls_uphill_about_the_same_bite_without_losing_its_sway() {
         let s = crossing();

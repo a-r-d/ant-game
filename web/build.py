@@ -49,9 +49,9 @@ def package():
     for name in ("twig", "banks", "worker", "worker-low", "alate", "leaf-low", "leaf",
                  "cargo1", "cargo2", "cargo3", "cargo4", "chamber", "garden", "cache", "brood",
                  "queen", "alcove", "egg", "hollow", "midden", "husk",
-                 "ration", "flake", "tip", "cuts", "poses"):
+                 "ration", "flake", "tip", "glade", "cuts", "poses"):
         files[name + ".bin"] = enc((ART / (name + ".bin")).read_bytes())
-    for name in ("twig", "bark-normal", "banks", "leaf", "cargo1", "cargo2", "cargo3", "cargo4"):
+    for name in ("twig", "bark-normal", "banks", "glade", "leaf", "cargo1", "cargo2", "cargo3", "cargo4"):
         files[name + ".png"] = enc((ART / (name + ".png")).read_bytes())
     lanes = json.loads((ROOT / "assets/crossing/crossing.route.json").read_text())["lanes"]
     for key in ("left", "right"):

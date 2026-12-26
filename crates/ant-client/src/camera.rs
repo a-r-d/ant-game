@@ -30,6 +30,7 @@ impl Camera {
             2 => (V(0.3, 0.42, 24.3), -1.15, 0.53, 9.3),
             3 => (V(15.45, 0.42, 36.1), -2.12, 0.53, 8.9),
             // 4 retains the opening view of the crossing.
+            6 => return Self::glade(1.6),
             5 => (V(-4.38, 0.48, 0.625), -2.55, 0.43, 4.82),
             _ => return Self::default(),
         };
@@ -39,6 +40,19 @@ impl Camera {
             pitch,
             distance,
             ..Self::default()
+        }
+    }
+
+    pub fn glade(aspect: f32) -> Self {
+        // Turn toward the rachis on a tall screen, keeping the foreground
+        // cut and the higher red bracts in the same slice of forest.
+        let portrait = ease((1.15 - aspect) / 0.68);
+        Self {
+            center: V(9.86, 1.05, 52.2),
+            yaw: -1.36 - 0.67 * portrait,
+            pitch: 0.43 + 0.08 * portrait,
+            distance: 10.5 + portrait * 4.1,
+            aspect,
         }
     }
 
@@ -322,7 +336,7 @@ impl Tour {
                 3.8,
             ),
             Shot::Plant(id) => {
-                let mut shot = Camera::destination(id);
+                let mut shot = Camera::destination(if id == 4 { 6 } else { id });
                 // Settle over the leaf, then slide across its edge as the
                 // next worker takes her load.
                 let slide = ease((self.elapsed - 7.) / 7.);

@@ -235,6 +235,11 @@ body.testing canvas{object-fit:contain;cursor:default}
 .mapPlot button:hover{background:#fff2}
 #rangeNest{left:1%;width:13%;height:53%;top:27%}
 #branch0{top:1%}#branch2{top:69%}
+.extended #rangeNest{height:40%;top:20%}
+.extended .mapPlot button{height:23%}
+.extended #branch1{top:26%}
+.extended #branch2{top:51%}
+.extended #branch3{top:77%;width:34%}
 #growth{font-size:11px;color:#e6e6d8;font-variant-numeric:tabular-nums}
 #watchTrail{font-size:12px;font-weight:550;color:var(--leaf);text-align:left}
 #watchTrail:disabled,.unseen button,#orders button:disabled{cursor:default}

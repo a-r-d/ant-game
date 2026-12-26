@@ -151,7 +151,7 @@ fn bend(origin: vec3f) -> f32 {
 // harvest.py packs (root X, -root Z) in the spare bank UVs above the
 // root flare. Share the gust with a slight delay across the crown.
 fn crownSlope(v: Vertex) -> vec2f {
-    let root = vec3f(v.uv.x, 0.0, -v.uv.y);
+    let root = select(vec3f(v.uv.x, 0.0, -v.uv.y),vec3f(12.4,0.0,55.7),v.uv.y>5.5);
     return vec2f(6.0, 2.5) * bend(mix(root, v.position, 0.18));
 }
 
@@ -165,14 +165,16 @@ fn insertPosition(v: Vertex) -> vec3f {
 
 fn canopy(v: Vertex) -> vec3f {
     let base = vec3f(v.uv.x, -v.joint - 13.0, v.uv.y);
-    let stock = select(v.up.w, select(v.forward.w, v.origin.w, base.z >= 32.0), base.z >= 22.0);
+    var stock = select(v.up.w, select(v.forward.w, v.origin.w, base.z >= 32.0), base.z >= 22.0 && base.z<=50.0);
+    if (stock<0.0) { stock=floor(-stock/256.0)*0.001; }
     let threshold = fract(dot(base, vec3f(13.41, 17.7, 4.8)));
     let fullness = 0.12 + 0.88 * smoothstep(threshold - 0.31, threshold + 0.05, stock);
     return mix(base, v.position, fullness);
 }
 
 fn canopyWind(p: vec3f, z: f32) -> vec2f {
-    let root = select(vec2f(-5.7, 18.53), select(vec2f(2.8, 27.7), vec2f(19.1, 37.75), z >= 32.0), z >= 22.0);
+    var root = select(vec2f(-5.7, 18.53), select(vec2f(2.8, 27.7), vec2f(19.1, 37.75), z >= 32.0), z >= 22.0);
+    if (z>50.0) { root=vec2f(12.4,55.7); }
     let origin = mix(root, p.xz, 0.18);
     return vec2f(6.0, 2.5) * bend(vec3f(origin.x, 0.0, origin.y));
 }
@@ -225,6 +227,15 @@ fn excavation(v: Vertex) -> GardenForm {
         let pos = p - vec3f(sign(p.x), 1.0, -1.0) * shrink * d * k;
         return GardenForm(pos, n / (1.0 - shrink * k * (2.0 - k)));
     }
+    if (p.x > 2.65) {
+        // Expand under the right shelf independently of the central vault.
+        let radii = vec2f(0.77, 0.64);
+        let q = (p.xy - vec2f(3.44, 0.69)) / radii;
+        let lip = max(0.0, 1.0 - dot(q, q));
+        let depth = v.forward.w * 1.02;
+        let xy = n.xy + 4.0 * depth * lip * n.z * q / radii;
+        return GardenForm(vec3f(p.xy, p.z + depth * lip * lip), vec3f(xy, n.z));
+    }
     let x = p.x - 0.16;
     let t = clamp((abs(x) - 0.49) / 2.0, 0.0, 1.0);
     let w = 1.0 - t * t * (3.0 - 2.0 * t);
@@ -261,7 +272,7 @@ fn sunVertex(v: Vertex) -> @builtin(position) vec4f {
         p = wing(v);
     } else if (v.joint == -1.0) {
         p.y += bend(v.origin.xyz) * p.z * p.z;
-    } else if (v.joint == -2.0 && v.uv.y < 0.0) {
+    } else if (v.joint == -2.0 && (v.uv.y < 0.0 || (v.uv.y > 5.5 && v.position.y>0.8))) {
         let slope = crownSlope(v);
         p += vec3f(slope.x, 0.0, slope.y) * (p.y - 0.8);
     }
@@ -289,7 +300,7 @@ fn sceneVertex(v: Vertex) -> Surface {
         }
         p = pitchHead(v, (skin * vec4f(p, 1.0)).xyz, 1.0);
         n = pitchHead(v, (skin * vec4f(n, 0.0)).xyz, 0.0);
-    } else if ((v.joint == -101.0 || v.joint == -102.0) && v.up.w > 0.0) {
+    } else if ((v.joint == -101.0 || v.joint == -102.0) && (v.up.w > 0.0 || v.forward.w > 0.0)) {
         let form = excavation(v);
         p = form.position;
         n = form.normal;
@@ -311,7 +322,7 @@ fn sceneVertex(v: Vertex) -> Surface {
         let slope = bend(v.origin.xyz) * p.z;
         p.y += slope * p.z;
         n.z -= 2.0 * slope * n.y;
-    } else if (v.joint == -2.0 && v.uv.y < 0.0) {
+    } else if (v.joint == -2.0 && (v.uv.y < 0.0 || (v.uv.y > 5.5 && v.position.y>0.8))) {
         let slope = crownSlope(v);
         p += vec3f(slope.x, 0.0, slope.y) * (p.y - 0.8);
         n.y -= dot(slope, n.xz);
@@ -343,11 +354,13 @@ fn sceneVertex(v: Vertex) -> Surface {
     if (out.material == -5) { out.tint = vec3f(v.color.xy, v.up.w); }
     if ((out.material == -2 || out.material == -3) && v.right.w < 0.0) {
         out.tint = v.color;
-        // Only the continuous soil mesh uses V=4. Split the triplet of
-        // strengths into two exactly representable values before interpolation.
-        if (v.joint == -2.0 && v.uv.y == 4.0 && v.right.w < -1.0) {
+        // Bank and glade soil have separate masks. Two bytes per varying.
+        if (v.joint == -2.0 && v.uv.y == 4.0 && (v.right.w < -1.0 || v.up.w < 0.0)) {
             let routes = u32(-v.right.w - 1.0);
-            out.uv = vec2f(f32(routes & 65535u), 64.0 + f32(routes >> 16u));
+            let farWear = u32(max(0.0,-v.up.w)) & 255u;
+            out.uv = vec2f(f32(routes & 65535u), 64.0 + f32((routes >> 16u) + (farWear << 8u)));
+        } else if (v.joint == -2.0 && v.uv.y == 5.0 && v.forward.w > 0.0) {
+            out.uv = vec2f(-1.0,64.0 + round(v.forward.w*255.0));
         }
     }
     out.rest = v.position;
@@ -499,6 +512,19 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
         c *= 0.93 + 0.18 * noise2(s.rest.xz * 68.0).x * fine;
         c += vec3f(0.092, 0.13, 0.017) * (0.69 * vein + 0.71 * rim);
         wet = 0.12;
+    } else if (s.material == -2 && s.uv.y > 5.5 && s.uv.y < 8.5) {
+        // Waxy bracts and the droplets on their curled rims.
+        if (s.uv.y > 7.5) {
+            let sky = smoothstep(0.05, 0.84, reflect(-view, n).y);
+            let flash = pow(max(0.0, dot(n, halfVector)), 80.0);
+            c = c * (0.38 + 0.6 * s.uv.x) + vec3f(0.49, 0.74, 0.85) * sky + vec3f(2.0 * flash);
+            wet = 1.0;
+        } else {
+            let rib = sin(83.0 * s.uv.x + 3.0 * sin(7.0 * s.uv.y)) * (1.0 - smoothstep(0.01, 0.05, grainScale));
+            let lip = smoothstep(0.81, 1.0, abs(s.uv.x));
+            c = c * (0.95 + 0.065 * rib) + vec3f(0.2, 0.075, 0.005) * lip;
+            wet = 0.47 + 0.28 * lip;
+        }
     } else if (s.material == -2) {
         // Silt clumps and individual grains, locked to the rest pose.
         let atlas = s.rest.xz + vec2f(0.67, -0.52) * s.rest.y;
@@ -527,12 +553,18 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
         }
         var wear = 0.0;
         if (s.uv.y > 63.5) {
-            // The three channels follow the real bends and the individual
-            // approaches to each cut. Break the shoulders up with loose grit.
-            let pair = u32(round(s.uv.x));
-            let intensity = vec3f(f32(pair & 255u), f32(pair >> 8u), round(s.uv.y) - 64.0) / 255.0;
+            // The far trail shares the blue channel until it forks
+            // from Vine, then follows red across two adjacent masks.
+            let farSoil = s.uv.x < -0.5;
+            let pair = u32(max(0.0, round(s.uv.x)));
+            let tail = u32(round(s.uv.y) - 64.0);
+            let farUse = f32(tail >> 8u);
+            let vine = f32(tail & 255u);
+            let red = select(f32(pair & 255u), farUse, s.world.z > 20.0);
+            let fork = mix(max(vine, farUse), vine, smoothstep(22.0, 24.0, s.world.z));
+            let intensity = select(vec3f(red, f32(pair >> 8u), fork),vec3f(vine,0.0,0.0),farSoil) / 255.0;
             let scale = vec2f(1.0) / vec2f(28.0, 56.0);
-            let st = (s.world.xz + vec2f(8.0, 18.0) + 0.15 * coarse + 0.05 * rough) * scale;
+            let st = (s.world.xz + vec2f(8.0, select(18.0, -10.0, farSoil)) + 0.15 * coarse + 0.05 * rough) * scale;
             let track = textureSampleGrad(diffuse, linearSampler, st, dx.xz * scale, dy.xz * scale).rgb * intensity;
             let strength = max(max(track.x, track.y), track.z);
             wear = strength * clamp(1.11 + 0.61 * grit.x, 0.4, 1.6);
@@ -754,6 +786,9 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
     }
     let ndh = max(dot(n, halfVector), 0.0);
     let rim = pow(1.0 - clamp(dot(n, view), 0.0, 1.0), 3.0);
+    if (s.material == -2 && s.uv.y > 5.5 && s.uv.y < 7.5) {
+        result += c * vec3f(0.50,0.37,0.14) * (0.85+0.55*rim+0.38*max(0.0,dot(-n,light)));
+    }
     // Specular exponent, strength and grazing reflection.
     var gloss = vec3f(23.0, 0.065, 0.033);
     if (s.material <= -101) {

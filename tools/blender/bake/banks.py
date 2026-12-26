@@ -55,6 +55,8 @@ def ground(x, side, i):
     if side > 0 and z > 11.5:
         margin = 2.6 + 0.33 * max(0, z - 17)
         outside *= clamp(fork_gap(x, z) - margin)
+        if z >= 25:
+            outside *= clamp(abs(x - 9.6) - 2.6)
     h = (
         0.27 * sin(z * 0.91 + side * x * 0.45)
         + 0.13 * cos(z * 2.28 + x)
@@ -235,8 +237,8 @@ class Banks:
             elif i:
                 self.surface(row - len(xs), len(xs), side < 0)
 
-        # Continue beyond the final hairpin into the wooded slopes, without
-        # changing any sampled point on the approach or the shoreline.
+        # Keep the far hillside under the glade when that mesh is drawn.
+        # The first row of the glade duplicates the exact shared edge.
         for distance, rise, tint in (
             (41, 0.16, "4d4121"),
             (46, 1.4, "274128"),
@@ -246,6 +248,8 @@ class Banks:
             row = len(self.vertices)
             for x in xs:
                 h = rise * (1 + 0.23 * cos(x * 1.54) + 0.24 * sin(x * 0.67))
+                if side > 0:
+                    h = {41: -0.3, 46: -0.36, 54: -1.75, 72: 2.4}[distance]
                 self.vertex((x, h, distance * side), UP, mul(color(tint), 1 + 0.3 * cos(x)), uv=(0, 4))
             self.surface(row - len(xs), len(xs), side < 0)
 
@@ -279,6 +283,9 @@ class Banks:
                 p = mix(a, mix(b, c, r.random()), r.random())
                 if p[2] > 12 and fork_gap(p[0], p[2]) < 2.12:
                     continue
+                # Keep the same random stream for all the creek props.
+                if p[2] > 23 and abs(p[0] - 9.6) < 3.1:
+                    p = self.soil.at(5.5 + (p[0] - 9.6) * 0.31, p[2])
                 if abs(p[0]) > (2.65 if shoulder else 3.3):
                     return p
 

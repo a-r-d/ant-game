@@ -9,6 +9,8 @@ mod feeding;
 const FUNGUS: V = V(0., 0., -0.64);
 const LEAVES: V = V(-3.45, 0., -0.24);
 const NURSERY: V = V(3.47, 0., -0.22);
+// A visual measure of excavation, independent of nursery capacity.
+const EMERGENCES: u32 = 50;
 
 // Only the worker being followed has an outdoor identity here. Play the
 // delivery once, replacing the anonymous shuttle on the same narrow shelf.
@@ -294,8 +296,16 @@ pub(super) fn draw(
     } else {
         0.
     };
+    // The fourth round trip is zero in the original scenarios. There the
+    // nursery already has its full footprint. Otherwise retreat the rear
+    // wall as adults emerge, even when the current brood count falls.
+    let bank = if data[REPORTS + REPORT - 1] > 0 {
+        1. - data[NURSERY_WORK + side as usize].min(EMERGENCES) as f32 / EMERGENCES as f32
+    } else {
+        0.
+    };
     let nursery = if brood > 0 {
-        0.45 + 0.55 * (brood as f32 / 10.).sqrt()
+        (0.45 + 0.55 * (brood as f32 / 10.).sqrt()) * (1. - 0.32 * bank)
     } else {
         0.
     };
@@ -307,6 +317,7 @@ pub(super) fn draw(
     let processed = data[PROCESSED + side as usize].min(200) as f32;
     let remaining = 1. - processed / 200.;
     batches[CHAMBER][0][1][3] = remaining;
+    batches[CHAMBER][0][2][3] = bank;
     batches[GARDEN][0][1][3] = remaining;
     bed(&mut batches[CACHE], LEAVES, cache);
     bed(&mut batches[BROOD], NURSERY, nursery);
@@ -549,6 +560,31 @@ mod tests {
         let full = capture(&data, 0, 1100.);
         assert!(full[GARDEN][0][1][1] > reserve);
         assert_eq!(full[GARDEN][0][1][3], 0.);
+    }
+
+    #[test]
+    fn nursery_bank_recedes_with_emergences_only_on_the_extended_map() {
+        let mut data = [0; HEADER];
+        data[4] = 24;
+        data[12] = 10;
+        data[3 + NEST..3 + 2 * NEST].copy_from_slice(&[30, 24, 0, 0, 0, 0, 0, 0, 0, 10]);
+        let classic = capture(&data, 0, 20.);
+        assert_eq!(classic[BROOD][0][0][0], 1.);
+        data[REPORTS + REPORT - 1] = 104;
+        data[NURSERY_WORK + 1] = EMERGENCES;
+        for count in [0, 25, EMERGENCES, u32::MAX] {
+            data[NURSERY_WORK] = count;
+            let growing = capture(&data, 0, 20.);
+            let left = 1. - count.min(EMERGENCES) as f32 / EMERGENCES as f32;
+            assert_eq!(growing[CHAMBER][0][2][3], left);
+            assert_eq!(growing[BROOD][0][0][0], 1. - 0.32 * left);
+            assert_eq!(capture(&data, 1, 20.)[CHAMBER][0][2][3], 0.);
+            for batch in [GARDEN, WORKER, LOW, SPRITES] {
+                assert_eq!(classic[batch], growing[batch]);
+            }
+        }
+        data[12] = 0;
+        assert!(capture(&data, 0, 20.)[BROOD].is_empty());
     }
 
     #[test]

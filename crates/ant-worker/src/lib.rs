@@ -20,11 +20,18 @@ impl Driver {
     }
 
     fn new(seed: u32, start: u32) -> Self {
+        Self::start(seed, start, false)
+    }
+
+    fn start(seed: u32, start: u32, frontier: bool) -> Self {
         let mut world = World::new(Settings {
             seed: u64::from(seed),
             ..Settings::default()
         })
         .with_scout_detours();
+        if frontier {
+            world = world.with_frontier();
+        }
         for _ in 0..start.min(3600) {
             world.advance_second();
         }
@@ -52,6 +59,13 @@ impl Driver {
 
     fn prefer(&mut self, side: Side, patch: Option<Patch>, seconds: u32) {
         if side == Side::East && self.race.is_some() {
+            return;
+        }
+        // An uncharted sector is not a valid target. A rejected command
+        // must not shorten or cancel an existing order.
+        if patch == Some(Patch::Heliconia)
+            && self.world.census(side).known_stock[Patch::Heliconia.index()].is_none()
+        {
             return;
         }
         self.world.order(Order::Prefer(side, patch));
@@ -115,8 +129,10 @@ impl Driver {
                 c.brood,
             ]);
             words[PROCESSED + side.index()] = c.totals.processed.min(u64::from(u32::MAX)) as u32;
+            let raised = c.totals.worker_births + c.totals.soldier_births + c.totals.alates;
+            words[NURSERY_WORK + side.index()] = raised.min(u64::from(u32::MAX)) as u32;
             for (i, route) in c.exploration.iter().enumerate() {
-                let at = EXPLORATION + (3 * side.index() + i) * ROUTE;
+                let at = EXPLORATION + (PATCHES * side.index() + i) * ROUTE;
                 words[at..at + ROUTE].copy_from_slice(&[
                     route.departed as u32,
                     route.sighted as u32,
@@ -136,7 +152,7 @@ impl Driver {
                 c.missed_cuts,
                 c.patience,
             ]);
-            let mut haulers = [0; 3];
+            let mut haulers = [0; PATCHES];
             // The private shrub is on the nest bank, off the crossing.
             for trip in w.trips(side) {
                 let Some(patch) = trip.patch else { continue };
@@ -176,7 +192,11 @@ impl Driver {
                     age,
                     haulers[i],
                     c.totals.delivered[i + 1] as u32,
-                    w.trip_seconds(side, patch) as u32,
+                    if i < w.patches().len() {
+                        w.trip_seconds(side, patch) as u32
+                    } else {
+                        0
+                    },
                 ]);
             }
         }
@@ -199,6 +219,11 @@ pub extern "C" fn begin(seed: u32, start: u32) -> u32 {
     VERSION
 }
 #[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
+pub extern "C" fn begin_frontier(seed: u32, start: u32) -> u32 {
+    DRIVER.with_borrow_mut(|d| *d = Driver::start(seed, start, true));
+    VERSION
+}
+#[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
 pub extern "C" fn begin_fork() -> u32 {
     DRIVER.with_borrow_mut(|d| *d = Driver::fork());
     VERSION
@@ -209,7 +234,7 @@ pub extern "C" fn start_race() {
 }
 #[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
 pub extern "C" fn prefer(side: u32, patch: u32, seconds: u32) {
-    if side > 1 || patch > 3 {
+    if side > 1 || patch > PATCHES as u32 {
         return;
     }
     DRIVER.with_borrow_mut(|d| {
@@ -235,6 +260,21 @@ pub extern "C" fn buffer() -> *const u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_unreported_glade_cannot_replace_a_timed_order() {
+        let mut d = Driver::start(2027, 32, true);
+        d.prefer(Side::West, Some(Patch::Guava), 60);
+        d.advance(10);
+        d.prefer(Side::West, Some(Patch::Heliconia), 1);
+        d.snapshot();
+        assert_eq!(d.words[REPORTS], 50);
+        assert_eq!(d.world.census(Side::West).preference, Some(Patch::Guava));
+        assert_eq!(d.words[REPORTS + REPORT - 1], 104);
+        let mut classic = Driver::new(2027, 1100);
+        classic.snapshot();
+        assert_eq!(classic.words[REPORTS + REPORT - 1], 0);
+    }
 
     #[test]
     fn canopy_remembers_real_cuts_across_batched_advances() {

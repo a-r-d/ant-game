@@ -10,6 +10,21 @@ A plant that regrows as fast as it can be cut can trap two colonies. Neither see
 
 The experiments below predate the change from rounding the sampling tick down to rounding it up on odd-length scout trips. An individual stock estimate can differ by a second of activity. The opening, fork and race tests use the current rule.
 
+## The longer route
+
+[Free play](living-world.md) adds Heliconia after the three nearby searches and a first shared delivery. A scout's round trip takes 52 seconds. A hauler's takes 104. At normal growth, the grove holds 330 to 410 fragments and replaces 19 to 28 per minute, depending on seed.
+
+Once the nest knows Heliconia, it will consider leaving a productive, uncrowded trail when a scout brings a fresh report. The alternative needs enough stock for one round trip at the cutting rate, at least the usual switching reserve and a score more than 10% above the incumbent. The score is reported stock divided by round-trip seconds, truncated to hundredths. The colony can act on an old estimate of its own route. Player preferences still take priority when usable.
+
+On seed 2027, both nests collected more fragments in 24 hours but launched fewer flights. Learning the longer route raised the staffing target from 84 to 101 workers. More brood went into the workforce, and more adult mouths needed feeding. These are two outcomes on one seed. The change in route policy and the extra food supply also affect the comparison.
+
+| Map | Deliveries West / East | From Heliconia | Flights West / East | Seconds hungry |
+| --- | ---: | ---: | ---: | ---: |
+| Three sites | 57,440 / 57,495 | 0 / 0 | 124 / 125 | 0 / 0 |
+| Four sites | 61,358 / 60,553 | 17,324 / 18,626 | 97 / 92 | 0 / 0 |
+
+Run the [expanded day](headless.md#run-the-expanded-map) with and without `--frontier` in separate output directories. The experiments below use the original three plants.
+
 ## A scout can break the tie
 
 The [browser worker](../crates/ant-worker/src/lib.rs) opts in to a rule that protects established trails briefly. The [original runner](headless.md) keeps its earlier defaults. This Rust call selects the same policy.

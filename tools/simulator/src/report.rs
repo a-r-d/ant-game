@@ -22,6 +22,7 @@ fn name(p: Option<Patch>) -> &'static str {
         Some(Patch::Guava) => "Guava",
         Some(Patch::Cecropia) => "Cecropia",
         Some(Patch::Vine) => "Vine",
+        Some(Patch::Heliconia) => "Heliconia",
     }
 }
 const TEMPLATE: &str = include_str!("report.html");
@@ -77,11 +78,15 @@ impl<'a> Report<'a> {
             opt.minutes, opt.settings, opt.commands
         )?;
         writeln!(settings, "scout_detours = {}", opt.scout_detours)?;
+        if opt.frontier {
+            writeln!(settings, "frontier = true")?;
+        }
         settings.flush()?;
         let mut minutes = open("colonies.csv")?;
         writeln!(
             minutes,
-            "minute,side,adults,workers,soldiers,resting,gardeners,nurses,scouts,hauling,food,queue,brood,winged,target,preference,home,guava,cecropia,vine,processed,overflow,lost,workers_born,soldiers_born,alates,flights,hunger_deaths,age_deaths,hungry_seconds,changes"
+            "minute,side,adults,workers,soldiers,resting,gardeners,nurses,scouts,hauling,food,queue,brood,winged,target,preference,home,guava,cecropia,vine,processed,overflow,lost,workers_born,soldiers_born,alates,flights,hunger_deaths,age_deaths,hungry_seconds,changes{}",
+            if opt.frontier { ",heliconia" } else { "" }
         )?;
         let mut plants = open("plants.csv")?;
         writeln!(
@@ -101,6 +106,9 @@ impl<'a> Report<'a> {
         let mut details = String::new();
         if opt.scout_detours {
             details.push_str(" · Scout detours");
+        }
+        if opt.frontier {
+            details.push_str(" · Heliconia frontier");
         }
         if s.yield_after > 0 {
             details.push_str(&format!(" · Yield after {} lost cuts", s.yield_after));
@@ -185,7 +193,7 @@ impl<'a> Report<'a> {
             let t = c.totals;
             let prev = self.previous[side.index()];
             let food = f64::from(c.food) / f64::from(FOOD);
-            let [home, g, ce, v] = t.delivered;
+            let [home, g, ce, v, h] = t.delivered;
             let line = &mut self.minutes;
             write!(
                 line,
@@ -204,7 +212,7 @@ impl<'a> Report<'a> {
                 name(c.target),
                 name(c.preference)
             )?;
-            writeln!(
+            write!(
                 line,
                 "{home},{g},{ce},{v},{},{},{},{},{},{},{},{},{},{},{}",
                 t.processed,
@@ -219,6 +227,11 @@ impl<'a> Report<'a> {
                 t.unpaid_seconds,
                 t.changes
             )?;
+            // Append to preserve every existing column offset.
+            if world.patches().contains(&Patch::Heliconia) {
+                write!(line, ",{h}")?;
+            }
+            writeln!(line)?;
             // One compact record per minute in the offline viewer. Derive
             // traffic rates from exact counters, not from sampled workers.
             let rate = t.arrivals() - prev.arrivals();
@@ -239,7 +252,7 @@ impl<'a> Report<'a> {
             self.previous[side.index()] = t;
         }
         write!(self.html, "[")?;
-        for patch in Patch::ALL {
+        for &patch in world.patches() {
             let p = world.plant(patch);
             writeln!(
                 self.plants,

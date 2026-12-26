@@ -1,9 +1,10 @@
+import { REPORTS, REPORT, sprites } from './check-bundle.mjs';
 import assert from 'node:assert/strict';
 
 export function checkRefuse(load, loadRig, sim, advance) {
   const scene=load('client');
   loadRig(scene);
-  const hollow=18, midden=19, husk=20, sprites=25;
+  const hollow=18, midden=19, husk=20;
   function render(aspect,dt=0){
     const ptr=scene.render(0,dt,aspect), mem=scene.memory.buffer;
     const counts=new Uint32Array(mem,scene.counts(),sprites+1).slice();
@@ -14,7 +15,7 @@ export function checkRefuse(load, loadRig, sim, advance) {
     return {counts,camera,status,models};
   }
   function checkRoom({counts,camera,status},aspect,packet,side){
-    const n=3+10*side, queue=packet[23+21*side+2];
+    const n=3+10*side, queue=packet[REPORTS+REPORT*side+2];
     const active=packet[n+5]>queue;
     const indoors=packet[n+1]-packet[n+2]-packet[n+3];
     const crew=counts[3]+counts[4];
@@ -35,7 +36,7 @@ export function checkRefuse(load, loadRig, sim, advance) {
   // delivery is still in the queue. Switch in place on the same snapshot.
   sim.begin(2,31);
   const first=advance(0,scene).slice();
-  assert.deepEqual([first[8],first[25],first[18],first[46]],[1,1,1,0]);
+  assert.deepEqual([first[8],first[REPORTS+2],first[18],first[REPORTS+REPORT+2]],[1,1,1,0]);
   scene.control(13,5,0);
   for(const side of [0,1,0]){
     scene.control(7,side,0);

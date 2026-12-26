@@ -33,6 +33,7 @@ fn blade(patch: u32) -> Matrix {
     let (base, heading, width) = match patch {
         1 => (V(-3.32, 0.128, 18.45), V(0.18, 0., -1.), 0.63),
         2 => (V(0., 0.128, 27.28), V(0., 0., -1.), 0.73),
+        4 => (V(9.6, 0.128, 55.28), V(0., 0., -1.), 0.73),
         _ => (V(16.65, 0.128, 38.04), V(-0.42, 0., -1.), 0.72),
     };
     model(base, heading, Y, V(width, 0.06, width), 0., 1.)
@@ -54,7 +55,7 @@ pub(super) fn decorate(
     fraction: f32,
     walkers: &[Walker],
 ) {
-    let mut next = [[f32::INFINITY; 4]; 3];
+    let mut next = [[f32::INFINITY; 4]; PATCHES];
     for w in walkers.iter().filter(|w| !w.scout && w.until_cut > 0.) {
         let slot = &mut next[w.patch as usize - 1][cut_section(u64::from(w.depart))];
         *slot = slot.min(w.until_cut);
@@ -62,7 +63,11 @@ pub(super) fn decorate(
     for (i, arrivals) in next.iter().enumerate() {
         let p = CANOPY + PLANT * i;
         let fullness = (data[p] as f32 * 0.001).min(1.);
-        batches[BANKS][0][i + 1][3] = fullness;
+        if i < 3 {
+            batches[BANKS][0][i + 1][3] = fullness;
+        } else if batches[GLADE].is_empty() {
+            continue;
+        }
         let ages = data[p + 1 + side as usize].to_le_bytes();
         let mut leaf = blade(i as u32 + 1);
         // The close leaf represents a whole patch. As it thins, leave
@@ -98,6 +103,7 @@ pub(super) fn visit(w: &mut Walker, cuts: &[Matrix; 4], lanes: &[f32], trip: &[u
         * match w.patch {
             1 => 0.109,
             2 => 0.18,
+            4 => 7.2 / 68.,
             _ => 0.14,
         };
     if age.abs() >= duration {

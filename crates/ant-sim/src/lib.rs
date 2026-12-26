@@ -123,26 +123,51 @@ impl Plant {
 pub struct World {
     tick: u64,
 
-    plants: [Plant; 3],
+    plants: [Plant; Patch::ALL.len()],
+    frontier: bool,
     nests: [Nest; 2],
     events: Vec<Event>,
 }
 impl World {
     pub fn new(settings: Settings) -> Self {
         let bank = |s: Side| if settings.mirror { s.other() } else { s };
-        let plants = std::array::from_fn(|i| {
-            let cap = 98 + draw(settings.seed, i as u64 + 1, 69);
+        let plants = Patch::ALL.map(|p| {
+            let i = p.index() as u64;
+            // A stand of broad blades can sustain many more trips, but
+            // hauling a cutting back ties up a worker for nearly two minutes.
+            let (cap, regrowth) = if p == Patch::Heliconia {
+                (330 + draw(settings.seed, i + 1, 81), 19)
+            } else {
+                (98 + draw(settings.seed, i + 1, 69), 15)
+            };
             let growth =
-                (15 + draw(settings.seed, i as u64 + 5, 10)) * settings.regrowth_percent.min(500);
-            let first = bank(Side::ALL[draw(settings.seed, 12 + i as u64, 2) as usize]);
+                (regrowth + draw(settings.seed, i + 5, 10)) * settings.regrowth_percent.min(500);
+            let first = bank(Side::ALL[draw(settings.seed, 12 + i, 2) as usize]);
             Plant::new(cap, growth, first)
         });
         let nests = Side::ALL.map(|side| Nest::new(side, bank(side), settings));
         Self {
             tick: 0,
             plants,
+            frontier: false,
             nests,
             events: Vec::with_capacity(16),
+        }
+    }
+    /// Add the far stand beyond the three original trails. Each colony
+    /// must establish the crossing and find the new stand independently.
+    /// After that, scouts can propose a more productive route even if
+    /// the current one is not congested.
+    #[must_use]
+    pub fn with_frontier(mut self) -> Self {
+        self.frontier = true;
+        self
+    }
+    pub fn patches(&self) -> &'static [Patch] {
+        if self.frontier {
+            &Patch::ALL
+        } else {
+            &Patch::NEARBY
         }
     }
     /// Let both nests leave a productive but contested plant only when a
@@ -179,8 +204,14 @@ impl World {
         self.nests[s.index()].travel[p.index()]
     }
     /// Takes effect at the next planning step. Does not mutate issued claims.
+    /// Heliconia orders are ignored before the colony has discovered it.
     pub fn order(&mut self, order: Order) {
         match order {
+            Order::Block(Patch::Heliconia, _) if !self.frontier => {}
+            // The far stand cannot be targeted speculatively. In particular,
+            // do not replace a valid order while a scout is still returning.
+            Order::Prefer(s, Some(Patch::Heliconia))
+                if !self.frontier || !self.nests[s.index()].reported(Patch::Heliconia) => {}
             Order::Block(p, b) => self.plants[p.index()].blocked = b,
             Order::Prefer(s, p) => self.nests[s.index()].preference = p,
         }
@@ -205,16 +236,17 @@ impl World {
     }
     fn settle(&mut self) {
         let t = self.seconds();
-        for plant in &mut self.plants {
-            plant.grow();
+        let patches = self.patches();
+        for &p in patches {
+            self.plants[p.index()].grow();
         }
         // Complete both economies and collect intentions before spending
         // any shared stock. No nest can see the other's future claims.
         let wants = self
             .nests
             .each_mut()
-            .map(|n| n.settle(t, &self.plants, &mut self.events));
-        for p in Patch::ALL {
+            .map(|n| n.settle(t, &self.plants, patches, &mut self.events));
+        for &p in patches {
             if let Some(side) = self.plants[p.index()].grant(wants.map(|w| w == Some(p))) {
                 self.nests[side.index()].harvest(t, Some(p));
                 let other = side.other().index();

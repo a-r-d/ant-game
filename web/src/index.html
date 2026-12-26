@@ -44,6 +44,7 @@
     <button id="rangeNest" aria-label="Watch the nest" title="Watch the nest"></button>
     <button id="branch0" hidden aria-label="Visit Guava" title="Visit Guava"></button>
     <button id="branch1" hidden aria-label="Visit Cecropia" title="Visit Cecropia"></button>
+    <button id="branch3" hidden aria-label="Visit Heliconia" title="Visit Heliconia"></button>
     <button id="branch2" hidden aria-label="Visit Vine" title="Visit Vine"></button>
   </div>
   <div class="flex spread"><button id="watchTrail"></button><button id="growth" title="Leaves processed in the garden · Watch the nest"></button></div>
@@ -145,13 +146,13 @@
     <dt>Trails · Tour · Race</dt><dd>T · V · R</dd>
     <dt>Forest sounds · Switch colony</dt><dd>M · C</dd>
     <dt>Colony map</dt><dd>B</dd>
-    <dt>Entrance · Plant cameras</dt><dd>0 · 1 · 2 · 3</dd>
+    <dt>Entrance · Plant cameras</dt><dd>0 · 1 · 2 · 3<span id="farKey" hidden> · 4</span></dd>
   </dl>
   <label for="prefer">Foraging preference</label>
-  <select id="prefer"><option value="0">Automatic</option><option value="1">Guava</option><option value="2">Cecropia</option><option value="3">Vine</option></select>
+  <select id="prefer"><option value="0">Automatic</option><option value="1">Guava</option><option value="2">Cecropia</option><option value="3">Vine</option><option value="4" disabled hidden>Uncharted</option></select>
   <small id="orderHelp">Choose Trails for scout reports and one-minute orders. Workers finish their trips before taking new orders.</small>
   <a id="fresh" href="?start=0">Start a new colony ↗</a>
-  <small>Watch scouts explore the far bank. Select a scout on the map to follow her, or visit the nest to see the garden chamber grow.</small>
+  <small>Follow a scout on the map. Once the first load comes home and all three plants have been reported, look for a scout pushing past the fork.</small>
   <a id="story" href="?case=fork">Restart at the scout’s return <span>↗</span></a>
   <small id="storyline">Follow scout 64 home. At 32:11 her report gives West a reason to leave a crowded tree.</small>
 </dialog>

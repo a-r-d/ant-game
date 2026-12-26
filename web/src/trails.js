@@ -5,11 +5,14 @@ const races = [
   {name:'Across the creek', seed:24, start:540},
   {name:'A dwindling harvest', seed:43, start:540},
 ];
-const sites = ['Nest entrance', 'Guava', 'Cecropia', 'Vine', 'Creek crossing', 'Fan maidenhair'];
+const sites = ['Nest entrance', 'Guava', 'Cecropia', 'Vine', 'Creek crossing', 'Fan maidenhair','Heliconia'];
+// Site 4 is the original crossing bookmark and 5 is the fern.
+const plantCamera=id=>id===4?6:id;
 const plants = [
   '<path fill="#85b568" d="M7 32Q-3 13 29 3Q37 31 7 32Z"/><path d="M3 37 26 8M10 29l1-12m5 6 10-4m-6-1v-7M9 30l10-2"/>',
   '<path fill="#83af75" d="M17 32 1 26 11 23 0 12 13 17 17 1 21 17 34 10 24 23 34 26Z"/><path d="M17 39V10m0 18 12-14M17 28 5 16m12 12 11-2M17 28l-11-2"/>',
-  '<path fill="#b0bf58" d="M10 30Q-7 16 9 13Q12 1 31 4Q32 23 10 30Z"/><path d="M4 38q8-3 7-11L28 7M13 25l-4-8m7 5 9-4m-6 0-2-8"/>'
+  '<path fill="#b0bf58" d="M10 30Q-7 16 9 13Q12 1 31 4Q32 23 10 30Z"/><path d="M4 38q8-3 7-11L28 7M13 25l-4-8m7 5 9-4m-6 0-2-8"/>',
+  '<path fill="#72a75a" d="M16 39Q3 33 2 17Q16 21 16 39M18 32Q19 18 35 14Q35 30 18 32"/><path stroke="#eccc73" fill="#e46236" d="M18 30Q6 26 4 14L17 19L17 12Q10 9 12 1L20 8L20 14L31 5Q29 17 20 20Z"/>'
 ];
 
 function trailBook({race,order,visit,switchSide}){
@@ -42,18 +45,19 @@ function trailBook({race,order,visit,switchSide}){
   // Only static, authored botanical illustrations go into this template.
   $('plants').innerHTML=plants.map((art,i)=>{
     const id=i+1;
+    const name=sites[plantCamera(id)];
     return `<div class="plant" id="plant${id}">
       <button class="pick" data-pick="${id}" aria-pressed="false">
         <svg aria-hidden="true" viewBox="0 0 36 40" stroke="#e4edab">${art}</svg>
-        <span><b>${sites[id]}</b><i id="who${id}"></i><small id="summary${id}"></small></span>
+        <span><b>${name}</b><i id="who${id}"></i><small id="summary${id}"></small></span>
       </button>
-      <button class="visit" data-visit="${id}" title="Visit ${sites[id]}" aria-label="Visit ${sites[id]}">
+      <button class="visit" data-visit="${id}" title="Visit ${name}" aria-label="Visit ${name}">
         <svg viewBox="0 0 24 24"><path d="M2 12Q12-2 22 12Q12 26 2 12Z"/><circle cx="12" cy="12" r="3"/></svg>
       </button>
     </div>`;
   }).join('');
   drawer.querySelectorAll('[data-visit]').forEach(b=>b.onclick=()=>{
-    visit(+b.dataset.visit);open(false);
+    visit(b.closest('.plant')?plantCamera(+b.dataset.visit):+b.dataset.visit);open(false);
   });
   drawer.querySelectorAll('[data-pick]').forEach(b=>b.onclick=()=>{
     choices[side]=+b.dataset.pick;
@@ -69,26 +73,28 @@ function trailBook({race,order,visit,switchSide}){
   $('release').onclick=()=>send(0,0);
   $('prefer').onchange=e=>send(+e.target.value,0);
   function showReport(frame){
-    const n=3+side*10, b=23+side*21;
+    const n=3+side*10, b=reportAt(side);
     const target=frame[n+7],other=frame[3+(1-side)*10+7],pref=frame[n+8];
-    const known=i=>i>0 && frame[b+6+5*(i-1)]!==0xffffffff;
-    const chosen=[choices[side],pref,target,1,2,3].find(known)||1;
+    const known=i=>i>0 && trailKnown(frame,side,i-1);
+    const chosen=[choices[side],pref,target,1,2,3,4].find(known)||1;
     choices[side]=chosen;
     set('nestName',name()+' colony');
     set('food',(frame[n+4]/300).toFixed(1));
     set('brood',frame[n+9]);
     set('winged',frame[b+1]+'/16');
     set('flights',frame[n+6]);
-    for(let i=1;i<=3;i++){
+    for(let i=1;i<=PATCHES;i++){
       const p=b+6+5*(i-1);
       const row=$('plant'+i),shared=i===target&&i===other;
-      const surveying=frame[EXPLORATION+ROUTE*(side*3+i-1)]>0;
+      const surveying=frame[trailAt(side,i-1)]>0;
+      row.hidden=i===4&&!surveying;
+      if(row.hidden)continue;
       row.classList.toggle('unseen',!known(i));
-      row.querySelector('b').textContent=known(i)?sites[i]:'Uncharted';
+      row.querySelector('b').textContent=known(i)?paths[i]:'Uncharted';
       row.querySelector('.pick').disabled=!known(i);
       const look=row.querySelector('.visit');
       look.disabled=!known(i);
-      look.title=known(i)?'Visit '+sites[i]:'Awaiting scout report';
+      look.title=known(i)?'Visit '+paths[i]:'Awaiting scout report';
       look.setAttribute('aria-label',look.title);
       row.classList.toggle('chosen',known(i)&&i===chosen);
       row.querySelector('.pick').setAttribute('aria-pressed',String(known(i)&&i===chosen));
@@ -107,29 +113,31 @@ function trailBook({race,order,visit,switchSide}){
     if(chosen===target&&frame[b+4])description+=' Lost '+frame[b+4]+' cuts to the rival.';
     else if(chosen===pref&&pref!==target)description+=' Next dispatch depends on available leaves.';
     else if(chosen===other)description+=' Both nests can compete for the same leaves.';
-    set('report',known(chosen)?sites[chosen]+' · '+description:'Orders unlock when a scout reports food.');
+    set('report',known(chosen)?paths[chosen]+' · '+description:'Orders unlock when a scout reports food.');
     $('minute').disabled=$('hold').disabled=!known(chosen);
     $('actions').hidden=$('prefer').disabled;
     $('rival').hidden=!$('actions').hidden;
     $('release').hidden=!pref;
-    set('mode',pref?sites[pref]+' · '+(frame[b]?frame[b]+'s left':'Standing order'):'Automatic · Scouts choose the trail');
+    set('mode',pref?paths[pref]+' · '+(frame[b]?frame[b]+'s left':'Standing order'):'Automatic · Scouts choose the trail');
   }
   function update(frame,currentSide){
     if(frame===previous&&currentSide===side)return;
     previous=frame;side=currentSide;
-    const n=3+side*10,b=23+side*21,pref=frame[n+8];
+    const n=3+side*10,b=reportAt(side),pref=frame[n+8];
+    $('farKey').hidden=!trailKnown(frame,side,3);
     $('prefer').disabled=!!(scenario&&side);
     $('prefer').value=String(pref);
-    for(let i=1;i<=3;i++){
+    for(let i=1;i<=PATCHES;i++){
       const option=$('prefer').options[i];
-      option.disabled=frame[b+6+(i-1)*5]===0xffffffff;
-      option.textContent=option.disabled?'Uncharted':sites[i];
+      option.hidden=i===4&&!expanding(frame,side);
+      option.disabled=!trailKnown(frame,side,i-1);
+      option.textContent=option.disabled?'Uncharted':paths[i];
     }
     $('directive').hidden=!pref;
-    set('directive',pref?'Favoring '+sites[pref]+' · '+(frame[b]?frame[b]+'s':'Hold'):'');
+    set('directive',pref?'Favoring '+paths[pref]+' · '+(frame[b]?frame[b]+'s':'Hold'):'');
     if(!drawer.hidden)showReport(frame);
-    if(!scenario||frame[65])return;
-    for(const [id,base] of [['west',23],['east',44]]){
+    if(!scenario||frame[WINNER])return;
+    for(const [id,base] of [['west',23],['east',reportAt(1)]]){
       $(id).value=frame[base+1];
       set(id+'Count',frame[base+1]+' / 16');
     }

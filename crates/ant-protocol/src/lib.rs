@@ -47,9 +47,11 @@ pub enum Patch {
     Guava,
     Cecropia,
     Vine,
+    Heliconia,
 }
 impl Patch {
-    pub const ALL: [Self; 3] = [Self::Guava, Self::Cecropia, Self::Vine];
+    pub const NEARBY: [Self; 3] = [Self::Guava, Self::Cecropia, Self::Vine];
+    pub const ALL: [Self; 4] = [Self::Guava, Self::Cecropia, Self::Vine, Self::Heliconia];
     pub const fn index(self) -> usize {
         self as usize
     }
@@ -60,6 +62,7 @@ impl fmt::Display for Patch {
             Self::Guava => "Guava",
             Self::Cecropia => "Cecropia",
             Self::Vine => "Vine",
+            Self::Heliconia => "Heliconia",
         })
     }
 }
@@ -129,29 +132,32 @@ mod tests {
 /// Browser snapshots are explicitly laid out little-endian u32 words.
 /// A trip carries its timing, so the client interpolates without per-frame IPC.
 pub mod snapshot {
-    pub const VERSION: u32 = 4;
+    pub const VERSION: u32 = 5;
+    pub const PATCHES: usize = super::Patch::ALL.len();
     pub const NEST: usize = 10;
     pub const REPORTS: usize = 3 + 2 * NEST;
     // Per nest: preference seconds left, winged, garden queue, route changes,
-    // consecutive lost cuts, patience. Three patch rows follow in index order.
+    // consecutive lost cuts, patience. One row per patch follows in index order.
     pub const REPORT_SUMMARY: usize = 6;
-    // Last known leaves (MAX if unknown), report age, haulers, deliveries, round trip.
+    // Last known leaves (MAX if unknown), report age, haulers, deliveries, round trip (0 for an inactive site).
     pub const PATCH_REPORT: usize = 5;
-    pub const REPORT: usize = REPORT_SUMMARY + 3 * PATCH_REPORT;
+    pub const REPORT: usize = REPORT_SUMMARY + PATCHES * PATCH_REPORT;
     // Bitmask of the first flight after starting a race. Zero also means free play.
     pub const RACE_WINNER: usize = REPORTS + 2 * REPORT;
-    // Three plants, each with canopy fullness in thousandths followed by
+    // Four plants, each with canopy fullness in thousandths followed by
     // West and East ages of their four most recent cuts (4 x u8 seconds).
     pub const CANOPY: usize = RACE_WINNER + 1;
     pub const PLANT: usize = 3;
     // Cumulative leaves actually processed by each colony, including home.
-    pub const PROCESSED: usize = CANOPY + PLANT * 3;
+    pub const PROCESSED: usize = CANOPY + PLANT * PATCHES;
     // West then East, in patch order. First scout departure, sighting,
     // report home, recruit departure, delivery (seconds, zero if pending)
     // and traffic wear (0..=255). Empty sectors have no stock report.
     pub const EXPLORATION: usize = PROCESSED + 2;
     pub const ROUTE: usize = 6;
-    pub const HEADER: usize = EXPLORATION + ROUTE * 6;
+    // Worker, soldier and winged adults raised by each nursery.
+    pub const NURSERY_WORK: usize = EXPLORATION + ROUTE * 2 * PATCHES;
+    pub const HEADER: usize = NURSERY_WORK + 2;
     pub const TRIP: usize = 6;
     pub const MAX_TRIPS: usize = 256;
     pub const CAPACITY: usize = HEADER + TRIP * MAX_TRIPS;
@@ -173,7 +179,7 @@ pub mod snapshot {
         data[HEADER..].as_chunks::<TRIP>().0.iter().all(|r| {
             r[0] < 2
                 && r[1] != 0
-                && (1..=3).contains(&r[2])
+                && (1..=PATCHES as u32).contains(&r[2])
                 && r[3] <= 1
                 && r[4] <= now
                 && r[5] > now

@@ -68,6 +68,15 @@ void excavation(inout vec3 p,inout vec3 n){
         vec3 shrink=left*vec3(.57,.58,.52);
         p-=vec3(sign(p.x),1.,-1.)*shrink*d*k;
         n/=1.-shrink*k*(2.-k);
+    }else if(p.x>2.65){
+        // The nursery retreats into the bank below the right gallery.
+        // This ellipse ends above the floor and below its 1.36 high shelf.
+        vec2 radii=vec2(.77,.64);
+        vec2 q=(p.xy-vec2(3.44,.69))/radii;
+        float lip=max(0.,1.-dot(q,q));
+        float depth=model[2].w*1.02;
+        n.xy+=4.*depth*lip*n.z*q/radii;
+        p.z+=depth*lip*lip;
     }else{
         // Lower the vault between the tunnels. Pin the work floor, its
         // rear edge at z=-1.752, both gallery mouths and their ramps.
@@ -155,7 +164,7 @@ void main(){
             position.yz=neck+pitch*(position.yz-neck);
             normal.yz=pitch*normal.yz;
         }
-    }else if((joint==-101.||joint==-102.)&&model[1].w>0.){
+    }else if((joint==-101.||joint==-102.)&&(model[1].w>0.||model[2].w>0.)){
         excavation(position,normal);
     }else if(joint<=-120.){
         position=queenPose(position,1.);
@@ -168,10 +177,12 @@ void main(){
         vec3 base=vec3(aUv.x,-joint-13.,aUv.y);
         int tree=base.z<22.?1:(base.z<32.?2:3);
         float threshold=fract(dot(base,vec3(13.41,17.7,4.8)));
-        float stock=model[tree].w;
+        float stock=base.z>50.?model[1].w:model[tree].w;
+        if(stock<0.)stock=floor(-stock/256.)*.001;
         float fullness=.12+.88*smoothstep(threshold-.31,threshold+.05,stock);
         position=mix(base,position,fullness);
         vec2 root=tree==1?vec2(-5.7,18.53):(tree==2?vec2(2.8,27.7):vec2(19.1,37.75));
+        if(base.z>50.)root=vec2(12.4,55.7);
         vec2 slope=vec2(6.,2.5)*bend(mix(root,position.xz,.18));
         position.xz+=slope*max(position.y-.8,0.);
         normal.y-=dot(slope,normal.xz);
@@ -189,9 +200,9 @@ void main(){
         float slope=bend(model[3].xz)*position.z;
         position.y+=slope*position.z;
         normal.z-=2.*slope*normal.y;
-    }else if(material==-2&&aUv.y<0.){
+    }else if(material==-2&&(aUv.y<0.||(aUv.y>5.5&&aPos.y>.8))){
         // Share the root's gust with a slight delay across the crown.
-        vec2 origin=mix(vec2(aUv.x,-aUv.y),aPos.xz,.18);
+        vec2 origin=mix(aUv.y>5.5?vec2(12.4,55.7):vec2(aUv.x,-aUv.y),aPos.xz,.18);
         vec2 slope=vec2(6.,2.5)*bend(origin);
         position.xz+=slope*(aPos.y-.8);
         normal.y-=dot(slope,normal.xz);
@@ -215,11 +226,14 @@ void main(){
     if(material==-5)tint=vec3(aColor.xy,model[1].w);
     if((material==-2||material==-3)&&model[0].w<0.){
         tint=aColor;
-        // Only the continuous soil mesh uses V=4. Split the triplet of
-        // strengths into two exactly representable values before interpolation.
-        if(joint==-2.&&aUv.y==4.&&model[0].w< -1.){
+        // Bank and glade soil have separate masks. Pack two bytes per
+        // varying to preserve all four trail intensities on both passes.
+        if(joint==-2.&&aUv.y==4.&&(model[0].w< -1.||model[1].w<0.)){
             uint routes=uint(-model[0].w-1.);
-            uv=vec2(float(routes&65535u),64.+float(routes>>16u));
+            uint farWear=uint(max(0.,-model[1].w))&255u;
+            uv=vec2(float(routes&65535u),64.+float((routes>>16u)+(farWear<<8u)));
+        }else if(joint==-2.&&aUv.y==5.&&model[2].w>0.){
+            uv=vec2(-1.,64.+round(model[2].w*255.));
         }
     }
     vec3 q=P-camera[0].xyz;

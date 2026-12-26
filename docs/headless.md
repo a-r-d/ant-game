@@ -1,10 +1,18 @@
-# Watching two nests share three trees
+# Watching two nests share a forest
 
 [Project goals](design.md) · [Earlier experiments](simulation.md) · [Rust guide](rust.md) · [Graphics milestone](graphics-milestone.md)
 
 Two nests can now forage, feed their fungus gardens, raise workers and soldiers, send out winged offspring and recover from lean stretches on their own. They live in the same forest. If West reserves the last piece of Guava, East has to wait for another or look elsewhere.
 
-## Start here
+## Run the expanded map
+
+```sh
+cargo run --locked --release -p simulator -- --scout-detours --frontier --seed 2027 --hours 24 --out runs/extended
+```
+
+These two switches reproduce ordinary browser play. The fourth plant becomes usable after a [scout returns from Heliconia](living-world.md). Look for `discovered` and `trail` in `events.csv`, the final `heliconia` delivery column in `colonies.csv` and four rows per minute in `plants.csv`. Add `--trips` for individual journeys. An order such as `--prefer west:heliconia:3:1` requires that colony to have a report by minute three.
+
+## Reproduce the three-plant experiments
 
 From the repository root with rustup installed, run the tour.
 
@@ -70,10 +78,10 @@ Time arguments are whole game hours or minutes, up to 30 days in one invocation.
 - **Plants.** Private shrubs start with 60 fragments and regrow 10 per minute. Shared capacity is seeded from 98 to 166 and normal regrowth from 15 to 24 per minute. Each shared plant can issue up to 42 cuts per minute. Both nests submit intentions before any shared award. First priority is seeded per plant and alternates on disputed cuts. With `--yield-after`, changing target or going over ten seconds without a rejection clears the count of lost cuts.
 - **Travel.** A fragment is reserved at departure and carried after the midpoint. Round trips take 30 seconds at home, 46/62/80 seconds for West and 80/62/46 for East across Guava, Cecropia and Vine. Scouts take half the normal round-trip time. Cargo cannot feed anyone until it returns and gets processed.
 - **Garden.** One leaf takes eight worker-seconds to turn into one food. The queue holds 20 leaves and stores hold 60 food. Workers already outside count toward incoming supply. Keep a quarter of the workforce available indoors, up to 12. The first version sent everyone for leaves, then starved with full queues.
-- **Brood.** One nurse can advance three brood. Ten places, one commitment per six seconds, 60 seconds of fed care. Workers cost three food, soldiers five and winged offspring eight. The colony saves a minute of current upkeep before spending. It sizes the worker pool to staff the longest known trip plus 28 workers for other duties, usually 84 workers. During growth it aims for one soldier per four workers. Once staffed, surplus funds winged brood. Sixteen mature winged ants depart together, freeing the colony from their upkeep.
+- **Brood.** One nurse can advance three brood. Ten places, one commitment per six seconds, 60 seconds of fed care. Workers cost three food, soldiers five and winged offspring eight. The colony saves a minute of current upkeep before spending. It sizes the worker pool to staff the longest known trip plus 28 workers for other duties, 84 workers once all three nearby plants are known or 101 after discovering Heliconia. During growth it aims for one soldier per four workers. Once staffed, surplus funds winged brood. Sixteen mature winged ants depart together, freeing the colony from their upkeep.
 - **Loss and renewal.** Each adult and waiting winged ant consumes one food per five minutes. Every ten accumulated seconds of missed upkeep remove an available soldier or worker. Workers retire after 35 to 65 minutes, finishing a trip first. Soldiers live 40 to 65 minutes. No population floor or forced winner is applied. The runner checks plant stock, claimed and delivered loads, food, brood costs, births, deaths and flights.
 
-The [browser scene](browser.md) now samples these trips on a three-dimensional crossing. Pass `--scout-detours` to match its route policy. There is no spatial steering, pheromone field, building, fighting, daughter colony founding or victory screen yet. Soldiers are an economic cost. The models and sound cue tool can be developed independently from this simulation.
+The [browser scene](browser.md) now samples these trips on a three-dimensional crossing. Pass `--scout-detours` for the three-plant gallery and add `--frontier` for free play. There is no spatial steering, pheromone field, building, fighting, daughter colony founding or victory screen yet. Soldiers are an economic cost. The models and sound cue tool can be developed independently from this simulation.
 
 ## Seven rulesets on 32 maps
 

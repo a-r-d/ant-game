@@ -130,6 +130,20 @@ void main(){
         c*=.93+.18*noise2(rest.xz*68.).x*fine;
         c+=vec3(.092,.13,.017)*(.69*vein+.71*rim);
         wet=.12;
+    }else if(kind==-2&&uv.y>5.5&&uv.y<8.5){
+        // Waxy Heliconia bracts. Fine ribs run from the folded base
+        // to the yellow lip. The raised droplets catch a small sky image.
+        if(uv.y>7.5){
+            float sky=smoothstep(.05,.84,reflect(-v,n).y);
+            float flash=pow(max(0.,dot(n,h)),80.);
+            c=c*(.38+.6*uv.x)+vec3(.49,.74,.85)*sky+vec3(2.*flash);
+            wet=1.;
+        }else{
+            float rib=sin(83.*uv.x+3.*sin(7.*uv.y))*(1.-smoothstep(.01,.05,grainScale));
+            float lip=smoothstep(.81,1.,abs(uv.x));
+            c=c*(.95+.065*rib)+vec3(.2,.075,.005)*lip;
+            wet=.47+.28*lip;
+        }
     }else if(kind==-2){
         // Silt clumps and individual grains, locked to the rest pose.
         vec2 atlas=rest.xz+vec2(.67,-.52)*rest.y;
@@ -161,12 +175,18 @@ void main(){
         }
         float wear=0.;
         if(uv.y>63.5){
-            // The three channels follow the real bends and the individual
-            // approaches to each cut. Break the shoulders up with loose grit.
-            uint pair=uint(round(uv.x));
-            vec3 intensity=vec3(float(pair&255u),float(pair>>8u),round(uv.y)-64.)/255.;
+            // Red is free beyond Guava. Heliconia uses it past the
+            // shared Vine turn, then continues on the glade's own mask.
+            bool farSoil=uv.x<-.5;
+            uint pair=uint(max(0.,round(uv.x)));
+            uint tail=uint(round(uv.y)-64.);
+            float farUse=float(tail>>8u);
+            float vine=float(tail&255u);
+            float red=P.z>20.?farUse:float(pair&255u);
+            float fork=mix(max(vine,farUse),vine,smoothstep(22.,24.,P.z));
+            vec3 intensity=(farSoil?vec3(vine,0.,0.):vec3(red,float(pair>>8u),fork))/255.;
             vec2 scale=1./vec2(28.,56.);
-            vec2 st=(P.xz+vec2(8.,18.)+.15*coarse+.05*rough)*scale;
+            vec2 st=(P.xz+vec2(8.,farSoil?-10.:18.)+.15*coarse+.05*rough)*scale;
             vec3 track=textureGrad(diffuse,st,dx.xz*scale,dy.xz*scale).rgb*intensity;
             float strength=max(max(track.x,track.y),track.z);
             wear=strength*clamp(1.11+.61*grit.x,.4,1.6);
@@ -377,6 +397,9 @@ void main(){
     }
     float ndh=max(dot(n,h),0.);
     float rim=pow(1.-clamp(dot(n,v),0.,1.),3.);
+    // Thin red tissue transmits warm light behind the curled edges.
+    if(kind==-2&&uv.y>5.5&&uv.y<7.5)
+        result+=c*vec3(.50,.37,.14)*(.85+.55*rim+.38*max(0.,dot(-n,light)));
     vec3 gloss=vec3(23.,.065,.033);
     if (inside && kind <= -101) {
         gloss = vec3(58.0, 0.009, 0.0);

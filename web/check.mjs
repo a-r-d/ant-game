@@ -5,7 +5,7 @@ import { checkRider } from './check-rider.mjs';
 import { checkFeeding } from './check-feeding.mjs';
 import { checkRefuse } from './check-refuse.mjs';
 import { checkQueen } from './check-queen.mjs';
-import { adapters } from './check-bundle.mjs';
+import { adapters, REPORTS, REPORT, PATCH_REPORT, WINNER, CANOPY, PROCESSED, NURSERY_WORK, HEADER, meshCount, glade } from './check-bundle.mjs';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -20,59 +20,16 @@ const csv = (file,run='trace') => readFileSync(join(dir,run,file+'.csv'),'utf8')
 const bundle=readFileSync(join(dist,'index.html'),'utf8');
 const files=JSON.parse(bundle.match(/^const files=(.+);$/m)[1]);
 const asset = name => Buffer.from(files[name],'base64');
-// Protocol v4. Colony summaries precede the two reports and the race result.
-const REPORTS=23, REPORT=21, PATCH_REPORT=5, WINNER=65, CANOPY=66, HEADER=113;
 function load(name) {
   return new WebAssembly.Instance(new WebAssembly.Module(asset('ant_'+name+'.wasm'))).exports;
 }
 try {
-  execFileSync('cargo',['run','--locked','--release','-p','simulator','--',
-    '--minutes','30','--seed','2027','--scout-detours','--trips','--out',join(dir,'trace')],{cwd:root,stdio:'inherit'});
-  const trips = csv('trips').filter(row=>row[2]!=='Home');
-  const colonies = csv('colonies');
-  const plants = csv('plants');
-  const flights=csv('events').filter(row=>row[2]==='flight');
   const sim=load('worker'),client=load('client');
-  assert.equal(client.version(),4);
+  assert.equal(client.version(),5);
   assert.equal(sim.begin(2027,0),client.version());
   const {loadRig}=adapters(bundle);
   const poses=loadRig(client);
-  const routes=['Home','Guava','Cecropia','Vine'];
-  // Reconstruct each margin from native trip times, independent of Wasm's
-  // active trips. A scout never cuts. Each 42/min slot advances the section.
-  const harvests=trips.filter(row=>row[3]==='0').map(([side,,route,,start,end])=>({
-    side:side==='West'?0:1, patch:routes.indexOf(route)-1, start:+start,
-    cut:(Number(start)+Number(end))/2, section:Math.floor(start*42/60)%4,
-  })).sort((a,b)=>a.cut-b.cut);
-  const lastCut=Array.from({length:6},()=>Array(4).fill(-Infinity));
-  let nextCut=0;
-  function checkCanopy(frame,t){
-    while(nextCut<harvests.length && harvests[nextCut].cut<=t){
-      const {patch,side,section,cut}=harvests[nextCut++];
-      lastCut[2*patch+side][section]=cut;
-    }
-    for(let p=0;p<3;p++){
-      const offset=CANOPY+3*p, name=routes[p+1];
-      for(const side of [0,1]){
-        const packed=frame[offset+1+side];
-        for(let section=0;section<4;section++){
-          const age=Math.min(255,t-lastCut[2*p+side][section]);
-          assert.equal((packed>>>(8*section))&255,age,
-            `${name} ${side?'East':'West'} section ${section} at ${t}s`);
-        }
-      }
-      if(t%60===0){
-        const [minute,plant,stock,capacity]=plants[3*(t/60)+p];
-        assert.equal(+minute*60,t);
-        assert.equal(plant,name);
-        // Stock excludes both nests' reservations while the pieces stay
-        // attached to the plant until the workers reach them.
-        const outbound=harvests.filter(h=>h.patch===p && h.start<=t && t<h.cut).length;
-        const fullness=Math.min(1000,Math.floor(1000*(+stock+outbound)/capacity));
-        assert.equal(frame[offset],fullness,`${name} fullness at ${t}s`);
-      }
-    }
-  }
+  const routes=['Home','Guava','Cecropia','Vine','Heliconia'];
   function advance(seconds,scene=client){
     const n=sim.advance(seconds);
     const frame=new Uint32Array(sim.memory.buffer,sim.buffer(),n);
@@ -81,7 +38,6 @@ try {
     assert(scene.accept(n));
     return frame;
   }
-  const meshCount=26;
   const batches=()=>new Uint32Array(client.memory.buffer,client.counts(),meshCount);
   function firstFlightAfter(start) {
     const first=flights.find(row=>Number(row[0])>start);
@@ -106,56 +62,115 @@ try {
     assert(new Float32Array(client.memory.buffer,ptr,instances*16).every(Number.isFinite));
   }
   client.control(0,0,0);
-  let cursor=0;
-  checkCanopy(advance(0),0);
-  for(let t=1;t<=1800;t++){
-    const frame=advance(1);
-    assert.equal(frame[1],t);
-    checkCanopy(frame,t);
-    assert.equal(frame[WINNER],0);
-    for(let i=HEADER;i<frame.length;i+=6) {
-      const [s,id,route,scout,start,end]=frame.subarray(i,i+6);
-      if(start===t) assert.deepEqual([s?'East':'West',String(id),routes[route],String(scout),String(start),String(end)],trips[cursor++]);
-    }
-    if(t%60===0) for(let side=0;side<2;side++){
-      const row=colonies[t/60*2+side];
-      const j=3+side*10;
-      assert.equal(frame[j],Number(row[2]));
-      assert.equal(frame[j+2],Number(row[9]));
-      assert.equal(frame[j+5],row.slice(16,20).reduce((a,x)=>a+Number(x),0));
-      assert.equal(frame[j+6],Number(row[26]));
-      assert.equal(frame[75+side],Number(row[20]));
-      const report=REPORTS+side*REPORT;
-      assert.deepEqual([...frame.subarray(report,report+4)],[0,+row[13],+row[11],+row[30]]);
-      for(let p=1;p<=3;p++){
-        const i=report+6+(p-1)*PATCH_REPORT;
-        const hauling=trips.filter(([s,,route,scout,start,end])=>s===row[1]&&route===routes[p]&&
-          scout==='0'&&start<=t&&end>t).length;
-        assert.equal(frame[i+2],hauling);
-        assert.equal(frame[i+3],Number(row[p+16]));
-        assert.equal(frame[i+4],(side?[80,62,46]:[46,62,80])[p-1]);
-      }
-    }
-    if(t%29===0 || t===1066) for(const side of [0,1]){
-      client.control(7,side,0);
-      for(const f of [0,.5]){
-        const models=client.render(f,.016,1.6);
-        const counts=batches();
-        const values=new Float32Array(client.memory.buffer,models,counts.reduce((a,b)=>a+16*b,0));
-        assert(values.every(Number.isFinite));
-        const status=new Uint32Array(client.memory.buffer,client.status(),6);
-        const active=trips.filter(([s,,,,start,end])=>(s==='East'?1:0)===side && start<=t && end>t);
-        assert.equal(status[4],active.length);
-        assert.equal(status[5],active.filter(([,,,scout,start,end])=>scout==='0' && 2*(t+f)>=Number(start)+Number(end)).length);
-        // One contact shadow per drawn worker, then up to 60 pollen sprites.
-        const shadows=counts[3]+counts[4], sprites=counts[meshCount-1];
-        assert(sprites>=shadows && sprites<=Math.min(256,shadows+60));
-        const last=values.length-16*sprites;
-        for(let i=0;i<sprites;i++)assert.equal(values[last+16*i+3]<0,i>=shadows);
-      }
-    }
+  function checkColony(frame,row,side,patches){
+    const j=3+side*10, report=REPORTS+side*REPORT;
+    const delivered=row.slice(16,20).map(Number);
+    // Frontier traces append the new counter after all classic columns.
+    if(patches===4)delivered.push(+row[31]);
+    assert.deepEqual([...frame.subarray(j,j+10)],[
+      +row[2],+row[3],+row[9],+row[8],Math.round(+row[10]*300),delivered.reduce((a,b)=>a+b),
+      +row[26],row[14]?routes.indexOf(row[14]):0,0,+row[12],
+    ],'Colony snapshot at minute '+row[0]+' for '+row[1]);
+    assert.equal(frame[PROCESSED+side],+row[20]);
+    assert.equal(frame[NURSERY_WORK+side],Number(row[23])+Number(row[24])+Number(row[25]));
+    assert.deepEqual([...frame.subarray(report,report+4)],[0,+row[13],+row[11],+row[30]]);
+    for(let p=0;p<patches;p++)assert.equal(frame[report+6+p*PATCH_REPORT+3],delivered[p+1]);
   }
-  assert.equal(cursor,trips.length);
+
+  function checkTrace(seed,frontier){
+    const run=frontier?'frontier-'+seed:'trace',patches=frontier?4:3;
+    execFileSync('cargo',['run','--locked','--release','-p','simulator','--',
+      '--minutes','30','--seed',String(seed),'--scout-detours',...(frontier?['--frontier']:[]),
+      '--trips','--out',join(dir,run)],{cwd:root,stdio:'inherit'});
+    const trips=csv('trips',run).filter(row=>row[2]!=='Home');
+    const colonies=csv('colonies',run),plants=csv('plants',run);
+    assert.equal(plants.length,31*patches);
+    assert.equal((frontier?sim.begin_frontier:sim.begin)(seed,0),client.version());
+    // Reconstruct each margin from native trip times, independent of Wasm's
+    // active trips. A scout never cuts. Each 42/min slot advances the section.
+    const harvests=trips.filter(row=>row[3]==='0').map(([side,id,route,,start,end])=>({
+      id:+id, side:side==='West'?0:1, patch:routes.indexOf(route)-1, start:+start,
+      cut:(Number(start)+Number(end))/2, section:Math.floor(start*42/60)%4,
+    })).sort((a,b)=>a.cut-b.cut);
+    const lastCut=Array.from({length:2*patches},()=>Array(4).fill(-Infinity));
+    let nextCut=0;
+    function checkCanopy(frame,t){
+      while(nextCut<harvests.length && harvests[nextCut].cut<=t){
+        const {patch,side,section,cut}=harvests[nextCut++];
+        lastCut[2*patch+side][section]=cut;
+      }
+      for(let p=0;p<patches;p++){
+        const offset=CANOPY+3*p, name=routes[p+1];
+        for(const side of [0,1]){
+          const packed=frame[offset+1+side];
+          for(let section=0;section<4;section++){
+            const age=Math.min(255,t-lastCut[2*p+side][section]);
+            assert.equal((packed>>>(8*section))&255,age,
+              `${name} ${side?'East':'West'} section ${section} at ${t}s`);
+          }
+        }
+        if(t%60===0){
+          const [minute,plant,stock,capacity]=plants[patches*(t/60)+p];
+          assert.equal(+minute*60,t);
+          assert.equal(plant,name);
+          // Stock excludes both nests' reservations while the pieces stay
+          // attached to the plant until the workers reach them.
+          const outbound=harvests.filter(h=>h.patch===p && h.start<=t && t<h.cut).length;
+          const fullness=Math.min(1000,Math.floor(1000*(+stock+outbound)/capacity));
+          assert.equal(frame[offset],fullness,`${name} fullness at ${t}s`);
+        }
+      }
+    }
+    let cursor=0;
+    checkCanopy(advance(0),0);
+    for(let t=1;t<=1800;t++){
+      const frame=advance(1);
+      assert.equal(frame[1],t);
+      checkCanopy(frame,t);
+      assert.equal(frame[WINNER],0);
+      assert.equal(frame[2],frame.length);
+      for(let i=HEADER;i<frame.length;i+=6) {
+        const [s,id,route,scout,start,end]=frame.subarray(i,i+6);
+        if(start===t) assert.deepEqual([s?'East':'West',String(id),routes[route],String(scout),String(start),String(end)],trips[cursor++]);
+      }
+      if(t%60===0) for(let side=0;side<2;side++){
+        const row=colonies[t/60*2+side];
+        checkColony(frame,row,side,patches);
+        for(let p=1;p<=patches;p++){
+          const i=REPORTS+side*REPORT+6+(p-1)*PATCH_REPORT;
+          const hauling=trips.filter(([s,,route,scout,start,end])=>s===row[1]&&route===routes[p]&&
+            scout==='0'&&start<=t&&end>t).length;
+          assert.equal(frame[i+2],hauling);
+          assert.equal(frame[i+4],(side?[80,62,46,104]:[46,62,80,104])[p-1]);
+        }
+      }
+      if(t%29===0 || t===1066) for(const side of [0,1]){
+        client.control(7,side,0);
+        for(const f of [0,.5]){
+          const models=client.render(f,.016,1.6);
+          const counts=batches();
+          const values=new Float32Array(client.memory.buffer,models,counts.reduce((a,b)=>a+16*b,0));
+          assert(values.every(Number.isFinite));
+          assert.equal(counts[9],3);
+          assert.equal(counts[glade],0);
+          const status=new Uint32Array(client.memory.buffer,client.status(),6);
+          const active=trips.filter(([s,,,,start,end])=>(s==='East'?1:0)===side && start<=t && end>t);
+          assert.equal(status[4],active.length);
+          assert.equal(status[5],active.filter(([,,,scout,start,end])=>scout==='0' && 2*(t+f)>=Number(start)+Number(end)).length);
+          // One contact shadow per drawn worker, then up to 60 pollen sprites.
+          const shadows=counts[3]+counts[4], sprites=counts[meshCount-1];
+          assert(sprites>=shadows && sprites<=Math.min(256,shadows+60));
+          const last=values.length-16*sprites;
+          for(let i=0;i<sprites;i++)assert.equal(values[last+16*i+3]<0,i>=shadows);
+        }
+      }
+    }
+    assert.equal(cursor,trips.length);
+    console.log('Native and Wasm match for '+run+' across 1,800 seconds and '+cursor+' shared trips.');
+    return harvests;
+  }
+  const harvests=checkTrace(2027,false);
+  const flights=csv('events').filter(row=>row[2]==='flight');
   sim.prefer(1,2);
   assert.equal(advance(0)[21],2);
   // At pickup the insert vanishes from the blade and reappears as a load
@@ -165,7 +180,8 @@ try {
   function harvestFrame(fraction,patch,section){
     const models=client.render(fraction,.016,1.6);
     const counts=batches();
-    assert.equal(counts[9],3);
+    assert.equal(counts[9],patch===3?4:3);
+    assert.equal(counts[glade],Number(patch===3));
     const matrix=(batch,index)=>{
       const first=counts.subarray(0,batch).reduce((a,b)=>a+b,0);
       return new Float32Array(client.memory.buffer,models+64*(first+index),16);
@@ -224,13 +240,18 @@ try {
       assert(Math.cos(angle-previous)>Math.cos(Math.PI/16),'Abrupt turn after pickup');
       previous=angle;
     }
+    return tone;
   }
-  client.control(7,0,0);
-  for(const [second,id] of [[55,21],[59,24],[62,12],[63,13],[1068,54]]){
-    const {patch,section}=harvests.find(h=>!h.side && h.cut===second);
-    sim.begin(2027,second-1);
+  function checkPickup(seed,{id,side,patch,section,cut}){
+    client.control(7,side,0);
+    (patch===3?sim.begin_frontier:sim.begin)(seed,cut-1);
     advance(0);
-    client.control(12,0,0);
+    if(patch===3){
+      // Visit the far blade, then track the exact native worker. There
+      // can be a nearer pickup on a different trail at the same second.
+      client.control(11,6,0);
+      client.control(9,id,0);
+    }else client.control(12,0,0);
     const before=harvestFrame(0,patch,section);
     assert.deepEqual([...before.status.slice(0,4)],[id,patch+1,0,0]);
     assert.equal(before.weight,1);
@@ -238,18 +259,56 @@ try {
     const {leaf,weight,status,lift}=harvestFrame(0,patch,section);
     assert.deepEqual([...status.slice(0,4)],[id,patch+1,1,0]);
     assert.equal(weight,0);
+    if(patch===3){
+      assert(Math.abs(leaf[12]-9.6)<.001 && Math.abs(leaf[14]-55.28)<.001);
+      assert(lift && lift[14]>48,'Heliconia came from the wrong bank');
+    }
     assert(lift);
     for(let col=0;col<4;col++)for(let row=0;row<3;row++){
       let world=0;
       for(let i=0;i<4;i++)world+=leaf[4*i+row]*anchors[16*section+4*col+i];
       assert(Math.abs(lift[col*4+row]-world)<1e-5);
     }
-    checkLift(patch,section);
+    const tone=checkLift(patch,section);
     assert(!harvestFrame(.5,patch,section).lift);
     advance(1);
     assert.equal(harvestFrame(.9,patch,section).weight,0);
     advance(3);
     if(patch===0)assert.equal(harvestFrame(0,patch,section).weight,1);
+    if(patch!==3)return;
+    // Sample the long straight spur, then the creek, then the delivery.
+    // Follow on a phone and ensure the loaded ant stays on camera.
+    const delivered=REPORTS+REPORT*(side+1)-2;
+    for(const [dt,minZ,maxZ] of [[10,32,37],[26,-2,2],[11,-16,-9],[1,0,0]]){
+      const frame=advance(dt);
+      const models=client.render(0,.75,393/852);
+      const view=new Float32Array(client.memory.buffer,client.camera(),16);
+      const state=new Uint32Array(client.memory.buffer,client.status(),8);
+      assert.deepEqual([...state.slice(0,4)],[id,4,1,0]);
+      assert(batches()[5+section]>0);
+      if(dt===1){
+        assert.equal(frame[delivered],1);
+        assert.equal(state[6],2);
+        assert(view[7]<0 && !batches()[glade]);
+      }else{
+        assert.equal(frame[delivered],0);
+        const slot=5+section;
+        const first=batches().slice(0,slot).reduce((a,b)=>a+b,0);
+        const loads=Array.from({length:batches()[slot]},(_,i)=>
+          new Float32Array(client.memory.buffer,models+64*(first+i),16));
+        const cargo=loads.find(m=>m[3]===tone);
+        const z=view[2]+view[14]*view[15];
+        assert(cargo && Math.abs(cargo[14]-z)<1,'Lost the Heliconia load');
+        assert(z>minZ && z<maxZ,'Lost the Heliconia trail at Z='+z);
+        if(minZ>0)assert(Math.abs(view[0]+view[12]*view[15]-9.6)<1.5);
+      }
+    }
+    client.control(14,0,0);
+  }
+  for(const [second,id] of [[55,21],[59,24],[62,12],[63,13],[1068,54]]){
+    const h=harvests.find(h=>!h.side && h.cut===second);
+    assert.equal(h.id,id);
+    checkPickup(2027,h);
   }
   client.control(5,0,0);
   // The cutaway reads the same packet, without drawing the forest or
@@ -488,31 +547,48 @@ try {
   assert.equal(frames[4][11],0);
   assert.equal(frames[6][WINNER],0);
   assert.equal(frames[7][WINNER],1);
-  console.log('Native and Wasm match across 1,800 seconds and '+cursor+' shared trips.');
+  // The browser adapter must actually start the new simulation mode.
+  // The first scout has seen the stand, but not yet reported home.
+  await send({wasm:asset('ant_worker.wasm'),version:5,seed:2027,start:104,frontier:true});
+  sim.begin_frontier(2027,104);
+  assert.deepEqual(frames.at(-1),advance(0));
+  await send({order:[0,4,60]});
+  assert.equal(frames.at(-1)[11],0);
+  await send({seconds:26});
+  await send({order:[0,4,60]});
+  assert.equal(frames.at(-1)[11],4);
+  assert.equal(frames.at(-1)[REPORTS],60);
+  for(const seed of [2027,2]){
+    const cuts=checkTrace(seed,true);
+    for(const side of [0,1]){
+      const first=cuts.find(c=>c.patch===3 && c.side===side);
+      assert(first,'Heliconia was never harvested');
+      checkPickup(seed,first);
+    }
+  }
 
   // Keep the full day cheap by omitting the trip log and advancing by the
   // browser's maximum batch. Compare both colonies at every minute boundary.
-  execFileSync('cargo',['run','--locked','--release','-p','simulator','--',
-    '--hours','24','--seed','2027','--scout-detours','--out',join(dir,'day')],{cwd:root,stdio:'inherit'});
-  const day=csv('colonies','day');
-  assert.equal(day.length,2*(1440+1));
-  assert.equal(sim.begin(2027,0),client.version());
-  for(let minute=0;minute<=1440;minute++){
-    const frame=advance(minute?60:0);
-    assert.equal(frame[1],minute*60);
-    for(const side of [0,1]){
-      const r=day[minute*2+side], j=3+side*10, report=REPORTS+side*REPORT;
-      const delivered=r.slice(16,20).map(Number);
-      assert.deepEqual([...frame.subarray(j,j+10)],[
-        +r[2],+r[3],+r[9],+r[8],Math.round(+r[10]*300),delivered.reduce((a,b)=>a+b),
-        +r[26],r[14]?routes.indexOf(r[14]):0,0,+r[12],
-      ],'Colony snapshot at minute '+minute+' for '+r[1]);
-      assert.equal(frame[75+side],+r[20]);
-      assert.deepEqual([...frame.subarray(report,report+4)],[0,+r[13],+r[11],+r[30]]);
-      for(let p=0;p<3;p++)assert.equal(frame[report+6+p*PATCH_REPORT+3],delivered[p+1]);
+  for(const frontier of [false,true]){
+    const run=frontier?'frontier-day':'classic-day';
+    execFileSync('cargo',['run','--locked','--release','-p','simulator','--',
+      '--hours','24','--seed','2027','--scout-detours',...(frontier?['--frontier']:[]),
+      '--out',join(dir,run)],{cwd:root,stdio:'inherit'});
+    const day=csv('colonies',run);
+    assert.equal(day.length,2*(1440+1));
+    assert.equal((frontier?sim.begin_frontier:sim.begin)(2027,0),client.version());
+    for(let minute=0;minute<=1440;minute++){
+      const frame=advance(minute?60:0);
+      assert.equal(frame[1],minute*60);
+      for(const side of [0,1])checkColony(frame,day[minute*2+side],side,frontier?4:3);
     }
+    // Parity alone would also hold if both simulations stopped foraging.
+    if(frontier)for(const side of [0,1]){
+      const noon=day[720*2+side],end=day[1440*2+side];
+      assert(+end[31]>+noon[31],end[1]+' stopped delivering Heliconia in the second half of the day');
+    }
+    console.log('24 hours matched for '+run+' across '+day.length+' colony snapshots.');
   }
-  console.log('24 hours matched across '+day.length+' colony snapshots.');
 } finally {
   rmSync(dir,{recursive:true,force:true});
 }

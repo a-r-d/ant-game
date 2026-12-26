@@ -2,10 +2,17 @@ const $=id=>document.getElementById(id);
 const fail=e=>{ $('message').hidden=false; $('message').textContent=e.message||String(e);console.error(e.stack||e); };
 const decode=s=>Uint8Array.from(atob(s), c=>c.charCodeAt(0));
 const names=['twig','banks','leaf-low','worker','worker-low','cargo1','cargo2','cargo3','cargo4','leaf','alate',
-  'chamber','garden','cache','brood','queen','alcove','egg','hollow','midden','husk','ration','flake','tip'];
-// Protocol v4 appends two processed totals and six expedition histories.
-const PROCESSED=75, EXPLORATION=77, ROUTE=6, TRIPS=EXPLORATION+6*ROUTE;
-const paths=['Searching','Guava','Cecropia','Vine'];
+  'chamber','garden','cache','brood','queen','alcove','egg','hollow','midden','husk','ration','flake','tip','glade'];
+// Match ant_protocol::snapshot. The fourth row has a zero travel time
+// in the three-site race, gallery and historical scouting scenarios.
+const PATCHES=4, REPORT=6+PATCHES*5, WINNER=23+2*REPORT;
+const PROCESSED=WINNER+1+3*PATCHES, EXPLORATION=PROCESSED+2, ROUTE=6;
+const NURSERY_WORK=EXPLORATION+2*PATCHES*ROUTE, TRIPS=NURSERY_WORK+2;
+const reportAt=side=>23+side*REPORT;
+const trailAt=(side,i)=>EXPLORATION+ROUTE*(PATCHES*side+i);
+const trailKnown=(frame,side,i)=>frame[reportAt(side)+6+5*i]!==0xffffffff;
+const expanding=(frame,side)=>frame[trailAt(side,3)]!==0;
+const paths=['Searching','Guava','Cecropia','Vine','Heliconia'];
 async function loadMeshes() {
   const bitmap = img => createImageBitmap(new Blob([decode(img)],{type:'image/png'}),{colorSpaceConversion:'none'});
   const meshes=await Promise.all(names.map(async name=>{
@@ -23,7 +30,7 @@ async function loadMeshes() {
     return {name,vertices,indices,solid,texture,relief,vault};
   }));
   // Give hitchhikers their own instance count, sharing worker geometry.
-  meshes.push(meshes[names.indexOf('worker')]);
+  meshes.splice(24,0,meshes[names.indexOf('worker')]);
   const shadow=[];
   for (const [x,z] of [[-1,-1],[1,-1],[1,1],[-1,1]])shadow.push(x,0,z,0,1,0,1,1,1,(x+1)/2,(z+1)/2,-4);
   meshes.push({name:'sprites',vertices:new Float32Array(shadow),indices:new Uint32Array([0,1,2,2,3,0]),solid:6,texture:null});
@@ -105,7 +112,12 @@ async function boot(){
   }
   const seed=challenge?challenge.seed:fork?15:Number(params.get('seed')??2027)>>>0;
   const rider=params.get('view')==='rider';
-  const start=challenge?challenge.start:fork?1922:Math.max(0,Math.min(3600,Number(params.get('start')??(bed>=0?1100:rider?1068:1066))))|0;
+  const glade=params.get('view')==='heliconia';
+  // Fixed gallery shots rely on particular worker IDs. A free game and
+  // new colony always use the larger territory, including during a tour.
+  const frontier=!challenge&&!fork&&(glade||params.has('frontier')||
+    (!params.has('view')&&!params.has('tour')));
+  const start=challenge?challenge.start:fork?1922:Math.max(0,Math.min(3600,Number(params.get('start')??(bed>=0?1100:rider?1068:glade?525:1066))))|0;
   const map=territory({
     visit:id=>visit(id),track:id=>control(9,id),nest:()=>control(13),
     enabled:!challenge&&!fork&&!params.has('view')&&!params.has('tour')&&start<200,
@@ -124,6 +136,7 @@ async function boot(){
       if(fork)control(9,64);
       else if(challenge)book.open(innerWidth>760);
       else if(params.has('tour')){control(10,1);document.body.classList.add('bare')}
+      else if(glade)visit(6);
       else if(rider)control(15);
       else if(params.get('view')==='carrier')control(6);
       else if(params.get('view')==='harvest')control(12);
@@ -131,16 +144,16 @@ async function boot(){
       else if(bed>=0)control(13,bed);
       else if(params.has('view')&&/^[0-4]$/.test(params.get('view')))visit(+params.get('view'));
     }
-    if(challenge&&data[65]&&!frame?.[65]){
+    if(challenge&&data[WINNER]&&!frame?.[WINNER]){
       map.close();
-      book.finish(data[65]);
+      book.finish(data[WINNER]);
       // Let the winning flight play at normal speed even after fast-forward.
       changeSpeed(1);elapsed=0;
-      changeSide(data[65]===2?1:0);visit(0);
+      changeSide(data[WINNER]===2?1:0);visit(0);
     }
     frame=data;pending=false;dirty=true;
   };
-  worker.postMessage({wasm:wasm.buffer,version:api.version(),seed,start,fork,race:!!challenge},[wasm.buffer]);
+  worker.postMessage({wasm:wasm.buffer,version:api.version(),seed,start,fork,frontier,race:!!challenge},[wasm.buffer]);
   const passage=$('passage');
   let shade=0,focusBed='',gardenVisible=false,ride=0;
   function room(value,bed=-1){
@@ -201,7 +214,7 @@ async function boot(){
       set('reserve',(frame[n+4]/300).toFixed(1)+' food');
       set('young',frame[n+9]+' brood');
       set('loads',Math.max(0,frame[n+1]-frame[n+2]-frame[n+3])+' indoors');
-      set('route',frame[25+side*21]+' queued');
+      set('route',frame[reportAt(side)+2]+' queued');
     }else{
       set('loads',status[5]+' loaded');
       set('route',paths[frame[n+7]]);
@@ -215,7 +228,7 @@ async function boot(){
     $('focus').hidden=!selected&&!ride&&!growing;
     if(ride===4)set('focus','Waiting for a hitchhiker');
     else if(ride===8)set('focus','Worker #'+selected+' · Hitchhiker');
-    else if(selected)set('focus',inside?'Worker #'+selected+' · Delivery replay':(status[3]?'Scout':'Worker')+' #'+selected+' · '+(frame[23+side*21+6+(status[1]-1)*5]===0xffffffff?'Exploring':paths[status[1]])+(status[2]?' · Carrying':''));
+    else if(selected)set('focus',inside?'Worker #'+selected+' · Delivery replay':(status[3]?'Scout':'Worker')+' #'+selected+' · '+(trailKnown(frame,side,status[1]-1)?paths[status[1]]:'Exploring')+(status[2]?' · Carrying':''));
     else if(growing)set('focus','Young garden · '+frame[PROCESSED+side]+' processed');
     const label=ride===4?'Stop looking':selected?'Release worker':'Follow a carrier';
     const follow=$('follow').querySelector('span');
@@ -297,6 +310,7 @@ async function boot(){
   addEventListener('keydown',e=>{
     if(guide.open||$('raceMenu').open||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
     if(e.key==='Escape'&&!$('routes').hidden){book.open(false);return}
+    if(e.key==='4' && frontier && frame && trailKnown(frame,side,3)){book.open(false);visit(6);return}
     if(/^[0-3]$/.test(e.key)){book.open(false);visit(+e.key);return}
     const chamber={g:2,q:4,w:5}[e.key.toLowerCase()];
     if(chamber){book.open(false);control(13,chamber);return}

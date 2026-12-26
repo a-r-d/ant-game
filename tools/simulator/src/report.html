@@ -15,7 +15,7 @@ time{font-size:24px;min-width:64px;text-align:right;font-variant-numeric:tabular
 .controls{padding:19px 0;border-bottom:1px solid #ccd4c5;margin-bottom:22px}
 .grid{display:grid;grid-template-columns: minmax(0,2.15fr) minmax(280px,1fr);gap:3vw}
 section{margin:0 0 24px}canvas{display:block;width:100%;cursor:crosshair;touch-action:pan-y}
-.legend{font-size:13px;font-weight:600}i{display:inline-block;border-radius:50%;width:10px;height:10px;margin-right:6px}
+.legend{font-size:13px;font-weight:600}#routes{flex-wrap:wrap;justify-content:flex-end;row-gap:3px}i{display:inline-block;border-radius:50%;width:10px;height:10px;margin-right:6px}
 .w{color:#07796e}.e{color:#b25219}.w i,.e i{background:currentColor}
 table{border-collapse:collapse;width:100%;margin-bottom:28px}
 th,td{padding:6px 0;border-bottom:1px solid #dcded1;text-align:right;font-weight:550}
@@ -53,13 +53,13 @@ small,footer{color:#54695e;font-size:13px}.patch{margin:12px 0}.patch span{font-
 </main>
 <script>
 "use strict";
-// Minute samples hold West, East, then the three shared plants.
+// Minute samples hold West, East, then the active shared plants.
 // Colony columns follow Report::sample, starting with adults, food and arrivals.
 const cases=[__DATA__];
 let rows=cases[0][3];
 const $=id=>document.getElementById(id);
 const limit=rows.length-1,fmt=t=>Math.floor(t/60)+':'+String(t%60).padStart(2,'0');
-const routes=['None','Guava','Cecropia','Vine'],palette=['#dadcd2','#78a353','#d99b31','#5c7997'],sides=['#07796e','#bd571d'];
+const routes=['None','Guava','Cecropia','Vine','Heliconia'],palette=['#dadcd2','#78a353','#d99b31','#5c7997','#bc4864'],sides=['#07796e','#bd571d'];
 const canvas=$('chart'),slider=$('minute'),labels=['Adults','Food in store','Leaves arriving per minute'];
 // Keep vertical scales and selected game minute fixed when comparing cases.
 const peaks=labels.map((_,k)=>10*Math.ceil(Math.max(...cases.map(c=>c[3].reduce((p,r)=>Math.max(p,r[0][k],r[1][k]),1)))/10));
@@ -70,12 +70,12 @@ function select(i,t){
  stop();
  const [,seed,config,data]=cases[i];
  rows=data;
+ $('routes').innerHTML=routes.slice(1,1+rows[0][2].length).map((s,i)=>'<span><i style="background:'+palette[i+1]+'"></i>'+s+'</span>').join('');
  $('seed').textContent=seed;
  $('meta').textContent=limit+' minutes   ·   '+config;
  show(t);
 }
 chooser.onchange=()=>select(+chooser.value,+slider.value);
-$('routes').innerHTML=routes.slice(1).map((s,i)=>'<span><i style="background:'+palette[i+1]+'"></i>'+s+'</span>').join('');
 slider.max=limit;
 const left=41,right=14,height=485;
 function plot(t){

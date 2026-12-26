@@ -1,9 +1,10 @@
+import { sprites } from './check-bundle.mjs';
 import assert from 'node:assert/strict';
 
 // Exercise the packed client, including its two real LeafGrip poses.
 export function checkFeeding(load, loadRig, sim, advance) {
   const scene=load('client'), poses=loadRig(scene);
-  const ration=21, flake=22, tip=23, sprites=25;
+  const ration=21, flake=22, tip=23;
   function render(aspect,fraction=0,dt=0){
     const ptr=scene.render(fraction,dt,aspect), mem=scene.memory.buffer;
     const counts=new Uint32Array(mem,scene.counts(),sprites+1).slice();

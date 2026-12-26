@@ -7,8 +7,8 @@ const NURSERY: usize = 10;
 
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub struct Totals {
-    /// Private shrub first, then Guava, Cecropia and Vine.
-    pub delivered: [u64; 4],
+    /// Private shrub first, then shared plants in Patch::ALL order.
+    pub delivered: [u64; 1 + Patch::ALL.len()],
     pub processed: u64,
     pub overflow: u64,
     pub lost: u64,
@@ -42,7 +42,7 @@ pub struct Exploration {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Census {
-    pub exploration: [Exploration; 3],
+    pub exploration: [Exploration; Patch::ALL.len()],
     pub workers: u32,
     pub soldiers: u32,
     pub resting: u32,
@@ -58,10 +58,10 @@ pub struct Census {
     pub preference: Option<Patch>,
     /// What this colony knows, including reports of an exhausted active trail.
     /// Unknown plants stay hidden until their first scout returns.
-    pub known_stock: [Option<u32>; 3],
-    pub reported_at: [Seconds; 3],
+    pub known_stock: [Option<u32>; Patch::ALL.len()],
+    pub reported_at: [Seconds; Patch::ALL.len()],
     /// Last physical pickup on each blade section. Zero means still intact.
-    pub cut_at: [[Seconds; 4]; 3],
+    pub cut_at: [[Seconds; 4]; Patch::ALL.len()],
     pub missed_cuts: u32,
     pub patience: u32,
     pub totals: Totals,
@@ -103,12 +103,12 @@ pub(crate) struct Nest {
     pub workers: Workers,
     guards: Vec<Seconds>,
     initial_guards: u32,
-    pub travel: [u64; 3],
-    exploration: [Exploration; 3],
-    next_scout: [Seconds; 3],
-    seen: [Option<u32>; 3],
-    reported_at: [Seconds; 3],
-    cut_at: [[Seconds; 4]; 3],
+    pub travel: [u64; Patch::ALL.len()],
+    exploration: [Exploration; Patch::ALL.len()],
+    next_scout: [Seconds; Patch::ALL.len()],
+    seen: [Option<u32>; Patch::ALL.len()],
+    reported_at: [Seconds; Patch::ALL.len()],
+    cut_at: [[Seconds; 4]; Patch::ALL.len()],
     target: Option<Patch>,
     rejections: u32,
     last_rejection: Seconds,
@@ -136,8 +136,8 @@ impl Nest {
             .map(|j| 2400 + u64::from(draw(seed, u64::from(j) + 55, 1500)))
             .collect();
         let travel = match bank {
-            Side::West => [46, 62, 80],
-            Side::East => [80, 62, 46],
+            Side::West => [46, 62, 80, 104],
+            Side::East => [80, 62, 46, 104],
         };
         let next_scout = std::array::from_fn(|i| 2 + u64::from(draw(seed, i as u64 + 10, 22)));
         Self {
@@ -150,11 +150,11 @@ impl Nest {
             guards,
             initial_guards,
             travel,
-            exploration: [Exploration::default(); 3],
+            exploration: [Exploration::default(); Patch::ALL.len()],
             next_scout,
-            seen: [None; 3],
-            reported_at: [0; 3],
-            cut_at: [[0; 4]; 3],
+            seen: [None; Patch::ALL.len()],
+            reported_at: [0; Patch::ALL.len()],
+            cut_at: [[0; 4]; Patch::ALL.len()],
             target: None,
             rejections: 0,
             last_rejection: 0,
@@ -214,6 +214,9 @@ impl Nest {
         }
         c
     }
+    pub fn reported(&self, p: Patch) -> bool {
+        self.seen[p.index()].is_some()
+    }
     pub fn enable_scout_detours(&mut self) {
         self.scout_detours = true;
         if self.settings.yield_after == 0 {
@@ -221,8 +224,13 @@ impl Nest {
         }
     }
 
-    fn returns(&mut self, t: Seconds, plants: &[Plant; 3], events: &mut Vec<Event>) -> [bool; 3] {
-        let mut reports = [false; 3];
+    fn returns(
+        &mut self,
+        t: Seconds,
+        plants: &[Plant; Patch::ALL.len()],
+        events: &mut Vec<Event>,
+    ) -> [bool; Patch::ALL.len()] {
+        let mut reports = [false; Patch::ALL.len()];
         for i in (0..self.workers.task.len()).rev() {
             if let Task::Travel(trip) = self.workers.task[i] {
                 if t == (trip.depart + trip.arrive).div_ceil(2)
@@ -415,7 +423,8 @@ impl Nest {
     pub fn settle(
         &mut self,
         t: Seconds,
-        plants: &[Plant; 3],
+        plants: &[Plant; Patch::ALL.len()],
+        patches: &[Patch],
         events: &mut Vec<Event>,
     ) -> Option<Patch> {
         self.home.grow();
@@ -437,7 +446,7 @@ impl Nest {
         }
         self.feed(events);
         self.mature(t, events);
-        self.plan(t, plants, events, reports)
+        self.plan(t, plants, patches, events, reports)
     }
 
     pub fn missed_cut(&mut self, t: Seconds) {
@@ -450,7 +459,11 @@ impl Nest {
             .yield_after
             .saturating_add(self.unopposed_returns)
     }
-    fn choose(&self, plants: &[Plant; 3], reports: [bool; 3]) -> Option<Patch> {
+    fn choose(
+        &self,
+        plants: &[Plant; Patch::ALL.len()],
+        reports: [bool; Patch::ALL.len()],
+    ) -> Option<Patch> {
         let available = |p: Patch| self.seen[p.index()].is_some() && !plants[p.index()].blocked;
         if let Some(p) = self.preference.filter(|&p| {
             available(p)
@@ -466,9 +479,16 @@ impl Nest {
         let patience = self.patience();
         let crowded = patience != 0 && self.rejections >= patience;
         let productive = old.is_some_and(|p| plants[p.index()].leaves() > 0);
-        if productive && !crowded {
+        let incumbent = old.filter(|_| productive && !crowded);
+        if incumbent.is_some() && !self.reported(Patch::Heliconia) {
             return old;
         }
+        // Once scouts have mapped the far stand, weigh its larger supply
+        // against the time a worker spends on each trip. Require an extra
+        // tenth to cover switching a productive trail. Compare only reports,
+        // never a rival's live stock.
+        let score =
+            |p: Patch| u64::from(self.seen[p.index()].unwrap_or(0)) * 100 / self.travel[p.index()];
         let threshold = if old.is_none() {
             1
         } else {
@@ -481,16 +501,16 @@ impl Nest {
             .filter(|p| {
                 // Do not abandon a working route on stale information.
                 // Use the scout's sample, never the other plant's live stock.
-                if !productive || !self.scout_detours {
+                if !productive || (!self.scout_detours && crowded) {
                     return true;
                 }
                 let i = p.index();
                 let load = (CUTS_PER_MINUTE * self.travel[i] as u32).div_ceil(60);
-                reports[i] && self.seen[i].unwrap_or(0) >= load
+                reports[i]
+                    && self.seen[i].unwrap_or(0) >= load
+                    && incumbent.is_none_or(|old| 10 * score(*p) > 11 * score(old))
             })
-            .max_by_key(|p| {
-                u64::from(self.seen[p.index()].unwrap_or(0)) * 100 / self.travel[p.index()]
-            })
+            .max_by_key(|&p| score(p))
             .or(old)
     }
 
@@ -506,16 +526,27 @@ impl Nest {
         let carrying = self.workers.trips().filter(|tr| !tr.scout).count() as u32;
         self.food + (self.queue + carrying) * FOOD < CAPACITY + (QUEUE - 1) * FOOD
     }
+    // The far search needs a chart of the nearby plants and evidence
+    // that a worker can carry a load all the way back across the creek.
+    // The private shrub is on this bank and never counts.
+    fn crossing_established(&self) -> bool {
+        Patch::NEARBY.iter().all(|&p| self.reported(p))
+            && Patch::NEARBY
+                .iter()
+                .any(|p| self.exploration[p.index()].delivered > 0)
+    }
     fn plan(
         &mut self,
         t: Seconds,
-        plants: &[Plant; 3],
+        plants: &[Plant; Patch::ALL.len()],
+        patches: &[Patch],
         events: &mut Vec<Event>,
-        reports: [bool; 3],
+        reports: [bool; Patch::ALL.len()],
     ) -> Option<Patch> {
-        for p in Patch::ALL {
+        for &p in patches {
             let i = p.index();
             if t >= self.next_scout[i]
+                && (p != Patch::Heliconia || self.crossing_established())
                 && !plants[i].blocked
                 && self.workers.len() >= 10
                 && self.can_leave()
@@ -578,7 +609,7 @@ impl Nest {
             self.harvest(t, None);
         }
     }
-    pub fn balanced(&self, plants: &[Plant; 3]) -> bool {
+    pub fn balanced(&self, plants: &[Plant; Patch::ALL.len()]) -> bool {
         let total = &self.totals;
         let deliveries = total.arrivals();
         let in_flight = self.workers.trips().filter(|t| !t.scout).count() as u64;
@@ -620,19 +651,21 @@ mod tests {
         plants[0].stock = 0;
         let mut events = Vec::new();
         let route = Patch::Guava;
-        let mut visit =
-            |nest: &mut Nest, at: Seconds, plants: &mut [Plant; 3], stock_after: u32| {
-                assert!(nest.workers.dispatch(Trip {
-                    ant: 0,
-                    patch: Some(route),
-                    scout: true,
-                    depart: at,
-                    arrive: at + 23,
-                }));
-                nest.returns(at + 12, plants, &mut events);
-                plants[0].stock = stock_after * LEAF;
-                nest.returns(at + 23, plants, &mut events)[0]
-            };
+        let mut visit = |nest: &mut Nest,
+                         at: Seconds,
+                         plants: &mut [Plant; Patch::ALL.len()],
+                         stock_after: u32| {
+            assert!(nest.workers.dispatch(Trip {
+                ant: 0,
+                patch: Some(route),
+                scout: true,
+                depart: at,
+                arrive: at + 23,
+            }));
+            nest.returns(at + 12, plants, &mut events);
+            plants[0].stock = stock_after * LEAF;
+            nest.returns(at + 23, plants, &mut events)[0]
+        };
         assert!(!visit(&mut nest, 2, &mut plants, 10));
         assert_eq!(nest.seen[0], None);
         assert_eq!(nest.exploration[0].sighted, 0);
@@ -652,14 +685,14 @@ mod tests {
         let mut plants = Patch::ALL.map(|_| Plant::new(100, 0, Side::West));
         let old = Some(Patch::Cecropia);
         let new = Some(Patch::Vine);
-        let scout = [false, false, true];
+        let scout = [false, false, true, false];
         nest.target = old;
-        nest.seen = [None, Some(40), Some(56)];
+        nest.seen = [None, Some(40), Some(56), None];
         nest.rejections = 41;
         assert_eq!(nest.choose(&plants, scout), old);
 
         nest.rejections = 42;
-        assert_eq!(nest.choose(&plants, [false; 3]), old);
+        assert_eq!(nest.choose(&plants, [false; Patch::ALL.len()]), old);
         // West needs 56 fragments for one 80-second round trip at 42/min.
         nest.seen[2] = Some(55);
         assert_eq!(nest.choose(&plants, scout), old);
@@ -675,6 +708,6 @@ mod tests {
         // credible scout report, even if no new scout returned this second.
         plants[1].stock = 0;
         nest.seen[2] = Some(30);
-        assert_eq!(nest.choose(&plants, [false; 3]), new);
+        assert_eq!(nest.choose(&plants, [false; Patch::ALL.len()]), new);
     }
 }

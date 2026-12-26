@@ -25,13 +25,27 @@ fn indoor_crew_survives_the_rush_of_departures() {
 fn a_day_without_a_player() {
     let mut world = World::new(Settings::default());
     run(&mut world, 24 * 3600);
-    assert!(Patch::ALL.iter().all(|&p| world.plant(p).contested > 0));
+    assert!(
+        world
+            .patches()
+            .iter()
+            .all(|&p| world.plant(p).contested > 0)
+    );
     for s in Side::ALL {
         let c = world.census(s);
         assert!(c.adults() > 30 && c.totals.age_deaths > 100);
         assert!(c.totals.flights > 10 && c.totals.changes > 10);
         assert_eq!(c.totals.hunger_deaths, 0);
-        assert!(c.totals.delivered.iter().all(|&n| n > 100));
+        assert!(
+            c.totals.delivered[..=world.patches().len()]
+                .iter()
+                .all(|&n| n > 100)
+        );
+        assert_eq!(c.totals.delivered[1 + Patch::Heliconia.index()], 0);
+        assert_eq!(
+            c.exploration[Patch::Heliconia.index()],
+            Exploration::default()
+        );
         assert!(world.task(s, 1).is_none(), "founding worker ID recycled");
     }
 }
@@ -158,7 +172,7 @@ fn repeated_orders_preserve_workforce_and_claims() {
         ..Settings::default()
     });
     for n in 0..160 {
-        let p = Patch::ALL[n % 3];
+        let p = w.patches()[n % w.patches().len()];
         w.order(Order::Block(p, n % 4 < 2));
         w.order(Order::Prefer(Side::ALL[n % 2], (n % 7 != 0).then_some(p)));
         run(&mut w, 39);

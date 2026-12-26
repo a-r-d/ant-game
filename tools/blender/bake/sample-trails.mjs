@@ -15,7 +15,7 @@ scene.control(8,0,0); // One wide overhead view keeps every approach in frame.
 // One isolated West trip per cut section, plus a scout at the drip tip.
 // The client's own walking, steering and harvesting code positions the feet.
 function trace(patch,depart,scout){
-  const duration=[0,46,62,80][patch];
+  const duration=[0,46,62,80,104][patch];
   const packet=new Uint32Array(header+6);
   packet.set([scene.version(),0,packet.length]);
   packet.set([0,20,patch,scout,depart,depart+duration],header);
@@ -53,7 +53,7 @@ const opening=trace(1,1000,0);
 const routes={
   nest:[opening,opening.slice().reverse()].map(p=>simplify(p.slice(0,p.findIndex(([,z])=>z>=-11.2)))),
 };
-for (const [i,plant] of ['Guava','Cecropia','Vine'].entries()){
+for (const [i,plant] of ['Guava','Cecropia','Vine','Heliconia'].entries()){
   routes[plant]=[1000,1002,1003,1005,1000].map((depart,j)=>
     simplify(trace(i+1,depart,+(j===4)).filter(([,z])=>z>11.2)));
 }

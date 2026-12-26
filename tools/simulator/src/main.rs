@@ -8,6 +8,10 @@ use std::{path::Path, process::ExitCode};
 
 fn run(options: Options, mut report: Option<Report<'_>>) -> Result<(), Box<dyn std::error::Error>> {
     let mut world = World::new(options.settings);
+    if options.frontier {
+        world = world.with_frontier();
+        println!("Scouts can search beyond the crossing for Heliconia");
+    }
     if options.scout_detours {
         world = world.with_scout_detours();
         println!("Wait for a returning scout before leaving a congested trail");
@@ -56,6 +60,11 @@ fn run(options: Options, mut report: Option<Report<'_>>) -> Result<(), Box<dyn s
             r.sample(&world)?;
         }
         while let Some((_, order)) = commands.next_if(|(t, _)| *t == second) {
+            if let Order::Prefer(side, Some(Patch::Heliconia)) = order
+                && world.census(side).known_stock[Patch::Heliconia.index()].is_none()
+            {
+                return Err(format!("{side} has no Heliconia report at second {second}").into());
+            }
             world.order(order);
             if let Some(r) = &mut report {
                 r.event(second, Event::Order(order))?;
@@ -82,7 +91,7 @@ fn run(options: Options, mut report: Option<Report<'_>>) -> Result<(), Box<dyn s
             100.0 * resting[i] as f64 / labor[i] as f64
         );
     }
-    for patch in Patch::ALL {
+    for &patch in world.patches() {
         let p = world.plant(patch);
         println!(
             "{patch}: {} / {} claims (west / east), {} disputed, {} / {} leaves left",

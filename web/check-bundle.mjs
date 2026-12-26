@@ -1,3 +1,9 @@
+// Independent word offsets and batch slots for the v5 Wasm contract.
+// Classic runs leave two route rows unused but share the same layout.
+export const REPORTS=23, REPORT=26, PATCH_REPORT=5, WINNER=75, CANOPY=76;
+export const PROCESSED=88, EXPLORATION=90, NURSERY_WORK=138, HEADER=140;
+export const glade=25, sprites=26, meshCount=sprites+1;
+
 // Share the browser's Wasm initialization with the Node and Deno checks.
 // Stop before DOM startup. Only the WebGPU check needs a bitmap decoder.
 export function adapters(bundle, bitmap) {
