@@ -48,6 +48,15 @@ def wing():
             if row < 10:
                 y = max(0.0, y - 0.14 * max(0.0, -sin(a)))
             depth = z + rough * (sin(3 * a + 0.5) + rng.uniform(-0.5, 0.5))
+            # The lip folds back over the roof and sides. At the sill
+            # it must turn into a ramp instead. Overlapping coplanar
+            # rows here flicker in the inspection camera.
+            if row < 5 and y < 0.17:
+                ramp = max(0.0, 1 - y / 0.17)
+                ledge = (0.208, 0.159, 0.108, 0.053, 0.0)[row]
+                depth += (ledge - depth) * ramp
+                if row < 2:
+                    y -= (0.125 if row == 0 else 0.057) * ramp
             points.append((x, min(1.13, y), depth))
             colors.append(mul(color(tint), rng.uniform(0.66, 1.03) * (1 - 0.18 * cos(6 * a))))
             if row:

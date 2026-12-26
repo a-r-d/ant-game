@@ -37,12 +37,16 @@
   <div id="startRace"><button class="textAction" id="plan">Choose a trail</button><button class="textAction" id="auto">Start on auto ▸</button></div>
   <div id="replay" hidden><a id="again">Replay</a><a id="next">Next race ↗</a><a href="?">Free play</a></div>
 </section>
-<aside id="stockCard" class="hud" aria-label="Food inventory" hidden>
+<aside id="stockCard" class="hud" aria-label="Colony inspection" hidden>
   <div class="flex spread"><span id="stockKind" class="label"></span><button id="stockClose" aria-label="Close inventory">×</button></div>
   <strong id="stockNow"></strong>
   <div id="stockDetail"></div>
   <div id="stockFlow" hidden></div>
   <div id="stockTotal"></div>
+  <div id="bedNav" hidden>
+    <button id="priorYoung" title="Previous occupied bed (←)">‹ Previous</button>
+    <button id="nextYoung" title="Next occupied bed (→)">Next bed ›</button>
+  </div>
 </aside>
 <aside id="range" class="hud" aria-label="Colony map" hidden>
   <div class="flex spread"><strong id="mapName"></strong><span id="mapped"></span><button id="foldMap" aria-label="Hide map">×</button></div>
@@ -123,6 +127,7 @@
     <span id="digLabel">Dig first</span><button id="nurseryFirst">Nursery</button><button id="storeFirst">Leaf store</button>
     <button id="gardenFirst" hidden title="Give the next available diggers to the second fungus garden">Annex</button>
   </div>
+  <button id="inspectYoung" hidden><span id="ageGroups"></span><b>Inspect ›</b></button>
 </aside>
 <footer class="hud">
   <section id="readout">
@@ -180,6 +185,7 @@
   <div id="nurseryGuide" hidden>
     <h2>Making room for brood</h2>
     <p>In free play, a colony starts with six places. When the nursery stays nearly full for six seconds, up to two spare workers dig if food exceeds the reserve. Each new place takes 90 worker-seconds. The leaf store shares those two diggers. Pick which job comes first or pause both. Work already done stays put. Press L to see the store.</p>
+    <p>In the expanding forest, tap a nursery bed or select Inspect to watch one youngster grow. Use the left and right arrows to move between occupied beds. Each nurse can care for three young per second. Development stops without care. Press Escape to return to the nursery.</p>
     <p>The original camera scenes and races start with ten places. Press C to compare colonies.</p>
   </div>
   <div id="queenGuide" hidden>

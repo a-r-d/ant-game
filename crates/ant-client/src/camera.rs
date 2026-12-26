@@ -112,17 +112,20 @@ impl Camera {
         match action {
             1 => {
                 self.yaw = (self.yaw + x).clamp(PI * 0.5 - 0.32, PI * 0.5 + 0.32);
-                self.pitch = (self.pitch + y).clamp(0.025, 0.43);
+                self.pitch = (self.pitch + y).clamp(0.025, self.pitch.max(0.43));
             }
             // Allow a portrait camera to zoom back out to its initial framing.
             2 => {
                 let limit = if side_room { 14.2 } else { 11.2 };
-                self.distance = (self.distance * x).clamp(2.8, limit);
+                // A macro lens starts closer than the general room limit.
+                // Zooming in from there must never throw the viewer back.
+                let near = if self.distance < 2.8 { 1.15 } else { 2.8 };
+                self.distance = (self.distance * x).clamp(near, limit);
             }
             _ => {
                 let speed = self.distance * 2. / 2.65;
                 self.center.0 = (self.center.0 - x * speed).clamp(-4.65, 4.65);
-                self.center.1 = (self.center.1 + y * speed).clamp(0.28, 2.7);
+                self.center.1 = (self.center.1 + y * speed).clamp(self.center.1.min(0.28), 2.7);
             }
         }
     }

@@ -387,3 +387,12 @@ body.testing canvas{object-fit:contain;cursor:default}
 @media(min-width:761px){
   #routes:has(#plant5:not([hidden])){max-height:calc(100dvh - 2 * var(--space) - 109px)}
 }
+
+#inspectYoung:not([hidden]),#bedNav:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
+#inspectYoung{grid-column:1/-1;width:100%;padding:8px 0 2px;font:inherit;border-top:1px solid #ffedc532;color:var(--cream)}
+#inspectYoung b{color:var(--leaf);font-weight:600}
+#inspectYoung:hover b{text-decoration:underline}
+#bedNav button{flex:1;padding:7px;background:#efffc815;border:1px solid #efffc831;border-radius:16px;color:var(--leaf);font-size:12px}
+#bedNav button:disabled{opacity:.48}
+#bedNav button:enabled:hover{background:#efffc829}
+@media(max-height:510px){#inspectYoung:not([hidden]){margin-top:3px;padding-top:4px}}

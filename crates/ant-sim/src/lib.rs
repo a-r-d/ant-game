@@ -7,7 +7,7 @@ mod workers;
 pub use ant_protocol::*;
 pub use interior::{DESCENT, RETURN, Transit, TransitPhase, UNLOAD};
 use nest::Nest;
-pub use nest::{Census, Exploration, Root, Totals};
+pub use nest::{Census, Exploration, Kind as BroodKind, Occupant, Root, Totals};
 pub use wilds::Site;
 pub use workers::Task;
 

@@ -1,6 +1,7 @@
 // End-to-end protocol test without a browser or npm dependencies.
 // Uses a fresh native trace as the reference for the compiled Wasm worker.
 import { trackWilds, checkWildViews } from './check-wilds.mjs';
+import { trackBrood, checkNurses } from './check-brood.mjs';
 import { checkInterior, trackInterior, checkPort } from './check-interior.mjs';
 import { checkRange, checkRangeStock, trackRange } from './check-range.mjs';
 import { checkFrontier, trackExpansion } from './check-frontier.mjs';
@@ -32,7 +33,7 @@ function load(name) {
 }
 try {
   const sim=load('worker'),client=load('client');
-  assert.equal(client.version(),12);
+  assert.equal(client.version(),13);
   assert.equal(sim.begin(2027,0),client.version());
   const {loadRig}=adapters(bundle);
   const poses=loadRig(client);
@@ -99,6 +100,7 @@ try {
     const atWing=WING+WING_STRIDE*side;
     const wing=[...frame.subarray(atWing,atWing+WING_STRIDE)];
     assert.deepEqual(wing,patches===6?row.slice(57,60).map(Number):[0,0,0]);
+    checkNurses(frame,row,side);
     const excavators=dig[1]+store[1]+garden[1]+wing[1];
     assert(excavators<=2);
     assert.equal(frame[j+1]-frame[j+2]-frame[j+3],Number(row[5])+Number(row[6])+Number(row[7])+excavators+transiting);
@@ -147,6 +149,7 @@ try {
     const checkStock=range?trackRange(raw,plants,harvests):null;
     const indoor=mode==='interior'||wild(mode)?trackInterior(trips,csv('transit',run),routes):null;
     const expedition=wild(mode)?trackWilds(csv('sites',run),trips,csv('events',run),indoor.deposits):null;
+    const brood=wild(mode)?trackBrood(colonies):null;
     if(checkStock)checkRangeStock(colonies,plants);
     const lastCut=Array.from({length:2*patches},()=>Array(4).fill(-Infinity));
     let nextCut=0;
@@ -156,6 +159,7 @@ try {
       assert.equal(frame[WILDS],Number(wild(mode)));
       indoor?.step(frame);
       expedition?.step(frame);
+      brood?.step(frame);
       checkStock?.(frame);
       while(nextCut<harvests.length && harvests[nextCut].cut<=t){
         const {patch,side,section,cut}=harvests[nextCut++];
@@ -247,6 +251,7 @@ try {
     }
     assert.equal(cursor,trips.length);
     indoor?.finish();
+    if(mode==='wilds' && seed===2027)brood.finish();
     expedition?.replay(sim,advance,seed,mode==='lush');
     console.log('Native and Wasm match for '+run+' across '+(60*minutes)+' seconds and '+cursor+' shared trips.');
     return harvests;

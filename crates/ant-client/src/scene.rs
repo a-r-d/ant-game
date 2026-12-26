@@ -29,7 +29,7 @@ mod rider;
 mod rider_view;
 #[path = "wilds.rs"]
 mod wilds;
-pub const MESHES: usize = 38;
+pub const MESHES: usize = 41;
 const TWIG: usize = 0;
 const BANKS: usize = 1;
 const LEAF: usize = 2;
@@ -59,7 +59,10 @@ const STORE_LEAF: usize = 28;
 const VAULT: usize = 29;
 const MYCELIUM: usize = 30;
 pub const WING: usize = 36;
-const SPRITES: usize = 37;
+const LARVA: usize = 37;
+const PUPA: usize = 38;
+const LINING: usize = 39;
+const SPRITES: usize = 40;
 
 #[derive(Clone, Copy)]
 enum RideView {
@@ -477,6 +480,9 @@ impl Scene {
                     test(5, V(-3.54, 0.47, -2.23), V(0.95, 0.54, 0.73), Z);
                 }
                 test(6, nest::FUNGUS + Y * 0.72, V(1.53, 1.52, 1.21), Z);
+                if self.input[WILDS] != 0 {
+                    nest::young::pick(&self.input, self.side, test);
+                }
             } else if self.room == Room::Annex
                 && self.input[SECOND_BED + self.side as usize * SECOND_BED_STRIDE]
                     == ant_protocol::GARDEN_WORK
@@ -544,6 +550,9 @@ impl Scene {
     }
     fn bed_camera(&self, bed: u32) -> Camera {
         let aspect = self.camera.aspect;
+        if self.input[WILDS] != 0 && (7..7 + BROOD_BEDS as u32).contains(&bed) {
+            return nest::young::camera((bed - 7) as usize, aspect);
+        }
         let mut camera = Camera::chamber(bed, aspect);
         if bed == 1 && self.frontier() {
             // Frame the storage alcove above the original delivery pile.
@@ -1048,6 +1057,9 @@ impl Scene {
                 7 => {
                     self.delivery = None;
                     self.side = u32::from(x > 0.);
+                    if self.fit_chamber.is_some_and(|bed| bed >= 7) {
+                        self.fit_chamber = Some(3);
+                    }
                     return;
                 }
                 _ => {

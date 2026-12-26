@@ -3,6 +3,7 @@
 use core::fmt;
 
 pub const HZ: u64 = 20;
+pub const FOUNDING_WORKERS: u32 = 24;
 pub const CUTS_PER_MINUTE: u32 = 42;
 /// Brood places and the worker-seconds needed to open one more.
 pub const NURSERY_INITIAL: u32 = 6;
@@ -11,6 +12,10 @@ pub const BED_WORK: u32 = 90;
 /// The deep brood room and its entrance open together.
 pub const WING_BEDS: u32 = 3;
 pub const WING_WORK: u32 = WING_BEDS * BED_WORK;
+pub const NURSERY_BEDS: u32 = NURSERY_LIMIT + WING_BEDS;
+/// Seconds of care per individual in wilds, and brood per nurse.
+pub const BROOD_CARE: u32 = 78;
+pub const NURSE_LOAD: u32 = 3;
 pub const DIG_CREW: u32 = 2;
 /// Fresh cutting slots before and after opening the annex.
 pub const STORE_INITIAL: u32 = 20;
@@ -168,7 +173,7 @@ mod tests {
 /// Browser snapshots are explicitly laid out little-endian u32 words.
 /// A trip carries its timing, so the client interpolates without per-frame IPC.
 pub mod snapshot {
-    pub const VERSION: u32 = 12;
+    pub const VERSION: u32 = 13;
     pub const PATCHES: usize = super::Patch::ALL.len();
     pub const NEST: usize = 10;
     pub const REPORTS: usize = 3 + 2 * NEST;
@@ -236,7 +241,14 @@ pub mod snapshot {
     pub const SITE_STRIDE: usize = 4;
     pub const WING_WORK_AT: usize = SITES + super::Patch::GENERATED.len() * SITE_STRIDE;
     pub const WING_STRIDE: usize = 3;
-    pub const HEADER: usize = WING_WORK_AT + 2 * WING_STRIDE;
+    // In wilds each bed is zero if empty. Otherwise bits 8..9 identify
+    // worker (1), soldier (2) or winged (3) and the low byte counts care.
+    // The final five words hold this tick's nurses in ascending ID order.
+    pub const BROOD_AT: usize = WING_WORK_AT + 2 * WING_STRIDE;
+    pub const BROOD_BEDS: usize = super::NURSERY_BEDS as usize;
+    pub const MAX_NURSES: usize = super::NURSERY_BEDS.div_ceil(super::NURSE_LOAD) as usize;
+    pub const BROOD_STRIDE: usize = BROOD_BEDS + MAX_NURSES;
+    pub const HEADER: usize = BROOD_AT + 2 * BROOD_STRIDE;
 
     pub fn port(side: u32) -> usize {
         PORT + side as usize * PORT_STRIDE
@@ -253,6 +265,64 @@ pub mod snapshot {
     pub const VERSION_INDEX: usize = 0;
     pub const SECONDS: usize = 1;
     pub const LENGTH: usize = 2;
+
+    fn valid_nursery(data: &[u32], side: u32) -> bool {
+        let i = side as usize;
+        let at = BROOD_AT + i * BROOD_STRIDE;
+        let record = &data[at..at + BROOD_STRIDE];
+        if data[WILDS] == 0 {
+            return record.iter().all(|&word| word == 0);
+        }
+        let nest = 3 + i * NEST;
+        let dig = DIG + i * DIG_STRIDE;
+        let wing = WING_WORK_AT + i * WING_STRIDE;
+        let excavated = data[dig + 2];
+        let full = (super::NURSERY_LIMIT - super::NURSERY_INITIAL) * super::BED_WORK;
+        let capacity = data[dig];
+        let extra = u32::from(data[wing] == super::WING_WORK) * super::WING_BEDS;
+        if excavated > full
+            || (data[wing] != 0 && excavated != full)
+            || capacity != super::NURSERY_INITIAL + excavated / super::BED_WORK + extra
+        {
+            return false;
+        }
+        let (beds, nurses) = record.split_at(BROOD_BEDS);
+        let mut occupied = 0u32;
+        for (slot, &word) in beds.iter().enumerate() {
+            if word != 0 {
+                if !(1..=3).contains(&(word >> 8)) || word & 255 >= super::BROOD_CARE {
+                    return false;
+                }
+                occupied |= 1 << slot;
+            }
+        }
+        if occupied >> capacity != 0
+            || occupied.count_ones() != data[nest + 9]
+            || occupied >> super::NURSERY_LIMIT != data[wing + 2]
+        {
+            return false;
+        }
+        // Assignments precede this tick's emergence and laying. An adult
+        // may have just left the last bed, with her nurse still on duty.
+        let count = nurses.partition_point(|&id| id != 0);
+        let (active, padding) = nurses.split_at(count);
+        let max_id = super::FOUNDING_WORKERS.saturating_add(data[NURSERY_WORK + i]);
+        if count as u32 > capacity.div_ceil(super::NURSE_LOAD).min(data[nest + 1])
+            || padding.iter().any(|&id| id != 0)
+            || active.iter().any(|&id| id == 0 || id > max_id)
+            || active.windows(2).any(|pair| pair[0] >= pair[1])
+        {
+            return false;
+        }
+        !passengers(data, side)
+            .iter()
+            .any(|r| active.contains(&r[0]))
+            && !data[HEADER..]
+                .as_chunks::<TRIP>()
+                .0
+                .iter()
+                .any(|r| r[0] == side && active.contains(&r[1]))
+    }
 
     pub fn valid(data: &[u32]) -> bool {
         if data.len() < HEADER
@@ -292,6 +362,7 @@ pub mod snapshot {
             if data[p] as usize > MAX_TRANSIT
                 || data[p + 3] > data[p]
                 || (data[INTERIOR] == 0 && data[p] != 0)
+                || !valid_nursery(data, side)
             {
                 return false;
             }

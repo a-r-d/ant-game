@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { checkBroodViews } from './check-brood.mjs';
 import { PATCHES, REPORTS, REPORT, PATCH_REPORT, EXPLORATION, STOCK, STOCK_STRIDE,
   SITES, SITE_STRIDE, CANOPY, WING, DIG, wing, piper, inga, reach, tuft, backdrop, meshCount } from './check-bundle.mjs';
 
@@ -206,14 +207,13 @@ export function checkWildViews(load,loadRig,sim,advance){
     }
 
     // Excavation changes both the opening in the main vault and the depth
-    // of the connecting passage. A real egg occupies each assigned bed.
+    // of the connecting passage.
     for(const t of [1792,1850,1931,2040,2100]){
       const frame=start(t);
       scene.control(13,3,0);
       const {counts,batch}=draw(aspect);
       const [work,crew,mask]=frame.subarray(WING,WING+3);
       assert.equal(counts[wing],Number(work>0));
-      assert.equal(counts[17],mask.toString(2).replaceAll('0','').length);
       assert(Math.abs(batch(11)[11]+work/270)<1e-6);
       if(work)assert(Math.abs(batch(wing)[10]-(.19+1.38*work/270))<1e-6);
       if(t>=2040)assert(mask,'A completed room never received brood');
@@ -231,4 +231,5 @@ export function checkWildViews(load,loadRig,sim,advance){
       }
     }
   }
+  checkBroodViews(scene,start,advance,draw);
 }

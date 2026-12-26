@@ -58,9 +58,17 @@ Compare [ordinary growth](https://a-r-d.github.io/ant-game/?seed=2027&start=1190
 
 [![West’s new unloading bay after the first deposit, with live inventory](assets/scene/upper-bay.jpg)](https://a-r-d.github.io/ant-game/?range&view=store&start=299)
 
+## Watch a worker grow
+
+[Meet the egg in West bed 4](https://a-r-d.github.io/ant-game/?view=brood&seed=2027&start=1824&bed=4). At **30:42** it hatches into a curled larva. At **31:18** look for the legs folded against the body of the pupa. At **31:42** the worker emerges and leaves the bed free. Try **8×** to watch it all in ten seconds.
+
+[![Nurses among single eggs, curled larvae and pupae with folded legs in Firefox](assets/scene/brood.jpg)](https://a-r-d.github.io/ant-game/?view=brood&seed=2027&start=1824&bed=4)
+
+Press **U** in free play and tap any youngster. The card shows its future role, the care it has received and the workers on nursery duty. Use the arrow keys to move between occupied beds. Each nurse can tend up to three young at once. When the nest runs short of workers, the youngest have to wait.
+
 ## Dig a new nursery
 
-[Watch West dig through the back of its nursery](https://a-r-d.github.io/ant-game/?view=wing&seed=2027&start=1850). Pause digging while the colony keeps foraging. The main room still has ten places. Once workers put in **270 worker-seconds**, the opening leads to three more beds. [Come back at 01:35:00](https://a-r-d.github.io/ant-game/?view=wing&seed=2027&start=5700) to find eleven young in the two rooms.
+[Watch West dig through the back of its nursery](https://a-r-d.github.io/ant-game/?view=wing&seed=2027&start=1850). Pause digging while the colony keeps foraging. The main room still has ten places. Once workers put in **270 worker-seconds**, the opening leads to three more beds. [Come back at 01:35:00](https://a-r-d.github.io/ant-game/?view=wing&seed=2027&start=5700) to find eleven young in the two rooms. [Look inside the new room](https://a-r-d.github.io/ant-game/?view=brood&seed=2027&start=5700&bed=12) from the level of the clay sill.
 
 [![Two diggers carving a passage behind the brood in the main nursery](assets/scene/nursery-wing.jpg)](https://a-r-d.github.io/ant-game/?view=wing&seed=2027&start=1850)
 

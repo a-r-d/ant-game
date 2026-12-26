@@ -20,7 +20,13 @@ Compare [the ordinary map](https://a-r-d.github.io/ant-game/?seed=2027&start=119
 
 ## A branch off the nursery
 
-In the default game each brood item needs 78 seconds of care. Six consecutive seconds with all ten beds occupied create demand for another room. The same two diggers who can enlarge the store and garden must spend 270 worker-seconds cutting a passage and chamber. [Watch them dig](https://a-r-d.github.io/ant-game/?view=wing&seed=2027&start=1850). Pause digging to hold the face in place. West normally opens the room at 32:11 and can use all three new beds. Each occupied bed keeps its place until emergence. [See eleven young in West](https://a-r-d.github.io/ant-game/?view=wing&seed=2027&start=5700). The three beds in the new branch show individual occupants. The pile in front and its attendants are illustrative.
+In the default game each brood item needs 78 seconds of care. Six consecutive seconds with all ten beds occupied create demand for another room. The same two diggers who can enlarge the store and garden must spend 270 worker-seconds cutting a passage and chamber. [Watch them dig](https://a-r-d.github.io/ant-game/?view=wing&seed=2027&start=1850). Pause digging to hold the face in place. West normally opens the room at 32:11 and can use all three new beds. Each occupied bed keeps its place until emergence. [See eleven young in West](https://a-r-d.github.io/ant-game/?view=wing&seed=2027&start=5700). The [middle bed in the branch](https://a-r-d.github.io/ant-game/?view=brood&seed=2027&start=5700&bed=12) holds a larva. You can inspect each of the eleven young individually.
+
+## Time spent in care
+
+[Watch bed 4 at 30:24](https://a-r-d.github.io/ant-game/?view=brood&seed=2027&start=1824&bed=4). This egg will become a worker. The card follows the bed, so it can show a vacancy or the next occupant when that worker emerges. The model changes at 18 and 54 seconds of care. Emergence takes 78 seconds of care. These are game timings.
+
+The workers listed on the card are the nursing team for the entire colony. Each can advance the care of three young by one second per tick. The oldest get priority and hunger can interrupt the whole shift. The animation places nurses by the beds. Individual walking time between beds and the adult’s first steps out are still to come.
 
 ## What happens when Guava runs out?
 

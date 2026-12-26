@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { REPORTS, REPORT, PATCHES, PATCH_REPORT, HELICONIA, CANOPY, PROCESSED, EXPLORATION, NURSERY_WORK,
   DIG, DIG_STRIDE, STORE, STORE_STRIDE, GARDEN, GARDEN_STRIDE, PORT, PORT_STRIDE, WILDS, WING, WING_STRIDE, HEADER,
-  glade, clod, annex, storeLeaf, sprites, meshCount } from './check-bundle.mjs';
+  glade, clod, annex, storeLeaf, egg, larva, pupa, lining, sprites, meshCount } from './check-bundle.mjs';
 
 const dig=(frame,side)=>frame.subarray(DIG+DIG_STRIDE*side,DIG+DIG_STRIDE*(side+1));
 const store=(frame,side)=>frame.subarray(STORE+STORE_STRIDE*side,STORE+STORE_STRIDE*(side+1));
@@ -10,7 +10,7 @@ const store=(frame,side)=>frame.subarray(STORE+STORE_STRIDE*side,STORE+STORE_STR
 // when a second worker can switch projects after the first finishes a bed.
 export function trackExpansion(mode){
   const work=[0,0],storage=[0,0],crowded=[0,0],demand=[0,0];
-  const wings=[0,1].map(()=>({full:0,work:0,adults:0,brood:[]}));
+  const wings=[0,1].map(()=>({full:0,work:0}));
   return frame=>{
     for(const side of [0,1]){
       const [beds,bedCrew,excavated,allowed]=dig(frame,side);
@@ -20,22 +20,7 @@ export function trackExpansion(mode){
       const [wingWork,extra,mask]=frame.subarray(WING+WING_STRIDE*side);
       const wing=wings[side],oldBeds=6+Math.floor(work[side]/90)+(wing.work===270?3:0);
       if(frame[WILDS]){
-        const t=frame[1],brood=frame[n+9],adults=frame[NURSERY_WORK+side];
-        // Follow individual eggs from laying through emergence. New eggs
-        // take the first empty bed in the less crowded room.
-        assert(adults>=wing.adults);
-        for(const egg of wing.brood.splice(0,adults-wing.adults))assert(t-egg.laid>=78);
-        wing.adults=adults;
-        if(brood>wing.brood.length){
-          assert.equal(t%6,0);
-          const used=wing.brood.filter(egg=>egg.slot>=10).length;
-          let slot=oldBeds===13 && used/3<(wing.brood.length-used)/10?10:0;
-          while(wing.brood.some(egg=>egg.slot===slot))slot++;
-          assert(slot<oldBeds);
-          wing.brood.push({slot,laid:t});
-        }
-        assert.equal(wing.brood.length,brood);
-        assert.equal(mask,wing.brood.reduce((bits,e)=>bits|(1<<e.slot),0)>>>10);
+        const brood=frame[n+9];
         if(wing.full<6)wing.full=oldBeds===10 && brood===10?wing.full+1:0;
         if(extra)assert.equal(wing.full,6,'New nursery started without six full seconds');
         wing.work+=extra;
@@ -129,7 +114,7 @@ export function checkFrontier(load,loadRig,sim,advance){
     const emergences=[0,0];
     const wear=new Array(8).fill(0);
     const use=Array.from({length:8},()=>new Uint8Array(seconds+105));
-    assert.equal(begin(seed,0),12);
+    assert.equal(begin(seed,0),13);
     for(let t=0;t<=seconds;t++){
       const frame=advance(t?1:0,scene);
       for(let i=HEADER;i<frame.length;i+=6){
@@ -261,6 +246,8 @@ export function checkFrontier(load,loadRig,sim,advance){
     const ptr=scene.render(fraction,0,side?393/852:1.6),mem=scene.memory.buffer;
     const counts=new Uint32Array(mem,scene.counts(),meshCount);
     assert.equal(counts[11],1);
+    assert.equal(counts[14],Number(frame[n+9]>0));
+    assert(!counts[egg] && !counts[larva] && !counts[pupa] && !counts[lining]);
     const first=counts.subarray(0,11).reduce((a,b)=>a+b,0);
     const chamber=new Float32Array(mem,ptr+64*first,16);
     assert(Math.abs(chamber[11]-(1-done/360))<1e-6);

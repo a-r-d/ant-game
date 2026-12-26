@@ -65,6 +65,10 @@ pub struct Census {
     pub resting: u32,
     pub gardeners: u32,
     pub nurses: u32,
+    /// Assigned this tick before emergence. Zero follows the last ID.
+    pub nurse_ids: [AntId; NURSERY_BEDS.div_ceil(NURSE_LOAD) as usize],
+    /// Current occupants by physical bed after emergence and laying.
+    pub beds: [Option<Occupant>; NURSERY_BEDS as usize],
     pub diggers: u32,
     pub nursery_capacity: u32,
     /// Worker-seconds actually spent enlarging the nursery.
@@ -118,10 +122,18 @@ impl Census {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Kind {
-    Worker,
-    Soldier,
-    Winged,
+pub struct Occupant {
+    pub kind: Kind,
+    /// Completed seconds of nursing, excluding any time spent waiting.
+    pub care: u32,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[repr(u8)]
+pub enum Kind {
+    Worker = 1,
+    Soldier = 2,
+    Winged = 3,
 }
 impl Kind {
     fn cost(self) -> u32 {
@@ -226,7 +238,7 @@ impl Nest {
     pub fn new(side: Side, bank: Side, settings: Settings) -> Self {
         let seed = settings.seed ^ [0xf11, 0x514][bank.index()];
         let mut workers = Workers::new();
-        for _ in 0..24 {
+        for _ in 0..FOUNDING_WORKERS {
             workers.add(seed, 0);
         }
         let initial_guards = 6 + u32::from(settings.extra_soldier == Some(side));
@@ -304,6 +316,8 @@ impl Nest {
             resting: 0,
             gardeners: 0,
             nurses: 0,
+            nurse_ids: [0; NURSERY_BEDS.div_ceil(NURSE_LOAD) as usize],
+            beds: [None; NURSERY_BEDS as usize],
             diggers: 0,
             nursery_capacity: self.nursery.capacity(),
             excavated: self.nursery.work,
@@ -338,11 +352,20 @@ impl Nest {
             patience: self.patience(),
             totals: self.totals,
         };
-        for job in &self.workers.task {
+        for egg in &self.brood {
+            c.beds[egg.slot as usize] = Some(Occupant {
+                kind: egg.kind,
+                care: self.care_required() - egg.remaining,
+            });
+        }
+        for (&id, job) in self.workers.ids.iter().zip(&self.workers.task) {
             match job {
                 Task::Rest => c.resting += 1,
                 Task::TendGarden => c.gardeners += 1,
-                Task::Nurse => c.nurses += 1,
+                Task::Nurse => {
+                    c.nurse_ids[c.nurses as usize] = id;
+                    c.nurses += 1;
+                }
                 Task::Excavate => c.diggers += 1,
                 Task::ExcavateWing => c.wing_diggers += 1,
                 Task::ExcavateStore => c.store_diggers += 1,
@@ -355,7 +378,11 @@ impl Nest {
                 }
             }
         }
+        c.nurse_ids[..c.nurses as usize].sort_unstable();
         c
+    }
+    fn care_required(&self) -> u32 {
+        if self.wilds { BROOD_CARE } else { 60 }
     }
     pub fn reported(&self, p: Patch) -> bool {
         self.seen[p.index()].is_some()
@@ -619,10 +646,10 @@ impl Nest {
         let capacity = self.free().saturating_sub(1);
         let nurses = self.workers.assign(
             Task::Nurse,
-            capacity.min((self.brood.len() as u32).div_ceil(3)),
+            capacity.min((self.brood.len() as u32).div_ceil(NURSE_LOAD)),
         );
         // Oldest brood has priority if there are too few carers.
-        for egg in self.brood.iter_mut().take(nurses as usize * 3) {
+        for egg in self.brood.iter_mut().take((nurses * NURSE_LOAD) as usize) {
             egg.remaining -= 1;
         }
         self.brood.retain(|egg| {
@@ -702,7 +729,7 @@ impl Nest {
                 slot,
                 // In the expanding forest a full cohort spans 13 laying
                 // intervals. The original ten places constrain its size.
-                remaining: if self.wilds { 78 } else { 60 },
+                remaining: self.care_required(),
             });
         }
     }
@@ -1250,7 +1277,10 @@ impl Nest {
             && deliveries == total.processed + total.overflow + u64::from(self.queue)
             && u64::from(self.food) + total.spent + total.eaten
                 == (24 + total.processed) * u64::from(FOOD)
-            && 24 + u64::from(self.initial_guards) + total.worker_births + total.soldier_births
+            && u64::from(FOUNDING_WORKERS)
+                + u64::from(self.initial_guards)
+                + total.worker_births
+                + total.soldier_births
                 == u64::from(self.adults()) + total.hunger_deaths + total.age_deaths
             && total.alates == u64::from(self.winged) + total.flights * u64::from(FLIGHT_SIZE)
             && total.spent
@@ -1282,6 +1312,52 @@ impl Nest {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn care_stops_without_a_nurse_or_food_and_resumes_in_the_same_bed() {
+        let mut nest = Nest::new(Side::West, Side::West, Settings::default());
+        nest.wilds = true;
+        nest.start_nursery();
+        // The oldest brood need not be in the lowest-numbered places.
+        for slot in [4, 2, 3, 0] {
+            nest.brood.push(Brood {
+                kind: Kind::Worker,
+                slot,
+                remaining: if slot == 4 { 1 } else { 2 },
+            });
+        }
+        let before = nest.census().beds;
+        let mut events = Vec::new();
+        nest.workers.task.fill(Task::TendGarden);
+        nest.workers.task[1] = Task::Rest;
+        nest.mature(1, &mut events);
+        assert_eq!(nest.census().beds, before);
+        assert_eq!(nest.census().nurses, 0);
+
+        nest.workers.task.fill(Task::Rest);
+        nest.food = 0;
+        nest.feed(2, &mut events);
+        assert!(nest.hungry);
+        nest.mature(2, &mut events);
+        assert_eq!(nest.census().beds, before);
+        assert_eq!(nest.census().nurses, 0);
+
+        // Two free workers leave one on reserve and one nursing the
+        // oldest three. Bed four empties, and bed zero receives no care.
+        nest.food = FOOD;
+        nest.feed(3, &mut events);
+        nest.workers.task.fill(Task::TendGarden);
+        nest.workers.task[5] = Task::Rest;
+        nest.workers.task[9] = Task::Rest;
+        nest.mature(3, &mut events);
+        let after = nest.census();
+        assert_eq!(after.nurse_ids, [6, 0, 0, 0, 0]);
+        assert_eq!(after.totals.worker_births, 1);
+        assert_eq!(after.beds[4], None);
+        assert_eq!(after.beds[0], before[0]);
+        assert_eq!(after.beds[2], before[4]);
+        assert_eq!(after.beds[3], before[4]);
+    }
 
     #[test]
     fn a_retiring_carrier_finishes_the_indoor_return_before_leaving() {

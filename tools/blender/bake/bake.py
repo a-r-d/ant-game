@@ -13,6 +13,8 @@ from midden import hollow, husk, midden
 from feed import flake, ration, tip
 from queen import queen
 from royal import alcove, egg
+from lining import lining
+from nursery import larva, pupa
 from vault import mycelium, vault
 from garden import brood, cache, garden
 from banks import Banks
@@ -405,7 +407,7 @@ def bake(out):
     for build in (
         reach, piper, inga, tuft,
         chamber, garden, cache, brood, queen, alcove, egg, hollow, midden, husk,
-        ration, flake, tip, clod, annex, store_leaf, vault, mycelium, wing,
+        ration, flake, tip, clod, annex, store_leaf, vault, mycelium, wing, larva, pupa, lining,
     ):
         vertices, faces = build()
         packed = b"".join(VERTEX.pack(*v) for v in vertices)

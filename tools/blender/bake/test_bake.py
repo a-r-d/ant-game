@@ -35,7 +35,7 @@ class TestBake(unittest.TestCase):
         self.assertEqual(len(vertices), counts["vertices"])
         self.assertEqual(len(indices) % 3, 0)
         self.assertLess(max(indices), len(vertices))
-        if name in ("worker-low", "leaf-low", "banks", "glade", "clod", "annex", "store-leaf", "wing"):
+        if name in ("worker-low", "leaf-low", "banks", "glade", "clod", "annex", "store-leaf", "wing", "lining"):
             # Sparse resampling must neither duplicate a point on a triangle
             # nor reverse its winding relative to the original normals.
             for triangle in struct.iter_unpack("<3I", data[split:]):
@@ -59,6 +59,9 @@ class TestBake(unittest.TestCase):
                 "queen",
                 "alcove",
                 "egg",
+                "larva",
+                "pupa",
+                "lining",
                 "hollow",
                 "midden",
                 "husk",
@@ -113,6 +116,10 @@ class TestBake(unittest.TestCase):
             elif name in ("annex", "store-leaf"):
                 self.assertEqual(tags, {-109} if name == "annex" else {-110})
                 self.assertLess(self.index[name]["indices"], (3800 if name == "annex" else 350) * 3)
+            elif name == "lining":
+                self.assertEqual(tags, {-108})
+                self.assertLess(self.index[name]["indices"], 2000 * 3)
+                self.assertTrue(all(-0.03 <= v[1] <= 0.035 for v in vertices))
             elif name == "clod":
                 self.assertEqual(tags, {-108})
                 self.assertLess(self.index[name]["indices"], 256 * 3)
@@ -123,9 +130,10 @@ class TestBake(unittest.TestCase):
             elif name == "queen":
                 self.assertEqual(tags, set(range(-124, -119)))
                 self.assertEqual({row[10] for row in vertices}, {0, 1, 2})
-            elif name in ("chamber", "garden", "cache", "brood", "alcove", "egg"):
+            elif name in ("chamber", "garden", "cache", "brood", "alcove", "egg", "larva", "pupa"):
                 marker = {"chamber": -101, "garden": -102, "cache": -103,
-                          "brood": -104, "alcove": -101, "egg": -104}
+                          "brood": -104, "alcove": -101, "egg": -104,
+                          "larva": -104, "pupa": -104}
                 self.assertEqual(tags, {marker[name]})
             elif name == "alate":
                 self.assertEqual(tags, {-6, -7})

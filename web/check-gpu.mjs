@@ -6,7 +6,8 @@
 // To save the URL views and tour stills, pass --allow-write=shots and use the arguments
 // shots/run views. This creates run-{carrier,harvest,rider,rider-portrait,rider-dismount,guava-full,guava-half,guava-bare,descent,deposited,upper,upper-portrait,piper,piper-portrait,inga,inga-portrait,wing-dig,wing-dig-portrait,wing,wing-portrait,heliconia,heliconia-portrait,root,root-portrait,nursery,dig,dig-portrait,expanded,store,store-portrait,stocked,annex-empty,annex-dig,annex-dig-portrait,annex-starter,annex,annex-portrait,young,nest,garden,garden-portrait,queen,waste,waste-portrait,fern,tour-carrier,tour-ramp,tour-drop,tour-garden,tour-bite,tour-press}.png.
 
-import { adapters, vault, mycelium, sprites, GARDEN, RANGE, STOCK, PORT, STORE, INTERIOR, REPORTS, WING, SITES, SITE_STRIDE, wing, piper, reach, tuft, storeLeaf } from './check-bundle.mjs';
+import { adapters, vault, mycelium, sprites, GARDEN, RANGE, STOCK, PORT, STORE, INTERIOR, REPORTS, WING, SITES, SITE_STRIDE,
+  HEADER, wing, piper, reach, tuft, storeLeaf, beds, stage, egg, larva, pupa, lining } from './check-bundle.mjs';
 async function convert(bytes, input, output) {
   const process = new Deno.Command('ffmpeg', {
     args:['-loglevel','error',...input,'-i','pipe:0','-frames:v','1',...output,'pipe:1'],
@@ -144,6 +145,7 @@ function prepareView(scene, view, aspect) {
   const counts = new Uint32Array(memory,scene.counts(),meshes.length);
   const camera = new Float32Array(memory,scene.camera(),16);
   if (!camera.every(Number.isFinite) || (!counts[3] && view!=='annex-empty' && view!=='guava-bare')) throw Error('Invalid camera or missing detailed workers');
+  if(!shot.wilds && (counts[larva] || counts[pupa] || counts[lining]))throw Error('Live brood in a legacy view');
   if(shot.wilds && shot.action===11){
     const index=shot.arg-8;
     const at=SITES+index*SITE_STRIDE;
@@ -152,11 +154,15 @@ function prepareView(scene, view, aspect) {
        counts[9]!==5+index || Math.abs(camera[2]+camera[14]*camera[15]-state[2])>=6)
       throw Error('Missing generated landscape for '+view);
   } else if(shot.wilds){
-    const [work,crew,mask]=new Uint32Array(memory,scene.input()+WING*4,3);
-    if(status[6]!==2 || camera[7]>=0 || !counts[11] || !counts[wing] ||
-       (view==='wing-dig'?(!crew || work>=270 || mask):(work!==270 || !mask)) ||
-       counts[17]!==mask.toString(2).replaceAll('0','').length)
-      throw Error('Excavation or brood does not match the new chamber');
+    const state=new Uint32Array(memory,scene.input(),HEADER);
+    const [work,crew,mask]=state.subarray(WING,WING+3);
+    if(status[6]!==2 || camera[7]>=0 || !counts[11] || !counts[wing] || counts[lining]!==10 ||
+       (view==='wing-dig'?(!crew || work>=270 || mask):(work!==270 || !mask)) || counts[14])
+      throw Error('Excavation does not match the new chamber');
+    for(const mesh of [egg,larva,pupa]){
+      const expected=beds(state,0).filter(word=>word && stage(word)===mesh).length;
+      if(!expected || counts[mesh]!==expected)throw Error('Missing brood stage '+mesh+' at '+view);
+    }
   } else if(shot.interior){
     const state=new Uint32Array(memory,scene.input(),PORT+4);
     if(!state[INTERIOR]||status[6]!==2||camera[7]>=0||counts[13]||counts[storeLeaf]!==state[REPORTS+2])
@@ -253,21 +259,36 @@ async function render(width, height, {cut=false, benchmark=null, view=null}={}) 
   else if (benchmark!==null) ptr = scene.benchmark(benchmark);
   else ptr = scene.render(cut ? 0.21 : 0.44, 0.016, width/height);
   const bytes=await capture(scene,ptr,width,height,cut || view==='harvest',benchmark);
-  if(width===1280 && (view==='piper'||view==='inga')){
-    // A distant bank once hid a whole clearing, even though every mesh
-    // was submitted. Draw the identical frame with just that blade hidden.
+  // A distant bank once hid a whole clearing, even though every mesh
+  // was submitted. Re-render without the subject and compare the pixels.
+  async function requireVisible(mesh,first,count,minimum){
     const mem=scene.memory.buffer;
     const counts=new Uint32Array(mem,scene.counts(),meshes.length);
-    const at=counts.slice(0,9).reduce((a,b)=>a+b,view==='piper'?4:5);
-    const blade=new Float32Array(mem,ptr+64*at,16);
-    const y=blade[13];
-    blade[13]=-1000;
-    const bare=await capture(scene,ptr,width,height);
-    blade[13]=y;
+    const at=counts.slice(0,mesh).reduce((a,b)=>a+b,first);
+    const batch=new Float32Array(mem,ptr+64*at,16*(count??counts[mesh]));
+    const saved=batch.slice();
+    let bare;
+    try {
+      for(let i=13;i<batch.length;i+=16)batch[i]=-1000;
+      bare=await capture(scene,ptr,width,height);
+    } finally {
+      batch.set(saved);
+    }
     let visible=0;
     for(let i=0;i<bytes.length;i+=4)
-      if(bytes[i]!==bare[i] || bytes[i+1]!==bare[i+1] || bytes[i+2]!==bare[i+2])visible++;
-    if(visible<width*height*.02)throw Error('Cutting blade obscured at '+view);
+      if(Math.abs(bytes[i]-bare[i])+Math.abs(bytes[i+1]-bare[i+1])+Math.abs(bytes[i+2]-bare[i+2])>8)visible++;
+    if(visible<width*height*minimum)throw Error('Mesh '+mesh+' obscured at '+view+' ('+visible+' pixels)');
+  }
+  if(width===1280 && (view==='piper'||view==='inga'))await requireVisible(9,view==='piper'?4:5,1,.02);
+  if(view==='wing-dig')
+    for(const mesh of [egg,larva,pupa])await requireVisible(mesh,0,null,.001);
+  if(view==='wing'){
+    // The nurse used to obscure the middle bed of the new chamber.
+    // Isolate its larva from the four others near the main entrance.
+    const slots=beds(new Uint32Array(scene.memory.buffer,scene.input(),HEADER),0);
+    if(stage(slots[11])!==larva)throw Error('Expected a larva in the middle wing bed');
+    const instance=slots.subarray(0,11).filter(word=>word && stage(word)===larva).length;
+    await requireVisible(larva,instance,1,.00035);
   }
   return bytes;
 }

@@ -313,6 +313,8 @@ mod tests {
         d[RANGE] = 1;
         d[INTERIOR] = 1;
         d[WILDS] = 1;
+        d[DIG] = ant_protocol::NURSERY_INITIAL;
+        d[DIG + DIG_STRIDE] = ant_protocol::NURSERY_INITIAL;
         d[REPORTS + REPORT_SUMMARY + 4 * PATCH_REPORT - 1] = 104;
         let sites = [[1, 13, 68, 650687855], [1, 23, 83, 681469278]];
         for (i, site) in sites.iter().take(count).enumerate() {

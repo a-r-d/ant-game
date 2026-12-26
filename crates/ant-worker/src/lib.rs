@@ -170,6 +170,15 @@ impl Driver {
                 c.wing_diggers,
                 c.wing_mask,
             ]);
+            if w.wilds() {
+                let start = BROOD_AT + side.index() * BROOD_STRIDE;
+                let (beds, nurses) = words[start..start + BROOD_STRIDE].split_at_mut(BROOD_BEDS);
+                beds.copy_from_slice(
+                    &c.beds
+                        .map(|bed| bed.map_or(0, |b| ((b.kind as u32) << 8) | b.care)),
+                );
+                nurses.copy_from_slice(&c.nurse_ids.map(|id| id as u32));
+            }
             let store = STORE + side.index() * STORE_STRIDE;
             words[store..store + STORE_STRIDE].copy_from_slice(&[
                 c.store_capacity,
@@ -464,6 +473,129 @@ pub extern "C" fn buffer() -> *const u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn beds_and_real_nurse_ids_track_each_second_through_emergence() {
+        assert_eq!((BROOD_AT, BROOD_STRIDE, HEADER), (2151, 18, 2187));
+        let mut driver = Driver::start(2027, 0, Scenario::Wilds);
+        let mut previous = [[0u32; BROOD_BEDS]; 2];
+        let mut emerged = [[0u64; 3]; 2];
+        for t in 1..=7200 {
+            driver.advance(1);
+            let n = driver.snapshot();
+            let packet = &driver.words[..n];
+            assert!(valid(packet), "second {t}");
+            for side in Side::ALL {
+                let i = side.index();
+                let c = driver.world.census(side);
+                let start = BROOD_AT + i * BROOD_STRIDE;
+                let (beds, roster) = packet[start..start + BROOD_STRIDE].split_at(BROOD_BEDS);
+                let (assigned, padding) = roster.split_at(c.nurses as usize);
+                assert!(padding.iter().all(|&id| id == 0));
+                assert!(assigned.windows(2).all(|pair| pair[0] < pair[1]));
+                for &id in assigned {
+                    assert_eq!(driver.world.task(side, u64::from(id)), Some(Task::Nurse));
+                }
+                let mut treated = 0;
+                let mut prior_count = 0;
+                for (&old, &new) in previous[i].iter().zip(beds) {
+                    if old == 0 {
+                        assert_eq!(new & 255, 0);
+                        continue;
+                    }
+                    prior_count += 1;
+                    if old == new {
+                        continue;
+                    }
+                    treated += 1;
+                    if new & 255 == 0 {
+                        // A new egg may immediately reuse the vacated bed.
+                        assert_eq!((old & 255) + 1, BROOD_CARE);
+                        emerged[i][(old >> 8) as usize - 1] += 1;
+                    } else {
+                        assert_eq!(new, old + 1);
+                    }
+                }
+                assert_eq!(treated, prior_count.min(c.nurses * NURSE_LOAD));
+                let totals = c.totals;
+                assert_eq!(
+                    emerged[i],
+                    [totals.worker_births, totals.soldier_births, totals.alates]
+                );
+                previous[i].copy_from_slice(beds);
+            }
+        }
+        for counts in emerged {
+            assert!(counts.into_iter().all(|count| count > 0));
+        }
+        let mut reload = Driver::start(2027, 7200, Scenario::Wilds);
+        reload.snapshot();
+        assert_eq!(
+            driver.words[BROOD_AT..HEADER],
+            reload.words[BROOD_AT..HEADER]
+        );
+    }
+
+    #[test]
+    fn malformed_beds_and_conflicting_nurse_assignments_are_rejected() {
+        let mut d = Driver::start(2027, 75, Scenario::Wilds);
+        let len = d.snapshot();
+        let packet = &d.words[..len];
+        assert!(valid(packet));
+        let nurse = BROOD_AT + BROOD_BEDS;
+        assert_ne!(packet[BROOD_AT], 0);
+        assert_ne!(packet[nurse], 0);
+        let invalid = |edits: &[(usize, u32)]| {
+            let mut copy = packet.to_vec();
+            for &(i, value) in edits {
+                copy[i] = value;
+            }
+            assert!(!valid(&copy), "accepted {edits:?}");
+        };
+        invalid(&[(BROOD_AT, 1)]);
+        invalid(&[(BROOD_AT, 4 << 8)]);
+        invalid(&[(BROOD_AT, (1 << 8) | BROOD_CARE)]);
+        invalid(&[(BROOD_AT, 0)]);
+        invalid(&[(BROOD_AT + BROOD_BEDS - 1, 1 << 8), (BROOD_AT, 0)]);
+        invalid(&[(DIG, 0)]);
+        invalid(&[(DIG, NURSERY_BEDS)]);
+        invalid(&[(DIG + 2, u32::MAX)]);
+        invalid(&[(nurse, 0), (nurse + 1, packet[nurse])]);
+        invalid(&[(nurse + 1, packet[nurse])]);
+        invalid(&[(nurse, u32::MAX)]);
+        assert!(packet[PORT] > 0);
+        invalid(&[(PORT + 4, packet[nurse])]);
+        let west = packet[HEADER..]
+            .as_chunks::<TRIP>()
+            .0
+            .iter()
+            .position(|r| r[0] == 0);
+        let Some(index) = west else {
+            panic!("expected an active West trip")
+        };
+        invalid(&[(HEADER + index * TRIP + 1, packet[nurse])]);
+
+        let mut open = Driver::start(2027, 2040, Scenario::Wilds);
+        let n = open.snapshot();
+        assert!(valid(&open.words[..n]));
+        assert_ne!(open.words[WING_WORK_AT + 2], 0);
+        open.words[WING_WORK_AT + 2] = 0;
+        assert!(!valid(&open.words[..n]));
+
+        for scenario in [
+            Scenario::Classic,
+            Scenario::Frontier,
+            Scenario::Range,
+            Scenario::Interior,
+        ] {
+            let mut old = Driver::start(2027, 75, scenario);
+            let n = old.snapshot();
+            assert!(valid(&old.words[..n]));
+            assert!(old.words[BROOD_AT..HEADER].iter().all(|&v| v == 0));
+            old.words[BROOD_AT] = 1 << 8;
+            assert!(!valid(&old.words[..n]));
+        }
+    }
 
     #[test]
     fn interior_packet_is_a_snapshot_not_a_replay_queue() {

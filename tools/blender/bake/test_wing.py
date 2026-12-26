@@ -19,3 +19,12 @@ class NurseryWing(unittest.TestCase):
             ring = vertices[64 * row : 64 * (row + 1)]
             self.assertTrue(any(abs(v[0]) < 0.14 and v[1] == 0 for v in ring))
             self.assertGreater(max(v[1] for v in ring), 0.84)
+
+    def test_sill_advances_into_the_room_without_overlapping_floor_strips(self):
+        vertices, _ = wing()
+        for column in range(45, 52):
+            rows = [vertices[64 * i + column] for i in range(7)]
+            self.assertTrue(all(a[2] > b[2] for a, b in zip(rows, rows[1:])))
+            self.assertLess(rows[0][1], 0)
+            self.assertLess(rows[1][1], 0)
+            self.assertEqual(rows[2][1], 0)

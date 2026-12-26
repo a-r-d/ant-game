@@ -11,6 +11,8 @@ mod excavation;
 mod feeding;
 #[path = "transport.rs"]
 pub(super) mod transport;
+#[path = "young.rs"]
+pub(super) mod young;
 
 pub(super) const FUNGUS: V = V(0., 0., -0.64);
 pub(super) const LEAVES: V = V(-3.45, 0., -0.24);
@@ -326,9 +328,9 @@ pub(super) fn draw(
     let offset = 3 + side as usize * NEST;
     let nest = &data[offset..offset + NEST];
     let queue = data[REPORTS + side as usize * REPORT + 2];
-    let wing = WING_WORK_AT + side as usize * WING_STRIDE;
-    let occupied = data[wing + 2];
-    let brood = nest[9].saturating_sub(occupied.count_ones()).min(10);
+    let wilds = data[WILDS] != 0;
+    let brood = nest[9].min(10);
+    let nurses = if wilds { young::crew(data, side) } else { &[] };
     // The fungal comb persists through a shortage. Reserves are in
     // worker-seconds (300 per food unit), with room for sixty units.
     let food = (nest[4] as f32 / 18_000.).min(1.);
@@ -347,9 +349,13 @@ pub(super) fn draw(
         .saturating_sub(digging)
         .saturating_sub(data[port(side)]);
     let mut assigned = u32::from(delivery.is_some());
-    let [dig, store] = excavation::Face::projects(data, side, indoors.saturating_sub(assigned));
-    let bank = if data[wing] > 0 { 0. } else { dig.bank };
-    let nursery = if brood > 0 {
+    let [dig, store] = excavation::Face::projects(
+        data,
+        side,
+        indoors.saturating_sub(assigned + nurses.len() as u32),
+    );
+    let bank = dig.bank;
+    let nursery = if brood > 0 && !wilds {
         (0.45 + 0.55 * (brood as f32 / 10.).sqrt()) * (1. - 0.32 * bank)
     } else {
         0.
@@ -362,7 +368,7 @@ pub(super) fn draw(
     let processed = data[PROCESSED + side as usize].min(200) as f32;
     let remaining = 1. - processed / 200.;
     batches[CHAMBER][0][1][3] = remaining;
-    dig.nursery(batches, occupied);
+    dig.nursery(batches);
     batches[GARDEN][0][1][3] = remaining;
     if data[RANGE] == 0 {
         bed(&mut batches[CACHE], LEAVES, cache);
@@ -378,7 +384,11 @@ pub(super) fn draw(
             slots &= slots - 1;
         }
     }
-    bed(&mut batches[BROOD], NURSERY, nursery);
+    if wilds {
+        young::draw(batches, data, side, now);
+    } else {
+        bed(&mut batches[BROOD], NURSERY, nursery);
+    }
     store.stock(batches, if data[RANGE] != 0 { 0 } else { queue });
 
     if let Some((w, elapsed)) = delivery {
@@ -413,7 +423,7 @@ pub(super) fn draw(
         let depth = d.dot(V::from(&view[3]));
         depth > 0. && d.dot(V::from(&view[1])).abs() <= 0.92 + depth * view[1][3] / view[0][3]
     });
-    let feed = cache > 0. && indoors >= assigned + dig.crew + store.crew + 2;
+    let feed = cache > 0. && indoors >= assigned + dig.crew + store.crew + nurses.len() as u32 + 2;
     let pair = feed.then(|| feeding::draw(batches, clock, garden));
     let mut show = |id: u32, mut ant: Matrix, scrap: f32| {
         if assigned >= indoors {
@@ -428,7 +438,8 @@ pub(super) fn draw(
         {
             return;
         }
-        ant[0][3] = (0.86 + 0.28 * noise(id + 37 * side)) * (0.24 + 0.76 * ease(pos.2 + 3.42));
+        ant[0][3] =
+            (0.86 + 0.28 * noise(id.wrapping_add(37 * side))) * (0.24 + 0.76 * ease(pos.2 + 3.42));
         // Reserve the eight detailed meshes for foreground subjects in the
         // wide shot. A closer camera can also resolve the rear galleries.
         let detail = (depth < 7. || pos.2 > 0.) && batches[WORKER].len() < 8;
@@ -451,6 +462,9 @@ pub(super) fn draw(
             1.,
         ));
     };
+    for (i, &id) in nurses.iter().enumerate() {
+        show(id, young::nurse(data, side, i, clock), 0.);
+    }
     for (i, ant) in diggers.into_iter().enumerate() {
         if let Some(ant) = ant {
             show(13 + i as u32, ant, 0.);
@@ -478,7 +492,7 @@ pub(super) fn draw(
     }
     // The right shuttle and the attendant beside the ramp tend the wall
     // instead when work begins. Leave both spoil landing sites open.
-    if dig.crew == 0 {
+    if dig.crew == 0 && !wilds {
         let (ant, _) = shuttle(gallery(1.), clock + 11.8, 21., 0.82, 0.);
         show(4, ant, 0.);
     }
@@ -493,7 +507,7 @@ pub(super) fn draw(
         (9, -4.44, 0.25, 0.88, -0.47, 0.86, cache_attendant),
         (10, 4.31, 0.49, -0.71, -0.72, 0.83, nursery > 0.),
         (11, -2.17, -0.64, 0.41, 0.91, 0.76, store.crew < 2),
-        (12, 2.14, -0.78, -0.49, 0.86, 0.72, dig.crew < 2),
+        (12, 2.14, -0.78, -0.49, 0.86, 0.72, dig.crew < 2 && !wilds),
     ] {
         if active {
             let time = clock * (0.8 + 0.4 * noise(id)) + id as f32 * 1.9;
