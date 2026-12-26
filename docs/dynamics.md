@@ -16,12 +16,14 @@ The experiments below predate the change from rounding the sampling tick down to
 
 Once the nest knows Heliconia, it will consider leaving a productive, uncrowded trail when a scout brings a fresh report. The alternative needs enough stock for one round trip at the cutting rate, at least the usual switching reserve and a score more than 10% above the incumbent. The score is reported stock divided by round-trip seconds, truncated to hundredths. The colony can act on an old estimate of its own route. Player preferences still take priority when usable.
 
-On seed 2027, both nests collected more fragments in 24 hours but launched fewer flights. Learning the longer route raised the staffing target from 84 to 101 workers. More brood went into the workforce, and more adult mouths needed feeding. These are two outcomes on one seed. The change in route policy, extra food supply and [nursery expansion](living-world.md#making-room-for-brood) also affect the comparison.
+On seed 2027, both nests collected more fragments and launched slightly more flights in 24 hours on the larger map. Learning the longer route raised the staffing target from 84 to 101 workers. More brood went into the workforce, and more adult mouths needed feeding. The map also changes route policy, supply and [excavation](living-world.md#one-crew-two-jobs). The table compares whole runs on one seed.
 
 | Map | Deliveries West / East | From Heliconia | Flights West / East | Seconds hungry |
 | --- | ---: | ---: | ---: | ---: |
 | Three sites | 57,440 / 57,495 | 0 / 0 | 124 / 125 | 0 / 0 |
-| Four sites | 61,368 / 60,672 | 17,277 / 18,642 | 97 / 92 | 0 / 0 |
+| Four sites | 65,356 / 65,213 | 18,359 / 17,567 | 127 / 127 | 0 / 0 |
+
+A larger cutting queue also changes when a nest sends out foragers. As the reserve nears 60 food, dispatch leaves one queue slot free for arrivals. Excavation moves this limit up by 16 cuttings. The extra trips can change which colony claims a scarce fragment. Food only increases after the gardener processes a delivery.
 
 Run the [expanded day](headless.md#run-the-expanded-map) with and without `--frontier` in separate output directories. The experiments below use the original three plants.
 

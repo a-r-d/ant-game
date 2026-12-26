@@ -168,11 +168,16 @@ impl World {
         self.frontier = true;
         self
     }
-    /// Pause or resume surplus labor on this colony's nursery. Work already
-    /// completed and open beds remain. Classic nurseries start fully open.
+    /// Pause or resume both digging crews, retaining work and open space.
     pub fn allow_digging(&mut self, side: Side, allowed: bool) {
         if self.frontier {
             self.nests[side.index()].allow_digging(allowed);
+        }
+    }
+    /// Give the storage annex first call on the next available diggers.
+    pub fn favor_store(&mut self, side: Side, value: bool) {
+        if self.frontier {
+            self.nests[side.index()].favor_store(value);
         }
     }
     pub fn patches(&self) -> &'static [Patch] {

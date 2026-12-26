@@ -83,16 +83,19 @@
 <button id="show" title="Show controls (H)" aria-label="Show controls"><svg viewBox="0 0 24 24"><path d="M2 12Q12-2 22 12Q12 26 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
 <section id="beds" class="hud" aria-label="Nest cameras" hidden>
   <button data-bed="0" aria-label="Whole chamber" title="Whole chamber"><svg viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5m0 6v5h-5M8 20H3v-5"/></svg></button>
-  <button data-bed="1">Cuttings<small><span id="arrivals"></span><span class="detail"> delivered</span></small></button>
+  <button data-bed="1" title="Leaf store (L)">Cuttings<small><span id="arrivals"></span><span class="detail"> delivered</span></small></button>
   <button data-bed="2" title="Fungus garden (G)"><span><span class="detail">Fungus </span>garden</span><small id="reserve"></small></button>
   <button data-bed="3" title="Nursery (U)">Nursery<small id="young"></small></button>
   <button data-bed="4" title="Queen chamber (Q)">Queen<small class="detail">Chamber</small></button>
   <button data-bed="5" title="Waste chamber (W)">Waste<small class="detail">Chamber</small></button>
 </section>
-<aside id="earthworks" class="hud" hidden aria-label="Nursery excavation">
+<aside id="earthworks" class="hud" hidden aria-label="Nest excavation">
   <div class="flex spread"><button id="places" title="Switch colony (C)"></button><button id="digToggle"></button></div>
   <progress id="digMeter" max="90" value="0" aria-label="Work toward the next brood place"></progress>
   <div class="flex spread"><span id="digState"></span><span id="digNext"></span></div>
+  <div id="priority" role="group" aria-label="Digging priority">
+    <span>Dig first</span><button id="nurseryFirst">Nursery</button><button id="storeFirst">Leaf store</button>
+  </div>
 </aside>
 <footer class="hud">
   <section id="readout">
@@ -122,13 +125,19 @@
     <h2>A tiny passenger</h2>
     <p>Look for a small worker called a minim. She rides part of the way on a cutting, then steps down onto the bark. Only some loads have a passenger. Researchers have proposed several reasons for these rides.</p>
   </div>
+  <div id="cuttingsGuide" hidden>
+    <h2>From trail to garden</h2>
+    <p>The store holds 20 cuttings. When waiting and incoming loads fill it for six seconds, workers start a second bay. It takes 180 worker-seconds to open room for 16 more. Watch the new bay fill when the garden falls behind.</p>
+    <p>Up to two diggers share both jobs. Choose which gets first call on them, or pause both. Press U for the nursery or C to compare colonies.</p>
+    <a id="stockStart" href="?view=store&amp;seed=273&amp;start=1594">Restart with 31 cuttings waiting ↗</a>
+  </div>
   <div id="gardenGuide" hidden>
     <h2>Feeding the garden</h2>
     <p>Follow a cutting from the pile on the left. A gardener clips off pieces and presses them into the comb. The workers illustrate the process. The food and queue readouts come from the colony.</p>
   </div>
   <div id="nurseryGuide" hidden>
     <h2>Making room for brood</h2>
-    <p>In free play, a colony starts with six places. When the nursery stays nearly full for six seconds, up to two spare workers dig if food exceeds the reserve. Each new place takes 90 worker-seconds. Pause digging to keep the remaining workers free. The colony keeps the work already done.</p>
+    <p>In free play, a colony starts with six places. When the nursery stays nearly full for six seconds, up to two spare workers dig if food exceeds the reserve. Each new place takes 90 worker-seconds. The leaf store shares those two diggers. Pick which job comes first or pause both. Work already done stays put. Press L to see the store.</p>
     <p>The original camera scenes and races start with ten places. Press C to compare colonies.</p>
   </div>
   <div id="queenGuide" hidden>
@@ -145,7 +154,7 @@
   </div>
   <dl>
     <dt>Nest cutaway · Surface</dt><dd>N · Esc</dd>
-    <dt>Garden · Nursery · Queen · Waste</dt><dd>G · U · Q · W</dd>
+    <dt>Cuttings · Garden · Nursery · Queen · Waste</dt><dd>L · G · U · Q · W</dd>
     <dt>Follow a forager</dt><dd>Click an ant or leaf</dd>
     <dt>Pan · Orbit</dt><dd>Drag · Right-drag</dd>
     <dt>Zoom</dt><dd>Scroll or pinch</dd>
@@ -163,6 +172,8 @@
   <small id="orderHelp">Choose Trails for scout reports and one-minute orders. Workers finish their trips before taking new orders.</small>
   <a id="digStart" href="?view=dig">Restart at the first expansion ↗</a>
   <small>Watch West workers open a seventh place for brood. Pause digging to see how a smaller nursery affects the colony.</small>
+  <a id="storeStart" href="?view=store">Restart at the leaf store ↗</a>
+  <small>Watch the diggers open a second bay for incoming cuttings.</small>
   <a id="fresh" href="?start=0">Start a new colony ↗</a>
   <small>Follow a scout on the map. Once the first load comes home and all three plants have been reported, look for a scout pushing past the fork.</small>
   <a id="story" href="?case=fork">Restart at the scout’s return <span>↗</span></a>

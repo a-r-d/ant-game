@@ -142,7 +142,10 @@ def hollow(mesh, rng):
         for j in adjacent:
             d = normal(*difference(positions[j], p))
             cavity += max(0, sum(a * b for a, b in zip(d, n)))
-        mesh.vertex(p, n, mul(tints[i], 1 / (1 + 1.25 * cavity)), -101)
+        # Only these five wall rows are behind the optional leaf pantry.
+        # Its growth must leave the shelf road and the foot of the ramp fixed.
+        door = int(-4.5 < p[0] < -2.6 and 30 <= row < 35)
+        mesh.vertex(p, n, mul(tints[i], 1 / (1 + 1.25 * cavity)), -101, (door, 0))
 
 
 def clods(mesh, rng):

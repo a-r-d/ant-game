@@ -11,11 +11,14 @@ fn run(options: Options, mut report: Option<Report<'_>>) -> Result<(), Box<dyn s
     if options.frontier {
         world = world.with_frontier();
         println!("Scouts can search beyond the crossing for Heliconia");
+        for side in Side::ALL {
+            world.favor_store(side, options.store_first);
+            world.allow_digging(side, !options.no_dig);
+        }
         if options.no_dig {
-            for side in Side::ALL {
-                world.allow_digging(side, false);
-            }
-            println!("Nursery excavation suspended for both colonies");
+            println!("Excavation suspended for both colonies");
+        } else if options.store_first {
+            println!("Storage takes priority over the nursery");
         }
     }
     if options.scout_detours {

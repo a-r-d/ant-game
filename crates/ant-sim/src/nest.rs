@@ -1,7 +1,6 @@
 use crate::{workers::Workers, *};
 
 const CAPACITY: u32 = 60 * FOOD;
-const QUEUE: u32 = 20;
 const GARDEN_CREW: u32 = 8;
 const LAY_INTERVAL: u64 = 6;
 
@@ -53,6 +52,11 @@ pub struct Census {
     /// Worker-seconds actually spent enlarging the nursery.
     pub excavated: u32,
     pub digging_allowed: bool,
+    pub store_capacity: u32,
+    pub store_diggers: u32,
+    /// Worker-seconds spent on the annex. Storage opens in one step at STORE_WORK.
+    pub store_work: u32,
+    pub store_first: bool,
     pub scouts: u32,
     pub hauling: u32,
     pub food: u32,
@@ -103,12 +107,28 @@ struct Nursery {
     initial: u32,
     work: u32,
     crowded: u64,
-    allowed: bool,
 }
 
 impl Nursery {
     fn capacity(&self) -> u32 {
         self.initial + self.work / BED_WORK
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct Store {
+    work: u32,
+    demand: u64,
+    first: bool,
+}
+
+impl Store {
+    fn capacity(&self) -> u32 {
+        if self.work == STORE_WORK {
+            STORE_LIMIT
+        } else {
+            STORE_INITIAL
+        }
     }
 }
 
@@ -140,6 +160,8 @@ pub(crate) struct Nest {
     missed: u32,
     brood: Vec<Brood>,
     nursery: Nursery,
+    store: Store,
+    digging_allowed: bool,
     winged: u32,
     totals: Totals,
 }
@@ -190,8 +212,9 @@ impl Nest {
                 initial: NURSERY_LIMIT,
                 work: 0,
                 crowded: 0,
-                allowed: false,
             },
+            store: Store::default(),
+            digging_allowed: false,
             winged: 0,
             totals: Totals::default(),
         }
@@ -217,7 +240,11 @@ impl Nest {
             diggers: 0,
             nursery_capacity: self.nursery.capacity(),
             excavated: self.nursery.work,
-            digging_allowed: self.nursery.allowed,
+            digging_allowed: self.digging_allowed,
+            store_capacity: self.store.capacity(),
+            store_work: self.store.work,
+            store_first: self.store.first,
+            store_diggers: 0,
             scouts: 0,
             hauling: 0,
             food: self.food,
@@ -239,6 +266,7 @@ impl Nest {
                 Task::TendGarden => c.gardeners += 1,
                 Task::Nurse => c.nurses += 1,
                 Task::Excavate => c.diggers += 1,
+                Task::ExcavateStore => c.store_diggers += 1,
                 Task::Travel(t) if t.scout => c.scouts += 1,
                 Task::Travel(_) => c.hauling += 1,
             }
@@ -251,13 +279,16 @@ impl Nest {
     pub fn start_nursery(&mut self) {
         // A caller enabling the larger world mid-run must keep occupied beds.
         self.nursery.initial = NURSERY_INITIAL.max(self.brood.len() as u32);
-        self.nursery.allowed = true;
+        self.digging_allowed = true;
+    }
+    pub fn favor_store(&mut self, value: bool) {
+        self.store.first = value;
     }
     pub fn allow_digging(&mut self, allowed: bool) {
-        self.nursery.allowed = allowed;
+        self.digging_allowed = allowed;
         if !allowed {
             for task in &mut self.workers.task {
-                if *task == Task::Excavate {
+                if matches!(task, Task::Excavate | Task::ExcavateStore) {
                     *task = Task::Rest;
                 }
             }
@@ -332,7 +363,7 @@ impl Nest {
                         route.wear = route.wear.saturating_add(10);
                     }
                     self.totals.delivered[trip.patch.map_or(0, |p| p.index() + 1)] += 1;
-                    if self.queue < QUEUE {
+                    if self.queue < self.store.capacity() {
                         self.queue += 1;
                     } else {
                         self.totals.overflow += 1;
@@ -470,28 +501,60 @@ impl Nest {
         (self.adults() + self.winged).saturating_mul(self.settings.reserve_seconds)
     }
 
-    // Only leftover workers can dig. The bed opened by this second's
-    // labor can be used from the next laying opportunity onward.
+    // Construction follows every other assignment. New space is available
+    // to the next second's arrivals and brood, never retroactively.
     pub fn excavate(&mut self) {
         let beds = self.nursery.capacity();
-        if beds == NURSERY_LIMIT {
+        if beds == NURSERY_LIMIT && self.store.work == STORE_WORK {
             return;
         }
         // Wait a full laying interval with at most one vacant bed.
         if self.brood.len() as u32 + 1 < beds {
             self.nursery.crowded = 0;
-            return;
+        } else {
+            self.nursery.crowded = (self.nursery.crowded + 1).min(LAY_INTERVAL);
         }
-        self.nursery.crowded = (self.nursery.crowded + 1).min(LAY_INTERVAL);
-        if self.nursery.crowded < LAY_INTERVAL || !self.nursery.allowed || self.hungry {
+        // A full room's worth of cuttings queued or committed for six
+        // consecutive seconds calls for an annex. Complete the entire
+        // opening even if the garden catches up during construction.
+        if self.store.demand < LAY_INTERVAL {
+            if self.committed() >= STORE_INITIAL {
+                self.store.demand += 1;
+            } else {
+                self.store.demand = 0;
+            }
+        }
+        if !self.digging_allowed || self.hungry {
             return;
         }
         // Keep the same reserve as the nursery. A thin margin above
         // upkeep can support a single digger. Food is paid in feed().
         let margin = self.food.saturating_sub(self.reserve());
-        let crew = margin.div_ceil(FOOD).min(DIG_CREW);
-        let remaining = BED_WORK - self.nursery.work % BED_WORK;
-        self.nursery.work += self.workers.assign(Task::Excavate, crew.min(remaining));
+        let mut crew = margin.div_ceil(FOOD).min(DIG_CREW);
+        let bed_needed = if beds < NURSERY_LIMIT && self.nursery.crowded == LAY_INTERVAL {
+            BED_WORK - self.nursery.work % BED_WORK
+        } else {
+            0
+        };
+        let store_needed = if self.store.demand == LAY_INTERVAL {
+            STORE_WORK - self.store.work
+        } else {
+            0
+        };
+        let bed = (Task::Excavate, &mut self.nursery.work, bed_needed);
+        let annex = (Task::ExcavateStore, &mut self.store.work, store_needed);
+        let projects = if self.store.first {
+            [annex, bed]
+        } else {
+            [bed, annex]
+        };
+        for (task, work, needed) in projects {
+            if needed > 0 && crew > 0 {
+                let assigned = self.workers.assign(task, crew.min(needed));
+                *work += assigned;
+                crew -= assigned;
+            }
+        }
     }
 
     pub fn settle(
@@ -594,11 +657,12 @@ impl Nest {
         let indoors = (self.workers.len() / 4).min(GARDEN_CREW + 4);
         self.free() > 0 && self.workers.len() - self.workers.trips().count() as u32 > indoors
     }
+    fn committed(&self) -> u32 {
+        self.queue + self.workers.trips().filter(|tr| !tr.scout).count() as u32
+    }
     fn needs_leaves(&self) -> bool {
-        // Include travelling cargo. Throttle departures before the garden
-        // fills. Leave one queue slot for arrivals before the next processing step.
-        let carrying = self.workers.trips().filter(|tr| !tr.scout).count() as u32;
-        self.food + (self.queue + carrying) * FOOD < CAPACITY + (QUEUE - 1) * FOOD
+        // Leave one queue slot for arrivals before the next processing step.
+        self.food + self.committed() * FOOD < CAPACITY + (self.store.capacity() - 1) * FOOD
     }
     // The far search needs a chart of the nearby plants and evidence
     // that a worker can carry a load all the way back across the creek.
@@ -711,7 +775,8 @@ impl Nest {
             && self.brood.len() as u32 <= self.nursery.capacity()
             && self.nursery.work <= (NURSERY_LIMIT - self.nursery.initial) * BED_WORK
             && self.food <= CAPACITY
-            && self.queue <= QUEUE
+            && self.store.work <= STORE_WORK
+            && self.queue <= self.store.capacity()
     }
 }
 

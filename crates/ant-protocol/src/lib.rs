@@ -9,6 +9,10 @@ pub const NURSERY_INITIAL: u32 = 6;
 pub const NURSERY_LIMIT: u32 = 10;
 pub const BED_WORK: u32 = 90;
 pub const DIG_CREW: u32 = 2;
+/// Fresh cutting slots before and after opening the annex.
+pub const STORE_INITIAL: u32 = 20;
+pub const STORE_LIMIT: u32 = 36;
+pub const STORE_WORK: u32 = 180;
 
 /// The plant offers one slot each time its cutting credit crosses a minute.
 /// Neighboring slots alternate margins. An insert gets at least five seconds
@@ -137,7 +141,7 @@ mod tests {
 /// Browser snapshots are explicitly laid out little-endian u32 words.
 /// A trip carries its timing, so the client interpolates without per-frame IPC.
 pub mod snapshot {
-    pub const VERSION: u32 = 6;
+    pub const VERSION: u32 = 7;
     pub const PATCHES: usize = super::Patch::ALL.len();
     pub const NEST: usize = 10;
     pub const REPORTS: usize = 3 + 2 * NEST;
@@ -166,7 +170,11 @@ pub mod snapshot {
     // cumulative worker-seconds of excavation, automatic digging enabled.
     pub const DIG: usize = NURSERY_WORK + 2;
     pub const DIG_STRIDE: usize = 4;
-    pub const HEADER: usize = DIG + 2 * DIG_STRIDE;
+    // West then East: total cutting slots, diggers, worker-seconds
+    // and a flag indicating priority over the nursery. DIG controls both.
+    pub const STORE: usize = DIG + 2 * DIG_STRIDE;
+    pub const STORE_STRIDE: usize = 4;
+    pub const HEADER: usize = STORE + 2 * STORE_STRIDE;
     pub const TRIP: usize = 6;
     pub const MAX_TRIPS: usize = 256;
     pub const CAPACITY: usize = HEADER + TRIP * MAX_TRIPS;

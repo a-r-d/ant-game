@@ -168,6 +168,10 @@ void main(){
             position.yz=neck+pitch*(position.yz-neck);
             normal.yz=pitch*normal.yz;
         }
+    }else if(joint==-101.&&aUv.x==1.&&model[3].w>0.){
+        // Clear the five rows behind the storage alcove without moving
+        // the arch above it, the tunnel floor or either delivery lane.
+        position.z-=.28+1.42*model[3].w;
     }else if((joint==-101.||joint==-102.)&&(model[1].w>0.||model[2].w>0.)){
         excavation(position,normal);
     }else if(joint<=-120.){
@@ -218,7 +222,7 @@ void main(){
     else P.y+=dy;
     // The flattened blade and lifting insert use nonuniform scales.
     // Transform their normals by the cofactor matrix through the peel.
-    if((joint<=-8.&&joint>-13.)||(material==27&&model[3].w<0.)){
+    if(joint==-109.||(joint<=-8.&&joint>-13.)||(material==27&&model[3].w<0.)){
         vec3 x=model[0].xyz,y=model[1].xyz,z=model[2].xyz;
         N=normalize(mat3(cross(y,z),cross(z,x),cross(x,y))*normal);
     }else N=normalize(mat3(model)*normal);

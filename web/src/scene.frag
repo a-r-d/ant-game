@@ -252,6 +252,18 @@ void main(){
             float layer = sin(rest.y * 26.0 + clump.x * 1.8 + sin(rest.x * 2.2));
             float grain = dot(relief, vec2(0.74, 0.55)) + clump.y * 0.6;
             c *= clamp(0.88 + grain + 0.08 * layer, 0.23, 1.74);
+        } else if (kind == -109) {
+            float gritShade = clamp(0.87 + dot(relief, vec2(0.57, 0.67)) + 0.35 * clump.y, 0.22, 1.47);
+            c *= gritShade;
+        } else if (kind == -110) {
+            // Secondary veins fork toward the fresh rim, following each cut.
+            float across = abs(uv.y - 0.5);
+            float phase = 8.0 * uv.x - across * (2.6 - 1.28 * across);
+            float rib = 1.0 - smoothstep(0.004, 0.042, across);
+            float vein = 1.0 - smoothstep(0.006, 0.08, abs(fract(phase) - 0.5));
+            float fade = 1.0 - smoothstep(0.011, 0.054, length(du) + length(dv));
+            c *= 0.89 + 0.36 * grit.y + 0.23 * pore.x;
+            c += vec3(0.21, 0.31, 0.04) * (rib + 0.37 * vein * fade);
         } else if (kind == -108) {
             // Dark wet fines cling to the lighter inclusions in a pellet.
             c *= vec3(0.84, 0.73, 0.84) * clamp(0.77 + dot(grit, vec2(0.48, 0.51)) + 0.29 * clump.y, 0.21, 1.35);
@@ -291,6 +303,7 @@ void main(){
             c += vec3(0.17, 0.08, 0.01) * veins;
         }
         float roughness = 0.045 + 0.46 * smoothstep(-103.0, -101.0, float(kind));
+        if (kind == -109) { roughness = 0.44; }
         if (kind == -108) { roughness = 0.42; }
         if (kind == -105) { roughness = 0.58; }
         if (kind == -106) { roughness = 0.16; }
@@ -421,6 +434,12 @@ void main(){
             result += c * (0.12 + uv.x * (0.36 + 0.44 * rim));
         } else if (kind == -106) {
             result += c * vec3(0.24, 0.16, 0.05) * (0.6 + rim);
+        } else if (kind == -109) {
+            gloss = vec3(70.0, 0.028, 0.011);
+            result += c * vec3(0.17, 0.13, 0.07) * (0.6 + rim);
+        } else if (kind == -110) {
+            gloss = vec3(78.0, 0.11, 0.027);
+            result += c * vec3(0.44, 0.62, 0.12) * (0.81 + 0.5 * rim);
         } else if (kind == -108) {
             gloss = vec3(92.0, 0.105, 0.016);
             result += c * vec3(0.21, 0.17, 0.08) * (0.61 + rim);

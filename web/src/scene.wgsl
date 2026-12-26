@@ -304,6 +304,9 @@ fn sceneVertex(v: Vertex) -> Surface {
         }
         p = pitchHead(v, (skin * vec4f(p, 1.0)).xyz, 1.0);
         n = pitchHead(v, (skin * vec4f(n, 0.0)).xyz, 0.0);
+    } else if (v.joint == -101.0 && v.uv.x == 1.0 && v.origin.w > 0.0) {
+        // Clear the five bank rows behind the storage alcove.
+        p.z -= 0.28 + 1.42 * v.origin.w;
     } else if ((v.joint == -101.0 || v.joint == -102.0) && (v.up.w > 0.0 || v.forward.w > 0.0)) {
         let form = excavation(v);
         p = form.position;
@@ -334,7 +337,7 @@ fn sceneVertex(v: Vertex) -> Surface {
     var out: Surface;
     out.world = basis(v) * p + v.origin.xyz;
     out.world += footLift(v);
-    if ((v.joint <= -8.0 && v.joint > -13.0) || (v.joint == 27.0 && v.origin.w < 0.0)) {
+    if (v.joint == -109.0 || (v.joint <= -8.0 && v.joint > -13.0) || (v.joint == 27.0 && v.origin.w < 0.0)) {
         let x = v.right.xyz;
         let y = v.up.xyz;
         let z = v.forward.xyz;
@@ -639,6 +642,18 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
             let layer = sin(s.rest.y * 26.0 + clump.x * 1.8 + sin(s.rest.x * 2.2));
             let grain = dot(relief, vec2f(0.74, 0.55)) + clump.y * 0.6;
             c *= clamp(0.88 + grain + 0.08 * layer, 0.23, 1.74);
+        } else if (s.material == -109) {
+            let gritShade = clamp(0.87 + dot(relief, vec2f(0.57, 0.67)) + 0.35 * clump.y, 0.22, 1.47);
+            c *= gritShade;
+        } else if (s.material == -110) {
+            // Secondary veins fork toward the fresh rim, following each cut.
+            let across = abs(s.uv.y - 0.5);
+            let phase = 8.0 * s.uv.x - across * (2.6 - 1.28 * across);
+            let rib = 1.0 - smoothstep(0.004, 0.042, across);
+            let vein = 1.0 - smoothstep(0.006, 0.08, abs(fract(phase) - 0.5));
+            let fade = 1.0 - smoothstep(0.011, 0.054, length(du) + length(dv));
+            c *= 0.89 + 0.36 * grit.y + 0.23 * pore.x;
+            c += vec3f(0.21, 0.31, 0.04) * (rib + 0.37 * vein * fade);
         } else if (s.material == -108) {
             // Dark wet fines cling to the lighter inclusions in a pellet.
             c *= vec3f(0.84, 0.73, 0.84) * clamp(0.77 + dot(grit, vec2f(0.48, 0.51)) + 0.29 * clump.y, 0.21, 1.35);
@@ -678,6 +693,7 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
             c += vec3f(0.17, 0.08, 0.01) * veins;
         }
         var roughness = 0.045 + 0.46 * smoothstep(-103.0, -101.0, f32(s.material));
+        if (s.material == -109) { roughness = 0.44; }
         if (s.material == -108) { roughness = 0.42; }
         if (s.material == -105) { roughness = 0.58; }
         if (s.material == -106) { roughness = 0.16; }
@@ -817,6 +833,12 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
             result += c * (0.12 + s.uv.x * (0.36 + 0.44 * rim));
         } else if (s.material == -106) {
             result += c * vec3f(0.24, 0.16, 0.05) * (0.6 + rim);
+        } else if (s.material == -109) {
+            gloss = vec3f(70.0, 0.028, 0.011);
+            result += c * vec3f(0.17, 0.13, 0.07) * (0.6 + rim);
+        } else if (s.material == -110) {
+            gloss = vec3f(78.0, 0.11, 0.027);
+            result += c * vec3f(0.44, 0.62, 0.12) * (0.81 + 0.5 * rim);
         } else if (s.material == -108) {
             gloss = vec3f(92.0, 0.105, 0.016);
             result += c * vec3f(0.21, 0.17, 0.08) * (0.61 + rim);

@@ -81,6 +81,7 @@ impl<'a> Report<'a> {
         if opt.frontier {
             writeln!(settings, "frontier = true")?;
             writeln!(settings, "digging_allowed = {}", !opt.no_dig)?;
+            writeln!(settings, "store_first = {}", opt.store_first)?;
         }
         settings.flush()?;
         let mut minutes = open("colonies.csv")?;
@@ -88,7 +89,7 @@ impl<'a> Report<'a> {
             minutes,
             "minute,side,adults,workers,soldiers,resting,gardeners,nurses,scouts,hauling,food,queue,brood,winged,target,preference,home,guava,cecropia,vine,processed,overflow,lost,workers_born,soldiers_born,alates,flights,hunger_deaths,age_deaths,hungry_seconds,changes{}",
             if opt.frontier {
-                ",heliconia,nursery_capacity,diggers,excavated,digging_allowed"
+                ",heliconia,nursery_capacity,diggers,excavated,digging_allowed,store_capacity,store_diggers,store_work,store_first"
             } else {
                 ""
             }
@@ -115,7 +116,9 @@ impl<'a> Report<'a> {
         if opt.frontier {
             details.push_str(" · Heliconia frontier");
             if opt.no_dig {
-                details.push_str(" · Nursery excavation suspended");
+                details.push_str(" · Excavation suspended");
+            } else if opt.store_first {
+                details.push_str(" · Storage first");
             }
         }
         if s.yield_after > 0 {
@@ -239,11 +242,15 @@ impl<'a> Report<'a> {
             if world.patches().contains(&Patch::Heliconia) {
                 write!(
                     line,
-                    ",{h},{},{},{},{}",
+                    ",{h},{},{},{},{},{},{},{},{}",
                     c.nursery_capacity,
                     c.diggers,
                     c.excavated,
-                    u8::from(c.digging_allowed)
+                    u8::from(c.digging_allowed),
+                    c.store_capacity,
+                    c.store_diggers,
+                    c.store_work,
+                    u8::from(c.store_first)
                 )?;
             }
             writeln!(line)?;

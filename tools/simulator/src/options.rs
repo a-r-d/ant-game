@@ -12,7 +12,8 @@ pub const USAGE: &str = "Run two autonomous leafcutter colonies in accelerated g
   --growth N                        Shared regrowth percent (0..500)
   --scout-detours                   Match the browser scout policy
   --frontier                        Allow scouts to push on to the Heliconia stand
-  --no-dig                          Keep both frontier nurseries at their starting size
+  --no-dig                          Suspend all excavation in both frontier colonies
+  --store-first                     Give frontier storage priority over new brood beds
   --yield-after N                   Seek a detour after N lost cuts (0 disables)
   --threshold N                     Minimum alternate stock (1..1000)
   --reserve N                       Food reserve in seconds (0..600)
@@ -31,6 +32,7 @@ pub struct Options {
     pub scout_detours: bool,
     pub frontier: bool,
     pub no_dig: bool,
+    pub store_first: bool,
     pub commands: Vec<(u64, Order)>,
 }
 
@@ -65,6 +67,7 @@ impl Options {
         let mut scout_detours = false;
         let mut frontier = false;
         let mut no_dig = false;
+        let mut store_first = false;
         while let Some(flag) = args.next() {
             match flag.as_str() {
                 "--mirror" => {
@@ -81,6 +84,10 @@ impl Options {
                 }
                 "--no-dig" => {
                     no_dig = true;
+                    continue;
+                }
+                "--store-first" => {
+                    store_first = true;
                     continue;
                 }
                 "--trips" => {
@@ -141,6 +148,9 @@ impl Options {
         if no_dig && !frontier {
             return Err("--no-dig requires --frontier".into());
         }
+        if store_first && !frontier {
+            return Err("--store-first requires --frontier".into());
+        }
         if !frontier
             && commands.iter().any(|&(_, o)| {
                 matches!(
@@ -166,6 +176,7 @@ impl Options {
             scout_detours,
             frontier,
             no_dig,
+            store_first,
             commands,
         })
     }

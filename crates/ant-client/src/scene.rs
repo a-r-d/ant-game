@@ -25,7 +25,7 @@ mod retinue;
 mod rider;
 #[path = "rider_view.rs"]
 mod rider_view;
-pub const MESHES: usize = 28;
+pub const MESHES: usize = 30;
 const TWIG: usize = 0;
 const BANKS: usize = 1;
 const LEAF: usize = 2;
@@ -50,7 +50,9 @@ const TIP: usize = 23;
 const RIDER: usize = 24;
 const GLADE: usize = 25;
 const CLOD: usize = 26;
-const SPRITES: usize = 27;
+const ANNEX: usize = 27;
+const STORE_LEAF: usize = 28;
+const SPRITES: usize = 29;
 
 #[derive(Clone, Copy)]
 enum RideView {
@@ -397,7 +399,14 @@ impl Scene {
     fn bed_camera(&self, bed: u32) -> Camera {
         let aspect = self.camera.aspect;
         let mut camera = Camera::chamber(bed, aspect);
-        if bed == 3 && self.frontier() {
+        if bed == 1 && self.frontier() {
+            // Frame the storage alcove above the original delivery pile.
+            let tall = locomotion::ease((1.12 - aspect) / 0.62);
+            camera.center = V(-3.48, 0.51 + 0.26 * tall, -1.34);
+            camera.yaw -= 0.14 - 0.11 * tall;
+            camera.pitch = 0.25;
+            camera.distance = (3.54 / aspect).clamp(4.17, 8.9);
+        } else if bed == 3 && self.frontier() {
             // Keep the two workers at the back wall in view above the brood.
             let tall = locomotion::ease((1.1 - aspect) / 0.54);
             camera.center = V(3.52, 0.21 + 0.23 * tall, -0.45);

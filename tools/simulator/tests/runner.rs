@@ -10,6 +10,7 @@ fn malformed_interventions_are_errors() -> io::Result<()> {
     for args in [
         "--trips",
         "--no-dig",
+        "--store-first",
         "--minutes 0",
         "--hours 1 --minutes 15",
         "--prefer east:vine:358:4",
@@ -91,15 +92,15 @@ fn report_is_reproducible_and_cannot_overwrite_an_earlier_run() -> io::Result<()
     let original = fs::read_to_string(root.join("first/colonies.csv"))?;
     let header = original.lines().next().expect("header");
     assert!(colonies.starts_with(&format!(
-        "{header},heliconia,nursery_capacity,diggers,excavated,digging_allowed\n"
+        "{header},heliconia,nursery_capacity,diggers,excavated,digging_allowed,store_capacity,store_diggers,store_work,store_first\n"
     )));
-    assert!(colonies.lines().all(|line| line.split(',').count() == 36));
+    assert!(colonies.lines().all(|line| line.split(',').count() == 40));
     assert!(
         colonies
             .lines()
             .nth(3)
             .expect("West at 60s")
-            .ends_with(",6,2,24,1")
+            .ends_with(",6,2,24,1,20,0,0,0")
     );
     assert!(
         colonies
@@ -120,6 +121,34 @@ fn report_is_reproducible_and_cannot_overwrite_an_earlier_run() -> io::Result<()
             .success()
     );
     let fixed = fs::read_to_string(root.join("fixed/colonies.csv"))?;
-    assert!(fixed.lines().skip(1).all(|line| line.ends_with(",6,0,0,0")));
+    assert!(
+        fixed
+            .lines()
+            .skip(1)
+            .all(|line| line.ends_with(",6,0,0,0,20,0,0,0"))
+    );
+    assert!(
+        simulator()
+            .args([
+                "--frontier",
+                "--scout-detours",
+                "--store-first",
+                "--minutes",
+                "5",
+                "--out"
+            ])
+            .arg(root.join("priority"))
+            .output()?
+            .status
+            .success()
+    );
+    let priority = fs::read_to_string(root.join("priority/colonies.csv"))?;
+    assert!(
+        priority
+            .lines()
+            .nth(11)
+            .expect("West at 300s")
+            .ends_with(",7,0,112,1,20,2,158,1")
+    );
     fs::remove_dir_all(root)
 }

@@ -38,7 +38,7 @@ The crowd worker uses vertices from the full mesh, with the same joints, normals
 
 ## From blade to jaws
 
-The full blade uses -8 for the permanent portion and -9 through -12 for the inserts. Each insert vertex stores its nearest seam point along the same transverse row in the RGB channel. Four weights in the blade instance matrix collapse the inserts onto their seams or unfold them again. The [Rust client](../../../crates/ant-client/src/harvest.rs) computes these weights from cut ages, plant fullness and approaching loads in the version 6 snapshot.
+The full blade uses -8 for the permanent portion and -9 through -12 for the inserts. Each insert vertex stores its nearest seam point along the same transverse row in the RGB channel. Four weights in the blade instance matrix collapse the inserts onto their seams or unfold them again. The [Rust client](../../../crates/ant-client/src/harvest.rs) computes these weights from cut ages, plant fullness and approaching loads in the version 7 snapshot.
 
 `cuts.bin` stores four column-major 4 × 4 transforms from cargo space to blade space. Bake the full leaf before the cargo meshes. Each cargo vertex needs the corresponding insert's original position in its RGB channel to keep dew in place through the cut. The tests check every position and all four seams.
 
@@ -65,6 +65,10 @@ A [fan maidenhair](maidenhair.py) grows from the moss on the rock below the cros
 [The chamber](chamber.py) builds the cut soil face, ramps, two tunnels, stones and hanging roots in one mesh (marker -101). Keep the ledge ends and tunnel mouths aligned with [the workers' routes](../../../crates/ant-client/src/nest.rs). The walkable floor is at Y = 0. Vertex colors darken the tunnel interiors and the soil under the beds.
 
 The [nursery diggers](../../../crates/ant-client/src/excavation.rs) brace against the wall under the right gallery. The baked work face sits at Z ≈ −1.95. On the extended map the vertex shaders push it forward by up to 0.96 body lengths, tapering the displacement toward the lip. The third column's W value gives the fraction of 360 worker-seconds still to dig. Classic colonies start with the full chamber.
+
+The [leaf store](annex.py) opens below the left gallery on the extended map. U = 1 marks the five rows of chamber wall that retreat behind it. The chamber matrix's fourth column carries the fraction of 180 worker-seconds completed in W. The sill of `annex.bin` (marker -109) stays at (−3.54, 0.28, −1.71) as Rust scales its depth from 0.17 to 1.26 body lengths. The diggers stand on the rear panel at local Z = −1. The [chamber tests](test_chamber.py) check both footholds and keep the exposed roots and clay below the delivery ramp.
+
+Once the store opens, each cutting in the processing queue beyond the first twenty adds one instance of `store-leaf.bin` (marker -110). Four stacks hold up to sixteen scraps. The lowest tier rests at local Y = 0. U follows the rib of each cutting, with V = 0.5 along its center. Keep the bend and vein pattern aligned in both shaders.
 
 `clod.bin` (marker -108) holds a rough pellet with small grains embedded in its surface. The same mesh serves as the jawful, airborne crumbs and spoil on the floor. Keep the pellet centered on the origin. Rust places it at the animated bite until release. Each lane advances with its share of completed work, so a paused digger can keep holding a pellet. Each throw lands before the next shift boundary.
 

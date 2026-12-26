@@ -35,7 +35,7 @@ class TestBake(unittest.TestCase):
         self.assertEqual(len(vertices), counts["vertices"])
         self.assertEqual(len(indices) % 3, 0)
         self.assertLess(max(indices), len(vertices))
-        if name in ("worker-low", "leaf-low", "banks", "glade", "clod"):
+        if name in ("worker-low", "leaf-low", "banks", "glade", "clod", "annex", "store-leaf"):
             # Sparse resampling must neither duplicate a point on a triangle
             # nor reverse its winding relative to the original normals.
             for triangle in struct.iter_unpack("<3I", data[split:]):
@@ -68,6 +68,8 @@ class TestBake(unittest.TestCase):
                 "banks",
                 "glade",
                 "clod",
+                "annex",
+                "store-leaf",
                 "twig",
                 "leaf",
                 "leaf-low",
@@ -90,6 +92,9 @@ class TestBake(unittest.TestCase):
                 self.assertEqual(classes, {0, 1, 2} if name == "worker" else {0, 1})
             elif name == "hollow":
                 self.assertEqual(tags, {-101})
+            elif name in ("annex", "store-leaf"):
+                self.assertEqual(tags, {-109} if name == "annex" else {-110})
+                self.assertLess(self.index[name]["indices"], (3800 if name == "annex" else 350) * 3)
             elif name == "clod":
                 self.assertEqual(tags, {-108})
                 self.assertLess(self.index[name]["indices"], 256 * 3)

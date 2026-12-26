@@ -1,5 +1,48 @@
 import assert from 'node:assert/strict';
-import { REPORTS, REPORT, PATCH_REPORT, CANOPY, PROCESSED, EXPLORATION, NURSERY_WORK, DIG, DIG_STRIDE, HEADER, glade, clod, sprites, meshCount } from './check-bundle.mjs';
+import { REPORTS, REPORT, PATCH_REPORT, CANOPY, PROCESSED, EXPLORATION, NURSERY_WORK,
+  DIG, DIG_STRIDE, STORE, STORE_STRIDE, HEADER, glade, clod, annex, storeLeaf, sprites, meshCount } from './check-bundle.mjs';
+
+const dig=(frame,side)=>frame.subarray(DIG+DIG_STRIDE*side,DIG+DIG_STRIDE*(side+1));
+const store=(frame,side)=>frame.subarray(STORE+STORE_STRIDE*side,STORE+STORE_STRIDE*(side+1));
+
+// Count labor independently from whole-second snapshots, including ticks
+// when a second worker can switch projects after the first finishes a bed.
+export function trackExpansion(mode){
+  const work=[0,0],storage=[0,0],crowded=[0,0],demand=[0,0];
+  return frame=>{
+    for(const side of [0,1]){
+      const [beds,bedCrew,excavated,allowed]=dig(frame,side);
+      const [capacity,storeCrew,done,first]=store(frame,side);
+      const n=3+side*10,report=REPORTS+REPORT*side,queue=frame[report+2];
+      const oldBeds=6+Math.floor(work[side]/90);
+      assert.equal(allowed,Number(mode!=='no-dig'));
+      assert.equal(first,Number(mode==='store-first'));
+      assert(frame[n+9]<=oldBeds,'A bed was used before it was ready');
+      assert(queue<=(storage[side]===180?36:20),'The annex opened before the wall was cleared');
+      crowded[side]=frame[n+9]+1>=oldBeds?crowded[side]+1:0;
+      // All haulers, including the ones at home, have committed a leaf.
+      if(demand[side]<6)demand[side]=queue+frame[n+2]>=20?demand[side]+1:0;
+      const crew=bedCrew+storeCrew;
+      if(crew){
+        const reserve=60*(frame[n]+frame[report+1]);
+        assert(allowed && crew<=2 && crew<=Math.ceil((frame[n+4]-reserve)/300));
+        assert(crew<=frame[n+1]-frame[n+2]-frame[n+3],'Diggers were double booked');
+        if(bedCrew)assert(crowded[side]>=6,'Nursery started without sustained demand');
+        if(storeCrew)assert.equal(demand[side],6,'Storage started without sustained demand');
+        if(first && demand[side]===6)assert.equal(storeCrew,Math.min(crew,180-storage[side]));
+        if(!first && crowded[side]>=6 && oldBeds<10)assert.equal(bedCrew,Math.min(crew,90-work[side]%90));
+      }
+      work[side]+=bedCrew;
+      storage[side]+=storeCrew;
+      assert.equal(excavated,work[side]);
+      assert.equal(done,storage[side]);
+      assert(excavated<=360 && done<=180);
+      assert.equal(beds,6+Math.floor(excavated/90));
+      assert.equal(capacity,done===180?36:20);
+      if(beds!==oldBeds)assert.equal(excavated%90,0);
+    }
+  };
+}
 
 // Recover each route's history from the trips themselves. An approaching
 // scout can see a tree before either the nest or the player gets a report.
@@ -8,7 +51,6 @@ export function checkFrontier(load,loadRig,sim,advance){
   loadRig(scene);
   const UNKNOWN=0xffffffff,seconds=1800;
   const route=(frame,i)=>frame.subarray(EXPLORATION+6*i,EXPLORATION+6*i+6);
-  const dig=(frame,side)=>frame.subarray(DIG+DIG_STRIDE*side,DIG+DIG_STRIDE*(side+1));
   function render(aspect){
     const ptr=scene.render(0,0,aspect),mem=scene.memory.buffer;
     const counts=new Uint32Array(mem,scene.counts(),meshCount);
@@ -40,6 +82,7 @@ export function checkFrontier(load,loadRig,sim,advance){
       for(const slot of [11,12])assert(Math.abs(nest(slot)[7]-(1-growth))<1e-6);
       const soil=frontier?1-dig(frame,side)[2]/360:0;
       assert(Math.abs(nest(11)[11]-soil)<1e-6);
+      assert(Math.abs(nest(11)[15]-store(frame,side)[2]/180)<1e-6);
       scene.control(14,0,0);
     }
     assert.deepEqual(advance(0,scene),frame,'Watching the colony changed the simulation');
@@ -53,8 +96,7 @@ export function checkFrontier(load,loadRig,sim,advance){
     const emergences=[0,0];
     const wear=new Array(8).fill(0);
     const use=Array.from({length:8},()=>new Uint8Array(seconds+105));
-    const work=[0,0],crowded=[0,0];
-    assert.equal(begin(seed,0),6);
+    assert.equal(begin(seed,0),7);
     for(let t=0;t<=seconds;t++){
       const frame=advance(t?1:0,scene);
       for(let i=HEADER;i<frame.length;i+=6){
@@ -103,22 +145,8 @@ export function checkFrontier(load,loadRig,sim,advance){
         assert(frame[NURSERY_WORK+side]>=emergences[side]);
         emergences[side]=frame[NURSERY_WORK+side];
         if(frontier){
-          const [beds,crew,excavated,allowed]=dig(frame,side);
-          const n=3+side*10,brood=frame[n+9],oldBeds=6+Math.floor(work[side]/90);
-          assert.equal(allowed,1);
-          assert(brood<=oldBeds,'A bed was used before it was ready');
-          crowded[side]=brood+1>=oldBeds?crowded[side]+1:0;
-          if(crew){
-            const reserve=60*(frame[n]+frame[REPORTS+REPORT*side+1]);
-            assert(crowded[side]>=6,'Digging started without sustained demand');
-            assert(crew<=2 && crew<=Math.ceil((frame[n+4]-reserve)/300));
-            assert(crew<=frame[n+1]-frame[n+2]-frame[n+3],'Diggers were double booked');
-          }
-          work[side]+=crew;
-          assert.equal(excavated,work[side]);
-          assert.equal(beds,6+Math.floor(excavated/90));
-          if(beds!==oldBeds){
-            assert.equal(excavated%90,0);
+          const [,crew,excavated]=dig(frame,side),[,storage,done]=store(frame,side);
+          if((crew && excavated%90===0) || (storage && done===180)){
             visits.add(t);
             visits.add(t+1);
           }
@@ -136,7 +164,10 @@ export function checkFrontier(load,loadRig,sim,advance){
     if(seed===2027)assert.deepEqual(history[0],[2,14,25,32,78]);
     if(frontier){
       assert(history.every(h=>h[2]>0));
-      assert.deepEqual(work,[360,360]);
+      for(const side of [0,1]){
+        assert.deepEqual([...dig(snapshots.get(seconds),side)],[10,0,360,1]);
+        assert.deepEqual([...store(snapshots.get(seconds),side)],[36,0,180,0]);
+      }
       assert.deepEqual(history[3].slice(0,3),seed===2027?[78,104,130]:[96,122,148]);
       assert.deepEqual(history[7].slice(0,3),seed===2027?[80,106,132]:[82,108,134]);
       for(const i of [3,7])assert(history[i][4] && history[i][4]<=seconds);
@@ -188,17 +219,22 @@ export function checkFrontier(load,loadRig,sim,advance){
 
   // The vertical stations hold their poses between shifts. A worker may
   // still have a clod in her jaws even with no active excavation order.
-  function nursery(frame,side,fraction=.5){
+  function cutaway(frame,side,fraction=.5,room=3){
     const [,crew,done]=dig(frame,side);
+    const [,storeCrew,built]=store(frame,side);
     const n=3+side*10;
     scene.control(7,side,0);
-    scene.control(13,3,0);
+    scene.control(13,room,0);
     const ptr=scene.render(fraction,0,side?393/852:1.6),mem=scene.memory.buffer;
     const counts=new Uint32Array(mem,scene.counts(),meshCount);
     assert.equal(counts[11],1);
     const first=counts.subarray(0,11).reduce((a,b)=>a+b,0);
-    const wall=new Float32Array(mem,ptr+64*first,16)[11];
-    assert(Math.abs(wall-(1-done/360))<1e-6);
+    const chamber=new Float32Array(mem,ptr+64*first,16);
+    assert(Math.abs(chamber[11]-(1-done/360))<1e-6);
+    assert(Math.abs(chamber[15]-built/180)<1e-6);
+    const queue=frame[REPORTS+side*REPORT+2];
+    assert.equal(counts[annex],Number(built>0));
+    assert.equal(counts[storeLeaf],Math.max(0,queue-20));
     assert.equal(counts[sprites],counts[3]+counts[4]);
     assert(counts[sprites]<=frame[n+1]-frame[n+2]-frame[n+3]);
     const batch=i=>{
@@ -207,13 +243,23 @@ export function checkFrontier(load,loadRig,sim,advance){
     };
     // A wall worker's local up points into the room. Exclude the small
     // grains and the pile on the floor from the count of carried clods.
-    const wallAnts=[...batch(3),...batch(4)].filter(m=>Math.abs(m[5])<.01 && m[6]>.5);
-    const clay=batch(clod).filter(m=>m[13]>.15 && m[5]>.05);
-    assert(wallAnts.length>=crew && wallAnts.length<=2);
+    const stations=[...batch(3),...batch(4)].filter(m=>Math.abs(m[5])<.01 && m[6]>.5);
+    assert(stations.length<=2);
+    const atWall=m=>room===1?m[12]<-2.5:m[12]>2.5;
+    const wallAnts=stations.filter(atWall);
+    const floor=room===1 ? .4 : .15;
+    const clay=batch(clod).filter(m=>atWall(m) && m[13]>floor && m[5]>.05);
+    assert(wallAnts.length>=(room===1?storeCrew:crew));
     assert(clay.length<=wallAnts.length);
-    if(done===360 && !crew)assert.equal(wallAnts.length,0);
+    const finished=room===1 ? built===180 && !storeCrew : done===360 && !crew;
+    if(finished)assert.equal(wallAnts.length,0);
+    const leaves=batch(storeLeaf);
+    assert(leaves.every(m=>m.every(Number.isFinite)));
+    assert.equal(new Set(leaves.map(m=>m.slice(12,15).join(','))).size,leaves.length);
     return {wallAnts,clay};
   }
+  const nursery=(frame,side,fraction)=>cutaway(frame,side,fraction,3);
+  const storage=(frame,side,fraction)=>cutaway(frame,side,fraction,1);
   for(const side of [0,1]){
     sim.begin_frontier(2027,60);
     const active=advance(0,scene).slice();
@@ -244,6 +290,108 @@ export function checkFrontier(load,loadRig,sim,advance){
     nursery(complete,side);
     scene.control(14,0,0);
   }
+
+  // These real shifts use the last worker-second of a nursery bed and
+  // assign the remaining digger to the annex. Pause must release both.
+  for(const [side,t] of [[0,316],[1,198]]){
+    sim.begin_frontier(2027,t);
+    const split=advance(0,scene).slice();
+    assert.equal(dig(split,side)[1],1);
+    assert.equal(store(split,side)[1],1);
+    assert.equal(nursery(split,side).wallAnts.length,1);
+    assert.equal(storage(split,side).wallAnts.length,1);
+    sim.dig(side,0);
+    const paused=advance(0,scene).slice();
+    const expected=split.slice();
+    dig(expected,side)[1]=0;
+    dig(expected,side)[3]=0;
+    store(expected,side)[1]=0;
+    assert.deepEqual(paused,expected);
+    sim.favor_store(side,1);
+    const held=advance(0,scene);
+    store(expected,side)[3]=1;
+    assert.deepEqual(held,expected,'Switching priority spent labor or unpaused excavation');
+    const still=storage(held,side);
+    const later=advance(60,scene);
+    assert.deepEqual(store(later,side),store(expected,side));
+    assert.deepEqual(dig(later,side),dig(expected,side));
+    assert.deepEqual(storage(later,side),still);
+    sim.dig(side,1);
+    assert(store(advance(60,scene),side)[2]>store(expected,side)[2]);
+  }
+
+  // A different priority changes which room is usable sooner.
+  for(const first of [0,1]){
+    sim.begin_frontier(2027,0);
+    sim.favor_store(0,first);
+    for(let t=0;t<5;t++)advance(60,scene);
+    const frame=advance(0,scene);
+    assert.equal(dig(frame,0)[0],first?7:8);
+    assert.equal(store(frame,0)[2],first?158:12);
+  }
+  sim.begin_frontier(2027,440);
+  const active=advance(0,scene);
+  assert.deepEqual([...store(active,0)],[20,2,115,0]);
+  assert.notDeepEqual(storage(active,0,.1).wallAnts,storage(active,0,.9).wallAnts);
+  const finalCut=advance(32,scene);
+  assert.deepEqual([...store(finalCut,0)],[20,2,179,0]);
+  storage(finalCut,0);
+  const ready=advance(1,scene);
+  assert.equal(store(ready,0)[0],36);
+  storage(ready,0);
+
+  // Real, late-game deliveries occupy surplus slots. The two sides use
+  // their own queues, and the cache empties again as the garden catches up.
+  sim.begin_frontier(2027,2860);
+  const filled=[false,false],cleared=[false,false];
+  for(let t=2860;t<=3060;t++){
+    const frame=advance(t===2860?0:1,scene);
+    if(t===2869)assert.equal(frame[REPORTS+2],23);
+    for(const side of [0,1]){
+      const queue=frame[REPORTS+REPORT*side+2];
+      if(queue>20)filled[side]=true;
+      else if(filled[side])cleared[side]=true;
+      if(filled[side])storage(frame,side);
+    }
+  }
+  assert(cleared.every(Boolean),'The annex never filled and emptied');
+  // Fill all sixteen slots on a client copy. An actual three-leaf surplus
+  // cannot expose aliasing between the upper and lower layers of the stack.
+  const saved=advance(0,scene).slice();
+  for(const side of [0,1]){
+    const copy=saved.slice();
+    copy[REPORTS+REPORT*side+2]=36;
+    new Uint32Array(scene.memory.buffer,scene.input(),copy.length).set(copy);
+    assert(scene.accept(copy.length));
+    storage(copy,side);
+  }
+  assert.deepEqual(advance(0,scene),saved);
+  scene.control(14,0,0);
+
+  // Worker 26 delivers while two diggers are in the store. Both jobs
+  // replace the left shuttle, so the replay also needs an attendant slot.
+  sim.begin_frontier(2027,436);
+  advance(0,scene);
+  scene.control(7,0,0);
+  scene.control(9,26,0);
+  scene.render(.9,.5,1.6);
+  for(let t=437;t<=449;t++){
+    const frame=advance(1,scene);
+    assert.equal(store(frame,0)[1],2);
+    for(let i=0;i<4;i++)scene.render(i/4,.25,1.6);
+    const status=new Uint32Array(scene.memory.buffer,scene.status(),8);
+    if(t===438 || t===445){
+      assert.equal(status[6],2);
+      assert.deepEqual([...status.slice(0,3)],[26,1,Number(t===438)]);
+    }
+  }
+  scene.control(13,0,0);
+  scene.render(.75,0,1.6);
+  const wide=new Uint32Array(scene.memory.buffer,scene.counts(),meshCount);
+  assert.equal(wide[7],1,'Lost the delivered leaf');
+  assert.equal(wide[3]+wide[4],12,'Store crew and delivery reused the same station');
+  assert.equal(wide[sprites],12);
+  scene.control(14,0,0);
 
   // An order cannot turn an unreported sighting into a usable route.
   // Once the first report arrives, the order can recruit on that tick.

@@ -284,7 +284,7 @@ pub(super) fn draw(
 ) {
     let offset = 3 + side as usize * NEST;
     let nest = &data[offset..offset + NEST];
-    let queue = data[REPORTS + side as usize * REPORT + 2].min(20);
+    let queue = data[REPORTS + side as usize * REPORT + 2];
     let brood = nest[9].min(10);
     // The fungal comb persists through a shortage. Reserves are in
     // worker-seconds (300 per food unit), with room for sixty units.
@@ -292,13 +292,15 @@ pub(super) fn draw(
     let garden = (0.5 + 0.5 * food).cbrt();
     // A thin bed of trimmings remains once the first delivery is processed.
     let cache = if nest[5] > 0 || queue > 0 {
-        0.65 + 0.35 * (queue as f32 / 20.).sqrt()
+        0.65 + 0.35
+            * (queue.min(ant_protocol::STORE_INITIAL) as f32 / ant_protocol::STORE_INITIAL as f32)
+                .sqrt()
     } else {
         0.
     };
     let indoors = indoor_workers(nest);
     let mut assigned = u32::from(delivery.is_some());
-    let dig = excavation::Face::read(data, side, indoors.saturating_sub(assigned));
+    let [dig, store] = excavation::Face::projects(data, side, indoors.saturating_sub(assigned));
     let bank = dig.bank;
     let nursery = if brood > 0 {
         (0.45 + 0.55 * (brood as f32 / 10.).sqrt()) * (1. - 0.32 * bank)
@@ -317,6 +319,7 @@ pub(super) fn draw(
     batches[GARDEN][0][1][3] = remaining;
     bed(&mut batches[CACHE], LEAVES, cache);
     bed(&mut batches[BROOD], NURSERY, nursery);
+    store.stock(batches, queue);
 
     if let Some((w, elapsed)) = delivery {
         let (ant, leaf) = unload(w, elapsed, now, grip, cache);
@@ -334,9 +337,23 @@ pub(super) fn draw(
     // Reuse the cache shuttle and left gardener. The delivery replay
     // remains first, with its original leaf section and outdoor identity.
     let clock = now + side as f32 * 3.7;
-    let diggers =
-        [0, 1].map(|i| (i < dig.crew).then(|| dig.draw(i, now.fract(), &mut batches[CLOD])));
-    let feed = nest[5] > 0 && indoors >= assigned + dig.crew + 2;
+    let diggers = [0, 1].map(|i| {
+        if i < dig.crew {
+            Some(dig.draw(i, now.fract(), &mut batches[CLOD]))
+        } else if i < dig.crew + store.crew {
+            Some(store.draw(i - dig.crew, now.fract(), &mut batches[CLOD]))
+        } else {
+            None
+        }
+    });
+    // The main cutaway has separate close lenses for both banks. Outside
+    // that lens keep the assignment but skip submitting offscreen clay.
+    batches[CLOD].retain(|m| {
+        let d = V::from(&m[3]) - V::from(&view[0]);
+        let depth = d.dot(V::from(&view[3]));
+        depth > 0. && d.dot(V::from(&view[1])).abs() <= 0.92 + depth * view[1][3] / view[0][3]
+    });
+    let feed = nest[5] > 0 && indoors >= assigned + dig.crew + store.crew + 2;
     let pair = feed.then(|| feeding::draw(batches, clock, garden));
     let mut show = |id: u32, mut ant: Matrix, scrap: f32| {
         if assigned >= indoors {
@@ -390,7 +407,10 @@ pub(super) fn draw(
         let (ant, _) = shuttle(floor(1.), clock + 4.6, 13.2, 0.8, 0.);
         show(2, ant, 0.);
     }
-    if delivery.is_none() {
+    // A returning carrier or a pantry digger replaces the left shuttle.
+    // If both are here, move the cache attendant to the wall as well.
+    let cache_attendant = cache > 0. && (delivery.is_none() || store.crew == 0);
+    if delivery.is_none() && store.crew == 0 {
         let incoming = if nest[2] > 0 { 0.57 } else { 0. };
         let (ant, scrap) = shuttle(gallery(-1.), clock - 3.35, 22.8, 0.87, incoming);
         show(3, ant, scrap);
@@ -409,9 +429,9 @@ pub(super) fn draw(
         (6, 1.49, 0.56, -0.86, -0.62, 0.77, true),
         (7, -2.62, 0.42, -0.86, -0.57, 0.78, cache > 0.),
         (8, 2.59, 0.43, 0.85, -0.60, 0.81, nursery > 0.),
-        (9, -4.44, 0.25, 0.88, -0.47, 0.86, cache > 0.),
+        (9, -4.44, 0.25, 0.88, -0.47, 0.86, cache_attendant),
         (10, 4.31, 0.49, -0.71, -0.72, 0.83, nursery > 0.),
-        (11, -2.17, -0.64, 0.41, 0.91, 0.76, true),
+        (11, -2.17, -0.64, 0.41, 0.91, 0.76, store.crew < 2),
         (12, 2.14, -0.78, -0.49, 0.86, 0.72, dig.crew < 2),
     ] {
         if active {
@@ -620,6 +640,83 @@ mod tests {
                         assert!(gap.dot(gap) > 0.68 * 0.68);
                     }
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn only_the_open_annex_holds_excess_cuttings() {
+        use ant_protocol::{STORE_INITIAL, STORE_LIMIT, STORE_WORK};
+        let mut data = [0; HEADER];
+        data[STORE + 2] = STORE_WORK;
+        data[REPORTS + 2] = STORE_LIMIT;
+        let classic = capture(&data, 0, 0.);
+        assert!(classic[ANNEX].is_empty() && classic[STORE_LEAF].is_empty());
+        assert_eq!(classic[CHAMBER][0][3][3], 0.);
+        data[REPORTS + REPORT - 1] = 104;
+        for work in [0, 1, 75, STORE_WORK - 1, STORE_WORK, u32::MAX] {
+            data[STORE + 2] = work;
+            for queue in 0..=STORE_LIMIT + 1 {
+                data[REPORTS + 2] = queue;
+                let scene = capture(&data, 0, 0.);
+                let progress = work.min(STORE_WORK) as f32 / STORE_WORK as f32;
+                assert_eq!(scene[CHAMBER][0][3][3], progress);
+                assert_eq!(scene[ANNEX].len(), usize::from(work > 0));
+                let count = if work >= STORE_WORK {
+                    queue.min(STORE_LIMIT).saturating_sub(STORE_INITIAL)
+                } else {
+                    0
+                };
+                assert_eq!(scene[STORE_LEAF].len(), count as usize);
+                if queue >= STORE_INITIAL {
+                    assert_eq!(scene[CACHE], classic[CACHE]);
+                }
+                for (i, cut) in scene[STORE_LEAF].iter().enumerate() {
+                    let offset = V::from(&cut[3]) - V::from(&scene[ANNEX][0][3]);
+                    assert!(offset.0.abs() < 0.36);
+                    assert!((-0.81..-0.29).contains(&offset.2));
+                    assert!((offset.1 - (i / 4) as f32 * 0.063).abs() < 1e-6);
+                }
+            }
+            assert!(capture(&data, 1, 0.)[ANNEX].is_empty());
+        }
+    }
+
+    #[test]
+    fn diggers_share_two_posts_even_when_a_returning_carrier_needs_the_left_shuttle() {
+        let mut data = [0; HEADER];
+        data[4..7].copy_from_slice(&[37, 12, 1]);
+        data[8] = 227;
+        data[12] = 9;
+        data[REPORTS + 2] = 1;
+        data[REPORTS + REPORT - 1] = 104;
+        for (nursery, annex, priority, left) in [
+            (2, 0, 1, 0),
+            (1, 1, 0, 1),
+            (0, 2, 0, 2),
+            (0, 1, 0, 2),
+            (0, 0, 1, 2),
+            (0, 0, 0, 0),
+        ] {
+            data[DIG..DIG + DIG_STRIDE].copy_from_slice(&[9, nursery, 303, 1]);
+            data[STORE..STORE + STORE_STRIDE].copy_from_slice(&[20, annex, 114, priority]);
+            for t in [0., 1.5, 3.5, 5., 7.25] {
+                let mut scene = std::array::from_fn(|_| Vec::new());
+                draw(
+                    &mut scene,
+                    &data,
+                    0,
+                    438. + t,
+                    Camera::chamber(0, 1.6).frame(438. + t),
+                    Some((delivery(returning(26), t), t)),
+                    &socket(),
+                );
+                let workers = scene[WORKER].iter().chain(&scene[LOW]);
+                assert_eq!(workers.clone().count(), 12);
+                assert_eq!(scene[SPRITES].len(), 12);
+                let wall = workers.filter(|m| m[1][2] > 0.6 && m[1][1].abs() < 0.01);
+                assert_eq!(wall.clone().count(), 2);
+                assert_eq!(wall.filter(|m| m[3][0] < 0.).count(), left);
             }
         }
     }

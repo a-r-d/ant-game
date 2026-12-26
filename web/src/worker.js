@@ -16,6 +16,7 @@ onmessage = async ({data})=>{
       sim.prefer(side,patch,seconds);
     }
     if(data.dig)sim.dig(...data.dig);
+    if(data.store)sim.favor_store(...data.store);
     const n=sim.advance(data.seconds||0);
     if(!n)throw Error('Simulation snapshot too large');
     const words=new Uint32Array(sim.memory.buffer,sim.buffer(),n).slice();

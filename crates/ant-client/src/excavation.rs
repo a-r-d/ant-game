@@ -2,49 +2,104 @@
 //! stations. The snapshot includes the last second's work, so play that
 //! increment across its fractional frames and hold the pose between shifts.
 use super::*;
-use ant_protocol::{BED_WORK, DIG_CREW, NURSERY_INITIAL, NURSERY_LIMIT};
+use ant_protocol::{
+    BED_WORK, DIG_CREW, NURSERY_INITIAL, NURSERY_LIMIT, STORE_INITIAL, STORE_LIMIT, STORE_WORK,
+};
 
 pub(super) const WORK: u32 = (NURSERY_LIMIT - NURSERY_INITIAL) * BED_WORK;
 const PERIOD: f32 = 5.;
 const PICK: f32 = 1.32;
 const TOSS: f32 = 3.24;
 const ONE: V = V(1., 1., 1.);
+const SILL: V = V(-3.54, 0.28, -1.71);
 
 pub(super) struct Face {
     pub bank: f32,
     pub crew: u32,
     work: u32,
     active: u32,
+    store: bool,
 }
 
 impl Face {
-    pub fn read(data: &[u32], side: u32, available: u32) -> Self {
-        let start = DIG + side as usize * DIG_STRIDE;
-        let classic = data[REPORTS + REPORT - 1] == 0;
-        let work = if classic {
-            WORK
-        } else {
-            data[start + 2].min(WORK)
-        };
-        let active = if classic {
-            0
-        } else {
-            data[start + 1].min(DIG_CREW).min(work)
-        };
-        let crew = if work > 0 && (work < WORK || active > 0) {
-            available.min(DIG_CREW)
-        } else {
-            0
-        };
+    fn project(work: u32, active: u32, store: bool) -> Self {
+        let limit = if store { STORE_WORK } else { WORK };
+        let work = work.min(limit);
         Self {
-            bank: 1. - work as f32 / WORK as f32,
-            crew,
+            bank: 1. - work as f32 / limit as f32,
+            crew: 0,
             work,
-            active,
+            active: active.min(DIG_CREW).min(work),
+            store,
+        }
+    }
+
+    // Nursery and pantry draw from one team. If only one site is active,
+    // hold the other station there between shifts to avoid flicker. The
+    // priority flag only breaks ties when both sites are waiting for work.
+    pub fn projects(data: &[u32], side: u32, available: u32) -> [Self; 2] {
+        if data[REPORTS + REPORT - 1] == 0 {
+            return [Self::project(WORK, 0, false), Self::project(0, 0, true)];
+        }
+        let n = DIG + side as usize * DIG_STRIDE;
+        let s = STORE + side as usize * STORE_STRIDE;
+        let mut sites = [
+            Self::project(data[n + 2], data[n + 1], false),
+            Self::project(data[s + 2], data[s + 1], true),
+        ];
+        let priority = usize::from(data[s + 3] != 0);
+        let mut spare = available.min(DIG_CREW);
+        for i in [priority, 1 - priority] {
+            sites[i].crew = sites[i].active.min(spare);
+            spare -= sites[i].crew;
+        }
+        let waiting = |f: &Self| f.work > 0 && f.bank > 0.;
+        if let Some(site) = sites.iter_mut().find(|site| site.active > 0) {
+            site.crew += spare;
+        } else if waiting(&sites[priority]) {
+            sites[priority].crew = spare;
+        } else if waiting(&sites[1 - priority]) {
+            sites[1 - priority].crew = spare;
+        }
+        sites
+    }
+
+    fn depth(&self) -> f32 {
+        0.17 + 1.09 * self.work as f32 / STORE_WORK as f32
+    }
+
+    pub fn stock(&self, groups: &mut [Vec<Matrix>; MESHES], queue: u32) {
+        if self.work == 0 {
+            return;
+        }
+        groups[CHAMBER][0][3][3] = self.work as f32 / STORE_WORK as f32;
+        groups[ANNEX].push(model(SILL, Z, Y, V(1., 1., self.depth()), 0., 1.));
+        if self.work < STORE_WORK {
+            return;
+        }
+        for i in 0..queue.min(STORE_LIMIT).saturating_sub(STORE_INITIAL) {
+            // Fill from the back of the shelf, two stacks to either side.
+            // Stagger the cuts so lower layers remain visible from the front.
+            let tier = i / 4;
+            let x = if i % 2 == 0 { -0.31 } else { 0.31 };
+            let z = if i % 4 < 2 { -0.76 } else { -0.34 };
+            let p = SILL
+                + V(x, 0.063 * tier as f32, z)
+                + V(noise(304 + i) - 0.5, 0., noise(23 + i) - 0.5) * 0.081;
+            let yaw = 1.16 * (noise(520 + i) - 0.5) + (i % 3) as f32 * PI;
+            let tone = 0.7 + 0.3 * noise(132 + i) + 0.15 * tier as f32;
+            groups[STORE_LEAF].push(model(p, swivel(Z, yaw), Y, ONE, 0., tone));
         }
     }
 
     pub fn draw(&self, i: u32, fraction: f32, clay: &mut Vec<Matrix>) -> Matrix {
+        // If both sites are active, each can have only one representative.
+        // Use the lane that received the current worker-second.
+        let i = if self.crew == 1 && self.active == 1 {
+            (self.work - 1) % 2
+        } else {
+            i
+        };
         let clock = |work| ((work + 1 - i) / DIG_CREW) as f32;
         let prev = clock(self.work - self.active);
         let time = prev + fraction * (clock(self.work) - prev);
@@ -52,9 +107,20 @@ impl Face {
         let sign = if i == 0 { -1. } else { 1. };
         // Match the graded portion of chamber.py and the shader's bank
         // displacement. The local walking plane stands upright on the wall.
-        let wall = -1.95 + 0.96 * self.bank;
-        let (ant, jaw) = digger(t, sign, wall);
-        let target = V(3.53 + sign * 1.03, 0., -0.67);
+        let (origin, target, width) = if self.store {
+            (
+                SILL - Z * self.depth(),
+                SILL + V(sign * 0.54, 0., -0.04),
+                0.52,
+            )
+        } else {
+            (
+                V(3.53, 0., -1.95 + 0.96 * self.bank),
+                V(3.53 + sign * 1.03, 0., -0.67),
+                1.,
+            )
+        };
+        let (ant, jaw) = digger(t, sign, origin);
         // Spoil banks build in the lulls between bites. Vary the placement
         // and size, but keep both footprints off the nurses' round trip.
         for j in 0..9 {
@@ -65,7 +131,7 @@ impl Face {
                 let angle = noise(seed + 2) * PI * 2.;
                 let axis = swivel(Z, angle);
                 let spread = 0.094 * (j as f32).sqrt();
-                let center = target + axis * spread + Y * (size * 0.42);
+                let center = target + axis * (spread * width) + Y * (size * 0.42);
                 clay.push(model(
                     center,
                     axis,
@@ -80,7 +146,7 @@ impl Face {
             let grip = if t < TOSS {
                 jaw
             } else {
-                digger(TOSS, sign, wall).1
+                digger(TOSS, sign, origin).1
             };
             let size = 0.102 * ease((t - PICK) / 0.29);
             let age = (t - TOSS).max(0.);
@@ -97,7 +163,7 @@ impl Face {
                 let fall = (age / (0.37 + 0.017 * k)).min(1.);
                 let axis = swivel(Z, sign * (age * 11. + k * 2.3));
                 let spread = swivel(Z, sign * k * 2.1) * (0.093 * k);
-                let end = target + spread + Y * (0.67 * scale);
+                let end = target + spread * width + Y * (0.67 * scale);
                 let center = grip.lerp(end, fall) + Y * (rise * fall * (1. - fall));
                 clay.push(model(center, axis, Y, ONE * scale, 0., 1.));
             }
@@ -111,14 +177,18 @@ fn upright(p: V) -> V {
     V(p.0, -p.2, p.1)
 }
 
-fn digger(t: f32, side: f32, wall: f32) -> (Matrix, V) {
+fn digger(t: f32, side: f32, origin: V) -> (Matrix, V) {
     let size = 0.66 + side * 0.02;
     let turn = ease((t - 2.22) / 0.75) - ease((t - 3.73) / 0.96);
     let back = ease((t - 1.91) / 0.73) - ease((t - 4.17) / 0.83);
     let press = ease(t / 0.48) * (1. - ease((t - 1.56) / 0.35));
     let searching = 0.24 * side * (t * (2. * PI / PERIOD) + side).cos() - 0.16;
     let pivot = side * (turn * 1.95 + 0.15 * press * (t * 9.).sin()) + searching * (1. - turn);
-    let pos = V(3.53 + side * 0.4, wall, -0.71 + side * 0.033 + 0.17 * back);
+    let pos = V(
+        origin.0 + side * 0.4,
+        origin.2,
+        -origin.1 - 0.71 + side * 0.033 + 0.17 * back,
+    );
     let forward = V(pivot.sin(), 0., -pivot.cos());
     let grip = ease((t - 1.18) / 0.34) - ease((t - 3.12) / 0.24);
     let (mut m, jaw) = if (1.91..2.97).contains(&t) || t >= 3.73 {
@@ -147,7 +217,8 @@ mod tests {
         data[REPORTS + REPORT - 1] = 104;
         data[DIG + 1] = active;
         data[DIG + 2] = work;
-        Face::read(&data, 0, 2)
+        let [nursery, _] = Face::projects(&data, 0, 2);
+        nursery
     }
 
     #[test]

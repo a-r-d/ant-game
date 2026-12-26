@@ -5,6 +5,7 @@
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?seed=2027&amp;start=0">Start a colony</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=harvest">Watch a cut</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=dig">Watch the nursery grow</a>
+  &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=store">Visit the leaf store</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?tour">Watch the forest</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?race=1">Race to the canopy</a>
   &nbsp; · &nbsp; <a href="docs/design.md">Project goals</a>
@@ -56,7 +57,11 @@ Compare the [young garden at 01:30](https://a-r-d.github.io/ant-game/?view=nest&
 
 [![Workers removing clay above the crowded West nursery in Firefox](assets/scene/excavation.jpg)](https://a-r-d.github.io/ant-game/?view=dig)
 
-Press **U** in free play to see how much space your colony has. Try **Pause digging**, then switch colonies with **C**. The other nest keeps making its own decisions. [Compare the same day with both nurseries held at six](docs/living-world.md#making-room-for-brood).
+[Visit the leaf store](https://a-r-d.github.io/ant-game/?view=store). Behind the cuttings pile, two workers are carving a bay for 16 more leaves. [Look inside a busy store](https://a-r-d.github.io/ant-game/?view=store&seed=273&start=1594) and count the extra cuttings. Each one is waiting for the fungus gardeners.
+
+[![Two diggers opening a storage bay under the delivery ramp in Firefox](assets/scene/store.jpg)](https://a-r-d.github.io/ant-game/?view=store)
+
+The nursery and store share **two diggers**. [Start at 01:43](https://a-r-d.github.io/ant-game/?view=dig) and choose **Leaf store** under **Dig first**. West opens its storage bay two and a half minutes sooner, but its eighth brood place opens over three minutes later. Press **U** for the nursery, **L** for the store or **C** to switch colonies. Both nests manage the work on their own if you leave the controls alone. [Compare a day under each policy](docs/living-world.md#one-crew-two-jobs).
 
 [Look inside the West nest](https://a-r-d.github.io/ant-game/?view=nest). A carrier steps out of the left tunnel above the [cuttings pile](https://a-r-d.github.io/ant-game/?view=cuttings). Across the chamber, workers tend the [nursery](https://a-r-d.github.io/ant-game/?view=nursery).
 
@@ -102,7 +107,7 @@ Replay it and use **? → Foraging preference** to favor Cecropia before she ret
 | Look down from above / reset the view | **O** / **Home** |
 | Switch colonies / open the field guide | **C** / **?** |
 | Inspect trails / choose a race | **T** / **R** |
-| Visit the fungus garden, nursery, queen or waste chamber | **G**, **U**, **Q**, **W** |
+| Visit the leaf store, fungus garden, nursery, queen or waste chamber | **L**, **G**, **U**, **Q**, **W** |
 | Enter the nest or return to the surface | **N** |
 | Visit the entrance, Guava, Cecropia, Vine or a reported Heliconia grove | **0**, **1**, **2**, **3**, **4** |
 | Start or stop the camera tour / toggle sound | **V** / **M** |

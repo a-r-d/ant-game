@@ -4,6 +4,7 @@ from collections import defaultdict
 from math import floor, hypot, isfinite
 import unittest
 
+from annex import annex, store_leaf
 from chamber import chamber
 from harvest import cross
 from test_banks import heights
@@ -41,6 +42,40 @@ class TestChamber(unittest.TestCase):
             n = cross(ab, ac)
             # A collapsed face also fails this strict winding test.
             self.assertGreater(sum(n[j] * (a[j + 3] + b[j + 3] + c[j + 3]) for j in range(3)), 0, i)
+
+    def test_leaf_store_does_not_displace_the_delivery_road(self):
+        # The shader can only recess these five rows beneath the gallery.
+        moving = [v for v in self.vertices if v[9] == 1]
+        self.assertTrue(moving)
+        self.assertEqual(len(moving), 5 * len({v[0] for v in moving}))
+        for x, y, z, *attrs in moving:
+            self.assertTrue(-4.5 < x < -2.6 and 0 < y < 1.5 and -2.2 < z < -1.7)
+            self.assertEqual(attrs[-2], 0)
+        # The shelf at y=1.61 runs to x=-4.36. From there it descends
+        # linearly to x=-5.46. Check the envelope at every excavation depth.
+        vertices, _ = annex()
+        for x, y, *_ in vertices:
+            self.assertLess(y + 0.28, min(1.61, (1.92 + x) * 1.61 / 1.1))
+
+    def test_store_has_a_flat_sill_and_two_clear_digging_stations(self):
+        vertices, indices = annex()
+        floor = [
+            [vertices[j][:3] for j in indices[i:i + 3]]
+            for i in range(0, len(indices), 3)
+        ]
+        wall = [[(x, z, y) for x, y, z in tri] for tri in floor]
+        for x in (-0.6, -0.4, -0.2, 0.2, 0.4, 0.6):
+            for y in (0.3, 0.5, 0.7, 0.85, 0.95):
+                contact, = heights(wall, x, y)
+                self.assertLess(abs(contact + 1), 0.008)
+        # Probe each stack's footprint at full depth, including the
+        # jitter allowed by Face::stock in ant-client/src/excavation.rs.
+        for x in (-0.351, -0.269, 0.269, 0.351):
+            for z in (-0.801, -0.719, -0.381, -0.299):
+                self.assertEqual(min(heights(floor, x, z / 1.26)), 0)
+        scrap, _ = store_leaf()
+        bottom = min(v[1] for v in scrap)
+        self.assertLess(abs(bottom), 0.001)
 
     def check_floor(self, x, y, z, clearance):
         hits = list(heights(self.cells[floor(x), floor(z)], x, z))

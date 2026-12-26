@@ -180,7 +180,13 @@ fn repeated_orders_preserve_workforce_and_claims() {
             let c = w.census(s);
             assert_eq!(
                 c.workers,
-                c.hauling + c.scouts + c.gardeners + c.nurses + c.diggers + c.resting
+                c.hauling
+                    + c.scouts
+                    + c.gardeners
+                    + c.nurses
+                    + c.diggers
+                    + c.store_diggers
+                    + c.resting
             );
             let mut ids = std::collections::BTreeSet::new();
             for trip in w.trips(s) {

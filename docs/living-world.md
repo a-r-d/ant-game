@@ -20,7 +20,7 @@ Times are minutes and seconds on the simulation clock. The first three times bel
 
 | Seed and nest | Scout | Leaves | Sights | Reports | Hauler | Leaves | Cuts | Delivers |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| [2027 West](https://a-r-d.github.io/ant-game/?seed=2027&start=78) | 23 | 01:18 | 01:44 | 02:10 | 74 | 10:26 | 11:18 | 12:10 |
+| [2027 West](https://a-r-d.github.io/ant-game/?seed=2027&start=78) | 23 | 01:18 | 01:44 | 02:10 | 73 | 10:26 | 11:18 | 12:10 |
 | 2027 East | 4 | 01:20 | 01:46 | 02:12 | 14 | 02:12 | 03:04 | 03:56 |
 | [2 West](https://a-r-d.github.io/ant-game/?seed=2&start=0) | 5 | 01:36 | 02:02 | 02:28 | 19 | 02:32 | 03:24 | 04:16 |
 | 2 East | 24 | 01:22 | 01:48 | 02:14 | 11 | 02:15 | 03:07 | 03:59 |
@@ -43,7 +43,7 @@ The first 200 processed leaves, including those from the home shrub, open space 
 
 [At 00:40](https://a-r-d.github.io/ant-game/?view=dig&start=40) all six places are full. Every West worker is already busy. The first pair starts digging at **00:49**. At [01:43](https://a-r-d.github.io/ant-game/?view=dig), look for a clay pellet between the left worker's jaws. Pause digging and advance the game. The wall stays put while nurses continue tending brood. Switch to East and the other colony can keep adding space.
 
-Digging requires at most one vacant place for six consecutive seconds. After feeding, nursing, gardening and dispatching workers, a fed colony can assign up to two spare workers. It also needs food above its reserve. The first food unit above that reserve supports one digger. A larger margin supports two. Completed work stays in the chamber when digging stops.
+Nursery work requires at most one vacant place for six consecutive seconds. After feeding, nursing, gardening and dispatching workers, a fed colony can assign up to two spare workers. It also needs food above its reserve. The first food unit above that reserve supports one digger. A larger margin supports two. Completed work stays in the chamber when digging stops.
 
 Each 90 worker-seconds makes one more place available. The limit is ten. Here is the unassisted West nursery on seed 2027.
 
@@ -55,28 +55,53 @@ Each 90 worker-seconds makes one more place available. The limit is ten. Here is
 | 9 | 05:16 | 05:18 |
 | 10 | 06:30 | [07:24](https://a-r-d.github.io/ant-game/?view=dig&start=444) |
 
-East finishes at 15:42. Another seed can produce a long pause. [Seed 30 West at one hour](https://a-r-d.github.io/ant-game/?seed=30&view=dig&start=3600) has 347 of 360 worker-seconds and finishes at 01:08:29.
+East opens its tenth place at 15:42. [Seed 30 West](https://a-r-d.github.io/ant-game/?seed=30&view=dig&start=1062) gets there at 17:50. A long pause can mean the workers have run out of time for digging or the colony needs to rebuild its food reserve.
 
-### Same seed, different capacity
+## One crew, two jobs
 
-Run the two [headless simulations](headless.md#run-the-expanded-map) with seed 2027. Both nests forage freely. In the second run, `--no-dig` keeps both at six places. Figures are West / East.
+[Watch the West diggers at 07:20](https://a-r-d.github.io/ant-game/?view=store). They have spent 115 worker-seconds hollowing out a bay behind the cuttings pile. When they reach 180 at **07:53**, the colony gains 16 places to store leaves before processing. Press **C** to see the East bay, which opened at **05:42**.
 
-| Outcome | Automatic digging | Digging paused |
-| --- | ---: | ---: |
-| Adults at ten minutes | 89 / 70 | 74 / 68 |
-| First flight | 23:06 / 29:42 | 27:30 / 32:42 |
-| Deliveries in 24 hours | 61,368 / 60,672 | 60,339 / 59,247 |
-| Flights in 24 hours | 97 / 92 | 89 / 81 |
-| Seconds hungry | 0 / 0 | 0 / 0 |
+[![Workers digging into the back of the leaf store in Firefox](../assets/scene/store.jpg)](https://a-r-d.github.io/ant-game/?view=store)
 
-The colony assigns actual workers and uses the places they open. The two onscreen stations illustrate that work. Individual clods have no inventory and workers at the wall have no persistent indoor positions. The garden still expands visually with processing. Only the nursery gains capacity through excavation. Digging uses spare workers, so pausing it frees no extra labor for higher-priority jobs in that second.
+A queue can look empty when the need for space is growing. The colony counts every cutting waiting in the nest plus each load reserved by a worker on the trail, including trips to the private shrub. Six consecutive seconds with at least 20 committed cuttings trigger construction. Once started, the project stays open even when gardeners catch up.
+
+The colony still gets at most **two diggers in total**. The preferred job goes first whenever both are eligible. At [05:16](https://a-r-d.github.io/ant-game/?view=dig&start=316) one worker finishes the ninth nursery place and the other digs in the store. Both rooms keep their progress through a pause. The workers on screen act out the crew's work. The simulation records individual labor and total progress, without tracking each lump of clay.
+
+[At 47:44](https://a-r-d.github.io/ant-game/?view=store&start=2864) the first cutting above 20 appears in the West bay. Five seconds later it holds three. At 48:00 the gardeners have cleared it. [Seed 273 at 26:34](https://a-r-d.github.io/ant-game/?view=store&seed=273&start=1594) has 31 cuttings waiting, with eleven in the bay. The pile below always retains some trimmings after the first delivery. Each queued leaf still costs eight worker-seconds to process.
+
+### Same seed, different priorities
+
+[Open the nursery at 01:43](https://a-r-d.github.io/ant-game/?view=dig) and select **Leaf store** under **Dig first**. Switch between **U** and **L** to see what changes. With storage first, West opens its bay 151 seconds earlier but has to wait another 188 seconds for its eighth brood place. The diggers cannot work on both at full speed.
+
+These [headless runs](headless.md#run-the-expanded-map) use seed 2027 and the same policy for both colonies from the start. Pausing excavation holds the nursery at six places and the store at 20. Paired figures are West / East.
+
+| Outcome | Nursery first | Leaf store first | Digging paused |
+| --- | ---: | ---: | ---: |
+| West brood places at 05:00 | 8 | 7 | 6 |
+| West worker-seconds on storage at 05:00 | 12 | 158 | 0 |
+| West opens eighth place | 03:16 | 06:24 | Never |
+| West opens bay | 07:53 | 05:22 | Never |
+| Adults at ten minutes | 89 / 70 | 84 / 70 | 74 / 68 |
+| First flight | 21:24 / 25:18 | 21:24 / 24:36 | 27:30 / 32:42 |
+| Deliveries in 24 hours | 65,356 / 65,213 | 65,488 / 65,413 | 60,339 / 59,247 |
+| Discarded cuttings | 0 / 0 | 0 / 0 | 7 / 6 |
+| Flights in 24 hours | 127 / 127 | 128 / 128 | 89 / 81 |
+| Seconds hungry | 0 / 0 | 0 / 0 | 0 / 0 |
+
+The larger queue lets the colony send more workers out when nearly stocked. That changes which leaves each nest claims, even before the new bay fills. The result depends on the seed and on what the other colony does. Changing only West to storage first at 01:43 and leaving East on nursery first gave West 120 flights instead of the 128 in the middle column.
+
+### Hold the nursery constant
+
+To isolate the store, start both runs with the default policies. [Pause at 07:52](https://a-r-d.github.io/ant-game/?view=store&start=472) and stop digging in West only. It has all ten nursery places and 179 of 180 worker-seconds in the store. Let the other run finish the last second of work. The [regression test](../crates/ant-sim/tests/excavation.rs) forks this exact state and checks the dispatch and queue differences during the first hour.
+
+Over 24 hours, West with the bay processed all 65,356 deliveries and launched 127 flights. West with the smaller store processed 62,092 of 62,094 deliveries and launched 102 flights. It discarded two cuttings. The main difference was how many loads the nest could send workers to collect.
 
 ## What comes next
 
 1. Give scouts a choice of search areas and a limited time to explore. Let a failed search or an earlier harvest by a rival influence the next attempt.
 2. Add a second way home. A blocked passage should change the journey, its duration and the trace on the map together.
-3. Make excavation compete with gardening and foraging for workers. Test whether opening storage or a second garden is worth that cost to a busy colony.
+3. Let colonies weigh a second fungus garden against the demands of digging and foraging. Measure how much a processing backlog costs each colony.
 
 ## Verification
 
-Run `cargo test --locked -p ant-sim` and the [browser build checks](browser.md#check-the-build). The [excavation tests](../crates/ant-sim/tests/excavation.rs) cover crowding, food and labor shortages, completed places and interrupted work. The [opening tests](../crates/ant-sim/tests/exploration.rs) interrupt a search, close a trail and check both colonies' access to orders. The [packaged checks](../web/check.mjs) compare native and Wasm trips, cutting and delivery on both seeds. The [exploration checks](../web/check-frontier.mjs) cover route histories, chamber growth and time stepping. Each full-day comparison samples both nests at minute boundaries.
+Run `cargo test --locked -p ant-sim` and the [browser build checks](browser.md#check-the-build). The [excavation tests](../crates/ant-sim/tests/excavation.rs) cover crowding, food and labor shortages, shared crews, interrupted work and use of the new capacity. The [opening tests](../crates/ant-sim/tests/exploration.rs) interrupt a search, close a trail and check both colonies' access to orders. The [packaged checks](../web/check.mjs) compare native and Wasm trips, cutting and delivery on both seeds. The [exploration checks](../web/check-frontier.mjs) cover route histories, chamber growth and time stepping. Each full-day comparison samples both nests at minute boundaries.

@@ -4,7 +4,7 @@
 // Add --allow-write=frame.png before the script and frame.png after it to save a still.
 // A second positional argument selects the starting game second, default 1066.
 // To save the URL views and tour stills, pass --allow-write=shots and use the arguments
-// shots/run views. This creates run-{carrier,harvest,rider,rider-portrait,rider-dismount,heliconia,heliconia-portrait,nursery,dig,dig-portrait,expanded,young,nest,garden,garden-portrait,queen,waste,waste-portrait,fern,tour-carrier,tour-ramp,tour-drop,tour-garden,tour-bite,tour-press}.png.
+// shots/run views. This creates run-{carrier,harvest,rider,rider-portrait,rider-dismount,heliconia,heliconia-portrait,nursery,dig,dig-portrait,expanded,store,store-portrait,stocked,young,nest,garden,garden-portrait,queen,waste,waste-portrait,fern,tour-carrier,tour-ramp,tour-drop,tour-garden,tour-bite,tour-press}.png.
 
 import { adapters } from './check-bundle.mjs';
 async function convert(bytes, input, output) {
@@ -88,6 +88,8 @@ const views = {
   nursery: {start:90, action:13, arg:3, frontier:true},
   dig: {start:103, action:13, arg:3, frontier:true},
   expanded: {start:444, action:13, arg:3, frontier:true},
+  store: {start:440, action:13, arg:1, frontier:true},
+  stocked: {start:2869, action:13, arg:1, frontier:true},
   young: {start:90, action:13},
   nest: {start:1100, action:13},
   garden: {start:1100, action:13, arg:2},
@@ -124,6 +126,14 @@ function prepareView(scene, view, aspect) {
   if (view === 'heliconia') {
     if (status[0] || camera[7]<0 || counts[9]!==4 || counts[25]!==1 || camera[14]*camera[15]+camera[2]<50)
       throw Error('Expected the far bank and its cutting blade');
+  } else if (view==='store' || view==='stocked') {
+    const building=view==='store';
+    if (status[6]!==2 || camera[7]>=0 || !counts[11] || counts[27]!==1 || counts[28]!==(building?0:3))
+      throw Error('Expected the leaf store and its unprocessed cuttings');
+    const chamber=ptr+64*counts.slice(0,11).reduce((a,b)=>a+b,0);
+    const work=new Float32Array(memory,chamber,16)[15];
+    if(Math.abs(work-(building?115/180:1))>1e-6)
+      throw Error('Storage chamber out of sync with excavation');
   } else if (['nursery','dig','expanded'].includes(view)) {
     if (status[6]!==2 || !counts[11] || !counts[14] || counts[25])
       throw Error('Expected a young nursery in the expanded world');
@@ -308,6 +318,8 @@ try {
   if (saveViews) await save(Deno.args[0]+'-heliconia-portrait.png',glade,384,832);
   const nursery = await render(384,832,{view:'dig'});
   if (saveViews) await save(Deno.args[0]+'-dig-portrait.png',nursery,384,832);
+  const annex = await render(384,832,{view:'store'});
+  if (saveViews) await save(Deno.args[0]+'-store-portrait.png',annex,384,832);
   const feeding = await render(384,832,{view:'garden'});
   if (saveViews) await save(Deno.args[0]+'-garden-portrait.png',feeding,384,832);
   const ride = await wasm('client');

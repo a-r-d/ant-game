@@ -138,6 +138,13 @@ impl Driver {
                 c.excavated,
                 u32::from(c.digging_allowed),
             ]);
+            let store = STORE + side.index() * STORE_STRIDE;
+            words[store..store + STORE_STRIDE].copy_from_slice(&[
+                c.store_capacity,
+                c.store_diggers,
+                c.store_work,
+                u32::from(c.store_first),
+            ]);
             for (i, route) in c.exploration.iter().enumerate() {
                 let at = EXPLORATION + (PATCHES * side.index() + i) * ROUTE;
                 words[at..at + ROUTE].copy_from_slice(&[
@@ -265,6 +272,17 @@ pub extern "C" fn dig(side: u32, allowed: u32) {
     });
 }
 #[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
+pub extern "C" fn favor_store(side: u32, first: u32) {
+    if side > 1 || first > 1 {
+        return;
+    }
+    DRIVER.with_borrow_mut(|d| {
+        if d.race.is_none() {
+            d.world.favor_store(Side::ALL[side as usize], first == 1);
+        }
+    });
+}
+#[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
 pub extern "C" fn advance(seconds: u32) -> usize {
     DRIVER.with_borrow_mut(|d| {
         d.advance(seconds.min(60));
@@ -281,6 +299,31 @@ mod tests {
     use super::*;
 
     #[test]
+    fn priority_changes_only_the_selected_flag_until_the_next_tick() {
+        let read = || {
+            advance(0);
+            DRIVER.with_borrow(|d| d.words[..d.words[LENGTH] as usize].to_vec())
+        };
+        begin_frontier(2027, 183);
+        dig(1, 0);
+        let mut expected = read();
+        let preference = STORE + STORE_STRIDE + 3;
+        assert_eq!(expected[preference], 0);
+        expected[preference] = 1;
+        favor_store(1, 1);
+        favor_store(1, 2);
+        favor_store(2, 1);
+        assert_eq!(read(), expected);
+        favor_store(1, 0);
+        expected[preference] = 0;
+        assert_eq!(read(), expected);
+        begin(2027, 183);
+        let before = read();
+        favor_store(1, 1);
+        assert_eq!(read(), before);
+    }
+
+    #[test]
     fn digging_orders_are_local_and_do_not_advance_the_clock() {
         begin_frontier(2027, 0);
         dig(0, 0);
@@ -290,7 +333,7 @@ mod tests {
         let read = || {
             DRIVER.with_borrow(|d| {
                 assert!(valid(&d.words[..d.words[LENGTH] as usize]));
-                (d.words[SECONDS], d.words[DIG..HEADER].to_vec())
+                (d.words[SECONDS], d.words[DIG..STORE].to_vec())
             })
         };
         let (time, before) = read();
