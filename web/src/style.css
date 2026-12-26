@@ -462,3 +462,81 @@ body.testing canvas{object-fit:contain;cursor:default}
   .saveRow{padding:9px 0}
   #saveMenu p,#saveMenu small{margin-top:8px;font-size:12px}
 }
+
+/* A field journal stays out of the way of the clock and camera controls. */
+.bare #journal{display:none}
+#journal{position:fixed;top:calc(var(--space) + 56px);right:var(--space);
+  width:min(342px,100vw - 2 * var(--space));max-height:calc(100dvh - 2 * var(--space) - 145px);
+  display:flex;flex-direction:column;overflow:hidden;z-index:2;
+  background:linear-gradient(135deg,#20392bf5,#0d211af2);backdrop-filter:blur(16px);
+  border:1px solid #d7f1bd38;border-radius:20px;box-shadow:0 14px 45px #03100550}
+#journal>.flex{padding:10px 9px 9px 17px;gap:6px}
+#journalTitle{flex:1;font-size:26px;outline:none}
+#journalSwitch{display:flex;align-items:center;gap:7px;padding:7px 10px;color:var(--leaf);
+  font-size:13px;font-weight:600;border-radius:20px;background:#e2ffbd0f}
+#journalSwitch svg{width:14px;height:14px}
+#journalClose{border-radius:50%;font:24px/1 system-ui;width:33px;height:33px}
+#journalSwitch:hover,#journalClose:hover{background:#ffffff1c}
+#journalEntries{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:0 9px 7px}
+#journalEntries button{position:relative;display:grid;grid-template-columns:48px 1fr;
+  align-content:center;column-gap:12px;row-gap:2px;width:100%;min-height:72px;
+  padding:10px 8px;border-top:1px solid #f1ffe01f;text-align:left;
+  color:#d1dfd1;font-size:12px;line-height:1.4;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#journalEntries strong{grid-column:2;font-size:15px;color:var(--cream);font-weight:600}
+#journalEntries span{grid-column:2}
+#journalEntries svg{grid-area:1/1/4/2;width:47px;height:47px;align-self:center;stroke-width:1.25}
+#journalEntries button:focus-visible{outline-offset:-2px}
+#journalEntries button:enabled:hover{background:#fff1}
+#journalEntries button:disabled{cursor:default}
+#journalEntries button:not(.done,.active) svg{opacity:.55;filter:saturate(.5)}
+#journalEntries button::after{content:"";grid-area:1/1/4/2;place-self:end;
+  margin:0 -2px 0 0;width:10px;height:10px;border:1px solid #a8bba2;
+  background:#1b3226;box-shadow:0 0 0 2px #1b3226;border-radius:50%}
+#journalEntries .active::after{background:#f5ba79;border-color:#ffd4a5}
+#journalEntries .done::after{content:"✓";display:grid;place-items:center;width:14px;height:14px;
+  font:700 11px/1 system-ui;color:#1e371f;background:var(--leaf);border-color:var(--leaf)}
+.journalLink{color:var(--leaf);font-weight:600}
+.journalLink:empty{display:none}
+.journalLink::after{content:" ›"}
+body:has(#journal:not([hidden])) :is(#range,#stockCard){display:none}
+@media(max-width:940px){
+  #journal{max-height:calc(100dvh - 2 * var(--space) - 205px)}
+  body:has(#journal:not([hidden])) :is(#earthworks,#forkPanel){display:none}
+}
+@media(max-height:660px),(max-width:940px) and (max-height:760px),(max-width:760px){
+  body:has(#journal:not([hidden])) #beds{visibility:hidden}
+}
+@media(max-width:760px),(max-height:620px){
+  #journal{top:calc(var(--space) + 49px);width:min(307px,100vw - 2 * var(--space));
+    max-height:calc(100dvh - 2 * var(--space) - 119px);border-radius:17px}
+  #journal>.flex{padding:6px 7px 6px 13px;gap:4px}
+  #journalTitle{font-size:23px}
+  #journalSwitch{padding:7px 9px;font-size:12px}
+  #journalEntries{padding:0 6px 5px}
+  #journalEntries button{min-height:62px;padding:7px;column-gap:10px;row-gap:1px;grid-template-columns:40px 1fr}
+  #journalEntries svg{width:40px;height:40px}
+  #journalEntries strong{font-size:14px}
+}
+@media(max-width:940px) and (max-height:620px){
+  body:has(#journal:not([hidden])) #readout{visibility:hidden}
+}
+/* Keep the book within a single row even beside the narrowest wordmark. */
+header:has(#journalToggle:not([hidden])) nav .pill{justify-content:center}
+@media(min-width:1025px) and (max-width:1120px){
+  header:has(#journalToggle:not([hidden])) nav .pill{padding:0 9px}
+}
+@media(min-width:641px) and (max-width:800px){
+  header:has(#journalToggle:not([hidden])) nav{gap:4px}
+  header:has(#journalToggle:not([hidden])) nav button{min-width:38px}
+}
+@media(max-width:490px){
+  header:has(#journalToggle:not([hidden])) nav{gap:2px}
+  header:has(#journalToggle:not([hidden])) nav button{min-width:31px}
+}
+@media(max-width:406px){
+  header:has(#journalToggle:not([hidden])) h1{display:none}
+  header:has(#journalToggle:not([hidden])) .sprig{display:block}
+}
+@media(max-width:330px){
+  header:has(#journalToggle:not([hidden])) nav button{min-width:29px}
+}

@@ -1,0 +1,188 @@
+import assert from 'node:assert/strict';
+import { HEADER, PORT, PORT_STRIDE, TRANSIT, GARDEN, GARDEN_STRIDE, DIG, DIG_STRIDE,
+  SITES, SITE_STRIDE, cacao, meshCount, credit, gardeners, gardenWork } from './check-bundle.mjs';
+
+function frame(sim,seconds){
+  const n=sim.advance(seconds);
+  return new Uint32Array(sim.memory.buffer,sim.buffer(),n);
+}
+const clock=t=>new Date(t*1000).toISOString().slice(t<3600?14:11,19);
+
+// Recover events from the actual journeys and jobs. Crossing the entrance
+// is earlier than a deposit, and picking up a cutting is earlier than food.
+function observe(f,side,h){
+  const t=f[1],port=PORT+side*PORT_STRIDE,g=GARDEN+side*GARDEN_STRIDE;
+  const outside=[],inside=[],jobs=gardeners(f,side);
+  for(let k=HEADER;k<f.length;k+=6)if(f[k]===side){
+    const [,id,plant,scout,depart,arrive]=f.subarray(k,k+6);
+    outside.push({id,plant,scout,depart,arrive});
+    if(scout)h.first[plant]=Math.min(h.first[plant]??Infinity,arrive);
+  }
+  for(let i=0;i<f[port];i++){
+    const k=port+4+i*TRANSIT;
+    const [id,plant,,,phase,since]=f.subarray(k,k+TRANSIT);
+    inside.push({id,plant,phase});
+    h.arrived??=t;
+    if(phase===3 && since===t)h.deposit??={id,plant,t};
+  }
+  for(const [,,,bed,since] of jobs){
+    if(t===since+credit(bed)){
+      h.food??=t;
+      if(bed)h.annex??=t;
+    }
+  }
+  h.work+=f[g+1];
+  if(h.work===240)h.open??=t;
+  assert.equal(h.work,f[g]);
+  return {outside,inside,jobs};
+}
+
+// Use a separate worker instance for each side of a JSON save/load boundary.
+async function checkpoint(source,wasm,journalData,version){
+  function worker(){
+    let reply;
+    const handle=new Function('postMessage','let onmessage;\n'+source+'\nreturn onmessage;')(value=>{reply=value});
+    return async data=>{
+      reply=null;
+      await handle({data});
+      assert(reply && !reply.error,reply?.error);
+      return reply;
+    };
+  }
+  const live=worker(),loaded=worker();
+  const init={wasm,seed:2027,start:300,version,freePlay:true,wasteBay:true};
+  assert(journalData(await live(init),0).rows[3].active);
+  await loaded({...init,start:0,seed:2});
+  const paused=await live({dig:[0,0],seconds:8});
+  const held=journalData(paused,0).rows[3];
+  assert(!held.active && !held.done);
+  assert.match(held.detail,/hold|paused/i);
+  assert.equal(paused[DIG+3],0);
+  assert(paused[GARDEN]>0 && paused[GARDEN]<240);
+  const {saved}=await live({save:true});
+  assert(saved);
+  const reply=await loaded({resume:JSON.parse(JSON.stringify(saved))});
+  assert(reply.resumed,reply.resumeError);
+  assert.deepEqual(reply.words,paused);
+  for(const side of [0,1])assert.deepEqual(journalData(reply.words,side),journalData(paused,side));
+  for(let step=0;step<64;step++){
+    const message=step===1?{dig:[0,1],garden:[0,1],seconds:8}:{seconds:8};
+    const [a,b]=await Promise.all([live(message),loaded(message)]);
+    for(const side of [0,1])assert.deepEqual(journalData(b,side),journalData(a,side));
+  }
+}
+
+// A plausible label is insufficient if the scene cannot follow its ID.
+function jump(scene,plantCamera,f,side,{kind,id}){
+  const slot=scene.input();
+  new Uint32Array(scene.memory.buffer,slot,f.length).set(f);
+  assert(scene.accept(f.length));
+  scene.control(14,0,0);
+  scene.control(7,side,0);
+  const destination=kind==='plant'?plantCamera(id):id;
+  if(kind==='plant')assert.equal(destination,[0,1,2,3,6,8,9,10][id]);
+  scene.control({worker:9,plant:11,room:13,cutting:17}[kind],destination,0);
+  scene.render(0,0,side?390/844:1.6);
+  const memory=scene.memory.buffer;
+  const status=new Uint32Array(memory,scene.status(),8);
+  const lens=new Float32Array(memory,scene.camera(),16);
+  assert(lens.every(Number.isFinite));
+  assert.equal(!!(status[6]&2),kind==='room' || kind==='cutting');
+  if(kind==='worker')assert.equal(status[0],id);
+  if(kind==='cutting')assert.equal(status[3],id);
+  if(kind==='plant' && id===7){
+    const site=SITES+2*SITE_STRIDE;
+    const x=lens[0]+lens[12]*lens[15],z=lens[2]+lens[14]*lens[15];
+    assert.equal(new Uint32Array(memory,scene.counts(),meshCount)[cacao],1);
+    assert(Math.hypot(x-f[site+1],z-f[site+2])<3,'Journal camera missed Cacao');
+  }
+}
+
+export async function checkJournal(journalData,plantCamera,load,loadRig,source,wasm){
+  const live=load('worker'),fast=load('worker'),scene=load('client');
+  loadRig(scene);
+  const jumped=new Set();
+  for(const begin of [live.begin,live.begin_frontier,live.begin_wilds,live.begin_canopy,live.begin_fork]){
+    begin(2027,120);
+    const f=frame(live,0);
+    for(const side of [0,1])assert.equal(journalData(f,side),null);
+  }
+  for(const seed of [2027,2,42]){
+    live.begin_waste_bay(seed,0);
+    fast.begin_waste_bay(seed,0);
+    const history=[0,1].map(()=>({work:0,first:[]}));
+    const until=seed===2027?1800:640;
+    for(let t=0;t<=until;t++){
+      const f=frame(live,t?1:0);
+      const quick=t%8===0 && frame(fast,t?8:0);
+      for(const side of [0,1]){
+        const h=history[side],trips=observe(f,side,h);
+        const model=journalData(f,side);
+        assert.equal(model.side,side);
+        verify(f,side,model.rows,h,trips);
+        if(seed===2027 && t===(side?1567:1557)){
+          assert.deepEqual(model.rows[0].target,{kind:'plant',id:7});
+        }
+        if(quick)assert.deepEqual(journalData(quick,side),model);
+        for(const {id,target} of model.rows)if(target){
+          const key=[side,id,target.kind,target.kind==='plant'?target.id:0].join('/');
+          if(jumped.has(key))continue;
+          jump(scene,plantCamera,f,side,target);
+          jumped.add(key);
+        }
+      }
+    }
+    for(const h of history){
+      assert(Math.min(...h.first.filter(Boolean))<h.arrived && h.arrived<h.deposit.t && h.deposit.t<h.food);
+      assert(h.food<h.open && h.open<h.annex);
+    }
+  }
+  await checkpoint(source,wasm,journalData,scene.version());
+  console.log('Journal matched live reports, deposits, food and annex jobs on both banks.');
+}
+
+function verify(f,side,rows,h,{outside,inside,jobs}){
+  const t=f[1],g=GARDEN+side*GARDEN_STRIDE;
+  let latest=0;
+  h.first.forEach(at=>{if(at<=t)latest=Math.max(latest,at)});
+  const scouts=outside.filter(w=>w.scout),haulers=outside.filter(w=>!w.scout);
+  const carrying=haulers.filter(w=>2*t>=w.depart+w.arrive);
+  const hauling=inside.some(w=>w.phase<3);
+  const digging=!!(f[DIG+side*DIG_STRIDE+3] && f[g+1]);
+  const secondBed=h.open ? jobs.some(job=>job[3]) : digging;
+  assert.deepEqual(rows.map(row=>row.id),['report','delivery','processed','annex']);
+  const [report,delivery,processed,annex]=rows;
+  assert.doesNotMatch(processed.detail+' '+annex.detail,/\d+:\d+/,'Invented time for an undated event');
+  assert.deepEqual(rows.map(row=>row.done),[!!latest,!!h.deposit,!!h.food,!!h.annex]);
+  assert.deepEqual(rows.map(row=>row.active),[
+    !latest && !!scouts.length,
+    !h.deposit && (hauling || !!haulers.length),
+    !h.food && !!h.deposit,
+    !h.annex && secondBed,
+  ]);
+  for(const row of rows){
+    assert(row.title && row.detail);
+    assert.equal(!!row.target,!!row.link);
+  }
+  function worker(row,workers){
+    if(!workers.length)return assert.equal(row.target,null);
+    assert.equal(row.target.kind,'worker');
+    assert(workers.some(w=>w.id===row.target.id));
+  }
+  if(latest){
+    assert(report.detail.includes(clock(latest)),report.detail);
+    assert.deepEqual(report.target,{kind:'plant',id:h.first.indexOf(latest)});
+  }else worker(report,scouts);
+  if(h.deposit)assert(delivery.detail.includes(clock(h.deposit.t)),delivery.detail);
+  if(h.deposit || hauling)assert.deepEqual(delivery.target,{kind:'room',id:1});
+  else worker(delivery,carrying.length?carrying:haulers);
+  if(h.deposit && !h.food){
+    const gardener=jobs.find(job=>job[1]===1);
+    assert(gardener || gardenWork(f,side).subarray(0,36).includes(1));
+    if(gardener)assert(processed.link.includes('#'+gardener[0]));
+    assert.deepEqual(processed.target,{kind:'cutting',id:1});
+  }else assert.deepEqual(processed.target,{kind:'room',id:2});
+  if(h.open)assert.match(annex.detail,/open/i);
+  else assert(annex.detail.includes(h.work+' / 240'));
+  assert.deepEqual(annex.target,{kind:'room',id:6});
+}

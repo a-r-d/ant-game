@@ -81,7 +81,7 @@ def package():
         "const simulationBuild=" + json.dumps(simulation) + ";",
         validation, load("local-slot.js"), load("saves.js"),
         load("webgpu.js"), load("webgl.js"), load("trails.js"), load("territory.js"), load("forest.js"),
-        load("benchmark.js"), load("main.js")])
+        load("benchmark.js"), load("journal-data.js"), load("journal.js"), load("main.js")])
     html = load("index.html").replace("/*STYLE*/", load("style.css")).replace("/*BUNDLE*/", script)
     # Fingerprint the standalone build, including shaders, art and both Wasm modules.
     html = html.replace("/*BENCHMARK_BUILD*/", hashlib.sha256(html.encode("utf-8")).hexdigest())

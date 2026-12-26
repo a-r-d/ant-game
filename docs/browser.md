@@ -53,6 +53,7 @@ The single HTML file embeds both Wasm modules, a dedicated worker, meshes, anima
 
 | Action | Control |
 | --- | --- |
+| Open or close the colony journal in free play | E or the book beside Trails |
 | Save or resume both colonies in free play | S or the bookmark beside the clock |
 | Watch both return paths over the creek | P in free play, then A to follow the highlighted carrier |
 | Follow a particular worker | Click her body or leaf |
@@ -81,6 +82,23 @@ The single HTML file embeds both Wasm modules, a dedicated worker, meshes, anima
 | Hide controls, full screen, diagnostics | H, F, D |
 
 On the surface, the bottom counter shows all loaded workers on that colony's shared routes, including those beyond the camera. Diagnostics show how many workers were submitted to the renderer. The clock stops when the document is hidden. Reloading opens the world described by the URL. Your local slot stays available until you replace it or clear site data.
+
+## Colony journal
+
+[Start with a blank journal](https://a-r-d.github.io/ant-game/?journal&seed=2027&start=0). Leave the colony alone and watch the four entries change. An empty circle means waiting, amber means work is underway and a check marks a result. Select a green link to move the camera. **E** reopens the book, **Esc** closes it and **C** or the colony name switches banks. The clock keeps its current speed. You can pause for a closer look.
+
+Try these moments on seed 2027 with no orders.
+
+| West clock | What to look for |
+| --- | --- |
+| [00:10](https://a-r-d.github.io/ant-game/?journal&seed=2027&start=10) | Follow scout 1. The journal names Guava when she reports back at 00:25. East learns about Vine at 00:27. |
+| [00:50](https://a-r-d.github.io/ant-game/?journal&seed=2027&start=50) | Follow worker 3 home. She enters the tunnel at 01:11. The store counts her cutting at 01:16. |
+| [01:16](https://a-r-d.github.io/ant-game/?journal&seed=2027&start=76) | Select the first garden feeding to trace cutting 1. Gardener 19 picks it up at 01:17 and feeds the comb at 01:22. |
+| [07:13](https://a-r-d.github.io/ant-game/?journal&seed=2027&start=433) | Two workers are digging. The tally is 236 of 240 worker-seconds. The room opens at 07:15. Switch to East and watch its first annex feeding at 07:14. |
+| [07:59](https://a-r-d.github.io/ant-game/?journal&seed=2027&start=479) | The first cutting is on its way to the West annex. Visit the room. It gets its first feeding at 08:06. |
+| [25:57](https://a-r-d.github.io/ant-game/?journal&seed=2027&start=1557) | The newest stand reported to West is Cacao. East still shows Inga until its scout returns ten seconds later. |
+
+The two times in the journal are the first report of the newest stand and the colony’s first deposit. Totals reflect the current clock. Garden feeding and excavation use actual counts and live jobs. The journal keeps no extra event log. Opening it after fast-forward or loading a game shows the state at that instant. Gallery replays, races and comparison scenarios keep their original controls.
 
 ## Save and resume
 
@@ -243,6 +261,7 @@ The two views reuse the same stretch of forest. Guava is closer for West, Vine f
 - After building, run `node web/check.mjs`. The packaged worker and native simulator must match across 28 traces and 17 full days. The [expedition checks](../web/check-wilds.mjs) compare generated positions, first reports, claims, every actual handoff, both nursery rooms, reloads and pauses. The [Cacao checks](../web/check-canopy.mjs) cover both branches on the map, pre-report locks, worker tracking, cutting and indoor delivery at 1× and 8×. A high-growth control must avoid all three expeditions during the comparison. The [brood checks](../web/check-brood.mjs) reconstruct care, emergence and bed reuse. The [visit checks](../web/check-visits.mjs) compare exclusive assignments, walking times, food shortages, care and emergence with native logs. The [garden checks](../web/check-cultivation.mjs) reconstruct pickups, food reservations and presses, compare slot reuse and follow the same worker at 1× and 8×. The [sanitation checks](../web/check-sanitation.mjs) reconstruct the queue, worker assignment, deposit and composting clock, then compare grip and camera at 1× and 8×. They track the diggers and all four bay places through reservation, deposit and reuse. The [GPU checks](../web/check-gpu.mjs) measure visibility of the harvest blades and all three stages of brood.
 - The [hitchhiker checks](../web/check-rider.mjs) measure the distance from each planted claw to the animated blade and check the step onto bark and the subsequent delivery replay.
 - The same command runs the [footing check](../web/check-footing.mjs). It reconstructs the detailed rig on the CPU, compares claw and ankle heights with the original bark triangles and measures horizontal slip over 1/60 second while the same feet remain planted. It reports loaded and empty workers separately. The close-pair count measures crowding and cannot detect individual leg intersections.
+- [Journal checks](../web/check-journal.mjs) compare both banks against individual trips, deposits, garden jobs and digging crews on three seeds. They exercise camera jumps, eight-second advances and an interrupted dig across a saved checkpoint.
 - [Save checks](../web/check-save.mjs) run two copies of the packaged worker and a third uninterrupted Wasm simulation. They compare whole packets across the Cacao deposit, timed expiry, excavation and later worker assignments. Tests also cover a second save after loading, invalid replays, storage errors and stale writes.
 - For an optional WebGPU smoke test with Deno and FFmpeg, see [check-gpu.mjs](../web/check-gpu.mjs). It uses offscreen targets and replaces the browser's image upload with decoded RGBA. It exercises shader compilation, the two Wasm modules, a resize, a Vine pickup, two crowd views and a winning flight with translucent wings. It can also save 1280 × 800 frames of the carrier close-up, the lift at Vine, the rider and dismount, young and mature nests, both excavation sites in portrait and landscape, the stocked bay, the completed nursery, the fern, the grove and the fork in portrait and landscape and six stages of the tour. Validate browser presentation separately.
 - To measure a change to the WebGL renderer, [compare two builds](benchmark.md#compare-two-builds-at-the-same-camera-position) from the same camera in Firefox.

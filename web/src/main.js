@@ -15,6 +15,7 @@ const ROOT=STORE+2*STORE_STRIDE, ROOT_STRIDE=6;
 const rootAt=side=>ROOT+side*ROOT_STRIDE;
 const SECOND_BED=ROOT+2*ROOT_STRIDE, SECOND_BED_STRIDE=6;
 const secondAt=side=>SECOND_BED+side*SECOND_BED_STRIDE;
+const gardenWork=240;
 const RANGE=SECOND_BED+2*SECOND_BED_STRIDE, STOCK=RANGE+1, STOCK_STRIDE=3;
 const INTERIOR=STOCK+(PATCHES+2)*STOCK_STRIDE+2*40;
 const PORT=INTERIOR+1, PORT_STRIDE=4+128*7, WILDS=PORT+2*PORT_STRIDE;
@@ -42,6 +43,10 @@ const expanding=(frame,side)=>frame[trailAt(side,3)]!==0;
 // trail can still need its own scout when the root was found first.
 const soilReady=(frame,side)=>trailKnown(frame,side,3)&&frame[reportAt(side)+6+4*5-1]===104;
 const paths=['Searching','Guava','Cecropia','Vine','Heliconia','Piper','Inga','Cacao'];
+function clockTime(sec){
+  return [Math.floor(sec/3600),Math.floor(sec/60)%60,sec%60]
+    .map(x=>String(x).padStart(2,'0')).slice(sec<3600?1:0).join(':');
+}
 async function loadMeshes() {
   const bitmap = img => createImageBitmap(new Blob([decode(img)],{type:'image/png'}),{colorSpaceConversion:'none'});
   const meshes=await Promise.all(names.map(async name=>{
@@ -264,7 +269,10 @@ async function boot(){
     const scrapOnLoad=!frame && sanitation && scrapView && !params.has('tour');
     const traceOnLoad=!frame && cultivation && cuttingView && !params.has('tour');
     const inspectOnLoad=!frame && wilds && broodView && !params.has('tour');
+    const journalOnLoad=freePlay&&!frame&&params.has('journal');
     frame=data;pending=false;dirty=true;
+    if(journalOnLoad)toggleJournal();
+    else refreshJournal();
     // An already requested tick can arrive just after opening the slot.
     saves.sync();
     if(scrapOnLoad)traceScrap(Number(params.get('scrap')));
@@ -567,6 +575,7 @@ async function boot(){
   $('stockClose').onclick=closeCard;
   let atFork=false,atPassing=false,nearby=0;
   const control=(action,x=0,y=0)=>{
+    if(action>3&&action!==7)journal.open(false);
     dirty=true;ride=0;
     const switchHeap=action===7 && inspected===heapCard;
     if(traced && action===7)room(true,1);
@@ -597,12 +606,41 @@ async function boot(){
     set('place','BELIZE  /  '+location.toUpperCase());
   };
   const visit=id=>control(11,id);
-  const changeSide=value=>{side=value;control(7,side);if(frame)book.update(frame,side)};
+  const changeSide=value=>{
+    side=value;control(7,side);
+    if(frame){book.update(frame,side);refreshJournal()}
+  };
   const switchSide=()=>changeSide(1-side);
   const book=trailBook({race,visit,switchSide,order:(patch,seconds)=>{
     worker.postMessage({order:[side,patch,seconds]});
     if(planning)setPaused(false);
   }});
+  const journal=colonyJournal({enabled:freePlay,jump:jumpFromJournal,switchSide});
+  function refreshJournal(){
+    if(!$('journal').hidden)journal.update(journalData(frame,side));
+  }
+  function toggleJournal(){
+    if(!frame||!freePlay)return;
+    if(!$('journal').hidden)return journal.open(false);
+    book.open(false);
+    journal.open(true);
+    refreshJournal();
+  }
+  function jumpFromJournal(entry){
+    // Resolve against the live bank, including at 8x when the worker on
+    // a previous packet may already be unloading underground.
+    const target=journalData(frame,side).rows.find(row=>row.id===entry)?.target;
+    if(!target)return;
+    journal.open(false);
+    map.close();
+    const {kind,id}=target;
+    if(kind==='worker')control(9,id);
+    if(kind==='plant')visit(plantCamera(id));
+    if(kind==='room')control(13,id);
+    if(kind==='cutting')traceCutting(id);
+  }
+  $('journalToggle').onclick=toggleJournal;
+  for(const id of ['trails','directive'])$(id).addEventListener('click',()=>journal.open(false));
   addEventListener('resize',()=>{dirty=true});
   const set=(id,text)=>{if($(id).textContent!==text)$(id).textContent=text};
   const forkPanel=rootCrossing({
@@ -625,7 +663,7 @@ async function boot(){
   });
   // Match ant_protocol. Always display completed worker-seconds, even
   // when the player changes priority while the simulation is paused.
-  const perPlace=90,places=10,storeWork=180,gardenWork=240;
+  const perPlace=90,places=10,storeWork=180;
   function showSecondBed(at,queue,allowed){
     const work=frame[at],crew=frame[at+1],early=!!frame[at+2],needed=!!frame[at+3];
     const open=work===gardenWork,gardeners=frame[at+5];
@@ -749,7 +787,7 @@ async function boot(){
       touring=!!(status[6]&1);
       $('tour').setAttribute('aria-pressed',String(touring));
     }
-    set('clock',[Math.floor(sec/3600),Math.floor(sec/60)%60,sec%60].map(x=>String(x).padStart(2,'0')).slice(sec<3600?1:0).join(':'));
+    set('clock',clockTime(sec));
     set('colony',side?'East colony':'West colony');
     set('adults',frame[n]+' adults');
     if(traced){
@@ -877,6 +915,7 @@ async function boot(){
     selected=traced=scrap=ride=nearby=0;
     followVisit=atFork=atPassing=false;
     pointers.clear();inventory(0);room(false);book.reset();map.reset();
+    refreshJournal();
     document.body.classList.remove('bare');
     set('place','BELIZE  /  CREEK CROSSING');
   }
@@ -892,10 +931,12 @@ async function boot(){
   $('mapToggle').onclick=()=>{
     inventory(0);
     const fromTrails=!$('routes').hidden;
+    const fromJournal=!$('journal').hidden;
+    journal.open(false);
     book.open(false);
     const returnToMap=!!(inside||selected||touring||ride);
     if(returnToMap)control(0);
-    map.toggle(returnToMap||fromTrails);dirty=true;
+    map.toggle(returnToMap||fromTrails||fromJournal);dirty=true;
   };
   $('rider').onclick=()=>{guide.close();book.open(false);control(15)};
   $('harvest').onclick=()=>{guide.close();book.open(false);control(12)};
@@ -912,12 +953,14 @@ async function boot(){
   addEventListener('keydown',e=>{
     if(guide.open||$('raceMenu').open||$('saveMenu').open||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
     if(freePlay&&e.key.toLowerCase()==='s'){saves.open();return}
+    if(freePlay&&e.key.toLowerCase()==='e'){toggleJournal();return}
+    if(e.key==='Escape'&&!$('journal').hidden){journal.open(false);return}
     if(e.key==='Escape'&&!$('routes').hidden){book.open(false);return}
     if(e.key==='Escape'&&inspected){closeCard();return}
     if(inspected>=firstBed && ['ArrowLeft','ArrowRight'].includes(e.key)){
       e.preventDefault();nextYoung(e.key==='ArrowLeft'?-1:1);return
     }
-    if(e.key.toLowerCase()==='i'){book.open(false);if(traced||scrap)closeCard();else inventory(inspected?0:PATCHES+1);return}
+    if(e.key.toLowerCase()==='i'){journal.open(false);book.open(false);if(traced||scrap)closeCard();else inventory(inspected?0:PATCHES+1);return}
     if(e.key.toLowerCase()==='x' && frontier){book.open(false);control(13,6);return}
     if(e.key.toLowerCase()==='p' && wasteBay){book.open(false);visit(11);return}
     if(e.key.toLowerCase()==='y' && frontier){book.open(false);visit(7);return}
@@ -957,6 +1000,7 @@ async function boot(){
   canvas.onpointerup=e=>{
     const p=pointers.get(e.pointerId);
     if(p&&p.d<=4&&!p.orbit&&frame){
+      journal.open(false);
       const x=e.clientX/innerWidth*2-1,y=1-e.clientY/innerHeight*2;
       const hit=api.stock_at(x,y);
       // Picker codes are stable across replays. The card list groups all

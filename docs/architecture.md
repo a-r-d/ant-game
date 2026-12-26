@@ -89,6 +89,14 @@ On resume the browser checks the size, format, fingerprint, protocol, ranges, mo
 
 The game reads and writes a single key, `leafcutters.free-play`. Before replacing the slot it compares the stored text with the version the player confirmed and uses a browser lock when available. A single write preserves the old value on a quota error. Invalid saves are never cleared automatically.
 
+### Reading the colony journal
+
+The [journal model](../web/src/journal-data.js) projects one committed packet for one bank. Its four entries are independent of the command log used for saves. The [panel](../web/src/journal.js) updates on opening, a new packet, a bank change or a restore. Links resolve again on activation so the camera uses a current trip, cutting, room or reported stand. Opening the book sends no worker command.
+
+The newest stand uses the latest nonzero first home report across the trails. The first delivery uses the earliest nonzero deposit and requires a positive colony delivery count. Free play has no private shrub deliveries. A carrier in transit can lead the camera to the store before a deposit exists. Cutting 1 can then be followed by its deposit ID as it changes hands.
+
+The two processing milestones use cumulative credits. A crew at the face indicates active excavation only while digging is allowed and work is below 240 worker-seconds. After that, a job bound for the second bed distinguishes an incoming load from an empty room. Only an actual processing credit marks the annex as used. These fields carry no permanent time of first use. Nothing about the panel, including whether it is open, is written to a save.
+
 ### Moving data to the screen
 
 The [version 19 protocol](../crates/ant-protocol/src/lib.rs) uses little-endian 32-bit words. A 2,570-word header carries the clock, both nests' summaries and reports, the race result, the canopy state and the homeward path choices. Up to 256 shared trips follow. Each takes six words for side, worker ID within the nest, plant, scout flag, departure and arrival seconds. The [worker](../crates/ant-worker/src/lib.rs) sends whole-second snapshots. The client samples each journey between updates.

@@ -27,6 +27,14 @@ Leafcutters is an open-source strategy game you can leave running like a screens
 
 On the crossing, zoom in until you can see the claws. Watch the downhill feet reach into a furrow while the worker tips her leaf back uphill. Press **Space** to freeze a step. For a view from the water, [look up through the fan maidenhair](https://a-r-d.github.io/ant-game/?view=fern).
 
+## Follow the first cutting
+
+[Open the colony journal](https://a-r-d.github.io/ant-game/?journal&seed=2027&start=0) and follow the first scout out of the nest. When she reports back, select **Visit Guava** for a closer look. At [00:50](https://a-r-d.github.io/ant-game/?journal&seed=2027&start=50), choose **Follow #3** to ride home with the first cutting. Press **E** to see the journal again.
+
+[![West worker 3 carrying the first Guava cutting across the creek, with the live colony journal open in Firefox](assets/scene/journal.jpg)](https://a-r-d.github.io/ant-game/?journal&seed=2027&start=50)
+
+The cutting reaches the store at [01:16](https://a-r-d.github.io/ant-game/?journal&seed=2027&start=76). Select **First garden feeding** to see worker 19 take it to the comb. Later, [watch two diggers finish a second garden](https://a-r-d.github.io/ant-game/?journal&seed=2027&start=433). The room opens at 07:15 but waits until 08:06 for its first feeding. Press **C** to see how East is doing. [Read the journal](docs/browser.md#colony-journal)
+
 ## Come back to your colony
 
 [Open free play](https://a-r-d.github.io/ant-game/), tap the bookmark beside the clock or press **S**, then choose **Save game**. Next time, open the same menu and choose **Resume**. Both colonies come back paused, down to the workers carrying cuttings through the tunnels.
@@ -262,6 +270,7 @@ Replay it and use **? → Foraging preference** to favor Cecropia before she ret
 | Watch the next cut | **K** or **Watch the next cut** in the field guide |
 | Inspect supplies | Tap the pile, fungus garden or a reported plant. **I** opens the store count |
 | Follow a worker | Click an ant or her leaf, or press **A** to find a carrier |
+| Open the colony journal in free play | **E** or the book beside Trails |
 | Save or resume a free game | **S** or the bookmark beside the clock |
 | Explore the twig | Drag to pan, right-drag to orbit, scroll or pinch to zoom |
 | Watch the creek crossing in free play | **P**, then tap a carrier or press **A** to follow |

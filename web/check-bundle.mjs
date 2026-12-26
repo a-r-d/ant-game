@@ -98,6 +98,6 @@ export function adapters(bundle, bitmap, document) {
   const end = bundle.indexOf('async function boot()', begin);
   if (begin < 0 || end < 0) throw Error('Missing browser bundle code');
   const factory = new Function('createImageBitmap','document', '"use strict";\n' + bundle.slice(begin,end) +
-    '\nreturn {webgpu,loadMeshes,loadRig,territory,localSlot,asset:key=>decode(files[key]),source:shaders.wgsl};');
+    '\nreturn {webgpu,loadMeshes,loadRig,territory,localSlot,journalData,plantCamera,asset:key=>decode(files[key]),source:shaders.wgsl};');
   return factory(bitmap,document);
 }
