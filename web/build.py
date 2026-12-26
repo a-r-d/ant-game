@@ -51,7 +51,7 @@ def package():
                  "queen", "alcove", "egg", "hollow", "midden", "husk",
                  "ration", "flake", "tip", "glade", "clod", "annex", "store-leaf",
                  "vault", "mycelium", "reach", "piper", "inga", "tuft", "backdrop", "wing", "larva", "pupa", "lining", "cacao", "recess",
-                 "duff", "understory", "cuts", "poses"):
+                 "duff", "understory", "buttress", "rainforest", "cuts", "poses"):
         files[name + ".bin"] = enc((ART / (name + ".bin")).read_bytes())
     for name in ("twig", "bark-normal", "banks", "glade", "leaf", "cargo1", "cargo2", "cargo3", "cargo4"):
         files[name + ".png"] = enc((ART / (name + ".png")).read_bytes())

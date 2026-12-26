@@ -138,7 +138,7 @@ async function webgpu(canvas, meshes, poses, source) {
       batches.push({
         vertices:upload(mesh.vertices, GPUBufferUsage.VERTEX),
         indices:upload(mesh.indices, GPUBufferUsage.INDEX),
-        count:mesh.indices.length,solid:mesh.solid,vault:mesh.vault,
+        count:mesh.indices.length,solid:mesh.solid,noShadow:mesh.noShadow,
         material:device.createBindGroup({layout:materials, entries:[
           {binding:0, resource:mesh.texture ? texture(mesh.texture) : white},
           {binding:1, resource:sampler},
@@ -190,8 +190,8 @@ async function webgpu(canvas, meshes, poses, source) {
       for (let i = 0; i < batches.length; i++) {
         const n = counts[i];
         if (!n) continue;
-        // The vault receives shadows but does not block the cutaway light.
-        if (shadows && batches[i].vault) { base += n; continue; }
+        // Skip the cutaway walls, translucent wings and distant forest.
+        if (shadows && batches[i].noShadow) { base += n; continue; }
         if (i === batches.length - 1) {
           if (shadows) break;
           pass.setPipeline(contact);

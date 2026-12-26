@@ -125,7 +125,7 @@ function webgl(canvas, meshes, poses, vertex, fragment) {
     gl.bufferData(gl.ARRAY_BUFFER,1152*64,gl.DYNAMIC_DRAW);
     for(let i=0;i<4;i++){attr(i+5,4,64,16*i);gl.vertexAttribDivisor(i+5,1)}
     const body=mesh.name==='worker'||mesh.name==='worker-low';
-    return {vao,tex,instances,size:mesh.indices.length,solid:mesh.solid,vault:mesh.vault,body};
+    return {vao,tex,instances,size:mesh.indices.length,solid:mesh.solid,noShadow:mesh.noShadow,body};
   });
   gl.enable(gl.DEPTH_TEST);
   gl.clearColor(.078,.194,.127,1);
@@ -136,9 +136,8 @@ function webgl(canvas, meshes, poses, vertex, fragment) {
     gl.viewport(0,0,isShadow?dim:canvas.width,isShadow?dim:canvas.height);
     gl.clear(gl.DEPTH_BUFFER_BIT|gl.COLOR_BUFFER_BIT);
     for(let i=0;i<batches.length;i++){
-      // The open face is lit from outside the section. Omit the vault
-      // from the shadow pass so beds and ants can cast onto the floor.
-      if(!counts[i] || (isShadow&&(i===batches.length-1||batches[i].vault)))continue;
+      // Skip the cutaway walls, translucent wings and distant forest.
+      if(!counts[i] || (isShadow&&(i===batches.length-1||batches[i].noShadow)))continue;
       const b=batches[i];
       // The two worker LODs and the minim share the shell variant.
       // Cargo, alates and contact shadows retain the full scene materials.

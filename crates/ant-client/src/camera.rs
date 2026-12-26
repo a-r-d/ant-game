@@ -57,6 +57,19 @@ impl Camera {
         }
     }
 
+    pub fn stride(aspect: f32) -> Self {
+        // Look across both tripods from the outbound shoulder. Turn
+        // along the grain for a narrow frame to keep the two lanes.
+        let tall = ease((1.18 - aspect) / 0.72);
+        Self {
+            center: V(0., 0.39, 0.),
+            yaw: -0.19 - 0.76 * tall,
+            pitch: 0.53 + 0.22 * tall,
+            distance: 4.75 + 1.9 * tall,
+            aspect,
+        }
+    }
+
     pub fn entrance(aspect: f32) -> Self {
         // An oblique view separates consecutive leaf blades. On phones look
         // up the approach so the mouth and twig both fit within the frame.

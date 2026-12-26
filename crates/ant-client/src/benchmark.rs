@@ -86,6 +86,7 @@ fn traveler(lanes: &[f32], ring: u32, slot: u32, now: f32) -> Walker {
         forward,
         size,
         phase: if loaded { phase + 24. } else { phase },
+        step: V::default(),
         tone: 0.83 + 0.34 * noise(id + 137),
     }
 }

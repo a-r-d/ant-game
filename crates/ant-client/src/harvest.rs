@@ -295,7 +295,8 @@ pub(super) fn visit(
             )
         }
     };
-    let heading = (path((t + 0.005).min(1.)) - path((t - 0.005).max(0.))).unit() * sign;
+    let tangent_at = |u: f32| (path((u + 0.005).min(1.)) - path((u - 0.005).max(0.))).unit() * sign;
+    let heading = tangent_at(t);
     let turn = ease(elapsed / 0.17_f32.max(0.48 / (duration - hold)));
     let pivot = (facing * -1. + along * (0.082 * jaw)).unit();
     w.pos = path(t) + along * (0.035 * jaw);
@@ -321,11 +322,23 @@ pub(super) fn visit(
         walked += step * (12. * t - i as f32).clamp(0., 1.);
         last = point;
     }
-    let stride = w.size * if w.loaded { 0.165 } else { 0.22 };
+    let stride = w.size * gait::stride(w.id, w.scout, w.loaded);
     let end = (join.phase / 24.).fract();
     let cycles = (sign * total / stride - end).round() + end;
     let base = if w.loaded { 24. } else { 0. };
     w.phase = base + (24. * cycles * walked / total).rem_euclid(24.);
+    // One tripod holds the inside of the turn as the other reaches
+    // around it. The packed offsets fade away during the cutting brace.
+    let step = total / (cycles.abs() * w.size);
+    let ahead = (t + 0.01).min(1.);
+    let behind = (t - 0.01).max(0.);
+    let yaw =
+        tangent_at(behind).cross(tangent_at(ahead)).1 * sign / ((ahead - behind) * cycles.abs());
+    w.step = V(
+        w.forward.cross(heading).1 * step,
+        yaw * turn,
+        step * w.forward.dot(heading) - gait::baked(w.loaded),
+    );
 }
 
 /// Between the two snips, blend from the stopped walk to the first loaded

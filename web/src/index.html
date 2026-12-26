@@ -283,6 +283,13 @@
 </aside>
 <footer class="hud">
   <section id="readout">
+    <div id="fieldViews" role="group" aria-label="Camera angle" hidden>
+      <button data-lens="11" title="Above the twig (P)">Above</button>
+      <button data-lens="14" title="Alongside the workers (Z)">Stride</button>
+      <button data-lens="10" title="Cutting blade (7)">Blade</button>
+      <button data-lens="12" title="Across the grove (8)">Grove</button>
+      <button data-lens="13" title="Buttress roots (9)">Roots</button>
+    </div>
     <button id="directive" hidden></button>
     <div id="focus" hidden></div>
     <div class="flex"><span id="dot"></span><button id="colony" title="Switch colony (C)">West colony</button>
@@ -297,6 +304,7 @@
       <span>Save &amp; resume</span>
     </button>
     <div class="divider"></div>
+    <button id="quarter" class="speed" data-speed="0.25" title="Quarter speed" hidden>¼×</button>
     <button class="speed active" data-speed="1">1×</button>
     <button class="speed" data-speed="3">3×</button>
     <button class="speed" data-speed="8">8×</button>
@@ -424,6 +432,8 @@
   <small id="orderHelp">Choose Trails for scout reports and one-minute orders. Workers finish their trips before taking new orders.</small>
   <a id="passingStart" href="?view=passing">Watch two loads pass on the twig ↗</a>
   <small>Press P in free play to watch the crossing. Workers returning together can take the outer bark. Tap a leaf or choose Follow to stay with its carrier.</small>
+  <a id="strideStart" href="?view=stride&amp;slow">Compare footsteps at quarter speed ↗</a>
+  <small>Press Z alongside the twig. Choose Above to see both lanes or Stride for a closer look. Switch speeds to follow a loaded worker.</small>
   <a id="rootStart" href="?view=root">Restart at the root crossing ↗</a>
   <small>Watch workers take two different paths to the same leaves. Press Y in free play to visit the fork.</small>
   <a id="digStart" href="?view=dig">Restart at the first expansion ↗</a>
@@ -431,6 +441,8 @@
   <a id="deliveryStart" href="?view=delivery">Follow the first delivery underground ↗</a>
   <a id="wasteBayStart" href="?view=bay">Watch the waste bay open ↗</a>
   <a id="cacaoStart" href="?view=cacao&amp;seed=2027&amp;start=1644">Watch the first cut beyond Inga ↗</a>
+  <a id="groveStart" href="?view=grove">Look across the Cacao grove ↗</a>
+  <small>After a scout reports Cacao, press 7 for the blade, 8 for the grove or 9 for the roots. The tall trees beyond the clearing are scenery.</small>
   <a id="cuttingStart" href="?view=cutting">Trace the first cutting to the fungus ↗</a>
   <a id="entranceStart" href="?view=entrance">Watch six carriers reach the entrance together ↗</a>
   <small>Tap a leaf to follow its carrier inside. Press I to see how many workers are waiting for an unloading bay.</small>

@@ -312,31 +312,36 @@ pub(super) fn plant_feet(
     let on_root = w.patch == 4
         && (40.0..47.0).contains(&w.pos.2)
         && ant_protocol::root_trip(w.scout, u64::from(w.arrive - w.depart));
-    // Enter the tiled forest only once all six feet have left the glade.
-    // Give both packed channels back to the jaws before bracing to cut.
-    let grove = if w.patch == 7 && w.pos.2 > 56.8 {
-        let edge = ease((w.pos.2 - 56.8) / 1.2);
-        let hold = if w.loaded {
-            harvest::LIFT
-        } else {
-            harvest::CUT
-        };
-        if w.scout {
-            edge
-        } else {
-            edge * ease((w.until_cut.abs() - hold) / 0.4)
-        }
+    // Release the packed channels for the jaw and neck while braced.
+    let hold = if w.scout {
+        0.1
+    } else if w.loaded {
+        harvest::LIFT
+    } else {
+        harvest::CUT
+    };
+    let active = ease((w.until_cut.abs() - hold) / 0.4);
+    if active == 0. {
+        return m;
+    }
+    let grove = if w.patch == 7 {
+        active * ease((w.pos.2 - 56.8) / 1.2)
     } else {
         0.
     };
-    if w.pos.2 > 13.6 && !on_root && grove == 0. {
-        return m;
-    }
+    let (code, correction) = gait::pack(w.step * active);
     let x = V::from(&m[0]);
     let z = V::from(&m[2]);
     let f = (w.phase / 24.).fract();
-    let stride = if w.loaded { 0.165 } else { 0.22 };
-    let step = [travel(f) * stride, travel((f + 0.5).fract()) * stride];
+    // Mirror the lower links in both vertex shaders. Interpolate the
+    // authored swing and use the exact linear stroke through support.
+    let stride = gait::baked(w.loaded);
+    let step = [f, (f + 0.5).fract()].map(|t| {
+        let swing = (2. * t - 1.).max(0.);
+        let envelope = 4. * swing * (1. - swing);
+        let stroke = 0.25 - t + swing * swing * (3. - 2. * swing);
+        (travel(t) * stride, stroke, envelope * envelope)
+    });
     let mut offsets = [[0.; 3]; 2];
     // Let the legs absorb small changes before moving the body.
     let mut high = 0.06 * w.size;
@@ -344,13 +349,19 @@ pub(super) fn plant_feet(
     for (side, legs) in offsets.iter_mut().enumerate() {
         for (pair, (width, reach)) in TOES.into_iter().enumerate() {
             let dx = if side == 0 { -width } else { width };
-            let toe = w.pos + x * dx + z * (reach + step[(pair + side) % 2]);
+            let (along, stroke, air) = step[(pair + side) % 2];
+            let across = dx + stroke * (correction.0 + reach * correction.1) + air * dx * 0.057;
+            let advance =
+                reach + along + stroke * (correction.2 - dx * correction.1) + air * reach * 0.049;
+            let toe = w.pos + x * across + z * advance;
             let ground = if on_root {
                 root::height(toe.2)
             } else if grove > 0. {
                 grove * wilds::ground(trails, &lanes[GROVE..], toe)
-            } else {
+            } else if w.pos.2 <= 13.6 {
                 height(lanes, toe.0, toe.2)
+            } else {
+                0.
             };
             let dy = ground - toe.1;
             high = high.max(dy);
@@ -360,17 +371,22 @@ pub(super) fn plant_feet(
     }
     // Crouch to reach across hollows, rise to clear a ridge. Apply the
     // shift to the whole rig so the jaws, grip and fragment move together.
-    let settle = (0.5 * (low + high)).clamp(-0.042 * w.size, 0.035 * w.size);
+    let posture = if w.loaded {
+        -0.009
+    } else if w.scout {
+        0.006
+    } else {
+        0.
+    };
+    let settle =
+        (0.5 * (low + high) + posture * w.size * active).clamp(-0.042 * w.size, 0.035 * w.size);
     m[3][1] += settle;
-    // One byte per leg, three legs per side. Every 24-bit integer fits
-    // exactly in f32. Only worker instances use these two spare components.
     for (side, legs) in offsets.into_iter().enumerate() {
-        let mut packed = 0u32;
+        let mut packed = code[side] << 21;
         for (pair, dy) in legs.into_iter().enumerate() {
-            let byte = (128. + 1024. * (dy - settle)).round().clamp(1., 255.) as u32;
-            packed |= byte << (8 * pair);
+            packed |= gait::height_code(dy - settle) << (7 * pair);
         }
-        m[1 + side][3] = packed as f32;
+        m[1 + side][3] = gait::encode(packed);
     }
     m
 }
@@ -512,9 +528,8 @@ mod tests {
         assert!(planted[3][1] < -0.035);
         // Left front and right middle feet belong to the same tripod.
         for (side, pair, y) in [(0, 0, 0.), (1, 1, -0.16)] {
-            let byte = (planted[1 + side][3] as u32 >> (8 * pair)) & 255;
-            let toe = planted[3][1] + (byte as f32 - 128.) / 1024.;
-            assert!((toe - y).abs() < 0.0005);
+            let toe = planted[3][1] + gait::decode(planted[1 + side][3], pair);
+            assert!((toe - y).abs() < 0.0016);
         }
     }
 
@@ -536,13 +551,14 @@ mod tests {
             w.until_cut += hold.signum();
             let walking = feet(&w);
             for i in [1, 2] {
-                let low = (halfway[i][3] as u32 & 255) as i32 - 128;
-                let high = (walking[i][3] as u32 & 255) as i32 - 128;
-                assert!(low > 0 && (high - 2 * low).abs() <= 1);
+                let low = halfway[3][1] + gait::decode(halfway[i][3], 0);
+                let high = walking[3][1] + gait::decode(walking[i][3], 0);
+                assert!(low > 0. && (high - 2. * low).abs() < 0.0015);
             }
         }
         w.patch = 6;
-        assert_eq!(feet(&w), body_pose(&w));
+        let m = feet(&w);
+        assert!((m[3][1] + gait::decode(m[1][3], 0)).abs() < 0.0005);
     }
 
     #[test]
@@ -565,8 +581,7 @@ mod tests {
                 let side = (pair + tripod) % 2;
                 let dx = if side == 0 { -width } else { width };
                 let toe = w.pos + V::from(&m[0]) * dx + V::from(&m[2]) * reach;
-                let q = (planted[1 + side][3] as u32 >> (8 * pair)) & 255;
-                let dy = (q as f32 - 128.) / 1024.;
+                let dy = gait::decode(planted[1 + side][3], pair);
                 assert!((toe.1 + dy - height(&lanes, toe.0, toe.2)).abs() < 0.0005);
             }
         }

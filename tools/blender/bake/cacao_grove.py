@@ -4,6 +4,7 @@ from math import cos, sin, tau
 
 from banks import Banks
 from harvest import stem
+from rainforest import high_limb, liana, palm
 from terrain import UP, angle, color, mix, mul, normal, shift
 
 
@@ -31,7 +32,7 @@ def bole(mesh, base, size, lean, bark, close=False):
         (1.02, 0.22, 0.015, 0.1, 0.84),
     ]
     if not close:
-        rings += [(2.9, 0.195, 0.06, 0, 1.2), (7.1, 0.18, 0, 0, 1.5)]
+        rings += [(2.9, 0.195, 0.06, 0, 1.2), (7.1, 0.13, 0, 0, 1.18), (14, .056, 0, 0, 1.13)]
     for k, (h, radius, flare, slope, value) in enumerate(rings):
         row = len(mesh.vertices)
         center = shift(base, lean, size * h, h * size)
@@ -91,33 +92,20 @@ def grove(mesh):
     r = mesh.rng
     # A scalloped slope climbs into cooler shadow behind the root fans.
     cols = 37
-    for j, (z, h, tint) in enumerate(((4.6, -0.29, "271d15"), (6.9, 0.45, "483f1d"),
-                                       (10, 1.3, "183e30"), (15, 3.7, "2a5949"),
-                                       (20, 8, "386068"))):
+    for j, (z, h, tint) in enumerate(((4.6, -0.29, "271d15"), (6.9, 0.16, "483f1d"),
+                                       (10, 0.37, "183e30"))):
         row = len(mesh.vertices)
         for i in range(cols):
             wave = 0.63 * cos(0.74 * i + j) + 0.48 * sin(i * 1.86)
-            p = (1.16 * i - 25, h + wave * min(1, j * 0.53), z + 0.53 * wave)
+            p = (1.16 * i - 25, h + wave * min(1, j * 0.26), z + 0.53 * wave)
             mesh.vertex(p, normal(0.16 * wave, 1, -0.4), mul(color(tint), r.uniform(0.5, 1.41)))
         if j:
             mesh.surface(row - cols, cols)
 
-    for i in range(16):
-        x = -23 + i * 2.34 + r.random()
-        base = (x, 0.46, r.uniform(10.3, 14.9))
-        top = shift(base, angle(3.9 * i), 2, 12)
-        stem(mesh, base, top, r.uniform(0.35, 1.48), color(r.choice(("17352e", "244137", "2f4939"))), 7)
-        for j in range(11):
-            p = mix(base, top, r.uniform(1.3, 5.9) / 12)
-            d = angle(j * 2.4)
-            tip = shift(p, d, r.uniform(1.9, 4.3), r.uniform(-0.64, 1.93))
-            tint = color(r.choice(("1c5140", "264f31", "3d6037", "547f32", "8b9d43")))
-            mesh.blade(p, tip, r.uniform(0.49, 0.92), tint)
-
     # Gaps between these nearer trees frame the copper crown and pods.
     trunks = []
-    for i, (x, z, size) in enumerate(((-17, 8, 2.3), (-12.1, 8.5, 2.9), (-8.8, 7.7, 1.6),
-                                     (-3.1, 8.5, 1.74), (0.7, 8.4, 2.4), (5.7, 7.8, 2),
+    for i, (x, z, size) in enumerate(((-17, 8, 2.3), (-13.1, 8.5, 2.9),
+                                     (3.9, 8.5, 2.2), (7.6, 8.1, 1.63),
                                      (10.6, 8.9, 2.65))):
         base = (x, 0, z + 0.76)
         lean = (0.22 * cos(i * 2.1), 0, 0.078)
@@ -133,7 +121,7 @@ def grove(mesh):
     # A few arched fans grow against low banks of moss. Stagger them in
     # depth as well as height so the dark gaps read from both approaches.
     for x, z, size in ((-15.1, 7.2, 1.7), (-12.6, 6.9, 2.5), (-11.4, 5.5, 1.13),
-                       (-7.8, 7.9, 2.4), (-6.5, 5.7, 1.2), (-3.2, 6.2, 1.7),
+                       (-3.2, 6.2, 1.7),
                        (0.3, 7.1, 2.55), (2.6, 6.25, 1.6), (6.2, 7.7, 2.32)):
         p = (x, -0.09, z)
         mesh.rock(p, size * 0.69, size * 0.33, color("493827"), 5, 0.71)
@@ -146,11 +134,17 @@ def grove(mesh):
                        r.uniform(0.135, 0.22) * size, tint)
     for x, z, size in ((-10, 5.78, 1.48), (-6.3, 6.18, 1.6), (-0.7, 5.69, 1.34), (3.4, 6.31, 1.71)):
         mesh.fern((x, 0.04, z), size)
-    vine(mesh, (-11.6, 0, 6.2), trunks[2], 0.68, 1.5)
-    vine(mesh, (3.17, 0, 5.71), trunks[5], 0.64, 3.1)
+    vine(mesh, (-11.6, 0, 6.2), trunks[1], 0.68, 1.5)
+    vine(mesh, (3.17, 0, 5.71), trunks[2], 0.64, 3.1)
 
 
 def understory():
     mesh = Banks()
     grove(mesh)
+    tip = high_limb(mesh, (2.84, 10, 10.04), (-3.6, 12.7, 12.93))
+    liana(mesh, (-9.84, 10, 12.2), tip, 4, .053)
+    liana(mesh, (-9.89, 10.84, 12.33), tip, 3.58, .031)
+    for x, z in ((3.3, 7.2), (-4.4, 7.2)):
+        for i in range(3):
+            palm(mesh, (x, -.08, z), 2.36 * i + x, 1.85 + .48 * i)
     return mesh.vertices, mesh.indices

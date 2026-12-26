@@ -11,6 +11,8 @@ const BACKDROP: usize = 35;
 const CACAO: usize = 40;
 const DUFF: usize = 42;
 const UNDERSTORY: usize = 43;
+const BUTTRESS: usize = 44;
+const RAINFOREST: usize = 45;
 const STANDS: [usize; Patch::GENERATED.len()] = [PIPER, INGA, CACAO];
 pub(super) type Trails = [Option<Trail>; Patch::GENERATED.len()];
 use ant_protocol::approach::{LEAD, STEPS, trace};
@@ -176,6 +178,28 @@ pub(super) fn camera(trails: &Trails, patch: u32, aspect: f32) -> Option<Camera>
         .map(|t| t.site.camera(aspect))
 }
 
+pub(super) fn overlook(trails: &Trails, site: u32, aspect: f32) -> Option<Camera> {
+    let origin = trails[2].as_ref()?.site.pos;
+    let tall = locomotion::ease((1.25 - aspect) / 0.78);
+    Some(if site == 13 {
+        Camera {
+            center: origin + V(-8.5, 2.15, 7.95),
+            yaw: -1.24,
+            pitch: 0.36,
+            distance: 9. + 2.2 * tall,
+            aspect,
+        }
+    } else {
+        Camera {
+            center: origin + V(-1.7 - 0.95 * tall, 3.65 + tall, -0.85),
+            yaw: -1.36 - 0.14 * tall,
+            pitch: 0.14,
+            distance: 21.4 + 5. * tall,
+            aspect,
+        }
+    })
+}
+
 // Piper leaves a strip of level soil along its open shoulder. Reserve
 // that aperture from the start; opening Inga must never move old foliage.
 fn clearance(p: V, trails: &Trails, canopy: bool) -> f32 {
@@ -188,6 +212,12 @@ fn clearance(p: V, trails: &Trails, canopy: bool) -> f32 {
             continue;
         }
         let offset = p - site.pos;
+        // A buttress occupies the left edge of the new clearing. Keep
+        // full-height fronds off its face on the newly revealed tiles.
+        if site.species == Patch::Cacao {
+            let root = offset - V(-8.5, 0., 7.95);
+            d2 = d2.min(root.dot(root));
+        }
         let dz = offset.2 - offset.2.clamp(-6., 0.);
         d2 = d2.min(offset.0 * offset.0 + dz * dz);
         for sample in trail.path.iter().step_by(2) {
@@ -323,7 +353,16 @@ fn cover(batches: &mut [Vec<Matrix>; MESHES], trails: &Trails, key: u32, center:
         // entire length of an arching frond out of the walking corridor.
         let climb = 0.7 + 2.1 * r(12);
         let front = V(c, climb, s).unit();
-        let size = (0.52 + 0.92 * r(16)).min((d2.sqrt() - 2.6) * 0.16);
+        // Low young growth on the two shoulders leaves sightlines
+        // over Inga into either future clearing, even before discovery.
+        let height = if canopy && (p.0 - 23.).abs() > 9. {
+            0.4 + 1.04 * locomotion::ease(((p.2 - 83.).abs() - 8.) / 7.)
+        } else {
+            1.44
+        };
+        let size = (0.52 + 0.92 * r(16))
+            .min((d2.sqrt() - 2.6) * 0.16)
+            .min(height);
         let normal = front.cross(Y).cross(front).unit();
         batches[LEAF].push(model(
             p - Y * 0.23,
@@ -394,8 +433,8 @@ fn cacao_edge(site: Site, inga: V, path: &[Sample]) -> Vec<(usize, Matrix)> {
                     p,
                     angle,
                     0.53 + 2.1 * r(3),
-                    0.58 + 0.92 * r(5),
-                    0.11 + 0.2 * r(6),
+                    (0.58 + 0.92 * r(5)) * if (2..=5).contains(&i) { 0.42 } else { 0.74 },
+                    0.10 + 0.17 * r(6),
                 ),
             ));
         }
@@ -530,10 +569,16 @@ fn cacao_edge(site: Site, inga: V, path: &[Sample]) -> Vec<(usize, Matrix)> {
 // The two render passes share instance lists. A plant may cast a shadow
 // onto the path even when the lens looks away from it.
 pub(super) fn visible_in_grove(camera: Camera) -> impl Fn(V, V) -> bool {
+    grove_bounds(camera, true)
+}
+
+fn grove_bounds(camera: Camera, shadows: bool) -> impl Fn(V, V) -> bool {
     let [eye, right, up, front] = camera.frame(0.);
     let horizontal = V::from(&front) * (right[3].abs() / eye[3]);
     let vertical = V::from(&front) * (1. / eye[3]);
-    let looking_ahead = front[2] * eye[3] > up[2].abs() + right[2].abs() * right[3].abs();
+    let ray_spread = up[2].abs() + right[2].abs() * right[3].abs();
+    let looking_ahead = front[2] * eye[3] > ray_spread;
+    let looking_back = front[2] * eye[3] < -ray_spread;
     let eye = V::from(&eye);
     let right = V::from(&right);
     let up = V::from(&up);
@@ -549,14 +594,15 @@ pub(super) fn visible_in_grove(camera: Camera) -> impl Fn(V, V) -> bool {
     let center = camera.center + shift;
     move |p, half| {
         // Match the 40-unit square in both shadow shaders.
-        if (p.0 + 0.52 * p.1 - center.0).abs() <= 20.08 + shift.0.abs() + half.0 + 0.52 * half.1
+        if shadows
+            && (p.0 + 0.52 * p.1 - center.0).abs() <= 20.08 + shift.0.abs() + half.0 + 0.52 * half.1
             && (p.2 - 0.68 * p.1 - center.2).abs() <= 20.08 + shift.2.abs() + half.2 + 0.68 * half.1
         {
             return true;
         }
         // A broad grove can span every side plane while sitting fully
-        // behind the eye. Only discard it if all four rays point ahead.
-        if looking_ahead && p.2 + half.2 < eye.2 {
+        // behind the eye. Reject if all four rays point away.
+        if (looking_ahead && p.2 + half.2 < eye.2) || (looking_back && p.2 - half.2 > eye.2) {
             return false;
         }
         planes
@@ -605,6 +651,21 @@ pub(super) fn draw(
         if site.species == Patch::Cacao {
             if site.pos.2 - camera.center.2 < 30. + camera.distance {
                 batches[UNDERSTORY].push(model(site.pos, Z, Y, V(1., 1., 1.), 0., 1.));
+                let visible = visible_in_grove(camera);
+                if visible(site.pos + V(-8.5, 15.5, 10.5), V(8.5, 16.5, 7.5)) {
+                    batches[BUTTRESS].push(model(site.pos, Z, Y, V(1., 1., 1.), 0., 1.));
+                }
+                // Only the distant trees vary in height and spacing.
+                // Roots, climbers and the walkable floor stay registered.
+                // This layer never enters the shadow pass.
+                let width = 0.96 + 0.08 * noise(site.key.wrapping_add(1061));
+                let height = 0.94 + 0.12 * noise(site.key.wrapping_add(1062));
+                if grove_bounds(camera, false)(
+                    site.pos + V(0., 28. * height, 38.),
+                    V(81. * width, 31. * height, 33.),
+                ) {
+                    batches[RAINFOREST].push(model(site.pos, Z, Y, V(width, height, 1.), 0., 1.));
+                }
                 for &(batch, matrix) in &trail.understory {
                     batches[batch].push(matrix);
                 }
@@ -641,12 +702,17 @@ pub(super) fn draw(
     } else {
         (FIRST_ROWS, 8)
     };
+    // Cull before measuring clearance along each path. The tile
+    // includes up to 3.9 units of scatter and 1.44x arching fronds.
+    let visible = visible_in_grove(camera);
     for row in 0..rows {
         let z = 60. + 8. * row as f32;
         for col in 0..cols {
             let center = V(-12. + 8. * col as f32, 0., z);
             let delta = center - camera.center;
-            if delta.dot(delta) > (camera.distance + 26.).powi(2) {
+            if delta.dot(delta) > (camera.distance + 26.).powi(2)
+                || (camera.center.2 > FIRST_EDGE && !visible(center, V(18., 14., 18.)))
+            {
                 continue;
             }
             cover(
@@ -659,7 +725,6 @@ pub(super) fn draw(
         }
     }
     if camera.center.2 > FIRST_EDGE {
-        let visible = visible_in_grove(camera);
         for (mesh, half) in [
             (PIPER, V(5., 4., 3.6)),
             (INGA, V(5.6, 4.6, 4.1)),
@@ -748,6 +813,40 @@ mod tests {
             ..camera
         });
         assert!(reverse(V::default(), grove));
+    }
+
+    #[test]
+    fn grove_views_follow_discovery_and_the_distant_forest_stays_out_of_close_shots() {
+        for count in [2, 3] {
+            let mut s = scene(count);
+            for id in [12, 13] {
+                s.control(11, id as f32, 0.);
+                for aspect in [1.6, 390. / 844.] {
+                    s.frame(0., 0., aspect);
+                    assert_eq!(s.counts[BUTTRESS], u32::from(count == 3));
+                    assert_eq!(s.counts[RAINFOREST], u32::from(count == 3));
+                }
+            }
+            if count == 3 {
+                let y = s.camera.center.1;
+                s.control(3, 0., 0.);
+                assert_eq!(s.camera.center.1, y);
+                s.control(3, 0., 100.);
+                assert_eq!(s.camera.center.2, 109.);
+                s.camera.yaw = PI * 0.5;
+                s.camera.distance = 3.;
+                s.camera.center = V(8., 1., 99.);
+                s.frame(0., 0., 1.6);
+                assert_eq!(s.counts[RAINFOREST], 0);
+                assert_eq!(s.counts[BUTTRESS], 1);
+            }
+            s.control(11, 14., 0.);
+            s.frame(0., 0., 1.6);
+            assert_eq!(
+                s.counts[RAINFOREST] + s.counts[BUTTRESS] + s.counts[UNDERSTORY],
+                0
+            );
+        }
     }
 
     #[test]
@@ -901,7 +1000,7 @@ mod tests {
                 assert!(before[mesh].iter().all(|m| s.batches[mesh].contains(m)));
             }
             s.control(3, 100., 0.);
-            assert_eq!(s.camera.center.0, x.max(23) as f32 + 4.);
+            assert_eq!(s.camera.center.0, (x + 10).max(27) as f32);
             s.control(11, 10., 0.);
             for (stock, scale) in [(116, 0.8), (78, 0.4), (40, 0.), (0, 0.)] {
                 s.input[STOCK + 6 * STOCK_STRIDE + 1] = stock;

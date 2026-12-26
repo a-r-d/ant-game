@@ -3,9 +3,9 @@
 <p align="center">
   <strong><a href="https://a-r-d.github.io/ant-game/">Play in your browser</a></strong>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?seed=2027&amp;start=0">Start a colony</a>
-  &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=cacao">Explore the forest</a>
+  &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=grove">Explore the forest</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=harvest">Watch a cut</a>
-  &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=passing">Watch the crossing</a>
+  &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=stride&amp;slow">Compare footsteps</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=cutting">Follow a cutting</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=scrap">Follow a scrap</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=bay">Watch a waste bay open</a>
@@ -26,6 +26,14 @@ The idea came from stopping to watch a line of leafcutters in Belize. From a few
 Leafcutters is an open-source strategy game you can leave running like a screensaver. Two colonies forage, tend fungus gardens and raise brood. [Follow a carrier](https://a-r-d.github.io/ant-game/?view=carrier) over the creek or [take the camera tour](https://a-r-d.github.io/ant-game/?tour). Watch her turn the blade past the tunnel wall and lay it on the cuttings pile. Press **M** for creek and leaf sounds.
 
 On the crossing, zoom in until you can see the claws. Watch the downhill feet reach into a furrow while the worker tips her leaf back uphill. Press **Space** to freeze a step. For a view from the water, [look up through the fan maidenhair](https://a-r-d.github.io/ant-game/?view=fern).
+
+## Six feet on wet bark
+
+[Slow the crossing to quarter speed](https://a-r-d.github.io/ant-game/?view=stride&slow&seed=2027&start=2945). Watch the empty worker in front reach past a drop of water. The returning carrier crouches a little lower and takes shorter steps. Pick **Above** to see how they pass, then **Stride** to get back down to their level.
+
+[![Loaded and outbound workers crossing a wet twig at 49:05 in Firefox](assets/scene/stride.jpg)](https://a-r-d.github.io/ant-game/?view=stride&slow&seed=2027&start=2945)
+
+[Ride with worker 77](https://a-r-d.github.io/ant-game/?view=stride&slow&ant=77&start=2945). Look for the tiny passenger on the side of her leaf. Choose **1×** beside the clock to follow the delivery at normal speed.
 
 ## Follow the first cutting
 
@@ -72,6 +80,10 @@ There’s one manual slot in this browser. It holds up to 24 simulated hours and
 Tap a leaf or [ride with worker 37](https://a-r-d.github.io/ant-game/?view=passing&ant=37). She carries her Cecropia cutting down into the nest and puts it away at **19:39**. Press **P** to return to the crossing. [See how the workers choose a way through](docs/living-world.md#passing-on-the-twig).
 
 ## Beyond Inga
+
+[Look across the grove](https://a-r-d.github.io/ant-game/?view=grove&seed=2027&start=1659). Find the moving scrap of green below the pods. Select **Blade** to see the worker cutting there or **Roots** to inspect the bracket fungi climbing the buttress behind her.
+
+[![A worker returning across the Cacao clearing below the canopy in Firefox](assets/scene/grove.jpg)](https://a-r-d.github.io/ant-game/?view=grove&seed=2027&start=1659)
 
 [Follow scout 51](https://a-r-d.github.io/ant-game/?canopy&view=delivery&ant=51&seed=2027&start=1508). Inga has run out. Watch her reach a tree with ribbed yellow pods growing straight from the trunk. She turns for home without a leaf. Until she gets back at **25:57**, West cannot send anyone to cut there.
 
@@ -300,6 +312,8 @@ Replay it and use **? → Foraging preference** to favor Cecropia before she ret
 | Save or resume a free game | **S** or the bookmark beside the clock |
 | Explore the twig | Drag to pan, right-drag to orbit, scroll or pinch to zoom |
 | Watch the creek crossing in free play | **P**, then tap a carrier or press **A** to follow |
+| Compare empty and loaded steps | **Z** for Stride, then choose **¼×** beside the clock |
+| Explore the grove and its buttress roots after the Cacao report | **8**, **9** |
 | Look down from above / reset the view | **O** / **Home** |
 | Switch colonies / open the field guide | **C** / **?** |
 | Inspect trails / choose a race | **T** / **R** |

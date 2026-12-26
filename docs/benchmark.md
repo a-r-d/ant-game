@@ -71,6 +71,43 @@ If speeds change within a run, append `--paired` to the shot name. This holds tw
 
 Timing includes a synchronous one-pixel readback on each frame. This makes the browser wait for rendering to finish. It also adds synchronization cost. Use these numbers to compare builds in the same environment. Use the moving crowd test above for frame pacing.
 
+### Foot placement on the twig
+
+Run `node web/check-footing.mjs` after the browser build. The comparison with [2f2704c](https://github.com/a-r-d/ant-game/commit/2f2704c97867c3434c6cd3a928be805cc1be5cc5) uses the original crossing fixture on seed 2027. For the first 1,800 seconds on both banks, sample at 18 ms after each second and again 1/60 second later. Reconstruct the detailed rig on the CPU and compare each foot with the bark triangles. Exclude liftoff, touchdown and phase wrap from the slip comparisons. The measurements below cover 57,329 worker poses and 171,987 supporting legs. They cannot detect every intersection between frames.
+
+| Contact measure in worker body lengths unless marked | Before | Current |
+| --- | ---: | ---: |
+| Loaded horizontal slip, p95 per frame | 0.00371 | 0.00169 |
+| Empty horizontal slip, p95 per frame | 0.00537 | 0.00290 |
+| Absolute vertical claw error, p95 | 0.01130 | 0.01139 |
+| Absolute vertical claw error, p99 | 0.02457 | 0.02407 |
+| Sampled ankles below bark | 12,420 (7.22%) | 1,972 (1.15%) |
+
+In the middle twelve body lengths, group observations by worker and role and require at least ten observations. Cadence is the median number of full walk cycles per simulated second, calculated from the phase change. Reach is distance per cycle divided by the worker’s own length. The ranges show the 10th to 90th percentiles of individual medians. The same 83 workers appear both with and without cargo. Another 65 were sampled as scouts.
+
+| Role | Earlier cycles/s | Current cycles/s | Earlier reach | Current reach |
+| --- | ---: | ---: | ---: | ---: |
+| Empty | 6.23 | 5.50 | 0.219 to 0.220 | 0.222 to 0.275 |
+| Loaded | 8.27 | 6.78 | 0.165 to 0.165 | 0.180 to 0.223 |
+| Scout | 14.76 | 11.43 | 0.219 to 0.221 | 0.251 to 0.310 |
+
+The [free-play passing test](../web/check-passing.mjs) also measured 0.00154 p95 slip over 22,716 contacts for the returning carriers. The indoor task animations and scripted crowd benchmark have their own timing.
+
+### Live grove and stride views
+
+Firefox 157, WebGL 2, Linux, Mesa llvmpipe software rendering, device scale 1. These short runs include a synchronous pixel readback. They cannot establish hardware frame rates. The previous build was [2f2704c](https://github.com/a-r-d/ant-game/commit/2f2704c97867c3434c6cd3a928be805cc1be5cc5). The probe used seed 2027, five warm-up frames, then twelve samples advancing the browser clock by 1/60 second each. It alternated the order of two isolated pages per frame. The camera, clock and selected worker matched across 72 paired samples. Each new view was timed alone.
+
+| View at startup | 1280 × 800 median ms, before → current | 390 × 844 median ms, before → current | Current draws, wide / portrait |
+| --- | ---: | ---: | ---: |
+| [Cacao at 27:24](https://a-r-d.github.io/ant-game/?view=cacao) | 206.5 → 213 | 115 → 115.5 | 25 / 25 |
+| [Passing at 19:22](https://a-r-d.github.io/ant-game/?view=passing) | 183 → 185.5 | 131 → 133 | 20 / 24 |
+| [Carrier at 17:46](https://a-r-d.github.io/ant-game/?view=carrier) | 375 → 386.5 | 159 → 158.5 | 24 / 22 |
+| [Grove at 27:39](https://a-r-d.github.io/ant-game/?view=grove) | 285.5 | 178 | 29 / 29 |
+| [Roots at 27:39](https://a-r-d.github.io/ant-game/?view=buttress) | 225 | 110 | 20 / 25 |
+| [Stride at 49:05, quarter speed](https://a-r-d.github.io/ant-game/?view=stride&slow) | 264.5 | 176 | 22 / 22 |
+
+In the original Cacao view the new trees add three draws and 22,314 submitted triangles across the color and shadow passes. The distant canopy skips the shadow pass. Passing and Carrier retained the same draw and triangle counts. Small timing differences fall within run-to-run noise.
+
 ### Cacao forest comparison
 
 A separate Firefox 157 WebGL 2 run on Linux compared the original Cacao clearing at `ff6f663` with the layered grove. Mesa llvmpipe rendered at 960 × 600. Each view used two loads of each build in A, B, B, A order. After the initial frame and five warm-up frames, the probe advanced 1/60 second per sample within the same simulation tick. It waited for GL completion and read one pixel. The comparison checked all 16 camera values and the worker state on each frame. The fixed shots above hold a single instant for easier spot checks.

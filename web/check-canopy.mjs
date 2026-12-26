@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { HEADER, outdoor, SITES, SITE_STRIDE, STOCK, STOCK_STRIDE, REPORTS, REPORT, PATCH_REPORT, PORT, PORT_STRIDE,
-  TRANSIT, meshCount, workerTone, cacao, reach, tuft, duff, understory, gardenWork } from './check-bundle.mjs';
+  TRANSIT, meshCount, workerTone, cacao, reach, tuft, duff, understory, buttress, rainforest, gardenWork } from './check-bundle.mjs';
 
 const site=SITES+2*SITE_STRIDE,stock=STOCK+6*STOCK_STRIDE;
 
@@ -51,7 +51,7 @@ export function checkCanopyViews(load,loadRig,sim,advance,chart,territory){
     start(seed,0,first-1);
     scene.control(11,9,0);
     const before=draw(1.6);
-    assert(!before.counts[cacao] && !before.counts[understory] && !before.counts[duff] && before.counts[9]===6);
+    assert(!before.counts[cacao] && !before.counts[understory] && !before.counts[buttress] && !before.counts[rainforest] && !before.counts[duff] && before.counts[9]===6);
     const ground=before.batch(reach).map(m=>m.slice());
     // Hold the camera fixed over Inga so distance culling is unchanged.
     advance(1,scene);
@@ -88,7 +88,7 @@ export function checkCanopyViews(load,loadRig,sim,advance,chart,territory){
           assert(counts[cacao]===1 && counts[9]===7 && counts[tuft]);
           assert(counts[understory]===1 && counts[duff]>0);
           assert(counts.reduce((a,b)=>a+b,0)<=3584 && Math.max(...counts)<=1152);
-          const [crown]=batch(cacao),blade=batch(9)[6];
+          const crown=batch(cacao)[0].slice(),blade=batch(9)[6].slice();
           assert.deepEqual(batch(understory)[0].slice(12,15),crown.slice(12,15));
           assert.deepEqual([crown[12],crown[14]],[frame[site+1],frame[site+2]]);
           const held=frame[stock+1],capacity=frame[stock+2];
@@ -104,6 +104,25 @@ export function checkCanopyViews(load,loadRig,sim,advance,chart,territory){
           const u=2.65*dot(4)/aspect/dot(12),v=2.65*dot(8)/dot(12);
           assert(dot(12)>0 && Math.abs(u)<1 && Math.abs(v)<1);
           assert.equal(scene.stock_at(u,v),t<report?0:22);
+          if(t!==report)continue;
+          // Both angles share the live plant. Keep the blade pickable
+          // from the clearing, even after a resize or a bank switch.
+          for(const id of [12,13]){
+            scene.control(11,id,0);
+            const shot=draw(aspect);
+            for(const layer of [understory,buttress,rainforest]){
+              assert.equal(shot.counts[layer],1);
+              assert.deepEqual(shot.batch(layer)[0].slice(12,15),crown.slice(12,15));
+            }
+            assert(shot.counts.reduce((a,b)=>a+b,0)<=3584 && Math.max(...shot.counts)<=1152);
+            if(id===12){
+              const c=shot.camera;
+              const at=i=>[0,1,2].reduce((sum,k)=>sum+(blade[12+k]+4.2*blade[8+k]-c[k])*c[i+k],0);
+              const x=2.65*at(4)/aspect/at(12),y=2.65*at(8)/at(12);
+              assert(at(12)>0 && Math.abs(x)<1 && Math.abs(y)<1);
+              assert.equal(scene.stock_at(x,y),22);
+            }
+          }
         }
       }
     }

@@ -3,7 +3,7 @@ const fail=e=>{ $('message').hidden=false; $('message').textContent=e.message||S
 const decode=s=>Uint8Array.from(atob(s), c=>c.charCodeAt(0));
 const names=['twig','banks','leaf-low','worker','worker-low','cargo1','cargo2','cargo3','cargo4','leaf','alate',
   'chamber','garden','cache','brood','queen','alcove','egg','hollow','midden','husk','ration','flake','tip','glade','clod','annex','store-leaf','vault','mycelium',
-  'reach','piper','inga','tuft','backdrop','wing','larva','pupa','lining','cacao','recess','duff','understory'];
+  'reach','piper','inga','tuft','backdrop','wing','larva','pupa','lining','cacao','recess','duff','understory','buttress','rainforest'];
 // Match ant_protocol::snapshot. Inactive or ungenerated destinations
 // have zero travel time. Only home reports enable orders.
 const PATCHES=7, REPORT=6+PATCHES*5, WINNER=23+2*REPORT;
@@ -60,8 +60,8 @@ async function loadMeshes() {
     // transparent membranes only once all the opaque bodies have depth.
     const solid=name==='alate'?info['worker-low'].indices:indices.length;
     // Each roof receives shadows but must leave the cutaway open to light.
-    const vault=['chamber','alcove','hollow','annex','vault','wing'].includes(name);
-    return {name,vertices,indices,solid,texture,relief,vault};
+    const noShadow=['chamber','alcove','hollow','annex','vault','wing','rainforest'].includes(name);
+    return {name,vertices,indices,solid,texture,relief,noShadow};
   }));
   // Give hitchhikers their own instance count, sharing worker geometry.
   meshes.splice(24,0,meshes[names.indexOf('worker')]);
@@ -142,6 +142,8 @@ async function boot(){
   const wingView=params.get('view')==='wing'||broodView;
   const wildCamera=['piper','inga','cacao'].indexOf(params.get('view'));
   const passingView=params.get('view')==='passing';
+  const groveView=['grove','buttress'].indexOf(params.get('view'));
+  const strideView=params.get('view')==='stride';
   const bayView=params.get('view')==='bay';
   const bed=bayView?5:storeView?1:digging||wingView?3:beds.indexOf(params.get('view'));
   const source=URL.createObjectURL(new Blob([workerSource],{type:'text/javascript'}));
@@ -164,7 +166,7 @@ async function boot(){
   const crossing=!params.has('view')&&!params.has('tour');
   const deliveryView=params.get('view')==='delivery';
   const entranceView=!challenge&&!fork&&params.get('view')==='entrance';
-  const wasteBay=!challenge&&!fork&&(bayView||params.has('bay')||(passingView&&!params.has('canopy'))||
+  const wasteBay=!challenge&&!fork&&(strideView||groveView>=0||bayView||params.has('bay')||(passingView&&!params.has('canopy'))||
     (crossing&&!['frontier','range','wilds','visits','cultivation','sanitation','canopy'].some(key=>params.has(key))));
   const canopy=wasteBay||(!challenge&&!fork&&(wildCamera===2||params.has('canopy')));
   const sanitation=canopy||(!challenge&&!fork&&(scrapView||params.has('sanitation')));
@@ -181,7 +183,7 @@ async function boot(){
   const interior=range && params.get('range')!=='surface';
   const frontier=!challenge&&!fork&&(range||glade||rootView||annexView||digging||storeView||crossing||params.has('frontier'));
   $('secondGarden').hidden=!frontier;
-  const opening=passingView?1162:bayView?2337:scrapView?153:cuttingView?76:nurseView?2155:entranceView?3439:deliveryView?67:broodView?1824:wingView?1850:wildCamera===0?449:wildCamera===1?915:wildCamera===2?1644:range?85:annexView?3554:rootView?3385:storeView?440:digging?103:bed>=0?1100:rider?1068:glade?710:crossing?812:1066;
+  const opening=strideView?2945:groveView>=0?1659:passingView?1162:bayView?2337:scrapView?153:cuttingView?76:nurseView?2155:entranceView?3439:deliveryView?67:broodView?1824:wingView?1850:wildCamera===0?449:wildCamera===1?915:wildCamera===2?1644:range?85:annexView?3554:rootView?3385:storeView?440:digging?103:bed>=0?1100:rider?1068:glade?710:crossing?812:1066;
   const start=challenge?challenge.start:fork?1922:Math.max(0,Math.min(annexView||wilds?7200:3600,Number(params.get('start')??opening)))|0;
   const map=territory({
     visit:id=>visit(id),track:id=>control(9,id),nest:()=>control(13),
@@ -229,9 +231,14 @@ async function boot(){
       if(fork)control(9,64);
       else if(challenge)book.open(innerWidth>760);
       else if(params.has('tour')){control(10,1);document.body.classList.add('bare')}
-      else if(passingView){
-        visit(11);
-        if(params.has('ant'))control(9,Number(params.get('ant'))>>>0);
+      else if(strideView||passingView){
+        visit(strideView?14:11);
+        if(params.has('slow'))changeSpeed(0.25);
+        if(params.has('ant')){
+          // Cross to the carrier's side for a profile of the load.
+          if(strideView)control(1,-2.64,-0.15);
+          control(9,Number(params.get('ant'))>>>0);
+        }
       }
       else if(entranceView){
         if(params.get('side')!=='west')changeSide(1);
@@ -239,9 +246,9 @@ async function boot(){
         else visit(0);
       }
       else if(deliveryView)control(9,Number(params.get('ant')??2)>>>0);
-      else if(wildCamera>=0){
-        const patch=wildCamera+5;
-        if(trailKnown(data,side,patch-1))visit(plantCamera(patch));
+      else if(wildCamera>=0||groveView>=0){
+        const patch=groveView>=0?7:wildCamera+5;
+        if(trailKnown(data,side,patch-1))visit(groveView>=0?12+groveView:plantCamera(patch));
         else {
           // An early link follows this colony’s real scout where possible.
           let scout=0;
@@ -584,7 +591,19 @@ async function boot(){
   $('traceStore').onclick=()=>traceCutting(focusBed==='annex'?gardenJob(0,1)?.[1]:0);
   $('watchNurse').onclick=()=>inspectBed(inspected-firstBed,!followVisit);
   $('stockClose').onclick=closeCard;
-  let atFork=false,atPassing=false,nearby=0;
+  let atFork=false,twigLens=0,nearby=0;
+  function fieldViews(site){
+    twigLens=site===11||site===14?site:0;
+    const group=$('fieldViews');
+    group.hidden=twigLens?!wasteBay:!canopy||![10,12,13].includes(site);
+    if(group.hidden)return;
+    if(twigLens)$('quarter').hidden=false;
+    for(const b of group.children){
+      const lens=+b.dataset.lens;
+      b.hidden=(lens===11||lens===14)!==!!twigLens;
+      b.setAttribute('aria-pressed',String(lens===site));
+    }
+  }
   const control=(action,x=0,y=0)=>{
     if(action>3&&action!==7)journal.open(false);
     dirty=true;ride=0;
@@ -594,14 +613,14 @@ async function boot(){
     scrap=0;
     traced=0;
     if(inspected && !(action===7&&inspected>PATCHES&&inspected<firstBed))inventory(0);
-    if(action===7 && (atFork||atPassing)){
+    if(action===7 && (atFork||twigLens)){
       api.control(7,x,0);
-      action=11;x=atPassing?11:7;
+      action=11;x=twigLens||7;
     }
     if(![1,2,4].includes(action))atFork=action===11 && x===7;
-    atPassing=action===11 && x===11;
+    fieldViews(action===11?x:0);
     nearby=0;
-    if((atFork||atPassing) && action===11)map.close();
+    if(action===11&&(atFork||!$('fieldViews').hidden))map.close();
     api.control(action,x,y);
     if(action===18)room(true,5);
     else if(action===17)room(true,1);
@@ -617,6 +636,7 @@ async function boot(){
     set('place','BELIZE  /  '+location.toUpperCase());
   };
   const visit=id=>control(11,id);
+  for(const b of $('fieldViews').children)b.onclick=()=>visit(+b.dataset.lens);
   const changeSide=value=>{
     side=value;control(7,side);
     if(frame){book.update(frame,side);refreshJournal()}
@@ -860,7 +880,7 @@ async function boot(){
       if(!inside)set('place',ride?'BELIZE  /  HITCHHIKER':'BELIZE  /  ON THE TRAIL');
     }
     const growing=!traced && !scrap && gardenVisible && frame[PROCESSED+side]<200;
-    const crossingShot=atPassing&&!inside&&!selected&&frame[WASTE_BAY];
+    const crossingShot=twigLens&&!inside&&!selected&&frame[WASTE_BAY];
     const inner=crossingShot?status[1]:0,outer=crossingShot?status[2]:0;
     nearby=outer||inner;
     $('focus').hidden=!selected&&!ride&&!growing&&!nearby;
@@ -868,6 +888,7 @@ async function boot(){
     else if(ride===8)set('focus','Worker #'+selected+' · Hitchhiker');
     else if(selected)set('focus',inside?'Worker #'+selected+' · '+transferLabel(selected):(status[3]?'Scout':'Worker')+' #'+selected+' · '+(trailKnown(frame,side,status[1]-1)?paths[status[1]]:'Exploring')+(status[2]?' · Carrying':'')+
       (status[6]&32?' · Outer bark':status[6]&16?' · Inner groove':''));
+    else if(nearby&&twigLens===14)set('focus',[inner?'Outbound #'+inner:'',outer?'Loaded #'+outer:''].filter(Boolean).join(' · '));
     else if(nearby)set('focus',[inner?'Inner groove #'+inner:'',outer?'Outer bark #'+outer:''].filter(Boolean).join(' · '));
     else if(growing)set('focus','Young garden · '+frame[PROCESSED+side]+' processed');
     const label=ride===4?'Stop looking':selected?'Release worker':nearby?'Follow #'+nearby:'Follow a carrier';
@@ -933,6 +954,7 @@ async function boot(){
   }
   function changeSpeed(multiplier){
     speed=multiplier;
+    if(speed===0.25)$('quarter').hidden=false;
     document.querySelectorAll('.speed').forEach(b=>b.classList.toggle('active',Number(b.dataset.speed)===speed));
   }
   async function restore(record,phase){
@@ -948,7 +970,7 @@ async function boot(){
     pending=false;previous=0;elapsed=phase;
     setPaused(true);changeSpeed(1);newGameLinks();
     selected=traced=scrap=ride=nearby=0;
-    followVisit=atFork=atPassing=false;
+    followVisit=atFork=false;fieldViews(0);$('quarter').hidden=true;
     pointers.clear();inventory(0);room(false);book.reset();map.reset();
     refreshJournal();
     document.body.classList.remove('bare');
@@ -997,6 +1019,10 @@ async function boot(){
     }
     if(e.key.toLowerCase()==='i'){journal.open(false);book.open(false);if(traced||scrap)closeCard();else inventory(inspected?0:PATCHES+1);return}
     if(e.key.toLowerCase()==='x' && frontier){book.open(false);control(13,6);return}
+    if(e.key.toLowerCase()==='z' && wasteBay){book.open(false);visit(14);return}
+    if((e.key==='8'||e.key==='9')&&canopy&&frame&&trailKnown(frame,side,6)){
+      book.open(false);visit(+e.key+4);return;
+    }
     if(e.key.toLowerCase()==='p' && wasteBay){book.open(false);visit(11);return}
     if(e.key.toLowerCase()==='y' && frontier){book.open(false);visit(7);return}
     if(/^[4-7]$/.test(e.key) && frontier && frame && trailKnown(frame,side,+e.key-1)){

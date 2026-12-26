@@ -22,18 +22,36 @@ float bend(vec2 origin){
     float phase=camera[2].w*.72-dot(origin,vec2(.37,.19));
     return .0031*sin(phase)+.0011*sin(phase*2.7+origin.y);
 }
-// Six leg chains start at joint 9, in femur/tibia/tarsus order.
-// Adapt the lower links to the ground, keeping each foot's baked lift.
-float footLift(int j){
-    if(j<10||j>=27||model[1].w<1.||(j-9)%3==0)return 0.;
+// Outdoor support from gait.rs. Keep the hip and knee fixed, reach
+// along the local travel arc in stance and fan out on the return stroke.
+vec3 footLift(int j){
+    if(j<10||j>=27||model[1].w<1.||(j-9)%3==0)return vec3(0.);
     int leg=(j-9)/3;
-    int packedHeights=int(leg%2==0?model[1].w:model[2].w);
-    int q=(packedHeights>>(8*(leg/2)))&255;
-    // When reaching downhill the ankle drops less than the claws.
-    // The baked V coordinate runs from 0 at the ankle to -1 at the tips.
-    float dy=(float(q)-128.)/1024.;
-    dy-=min(dy,0.)*.4*min(1.,1.+aUv.y);
-    return dy*(1.-smoothstep(.021,.245,aPos.y));
+    int pair=leg/2;
+    float fade=1.-smoothstep(.021,.245,aPos.y);
+    float heel=clamp(1.+aUv.y,0.,1.);
+    vec2 words=vec2(model[1].w,model[2].w);
+    if(model[0].w==.73){
+        int q=(int(words[leg%2])>>(8*pair))&255;
+        float dy=(float(q)-128.)/1024.;
+        return normalize(model[1].xyz)*(dy-.4*min(dy,0.)*heel)*fade;
+    }
+    uvec2 codes=floatBitsToUint(words)-uvec2(floatBitsToUint(1.));
+    float q=float((codes[leg%2]>>uint(7*pair))&127u)-64.;
+    float low=clamp(q,-32.,32.);
+    float dy=(low+3.2*(q-low))/1024.;
+    dy+=heel*(.006+.021*abs(model[0].y)+.59*max(-dy,0.));
+    uvec2 reach=codes>>uvec2(21u);
+    vec2 drift=(vec2(reach&uvec2(63u))-32.)/256.;
+    float yaw=(float((reach.x>>6u)|((reach.y>>6u)<<3u))-32.)/256.;
+    float p=fract(model[3].w/24.+.5*float(pair+leg%2));
+    float t=max(0.,2.*p-1.);
+    float stroke=.25-p+t*t*(3.-2.*t);
+    float air=4.*t*(1.-t);
+    air*=air;
+    vec2 delta=stroke*(drift+yaw*vec2(aPos.z,-aPos.x))+air*vec2(.057,.049)*aPos.xz;
+    float lift=(model[3].w>=24.?-.006:.011)*air;
+    return (mat3(model)*vec3(delta.x,lift,delta.y)+vec3(0.,dy,0.))*fade;
 }
 // The queen rests on six planted feet. Her antennae pivot in head space,
 // then move with the neck. Normals rotate about the origin (point = 0).
@@ -303,10 +321,7 @@ void main(){
         normal.y-=dot(slope,normal.xz);
     }
     P=mat3(model)*position+model[3].xyz;
-    // A minim's packed offsets are measured along the blade normal.
-    float dy=footLift(material);
-    if(model[0].w==.73)P+=dy*normalize(model[1].xyz);
-    else P.y+=dy;
+    P+=footLift(material);
     // The flattened blade and lifting insert use nonuniform scales.
     // Transform their normals by the cofactor matrix through the peel.
     if(joint==-109.||(joint<=-8.&&joint>-13.)||(material==27&&model[3].w<0.)){

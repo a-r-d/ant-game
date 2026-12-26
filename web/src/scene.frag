@@ -230,6 +230,18 @@ void main(){
             c+=vec3(.47,.24,.068)*(rib*.83+branch*.7+lace*.23);
             grit*=.49;
         }
+        // U wraps around the buttress. Follow the flutes vertically,
+        // breaking the ridges into lichen patches just above the roots.
+        if(uv.y>12.5 && uv.y<13.5){
+            vec2 barkUV=vec2(uv.x,rest.y);
+            vec2 twist=noise2(barkUV*vec2(3.8,1.3));
+            vec2 furrows=noise2(barkUV*vec2(21.,2.5)+1.7*twist+.22*coarse);
+            float crevice=smoothstep(.07,.38,furrows.x+.31*rough.y);
+            float lichen=smoothstep(.24,.41,twist.x+.28*rough.x+.19*coarse.y);
+            c*=1.12-.61*crevice+.49*twist.y;
+            c=mix(c,vec3(.22,.27,.118)*(.7+.6*rough.y),lichen*.68);
+            grit=grit*.78+vec2(furrows.y,-furrows.x)*.91;
+        }
         float wear=0.;
         if (uv.y > 8.5 && uv.y < 9.5) {
             // U follows the bend. Bury the grain in mud at either end.
@@ -700,6 +712,12 @@ void main(){
         result=mix(result,vec3(.037,.122,.101),haze)+vec3(1.,.86,.49)*shaft*glow;
         float mist=grove*smoothstep(3.,24.,depth-camera[3].w);
         result=mix(result,vec3(.075,.179,.163)+vec3(.22,.21,.112)*shaft,.36*mist);
+        // Lift the high crowns into the sun beyond the cool valley.
+        // Ground-level silhouettes stay dark as the lens crosses the site.
+        float farMist=grove*smoothstep(18.,55.,depth-camera[3].w);
+        float skylight=smoothstep(1.,27.,P.y);
+        vec3 air=mix(vec3(.11,.25,.208),vec3(.61,.81,.62),skylight);
+        result=mix(result,air+vec3(.35,.31,.16)*shaft,farMist*(.44+.33*skylight));
     }
     // Soft shoulder, approximate display transform and lens falloff.
     vec2 pos=gl_FragCoord.xy/screen-.5;

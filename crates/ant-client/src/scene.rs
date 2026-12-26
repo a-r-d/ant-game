@@ -10,6 +10,8 @@ mod flight;
 mod harvest;
 
 const SAMPLES: usize = 185;
+#[path = "gait.rs"]
+mod gait;
 #[path = "locomotion.rs"]
 mod locomotion;
 #[path = "root.rs"]
@@ -31,7 +33,7 @@ mod rider;
 mod rider_view;
 #[path = "wilds.rs"]
 mod wilds;
-pub const MESHES: usize = 45;
+pub const MESHES: usize = 47;
 const TWIG: usize = 0;
 const BANKS: usize = 1;
 const LEAF: usize = 2;
@@ -65,7 +67,7 @@ const LARVA: usize = 37;
 const PUPA: usize = 38;
 const LINING: usize = 39;
 const RECESS: usize = 41;
-const SPRITES: usize = 44;
+const SPRITES: usize = MESHES - 1;
 
 #[derive(Clone, Copy)]
 enum RideView {
@@ -103,6 +105,8 @@ struct Walker {
     up: V,
     size: f32,
     phase: f32,
+    // Local sideways reach, yaw and extra forward reach per stride.
+    step: V,
     tone: f32,
 }
 
@@ -172,6 +176,7 @@ pub struct Scene {
     pub models: Vec<Matrix>,
     pub counts: [u32; MESHES],
     walkers: Vec<Walker>,
+    probe: Vec<Walker>,
     trails: wilds::Trails,
     evergreen: usize,
     batches: [Vec<Matrix>; MESHES],
@@ -210,6 +215,7 @@ impl Default for Scene {
             models: Vec::with_capacity(900),
             counts: [0; MESHES],
             walkers: Vec::with_capacity(MAX_TRIPS),
+            probe: Vec::with_capacity(MAX_TRIPS),
             trails: std::array::from_fn(|_| None),
             evergreen: 0,
             batches: std::array::from_fn(|_| Vec::new()),
@@ -351,7 +357,7 @@ fn travel(lanes: &[f32], r: &[u32], now: f32, trail: Option<&wilds::Trail>) -> W
     let dx = (noise(id + 321) - 0.5) * 0.115 * if scout { 1. - split } else { 1. };
     pos = pos + up.cross(forward).unit() * dx;
     let size = (0.92 + noise(id) * 0.14) * if scout { 0.81 } else { 1. };
-    let stride = if loaded { 0.165 } else { 0.22 };
+    let stride = gait::stride(id, scout, loaded);
     let diagonal = if glade { (27.95 - z).max(0.) } else { left };
     let walked = dist - locomotion::remaining(lanes, lane, z, diagonal, branch);
     let phase = (walked / (size * stride) + noise(id + 71)).rem_euclid(1.) * 24.;
@@ -379,6 +385,7 @@ fn travel(lanes: &[f32], r: &[u32], now: f32, trail: Option<&wilds::Trail>) -> W
         forward,
         size,
         phase,
+        step: Z * (stride - gait::baked(loaded)),
         tone: 0.83 + 0.34 * noise(id + 137),
     }
 }
@@ -709,6 +716,22 @@ impl Scene {
             })
         });
     }
+    // Bookmark IDs belong to the browser. Refit at the first frame
+    // and after rotation, until the viewer takes the camera manually.
+    fn bookmark(&self, site: u32) -> Camera {
+        let aspect = self.camera.aspect;
+        match site {
+            0 => Camera::entrance(aspect),
+            6 => Camera::glade(aspect),
+            7 => Camera::fork(aspect),
+            8..=10 => wilds::camera(&self.trails, site - 3, aspect).unwrap_or(self.camera),
+            11 => Camera::passing(aspect),
+            12 | 13 => wilds::overlook(&self.trails, site, aspect).unwrap_or(self.camera),
+            14 => Camera::stride(aspect),
+            _ => Camera::destination(site),
+        }
+    }
+
     pub fn frame(&mut self, fraction: f32, dt: f32, aspect: f32) {
         if self.len == 0 || !fraction.is_finite() || !dt.is_finite() || !aspect.is_finite() {
             return;
@@ -720,20 +743,8 @@ impl Scene {
         let now = (second + fraction.max(0.)).min((second + 1.).next_down());
         self.camera.aspect = aspect.clamp(0.2, 6.);
 
-        // Fit both the fork and the flower spike after the first viewport
-        // arrives. A manual orbit or pan takes ownership of the camera.
         if let Some(site) = self.far_lens {
-            self.camera = if site == 11 {
-                Camera::passing(self.camera.aspect)
-            } else if site >= 8 {
-                wilds::camera(&self.trails, site - 3, self.camera.aspect).unwrap_or(self.camera)
-            } else if site == 0 {
-                Camera::entrance(self.camera.aspect)
-            } else if site == 7 {
-                Camera::fork(self.camera.aspect)
-            } else {
-                Camera::glade(self.camera.aspect)
-            };
+            self.camera = self.bookmark(site);
         }
         self.walkers.clear();
         if let Some(tour) = &mut self.tour {
@@ -751,6 +762,7 @@ impl Scene {
         self.delivery = None;
         self.room = Room::Main;
         let traffic = self.input[HEADER..self.len].as_chunks::<TRIP>().0;
+        self.probe.clear();
         for (row, r) in traffic.iter().enumerate() {
             if r[0] == self.side {
                 let trail = r[2]
@@ -763,10 +775,25 @@ impl Scene {
                 }
                 harvest::assign(&mut w, &self.input);
                 harvest::visit(&mut w, &self.cuts, &self.lanes, r, trail, traffic);
+                if gait::on_approach(&w) {
+                    let mut p = travel(&self.lanes, r, now + 1. / 64., trail);
+                    p.outer_return = w.outer_return;
+                    self.probe.push(p);
+                }
                 self.walkers.push(w);
             }
         }
+        locomotion::weave(&mut self.probe, &self.lanes);
         locomotion::weave(&mut self.walkers, &self.lanes);
+        for (w, p) in self
+            .walkers
+            .iter_mut()
+            .filter(|w| gait::on_approach(w))
+            .zip(&self.probe)
+        {
+            debug_assert_eq!(w.id, p.id);
+            gait::support(w, p);
+        }
         if let Some(tour) = &mut self.tour {
             self.selected = frame_tour(tour, &self.walkers, &mut self.camera, &self.trails);
         } else {
@@ -938,14 +965,18 @@ impl Scene {
             if depth < -2. * body || side > 2.2 * body + depth * self.camera.aspect / 2.65 {
                 continue;
             }
-            // In the untracked passing shot expose the nearest visible
-            // carrier on each route. Never offer a worker outside the lens.
-            if self.far_lens == Some(11)
-                && self.selected == 0
-                && w.loaded
-                && let Some(outer) = w.outer_return
+            // In an untracked comparison expose the closest carrier
+            // in each groove, or a loaded and an outbound worker.
+            let lane = match self.far_lens {
+                Some(11) if w.loaded => w.outer_return.map(usize::from),
+                Some(14) if !w.scout && (w.loaded || w.until_cut > 0.) => {
+                    Some(usize::from(w.loaded))
+                }
+                _ => None,
+            };
+            if self.selected == 0
+                && let Some(lane) = lane
             {
-                let lane = usize::from(outer);
                 let gap = (w.pos.2 - lens.center.2).abs();
                 let vertical = d.dot(V::from(&self.view[2])).abs();
                 if gap < nearest[lane]
@@ -1117,7 +1148,7 @@ impl Scene {
         }
         self.follow_cutting = (action == 17).then_some(x as u32);
         self.follow_scrap = (action == 18 && x > 0.).then_some(x as u32);
-        self.far_lens = (action == 11 && matches!(x as u32, 0 | 6..=11)).then_some(x as u32);
+        self.far_lens = (action == 11 && matches!(x as u32, 0 | 6..=14)).then_some(x as u32);
         self.auto = false;
         self.seek_cut = false;
         if let RideView::Following(lens) = self.ride {
@@ -1220,18 +1251,30 @@ impl Scene {
                 let right = V::from(&self.view[1]);
                 let amount = self.camera.distance * 2. / 2.65;
                 let v = self.camera.center + right * (-x * amount) + Y.cross(right) * (y * amount);
-                let far = self.trails.iter().flatten().next_back();
-                // Cacao can open on the left of Inga. Keep the entire
-                // previous route pannable when the frontier turns back.
-                let x_max = self
-                    .trails
-                    .iter()
-                    .flatten()
-                    .fold(20f32, |x, t| x.max(t.site.pos.0 + 4.));
-                let z_max = far.map_or(if self.frontier() { 56. } else { 38. }, |t| {
-                    t.site.pos.2 + 2.
+                // Cacao can open on either side of Inga. Retain the
+                // whole earlier route and allow a look behind the
+                // cutting site, up to the buttresses above the clearing.
+                let x_max = self.trails.iter().enumerate().fold(20f32, |x, (i, t)| {
+                    t.as_ref()
+                        .map_or(x, |t| x.max(t.site.pos.0 + if i == 2 { 10. } else { 4. }))
                 });
-                self.camera.center = V(v.0.clamp(-15., x_max), 0.48, v.2.clamp(-20., z_max));
+                let far = self.trails.iter().flatten().next_back();
+                let z_max = far.map_or(if self.frontier() { 56. } else { 38. }, |t| {
+                    t.site.pos.2 + if self.trails[2].is_some() { 10. } else { 2. }
+                });
+                let z = v.2.clamp(-20., z_max);
+                let height = if self.trails[2].is_some() && z > 85. {
+                    // Ease down over the approach rather than snapping
+                    // from a high canopy view to ant height on first drag.
+                    // Clamp to the approach height, independent of drag event rate.
+                    self.camera
+                        .center
+                        .1
+                        .min(0.48 + 4.2 * locomotion::ease((z - 85.) / 6.))
+                } else {
+                    0.48
+                };
+                self.camera.center = V(v.0.clamp(-15., x_max), height, z);
             }
             4 => {
                 let mut best = 0.16;
@@ -1295,13 +1338,11 @@ impl Scene {
             }
             11 => {
                 self.selected = 0;
-                self.camera = if x == 11. {
-                    Camera::passing(self.camera.aspect)
-                } else if x >= 8. {
-                    wilds::camera(&self.trails, (x as u32) - 3, self.camera.aspect)
-                        .unwrap_or(self.camera)
-                } else {
+                // Keep the legacy destination until the first fitted frame.
+                self.camera = if x < 8. {
                     Camera::destination(x as u32)
+                } else {
+                    self.bookmark(x as u32)
                 };
             }
             12 => {

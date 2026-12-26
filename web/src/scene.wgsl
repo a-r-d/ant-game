@@ -141,16 +141,34 @@ fn footLift(v: Vertex) -> vec3f {
     let j = u32(v.joint) - 9u;
     if (j % 3u == 0u) { return vec3f(0.0); }
     let leg = j / 3u;
-    let packedHeights = u32(select(v.up.w, v.forward.w, leg % 2u == 1u));
-    let q = (packedHeights >> (8u * (leg / 2u))) & 255u;
-    // Bend the foot on a downhill reach. V runs from 0 at the ankle
-    // to -1 at the tips, which still get the full height correction.
-    let dy = (f32(q) - 128.0) / 1024.0;
-    let drop = dy - min(dy, 0.0) * 0.4 * min(1.0, 1.0 + v.uv.y);
-    let lift = drop * (1.0 - smoothstep(0.021, 0.245, v.position.y));
-    // The minim's feet reach along local up, including on the vertical blade.
-    if (v.right.w == 0.73) { return lift * normalize(v.up.xyz); }
-    return vec3f(0.0, lift, 0.0);
+    let pair = leg / 2u;
+    let fade = 1.0 - smoothstep(0.021, 0.245, v.position.y);
+    let heel = clamp(1.0 + v.uv.y, 0.0, 1.0);
+    let words = vec2f(v.up.w, v.forward.w);
+    // A minim reaches along the leaf normal, even on a vertical blade.
+    if (v.right.w == 0.73) {
+        let q = (u32(words[leg%2u]) >> (8u*pair)) & 255u;
+        let dy = (f32(q) - 128.0) / 1024.0;
+        return normalize(v.up.xyz) * (dy - 0.4 * min(dy, 0.0) * heel) * fade;
+    }
+    // Same two finite instance words and support arc as scene.vert.
+    let codes = bitcast<vec2u>(words) - vec2u(bitcast<u32>(1.0f));
+    let q = f32((codes[leg%2u] >> (7u*pair)) & 127u) - 64.0;
+    let low = clamp(q, -32.0, 32.0);
+    var dy = (low + 3.2 * (q - low)) / 1024.0;
+    dy += heel * (0.006 + 0.021 * abs(v.right.y) + 0.59 * max(-dy, 0.0));
+    let reach = codes >> vec2u(21u);
+    let drift = (vec2f(reach & vec2u(63u)) - 32.0) / 256.0;
+    let yaw = (f32((reach.x >> 6u) | ((reach.y >> 6u) << 3u)) - 32.0) / 256.0;
+    let p = fract(v.origin.w / 24.0 + 0.5 * f32(pair + leg%2u));
+    let t = max(0.0, 2.0*p - 1.0);
+    let stroke = 0.25 - p + t*t*(3.0 - 2.0*t);
+    let bend = 4.0*t*(1.0-t);
+    let air = bend*bend;
+    let delta = stroke * (drift + yaw*vec2f(v.position.z,-v.position.x)) +
+                air * vec2f(0.057,0.049) * v.position.xz;
+    let lift = select(0.011,-0.006,v.origin.w>=24.0) * air;
+    return (basis(v)*vec3f(delta.x,lift,delta.y) + vec3f(0.0,dy,0.0)) * fade;
 }
 
 fn sunPlane(p: vec3f) -> vec2f {
@@ -719,6 +737,18 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
             c += vec3f(0.47, 0.24, 0.068) * (rib * 0.83 + branch * 0.7 + lace * 0.23);
             grit *= 0.49;
         }
+        // U wraps around the buttress. Follow the flutes vertically,
+        // breaking the ridges into lichen patches just above the roots.
+        if(s.uv.y>12.5 && s.uv.y<13.5){
+            let barkUV=vec2f(s.uv.x,s.rest.y);
+            let twist=noise2(barkUV*vec2f(3.8,1.3));
+            let furrows=noise2(barkUV*vec2f(21.,2.5)+1.7*twist+.22*coarse);
+            let crevice=smoothstep(.07,.38,furrows.x+.31*rough.y);
+            let lichen=smoothstep(.24,.41,twist.x+.28*rough.x+.19*coarse.y);
+            c*=1.12-.61*crevice+.49*twist.y;
+            c=mix(c,vec3f(.22,.27,.118)*(.7+.6*rough.y),lichen*.68);
+            grit=grit*.78+vec2f(furrows.y,-furrows.x)*.91;
+        }
         var wear = 0.0;
         if (s.uv.y > 8.5 && s.uv.y < 9.5) {
             // U follows the bend. Bury the grain in mud at either end.
@@ -1209,6 +1239,12 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
         result = mix(result, vec3f(0.037, 0.122, 0.101), haze) + vec3f(1.0, 0.86, 0.49) * shaft * glow;
         let mist = grove * smoothstep(3.0, 24.0, s.depth - camera[3].w);
         result = mix(result, vec3f(0.075, 0.179, 0.163) + vec3f(0.22, 0.21, 0.112) * shaft, 0.36 * mist);
+        // Lift the high crowns into the sun beyond the cool valley.
+        // Ground-level silhouettes stay dark as the lens crosses the site.
+        let farMist=grove*smoothstep(18.,55.,s.depth-camera[3].w);
+        let skylight=smoothstep(1.,27.,s.world.y);
+        let air=mix(vec3f(.11,.25,.208),vec3f(.61,.81,.62),skylight);
+        result=mix(result,air+vec3f(.35,.31,.16)*shaft,farMist*(.44+.33*skylight));
     }
     let q = s.world - camera[0].xyz;
     let pos = vec2f(dot(q, camera[1].xyz) / abs(camera[1].w), dot(q, camera[2].xyz))

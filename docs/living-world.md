@@ -24,7 +24,7 @@ The [crossing check](../web/check-passing.mjs) samples both colonies four times 
 | Workers within 0.26 body lengths across the trail | 42 | 6 | 59 | 42 |
 | Loaded workers within 0.79 body lengths across the trail | 2,651 | 251 | 2,372 | 1,494 |
 
-The ends cover the next 4.5 body lengths on each bank. The paths still get crowded there. These distances cannot rule out intersecting leaves or legs. At the splintered ends a claw can touch the bank while the other two feet still stand on bark. The test casts down onto both meshes and checks the higher surface. It samples the planted tripod 18 milliseconds after each whole second. On seed 2027 the largest vertical gap across 301,053 contacts was 0.094 body lengths. A separate sweep of seeds 2027, 2, 42, 2025 and 1 found no gap larger than 0.095 in 1,519,206 contacts. Gaps between samples can still occur.
+The ends cover the next 4.5 body lengths on each bank. The paths still get crowded there. These distances cannot rule out intersecting leaves or legs. At the splintered ends a claw can touch the bank while the other two feet still stand on bark. The test casts down onto both meshes and checks the higher surface. It samples the planted tripod 18 milliseconds after each whole second. On seed 2027 the largest vertical gap across 301,053 contacts was 0.0912 body lengths. A sweep of seeds 2027, 2, 42, 2025 and 1 found the same maximum in 1,519,206 contacts. Gaps between samples can still occur.
 
 The [headless check](headless.md#compare-the-creek-crossing) separates the effect of traffic from plant choice and trip timing.
 
@@ -88,6 +88,10 @@ Without orders, [13 workers are carrying cuttings at 55:05](https://a-r-d.github
 At the end of a simulated day, deliveries to East rise from 45,012 to 45,198 with the order. West receives 45,116 instead of 45,236 and launches 16 flights instead of 17. East launches 17 in both runs. Both colonies compete for the same leaves. A timely order can help one bank at the other’s expense.
 
 The [native comparison](../crates/ant-sim/tests/provisions.rs) and [packaged worker replay](../web/check-provisions.mjs) check the first hour. Seed 2027 at ordinary growth and seed 15 with five times the regrowth already have workers carrying leaves at 53:45 and need no intervention in that window.
+
+### Beyond the clearing
+
+The [grove](https://a-r-d.github.io/ant-game/?view=grove) and [roots](https://a-r-d.github.io/ant-game/?view=buttress) share the same Cacao plant, reports and stock. Drag up to ten body lengths beyond its stem, eight farther than before. The path still ends at the blade. The upper branches, distant trunks and hanging vines are scenery. Neither nest gains a new food source or an extra route. Compare [the other approach on seed 2](https://a-r-d.github.io/ant-game/?view=grove&side=east&seed=2).
 
 ### Traffic at the Cacao blade
 

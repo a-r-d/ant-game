@@ -36,7 +36,7 @@ class TestBake(unittest.TestCase):
         self.assertEqual(len(indices) % 3, 0)
         self.assertLess(max(indices), len(vertices))
         if name in ("worker", "worker-low", "leaf-low", "banks", "glade", "clod", "annex", "store-leaf",
-                    "wing", "lining", "cacao", "understory", "recess"):
+                    "wing", "lining", "cacao", "understory", "buttress", "rainforest", "recess"):
             # Sparse resampling must neither duplicate a point on a triangle
             # nor reverse its winding relative to the original normals.
             for triangle in struct.iter_unpack("<3I", data[split:]):
@@ -78,6 +78,8 @@ class TestBake(unittest.TestCase):
                 "inga",
                 "cacao",
                 "understory",
+                "buttress",
+                "rainforest",
                 "tuft",
                 "duff",
                 "wing",
@@ -163,6 +165,10 @@ class TestBake(unittest.TestCase):
                 self.assertLessEqual(len(vertices), 6780)
                 self.assertLess(self.index[name]["indices"] // 3, 7400)
                 self.assertGreaterEqual(min(v[2] for v in vertices), 4)
+            elif name in ("buttress", "rainforest"):
+                self.assertEqual(tags, {-2})
+                self.assertLessEqual(len(vertices), 7500)
+                self.assertLess(self.index[name]["indices"] // 3, 9100 if name == "buttress" else 8000)
             elif name in ("piper", "inga", "cacao"):
                 self.assertTrue(any(tag < -13 for tag in tags))
                 self.assertEqual({tag for tag in tags if tag > -13}, {-2})
@@ -198,6 +204,25 @@ class TestBake(unittest.TestCase):
                     and v[5] > 0.88 and abs(v[2] + 1) < 0.012]
             self.assertLess(min(v[1] for v in flat), 0.32)
             self.assertGreater(max(v[1] for v in flat), 0.93)
+
+    def test_grove_surrounds_leave_the_clearing_and_fit_the_culling_boxes(self):
+        # Keep the new meshes behind both the cutting blade and its turn.
+        # These are local-space extents before the far hillside transform.
+        root = self.mesh("buttress")
+        valley = self.mesh("rainforest")
+        for v in root:
+            self.assertTrue(-17 <= v[0] <= 0 and -1 <= v[1] <= 32 and 3 <= v[2] <= 18)
+        for v in valley:
+            self.assertTrue(-81 <= v[0] <= 81 and -3 <= v[1] <= 59 and 5 <= v[2] <= 71)
+        self.assertGreater(max(v[2] for v in valley), 60)
+        # UV 13 is bark. Its fluted foot is wider than the trunk by the
+        # time the vines reach the first limb, and both sides meet at U=0.
+        trunk = [v for v in root if v[10] == 13]
+        self.assertEqual({v[:6] for v in trunk if v[9] == 0}, {v[:6] for v in trunk if v[9] == 11})
+        self.assertGreater(max(v[1] for v in trunk), 25)
+        foot = [v[0] for v in trunk if v[1] < 1]
+        trunk_above = [v[0] for v in trunk if 10 < v[1] < 15]
+        self.assertGreater(max(foot) - min(foot), 2 * (max(trunk_above) - min(trunk_above)))
 
     def test_cacao_pods_are_permanent_and_every_rank_retracts_as_one(self):
         vertices = self.mesh("cacao")

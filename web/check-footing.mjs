@@ -74,27 +74,39 @@ export function stance(m, checkAnkles = false) {
   const phase = m[15], first = Math.floor(phase), fraction = phase - first;
   const next = (first >= 24 ? 24 : 0) + (first + 1) % 24;
   const feet = [];
+  const bits = new Uint32Array(m.buffer,m.byteOffset,16);
+  const packed = [7,11].map(i=>bits[i]-0x3f800000);
+  const [a,b] = packed.map(i=>i>>>21);
+  const lateral = ((a&63)-32)/256, forward = ((b&63)-32)/256;
+  const turn = (((a>>>6)|((b>>>6)<<3))-32)/256;
   for (let leg = 0; leg < 6; leg++) {
     const pair = leg >> 1, side = leg % 2;
     if ((phase + 12 * (pair + side)) % 24 >= 12) continue; // swing
     const {joint, heel, tip} = toes[leg];
     const pose = (frame, k) => poses[16 * (frame * 28 + joint) + k];
     const bone = k => pose(first, k) * (1 - fraction) + pose(next, k) * fraction;
-    function point([x, y, z], dy) {
+    // Same two packed words as the vertex shader. During stance the
+    // tripod sweeps back at constant speed with the measured steering.
+    const stroke = .25 - ((phase+12*(pair+side))%24)/24;
+    function point([x, y, z], dy, fade=1) {
       const local = k => x * bone(k) + y * bone(k + 4) + z * bone(k + 8) + bone(k + 12);
-      const a = local(0), b = local(1), c = local(2);
+      const a = local(0) + fade*stroke*(lateral+turn*z);
+      const b = local(1), c = local(2) + fade*stroke*(forward-turn*x);
       const world = k => a * m[k] + b * m[k + 4] + c * m[k + 8] + m[k + 12];
       return {x:world(0), y:world(1) + dy, z:world(2)};
     }
-    const byte = (m[4 * side + 7] >> (8 * pair)) & 255;
-    const correction = m[7] > 1 ? (byte - 128) / 1024 : 0;
+    assert(m[7] >= 1 && m[11] >= 1 && m.every(Number.isFinite));
+    const q = ((packed[side] >>> (7*pair)) & 127) - 64;
+    const low = Math.max(-32, Math.min(32,q));
+    const correction = (low+3.2*(q-low))/1024;
     feet.push(point(tip, correction));
     if (checkAnkles) {
       // Mirror footLift at the ankle end of the shaft, including the
       // small part of the fade toward the knee above y = .021.
       const t = Math.max(0, (heel[1] - .021) / (.245 - .021));
-      const dy = correction - .4 * Math.min(0, correction);
-      const p = point(heel, dy * (1 - t * t * (3 - 2 * t)));
+      const dy = correction + .006 + .021*Math.abs(m[1]) - .59*Math.min(0, correction);
+      const fade = 1 - t*t*(3-2*t);
+      const p = point(heel, dy*fade, fade);
       if (p.y < ground(p.x, p.z)) buried++;
     }
   }
@@ -109,6 +121,44 @@ const ground = surface('twig', material => material === -5);
 const errors = [], loaded = [], empty = [];
 const frame = 1 / 60;
 let samples = 0, closePairs = 0, buried = 0;
+
+// Compare measured steps across repeated crossings. Normalize each stride
+// by its own body size so worker-to-worker reach is separate from scale,
+// route speed and the smaller reconnaissance rig.
+const cadence = [new Map(),new Map(),new Map()];
+function measureGait(m,later){
+  if(!later || Math.abs(m[14])>6) return;
+  const size = Math.hypot(m[0],m[1],m[2]);
+  const kind = size < .9 ? 2 : Number(m[15]>=24);
+  const cycles = ((later[15]-m[15]+24)%24)/24;
+  const length = Math.hypot(later[12]-m[12],later[13]-m[13],later[14]-m[14]);
+  const table = cadence[kind];
+  if(!table.has(m[3]))table.set(m[3],[]);
+  table.get(m[3]).push([cycles/frame,length/(size*cycles)]);
+}
+const percentile=(values,q)=>values.sort((a,b)=>a-b)[Math.floor(q*values.length)];
+function summarizeGait(){
+  const profiles=cadence.map((table,kind)=>{
+    const profile=new Map(),hz=[];
+    for(const [id,rows] of table) if(rows.length>=10){
+      profile.set(id,percentile(rows.map(row=>row[1]),.5));
+      hz.push(...rows.map(row=>row[0]));
+    }
+    const stride=[...profile.values()],lo=percentile(stride,.1),hi=percentile(stride,.9);
+    console.log(['Empty','Loaded','Scout'][kind],profile.size,'workers, median Hz',
+      percentile(hz,.5).toFixed(2),'p10 to p90 reach',lo.toFixed(3),hi.toFixed(3));
+    assert(profile.size>=25 && hi-lo>.026,'Workers lost their individual reach');
+    return profile;
+  });
+  let shared=0;
+  for(const [id,d] of profiles[0])if(profiles[1].has(id)){
+    const ratio=profiles[1].get(id)/d;
+    assert(ratio>.75 && ratio<.87,'Cargo should shorten the same worker’s stride');
+    shared++;
+  }
+  console.log(shared,'individual workers observed with and without cargo');
+  assert(shared>30);
+}
 
 const onTwig = m => Math.abs(m[14]) <= 10.5;
 function crossing(fraction, include = onTwig) {
@@ -148,6 +198,7 @@ for (const side of [0, 1]) {
       // Compare each claw with itself during the same 12-key support
       // interval. Discard lift-off, touchdown and phase wrap.
       const later = next.get(tone);
+      measureGait(m,later);
       if (!later || later[15] < m[15] || Math.floor(later[15] / 12) !== Math.floor(m[15] / 12)) continue;
       const after = stance(later);
       const slip = m[15] >= 24 ? loaded : empty;
@@ -166,16 +217,17 @@ function check(label, values, p95, p99) {
   assert(quantile(.95) < p95 && quantile(.99) < p99, 'Excessive ' + label.toLowerCase());
 }
 
+summarizeGait();
 assert(samples > 5000, 'Insufficient traffic on the crossing');
 assert.equal(errors.length, 3 * samples);
 assert(loaded.length > 10000 && empty.length > 10000, 'Too few consecutive stance samples');
 console.log(samples, 'worker samples,', closePairs, 'close pairs,', errors.length, 'planted feet');
 console.log(buried, 'ankle samples below the bark');
-assert(buried < errors.length * .09, 'Frequent ankle clipping on the twig');
+assert(buried < errors.length * .02, 'Frequent ankle clipping on the twig');
 check('Vertical error', errors, .013, .028);
 console.log(loaded.length, 'loaded and', empty.length, 'empty stance samples at 60 Hz');
-check('Loaded stance slip per frame', loaded, .004, .012);
-check('Empty stance slip per frame', empty, .006, .013);
+check('Loaded stance slip per frame', loaded, .002, .0045);
+check('Empty stance slip per frame', empty, .0035, .007);
 assert(closePairs < samples / 100, 'Frequent crowding on the twig');
 
 // The raised root meets the flat bank at each end. Its crown must support
