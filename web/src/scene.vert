@@ -208,7 +208,7 @@ void main(){
         float slope=bend(model[3].xz)*position.z;
         position.y+=slope*position.z;
         normal.z-=2.*slope*normal.y;
-    }else if(material==-2&&(aUv.y<0.||(aUv.y>5.5&&aPos.y>.8))){
+    }else if(material==-2&&(aUv.y<0.||(aUv.y>5.5&&aUv.y<8.5&&aPos.y>.8))){
         // Share the root's gust with a slight delay across the crown.
         vec2 origin=mix(aUv.y>5.5?vec2(12.4,55.7):vec2(aUv.x,-aUv.y),aPos.xz,.18);
         vec2 slope=vec2(6.,2.5)*bend(origin);
@@ -230,6 +230,7 @@ void main(){
     // Cargo carries the source leaf position for continuous dew.
     if(material==27){rest=aColor;tint=vec3((model[0].w<0.?1.:model[0].w)*(1.-.62*contact));}
     uv=aUv;
+    if(joint==-2.&&aUv.y==9.)uv.y+=.32*model[3].w;
     // Bare bark carries signed offsets from both lanes in place of color.
     if(material==-5)tint=vec3(aColor.xy,model[1].w);
     if((material==-2||material==-3)&&model[0].w<0.){

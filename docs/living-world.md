@@ -29,6 +29,23 @@ Times are minutes and seconds on the simulation clock. The first three times bel
 
 The grove has its own stock, regrowth, competing claims, harvest marks and trail wear. Both nests share the supply. The two camera views show one nest's traffic at a time. Terrain, trail geometry and the location of the grove are authored. Availability and use of that trail depend on the colony. A scout that finds an uncharted plant empty or blocked has to try again. [How the colony weighs a longer trip](dynamics.md#the-longer-route).
 
+## Two paths to one plant
+
+[Watch both paths at 56:25](https://a-r-d.github.io/ant-game/?view=root). The soil route takes a hauler 104 seconds. Climbing the root above the pool adds four seconds each way. A worker high on the arch is still heading for the same cutting site as her nestmates below.
+
+[![Leafcutters on the long route beside the rain pool](../assets/scene/root.jpg)](https://a-r-d.github.io/ant-game/?view=root&start=3416)
+
+On seed 2027 East sends a scout after bringing home 700 Heliconia loads. When West tries to send workers down the shorter path, some would reach the blade just as East is due to cut there. Three such conflicts without a successful claim prompt West to send [scout 108](https://a-r-d.github.io/ant-game/?view=root&start=3301). A nest can use the root once its scout reports back. It diverts new haulers if a cutting slot is taken, 18 haulers are already on the soil trail or you have closed it.
+
+| Nest | Scout | Leaves | Sights | Reports | Hauler | Leaves | Cuts | Delivers |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| East | 109 | 52:15 | 52:43 | 53:11 | 60 | 53:38 | 54:34 | 55:30 |
+| West | 108 | 54:37 | 55:05 | 55:33 | 97 | 55:33 | 56:29 | 57:25 |
+
+**Try a closure.** [Start at 10:00](https://a-r-d.github.io/ant-game/?view=root&start=600). At 10:20, select **Close soil trail** in West. Worker 73 leaves at 10:26 as a scout. She reports at 11:22 and worker 60 leaves over the root. The first leaf arrives at **13:14**. Leave the soil trail open instead and worker 73 brings home the first leaf at **12:10**. Press **C** to see how East reacts to the change in competition.
+
+The two paths draw from one stock. A hauler reserves a fragment when she leaves, cuts it halfway through the trip and delivers it on arrival. Neither a closure nor a new discovery changes her route in flight. Reopening soil before any scout has returned that way still requires a report. Over [24 hours](dynamics.md#the-longer-route), the colonies delivered 35,972 Heliconia cuttings, including 27,884 over the root.
+
 ## What grows underground
 
 [![The garden and surrounding earth at 01:30](../assets/scene/young-nest.jpg)](https://a-r-d.github.io/ant-game/?view=nest&start=90)
@@ -83,25 +100,25 @@ These [headless runs](headless.md#run-the-expanded-map) use seed 2027 and the sa
 | West opens bay | 07:53 | 05:22 | Never |
 | Adults at ten minutes | 89 / 70 | 84 / 70 | 74 / 68 |
 | First flight | 21:24 / 25:18 | 21:24 / 24:36 | 27:30 / 32:42 |
-| Deliveries in 24 hours | 65,356 / 65,213 | 65,488 / 65,413 | 60,339 / 59,247 |
-| Discarded cuttings | 0 / 0 | 0 / 0 | 7 / 6 |
-| Flights in 24 hours | 127 / 127 | 128 / 128 | 89 / 81 |
+| Deliveries in 24 hours | 65,003 / 64,854 | 64,883 / 64,859 | 59,518 / 57,312 |
+| Discarded cuttings | 0 / 0 | 0 / 0 | 9 / 1 |
+| Flights in 24 hours | 124 / 123 | 124 / 124 | 84 / 67 |
 | Seconds hungry | 0 / 0 | 0 / 0 | 0 / 0 |
 
-The larger queue lets the colony send more workers out when nearly stocked. That changes which leaves each nest claims, even before the new bay fills. The result depends on the seed and on what the other colony does. Changing only West to storage first at 01:43 and leaving East on nursery first gave West 120 flights instead of the 128 in the middle column.
+The larger queue lets the colony send more workers out when nearly stocked. That changes which leaves each nest claims, even before the new bay fills. The result depends on the seed and on what the other colony does. Changing only West to storage first at 01:43 and leaving East on nursery first gave West 125 flights instead of the 124 in the middle column.
 
 ### Hold the nursery constant
 
 To isolate the store, start both runs with the default policies. [Pause at 07:52](https://a-r-d.github.io/ant-game/?view=store&start=472) and stop digging in West only. It has all ten nursery places and 179 of 180 worker-seconds in the store. Let the other run finish the last second of work. The [regression test](../crates/ant-sim/tests/excavation.rs) forks this exact state and checks the dispatch and queue differences during the first hour.
 
-Over 24 hours, West with the bay processed all 65,356 deliveries and launched 127 flights. West with the smaller store processed 62,092 of 62,094 deliveries and launched 102 flights. It discarded two cuttings. The main difference was how many loads the nest could send workers to collect.
+Over 24 hours, West with the bay processed 65,000 of 65,003 deliveries and launched 124 flights. Three cuttings were still waiting at midnight. West with the smaller store processed 61,600 of 61,607 deliveries and launched 99 flights. It discarded seven cuttings. The main difference was how many loads the nest could send workers to collect.
 
 ## What comes next
 
 1. Give scouts a choice of search areas and a limited time to explore. Let a failed search or an earlier harvest by a rival influence the next attempt.
-2. Add a second way home. A blocked passage should change the journey, its duration and the trace on the map together.
+2. Let rising water flood low trails. Scouts could revisit a ford when the rain stops.
 3. Let colonies weigh a second fungus garden against the demands of digging and foraging. Measure how much a processing backlog costs each colony.
 
 ## Verification
 
-Run `cargo test --locked -p ant-sim` and the [browser build checks](browser.md#check-the-build). The [excavation tests](../crates/ant-sim/tests/excavation.rs) cover crowding, food and labor shortages, shared crews, interrupted work and use of the new capacity. The [opening tests](../crates/ant-sim/tests/exploration.rs) interrupt a search, close a trail and check both colonies' access to orders. The [packaged checks](../web/check.mjs) compare native and Wasm trips, cutting and delivery on both seeds. The [exploration checks](../web/check-frontier.mjs) cover route histories, chamber growth and time stepping. Each full-day comparison samples both nests at minute boundaries.
+Run `cargo test --locked -p ant-sim` and the [browser build checks](browser.md#check-the-build). The [excavation tests](../crates/ant-sim/tests/excavation.rs) cover crowding, food and labor shortages, shared crews, interrupted work and use of the new capacity. The [opening tests](../crates/ant-sim/tests/exploration.rs) interrupt a search, close a trail and check both colonies' access to orders. The [packaged checks](../web/check.mjs) compare native and Wasm trips, cutting and delivery on both seeds. The [root checks](../web/check-root.mjs) replay closures, reopenings and trips at 1× and 8×. [Footing checks](../web/check-footing.mjs) compare planted claws with the baked root. The [exploration checks](../web/check-frontier.mjs) cover route histories, chamber growth and time stepping. Each full-day comparison samples both nests at minute boundaries.

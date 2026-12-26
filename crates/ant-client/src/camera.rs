@@ -31,6 +31,7 @@ impl Camera {
             3 => (V(15.45, 0.42, 36.1), -2.12, 0.53, 8.9),
             // 4 retains the opening view of the crossing.
             6 => return Self::glade(1.6),
+            7 => return Self::fork(1.6),
             5 => (V(-4.38, 0.48, 0.625), -2.55, 0.43, 4.82),
             _ => return Self::default(),
         };
@@ -40,6 +41,18 @@ impl Camera {
             pitch,
             distance,
             ..Self::default()
+        }
+    }
+
+    pub fn fork(aspect: f32) -> Self {
+        // Across both paths in landscape, along the root in portrait.
+        let tall = ease((1.23 - aspect) / 0.7);
+        Self {
+            center: V(11.96, 0.41, 43.5),
+            yaw: -2.81 + 1.23 * tall,
+            pitch: 0.85 + 0.13 * tall,
+            distance: 11.8 + 10.1 * tall,
+            aspect,
         }
     }
 

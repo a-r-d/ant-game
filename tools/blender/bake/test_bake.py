@@ -122,7 +122,7 @@ class TestBake(unittest.TestCase):
             elif name in ("banks", "glade"):
                 self.assertEqual({t for t in tags if t > -13}, {-2, -3} if name == "banks" else {-2})
                 self.assertTrue(any(t < -13 for t in tags))
-                self.assertLess(self.index[name]["indices"] // 3, 50000 if name == "banks" else 15000)
+                self.assertLess(self.index[name]["indices"] // 3, 50000 if name == "banks" else 20500)
             elif name == "leaf-low":
                 self.assertEqual(tags, {-1})
                 self.assertTrue(

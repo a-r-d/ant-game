@@ -144,6 +144,24 @@ void main(){
             c=c*(.95+.065*rib)+vec3(.2,.075,.005)*lip;
             wet=.47+.28*lip;
         }
+    } else if (kind == -2 && uv.y > 9.5 && uv.y < 10.5) {
+        // Canopy reflected in the seep. A drip sends a pair of
+        // concentric waves across the surface, fading before reset.
+        vec2 offset = P.xz - vec2(11.95, 43.68);
+        float r = length(offset);
+        float age = fract(time * 0.25) * 4.0;
+        float wave = r - age * 0.77;
+        float slope = sin(wave * 38.0) * (1.0 - smoothstep(0.03, 0.29, abs(wave + 0.1)))
+            * (1.0 - smoothstep(0.0, 2.9, age)) * smoothstep(0.0, 0.14, age);
+        vec2 eddy = noise2(P.xz * 8.0 + vec2(0.12, -0.23) * time);
+        vec2 ripple = 0.067 * slope * offset / max(0.01, r) + 0.073 * eddy;
+        n = normalize(n + vec3(ripple.x, 0.0, ripple.y));
+        float sky = clouds(P.xz * 2.2 + reflect(-v, n).xz * 6.0);
+        float edge = 1.0 - smoothstep(0.75, 1.0, uv.x);
+        float flash = smoothstep(0.59, 0.82, sky) + 0.27 * max(slope, 0.0);
+        float grazing = pow(1.0 - clamp(dot(v, n), 0.0, 1.0), 3.0);
+        c = c * 0.7 + vec3(0.37, 0.71, 0.93) * edge * (0.045 + 0.82 * flash + 0.4 * grazing);
+        wet = 1.0;
     }else if(kind==-2){
         // Silt clumps and individual grains, locked to the rest pose.
         vec2 atlas=rest.xz+vec2(.67,-.52)*rest.y;
@@ -174,7 +192,22 @@ void main(){
             grit*=.49;
         }
         float wear=0.;
-        if(uv.y>63.5){
+        if (uv.y > 8.5 && uv.y < 9.5) {
+            // U follows the bend. Bury the grain in mud at either end.
+            vec2 wood = vec2(uv.x, P.z);
+            vec2 twist = noise2(wood * vec2(3.8, 2.7));
+            vec2 ridges = noise2(wood * vec2(17.0, 4.1) + 2.1 * twist + rough * 0.42);
+            vec2 grain = noise2(wood * vec2(58.0, 13.0) + 2.0 * twist + ridges) * fine;
+            float woodMask = 1.0 - smoothstep(1.94, 3.34, abs(wood.y - 43.5) + coarse.x * 0.54);
+            float stripe = abs(abs(wood.x) - 0.62 + twist.x * 0.14 + rough.x * 0.1);
+            wear = clamp((uv.y - 9.0) / 0.32, 0.0, 1.0) * (1.0 - smoothstep(0.08, 0.42, stripe));
+            vec2 lines = (ridges + grain * 0.71) * (1.0 - 0.58 * wear);
+            vec3 soil = c;
+            c *= 0.93 + 0.99 * lines.x + 0.36 * twist.y;
+            c += vec3(0.088, 0.046, 0.014) * wear;
+            c = mix(soil, c, woodMask);
+            grit = grit * (1.0 - 0.36 * wear) + vec2(lines.y, -lines.x * 0.4) * woodMask;
+        } else if(uv.y>63.5){
             // Red is free beyond Guava. Heliconia uses it past the
             // shared Vine turn, then continues on the glade's own mask.
             bool farSoil=uv.x<-.5;
@@ -504,7 +537,7 @@ void main(){
     result+=direct*pow(ndh,gloss.x)*gloss.y*vec3(1.,.9,.75);
     result+=rim*sky*gloss.z*vec3(.82,1.,.84);
     // More dew remains on the shoulders of the log than on the trail.
-    bool crown=kind==-2&&uv.y>1.&&greens>.7;
+    bool crown=kind==-2&&uv.y>1.&&uv.y<8.5&&greens>.7;
     if((bark||leaf||crown)&&grainScale<.033){
         vec2 coords=rest.xz,ux=restDx.xz,uy=restDy.xz;
         float frequency=3.9;

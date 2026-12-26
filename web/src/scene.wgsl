@@ -276,7 +276,7 @@ fn sunVertex(v: Vertex) -> @builtin(position) vec4f {
         p = wing(v);
     } else if (v.joint == -1.0) {
         p.y += bend(v.origin.xyz) * p.z * p.z;
-    } else if (v.joint == -2.0 && (v.uv.y < 0.0 || (v.uv.y > 5.5 && v.position.y>0.8))) {
+    } else if (v.joint == -2.0 && (v.uv.y < 0.0 || (v.uv.y > 5.5 && v.uv.y < 8.5 && v.position.y > 0.8))) {
         let slope = crownSlope(v);
         p += vec3f(slope.x, 0.0, slope.y) * (p.y - 0.8);
     }
@@ -329,7 +329,7 @@ fn sceneVertex(v: Vertex) -> Surface {
         let slope = bend(v.origin.xyz) * p.z;
         p.y += slope * p.z;
         n.z -= 2.0 * slope * n.y;
-    } else if (v.joint == -2.0 && (v.uv.y < 0.0 || (v.uv.y > 5.5 && v.position.y>0.8))) {
+    } else if (v.joint == -2.0 && (v.uv.y < 0.0 || (v.uv.y > 5.5 && v.uv.y < 8.5 && v.position.y > 0.8))) {
         let slope = crownSlope(v);
         p += vec3f(slope.x, 0.0, slope.y) * (p.y - 0.8);
         n.y -= dot(slope, n.xz);
@@ -347,6 +347,7 @@ fn sceneVertex(v: Vertex) -> Surface {
     }
     out.tint = v.color * v.right.w;
     out.uv = v.uv;
+    if (v.joint == -2.0 && v.uv.y == 9.0) { out.uv.y += 0.32 * v.origin.w; }
     out.material = i32(v.joint);
     if (v.joint <= -120.0) {
         out.material = select(0, 1, v.joint == -121.0);
@@ -534,6 +535,24 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
             c = c * (0.95 + 0.065 * rib) + vec3f(0.2, 0.075, 0.005) * lip;
             wet = 0.47 + 0.28 * lip;
         }
+    } else if (s.material == -2 && s.uv.y > 9.5 && s.uv.y < 10.5) {
+        // Canopy reflected in the seep. A drip sends a pair of
+        // concentric waves across the surface, fading before reset.
+        let offset = s.world.xz - vec2f(11.95, 43.68);
+        let r = length(offset);
+        let age = fract(t * 0.25) * 4.0;
+        let wave = r - age * 0.77;
+        let slope = sin(wave * 38.0) * (1.0 - smoothstep(0.03, 0.29, abs(wave + 0.1)))
+            * (1.0 - smoothstep(0.0, 2.9, age)) * smoothstep(0.0, 0.14, age);
+        let eddy = noise2(s.world.xz * 8.0 + vec2f(0.12, -0.23) * t);
+        let ripple = 0.067 * slope * offset / max(0.01, r) + 0.073 * eddy;
+        n = normalize(n + vec3f(ripple.x, 0.0, ripple.y));
+        let sky = clouds(s.world.xz * 2.2 + reflect(-view, n).xz * 6.0);
+        let edge = 1.0 - smoothstep(0.75, 1.0, s.uv.x);
+        let flash = smoothstep(0.59, 0.82, sky) + 0.27 * max(slope, 0.0);
+        let grazing = pow(1.0 - clamp(dot(view, n), 0.0, 1.0), 3.0);
+        c = c * 0.7 + vec3f(0.37, 0.71, 0.93) * edge * (0.045 + 0.82 * flash + 0.4 * grazing);
+        wet = 1.0;
     } else if (s.material == -2) {
         // Silt clumps and individual grains, locked to the rest pose.
         let atlas = s.rest.xz + vec2f(0.67, -0.52) * s.rest.y;
@@ -561,7 +580,22 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
             grit *= 0.49;
         }
         var wear = 0.0;
-        if (s.uv.y > 63.5) {
+        if (s.uv.y > 8.5 && s.uv.y < 9.5) {
+            // U follows the bend. Bury the grain in mud at either end.
+            let wood = vec2f(s.uv.x, s.world.z);
+            let twist = noise2(wood * vec2f(3.8, 2.7));
+            let ridges = noise2(wood * vec2f(17.0, 4.1) + 2.1 * twist + rough * 0.42);
+            let grain = noise2(wood * vec2f(58.0, 13.0) + 2.0 * twist + ridges) * fine;
+            let woodMask = 1.0 - smoothstep(1.94, 3.34, abs(wood.y - 43.5) + coarse.x * 0.54);
+            let stripe = abs(abs(wood.x) - 0.62 + twist.x * 0.14 + rough.x * 0.1);
+            wear = clamp((s.uv.y - 9.0) / 0.32, 0.0, 1.0) * (1.0 - smoothstep(0.08, 0.42, stripe));
+            let lines = (ridges + grain * 0.71) * (1.0 - 0.58 * wear);
+            let soil = c;
+            c *= 0.93 + 0.99 * lines.x + 0.36 * twist.y;
+            c += vec3f(0.088, 0.046, 0.014) * wear;
+            c = mix(soil, c, woodMask);
+            grit = grit * (1.0 - 0.36 * wear) + vec2f(lines.y, -lines.x * 0.4) * woodMask;
+        } else if (s.uv.y > 63.5) {
             // The far trail shares the blue channel until it forks
             // from Vine, then follows red across two adjacent masks.
             let farSoil = s.uv.x < -0.5;
@@ -904,7 +938,7 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
     result += direct * pow(ndh, gloss.x) * gloss.y * vec3f(1.0, 0.9, 0.75);
     result += rim * sky * gloss.z * vec3f(0.82, 1.0, 0.84);
     // More dew remains on the shoulders of the log than on the trail.
-    let crown = s.material == -2 && s.uv.y > 1.0 && greens > 0.7;
+    let crown = s.material == -2 && s.uv.y > 1.0 && s.uv.y < 8.5 && greens > 0.7;
     if ((bark || leaf || crown) && grainScale < 0.033) {
         var coords = s.rest.xz;
         var ux = restDx.xz;

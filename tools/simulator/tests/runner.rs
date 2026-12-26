@@ -11,6 +11,7 @@ fn malformed_interventions_are_errors() -> io::Result<()> {
         "--trips",
         "--no-dig",
         "--store-first",
+        "--close-soil",
         "--minutes 0",
         "--hours 1 --minutes 15",
         "--prefer east:vine:358:4",
@@ -92,15 +93,15 @@ fn report_is_reproducible_and_cannot_overwrite_an_earlier_run() -> io::Result<()
     let original = fs::read_to_string(root.join("first/colonies.csv"))?;
     let header = original.lines().next().expect("header");
     assert!(colonies.starts_with(&format!(
-        "{header},heliconia,nursery_capacity,diggers,excavated,digging_allowed,store_capacity,store_diggers,store_work,store_first\n"
+        "{header},heliconia,nursery_capacity,diggers,excavated,digging_allowed,store_capacity,store_diggers,store_work,store_first,root_departed,root_sighted,root_reported,root_recruited,root_delivered,soil_closed\n"
     )));
-    assert!(colonies.lines().all(|line| line.split(',').count() == 40));
+    assert!(colonies.lines().all(|line| line.split(',').count() == 46));
     assert!(
         colonies
             .lines()
             .nth(3)
             .expect("West at 60s")
-            .ends_with(",6,2,24,1,20,0,0,0")
+            .ends_with(",6,2,24,1,20,0,0,0,0,0,0,0,0,0")
     );
     assert!(
         colonies
@@ -125,7 +126,7 @@ fn report_is_reproducible_and_cannot_overwrite_an_earlier_run() -> io::Result<()
         fixed
             .lines()
             .skip(1)
-            .all(|line| line.ends_with(",6,0,0,0,20,0,0,0"))
+            .all(|line| line.ends_with(",6,0,0,0,20,0,0,0,0,0,0,0,0,0"))
     );
     assert!(
         simulator()
@@ -148,7 +149,39 @@ fn report_is_reproducible_and_cannot_overwrite_an_earlier_run() -> io::Result<()
             .lines()
             .nth(11)
             .expect("West at 300s")
-            .ends_with(",7,0,112,1,20,2,158,1")
+            .ends_with(",7,0,112,1,20,2,158,1,0,0,0,0,0,0")
     );
+    assert!(
+        simulator()
+            .args([
+                "--frontier",
+                "--scout-detours",
+                "--close-soil",
+                "--trips",
+                "--minutes",
+                "15",
+                "--out"
+            ])
+            .arg(root.join("detour"))
+            .output()?
+            .status
+            .success()
+    );
+    let detour = fs::read_to_string(root.join("detour/colonies.csv"))?;
+    assert_eq!(detour.lines().count(), 1 + 16 * 2);
+    for (line, times) in detour
+        .lines()
+        .skip(31)
+        .zip(["78,106,134,633", "80,108,136,450"])
+    {
+        let cells = line.split(',').collect::<Vec<_>>();
+        assert_eq!(cells[40..44].join(","), times);
+        assert_eq!(cells[44], cells[31]);
+        assert_ne!(cells[44], "0");
+        assert_eq!(cells[45], "1");
+    }
+    let trips = fs::read_to_string(root.join("detour/trips.csv"))?;
+    assert!(trips.contains("West,23,Heliconia,1,78,134"));
+    assert!(trips.contains("West,50,Heliconia,0,633,745"));
     fs::remove_dir_all(root)
 }

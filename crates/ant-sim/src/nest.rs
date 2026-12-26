@@ -3,6 +3,9 @@ use crate::{workers::Workers, *};
 const CAPACITY: u32 = 60 * FOOD;
 const GARDEN_CREW: u32 = 8;
 const LAY_INTERVAL: u64 = 6;
+const ROOT_SEARCH: u64 = 700;
+const SOIL_TRAFFIC: usize = 18;
+const SOIL_BLOCKS: u8 = 3;
 
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
 pub struct Totals {
@@ -39,9 +42,23 @@ pub struct Exploration {
     pub wear: u8,
 }
 
+/// A second approach to the same Heliconia stand. The four timestamps
+/// record first visits. Deliveries here are a subset of the stand's total.
+#[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
+pub struct Root {
+    pub departed: Seconds,
+    pub sighted: Seconds,
+    pub reported: Seconds,
+    pub recruited: Seconds,
+    pub delivered: u64,
+    /// Only the soil path is closed, and only for this colony.
+    pub closed: bool,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Census {
     pub exploration: [Exploration; Patch::ALL.len()],
+    pub root: Root,
     pub workers: u32,
     pub soldiers: u32,
     pub resting: u32,
@@ -144,6 +161,9 @@ pub(crate) struct Nest {
     initial_guards: u32,
     pub travel: [u64; Patch::ALL.len()],
     exploration: [Exploration; Patch::ALL.len()],
+    root: Root,
+    soil_reported: bool,
+    soil_blocks: u8,
     next_scout: [Seconds; Patch::ALL.len()],
     seen: [Option<u32>; Patch::ALL.len()],
     reported_at: [Seconds; Patch::ALL.len()],
@@ -193,6 +213,9 @@ impl Nest {
             initial_guards,
             travel,
             exploration: [Exploration::default(); Patch::ALL.len()],
+            root: Root::default(),
+            soil_reported: false,
+            soil_blocks: 0,
             next_scout,
             seen: [None; Patch::ALL.len()],
             reported_at: [0; Patch::ALL.len()],
@@ -232,6 +255,7 @@ impl Nest {
     pub fn census(&self) -> Census {
         let mut c = Census {
             exploration: self.exploration,
+            root: self.root,
             workers: self.workers.len(),
             soldiers: self.guards.len() as u32,
             resting: 0,
@@ -275,6 +299,36 @@ impl Nest {
     }
     pub fn reported(&self, p: Patch) -> bool {
         self.seen[p.index()].is_some()
+    }
+    pub fn close_soil(&mut self, closed: bool) {
+        self.root.closed = closed;
+    }
+    // A rival's longer route can reserve successive cutting slots. Three
+    // denials without a successful soil claim warrant a search of our own.
+    pub fn soil_blocked(&mut self) {
+        self.soil_blocks = (self.soil_blocks + 1).min(SOIL_BLOCKS);
+    }
+    fn soil_open(&self) -> bool {
+        !self.root.closed && self.soil_reported
+    }
+    pub fn haul_via_root(&self, soil_busy: bool) -> bool {
+        self.root.reported != 0
+            && (soil_busy
+                || !self.soil_open()
+                || self
+                    .workers
+                    .trips()
+                    .filter(|tr| !tr.scout && tr.patch == Some(Patch::Heliconia) && !tr.via_root())
+                    .nth(SOIL_TRAFFIC - 1)
+                    .is_some())
+    }
+    // Evaluate a new trail by its shortest confirmed, open route.
+    pub(super) fn distance(&self, p: Patch) -> Seconds {
+        if p == Patch::Heliconia && !self.soil_open() && self.root.reported != 0 {
+            ROOT_TRAVEL
+        } else {
+            self.travel[p.index()]
+        }
     }
     pub fn start_nursery(&mut self) {
         // A caller enabling the larger world mid-run must keep occupied beds.
@@ -320,8 +374,18 @@ impl Nest {
                         // A failed search carries no report. On known trails
                         // an empty plant is useful information in its own right.
                         let stock = plants[j].leaves();
-                        if !plants[j].blocked && (stock > 0 || self.seen[j].is_some()) {
+                        let charted = if trip.via_root() {
+                            self.root.reported != 0
+                        } else if p == Patch::Heliconia {
+                            self.soil_reported
+                        } else {
+                            self.seen[j].is_some()
+                        };
+                        if !plants[j].blocked && (stock > 0 || charted) {
                             self.workers.sample[i] = Some(stock);
+                            if trip.via_root() && self.root.sighted == 0 {
+                                self.root.sighted = t;
+                            }
                             if route.sighted == 0 {
                                 route.sighted = t;
                             }
@@ -336,6 +400,13 @@ impl Nest {
                 }
                 if trip.scout {
                     if let (Some(p), Some(sample)) = (trip.patch, self.workers.sample[i]) {
+                        if trip.via_root() {
+                            if self.root.reported == 0 {
+                                self.root.reported = t;
+                            }
+                        } else if p == Patch::Heliconia {
+                            self.soil_reported = true;
+                        }
                         if self.seen[p.index()].is_none() {
                             events.push(Event::Discovered(self.side, p));
                             self.exploration[p.index()].reported = t;
@@ -363,6 +434,9 @@ impl Nest {
                         route.wear = route.wear.saturating_add(10);
                     }
                     self.totals.delivered[trip.patch.map_or(0, |p| p.index() + 1)] += 1;
+                    if trip.via_root() {
+                        self.root.delivered += 1;
+                    }
                     if self.queue < self.store.capacity() {
                         self.queue += 1;
                     } else {
@@ -470,7 +544,7 @@ impl Nest {
         let longest = Patch::ALL
             .into_iter()
             .filter(|p| self.seen[p.index()].is_some())
-            .map(|p| self.travel[p.index()] as u32)
+            .map(|p| self.distance(p) as u32)
             .max()
             .unwrap_or(30);
         let target = 28 + (CUTS_PER_MINUTE * longest).div_ceil(60);
@@ -601,7 +675,11 @@ impl Nest {
         plants: &[Plant; Patch::ALL.len()],
         reports: [bool; Patch::ALL.len()],
     ) -> Option<Patch> {
-        let available = |p: Patch| self.seen[p.index()].is_some() && !plants[p.index()].blocked;
+        let available = |p: Patch| {
+            self.reported(p)
+                && !plants[p.index()].blocked
+                && (p != Patch::Heliconia || self.soil_open() || self.root.reported != 0)
+        };
         if let Some(p) = self.preference.filter(|&p| {
             available(p)
                 && (self.target == Some(p)
@@ -625,7 +703,7 @@ impl Nest {
         // tenth to cover switching a productive trail. Compare only reports,
         // never a rival's live stock.
         let score =
-            |p: Patch| u64::from(self.seen[p.index()].unwrap_or(0)) * 100 / self.travel[p.index()];
+            |p: Patch| u64::from(self.seen[p.index()].unwrap_or(0)) * 100 / self.distance(p);
         let threshold = if old.is_none() {
             1
         } else {
@@ -642,7 +720,7 @@ impl Nest {
                     return true;
                 }
                 let i = p.index();
-                let load = (CUTS_PER_MINUTE * self.travel[i] as u32).div_ceil(60);
+                let load = (CUTS_PER_MINUTE * self.distance(*p) as u32).div_ceil(60);
                 reports[i]
                     && self.seen[i].unwrap_or(0) >= load
                     && incumbent.is_none_or(|old| 10 * score(*p) > 11 * score(old))
@@ -673,6 +751,22 @@ impl Nest {
                 .iter()
                 .any(|p| self.exploration[p.index()].delivered > 0)
     }
+    fn scout_due(&self, p: Patch, t: Seconds) -> bool {
+        if t >= self.next_scout[p.index()] {
+            return true;
+        }
+        // A newly blocked trail or an untried shortcut can interrupt the
+        // normal scouting interval. Never recall or duplicate a live scout.
+        let urgent = (self.root.departed == 0
+            && (self.root.closed || self.soil_blocks == SOIL_BLOCKS))
+            || (!self.root.closed && !self.soil_reported && self.root.reported != 0);
+        p == Patch::Heliconia
+            && urgent
+            && !self
+                .workers
+                .trips()
+                .any(|tr| tr.scout && tr.patch == Some(p))
+    }
     fn plan(
         &mut self,
         t: Seconds,
@@ -683,13 +777,21 @@ impl Nest {
     ) -> Option<Patch> {
         for &p in patches {
             let i = p.index();
-            if t >= self.next_scout[i]
+            if self.scout_due(p, t)
                 && (p != Patch::Heliconia || self.crossing_established())
                 && !plants[i].blocked
                 && self.workers.len() >= 10
                 && self.can_leave()
             {
-                let arrive = t + self.travel[i] / 2;
+                // An established colony can afford to search above the
+                // busy soil trail. A closure makes the detour urgent.
+                let root = p == Patch::Heliconia
+                    && (self.root.closed
+                        || (self.root.reported == 0
+                            && (self.totals.delivered[i + 1] >= ROOT_SEARCH
+                                || self.soil_blocks == SOIL_BLOCKS)));
+                let distance = if root { ROOT_TRAVEL } else { self.travel[i] };
+                let arrive = t + distance / 2;
                 if self.workers.dispatch(Trip {
                     ant: 0,
                     patch: Some(p),
@@ -699,6 +801,9 @@ impl Nest {
                 }) {
                     if self.exploration[i].departed == 0 {
                         self.exploration[i].departed = t;
+                    }
+                    if root && self.root.departed == 0 {
+                        self.root.departed = t;
                     }
                     self.next_scout[i] =
                         arrive + 15 + u64::from(draw(self.seed, t + 100 * i as u64, 25));
@@ -724,8 +829,12 @@ impl Nest {
         }
         next.filter(|_| self.can_leave() && self.needs_leaves())
     }
-    pub fn harvest(&mut self, t: Seconds, patch: Option<Patch>) {
-        let arrive = t + patch.map_or(HOME_TRIP, |p| self.travel[p.index()]);
+    pub fn harvest(&mut self, t: Seconds, patch: Option<Patch>, via_root: bool) {
+        let arrive = t + if via_root {
+            ROOT_TRAVEL
+        } else {
+            patch.map_or(HOME_TRIP, |p| self.travel[p.index()])
+        };
         let started = self.workers.dispatch(Trip {
             ant: 0,
             patch,
@@ -734,6 +843,12 @@ impl Nest {
             scout: false,
         });
         assert!(started, "claim requires an available worker");
+        if via_root && self.root.recruited == 0 {
+            self.root.recruited = t;
+        }
+        if patch == Some(Patch::Heliconia) && self.soil_blocks < SOIL_BLOCKS {
+            self.soil_blocks = 0;
+        }
         if let Some(p) = patch {
             let route = &mut self.exploration[p.index()];
             if route.recruited == 0 {
@@ -744,7 +859,7 @@ impl Nest {
     pub fn harvest_home(&mut self, t: Seconds) {
         if self.can_leave() && self.needs_leaves() && self.home.leaves() > 0 {
             self.home.take(self.side);
-            self.harvest(t, None);
+            self.harvest(t, None, false);
         }
     }
     pub fn balanced(&self, plants: &[Plant; Patch::ALL.len()]) -> bool {
@@ -777,6 +892,7 @@ impl Nest {
             && self.food <= CAPACITY
             && self.store.work <= STORE_WORK
             && self.queue <= self.store.capacity()
+            && self.root.delivered <= total.delivered[1 + Patch::Heliconia.index()]
     }
 }
 

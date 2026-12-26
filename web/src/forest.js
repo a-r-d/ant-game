@@ -146,7 +146,7 @@ function forestAudio() {
     }
     followed=null;
     if(!selected)return;
-    // v5 snapshot, six words per shared trip. Scouts carry nothing.
+    // Six words per shared trip. Scouts carry nothing.
     for(let i=TRIPS;i<frame.length;i+=6){
       if(frame[i]!==side||frame[i+1]!==selected||frame[i+3])continue;
       const end=frame[i+5];

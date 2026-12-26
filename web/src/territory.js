@@ -45,6 +45,12 @@ function territory({visit,track,nest,enabled}){
     button.onclick=()=>visit(plantCamera(i+1));
     return {branch,plant,button};
   });
+  // Open a loop beside the last branch. Root and soil workers share
+  // the same trace up to the pool, then meet below the cutting margin.
+  const forkPoint=t=>[0,1].map(i=>spur[i]+(exits[3][i]-spur[i])*t);
+  const entry=forkPoint(11/25.6),exit=forkPoint(22/25.6);
+  const loop=mark('path',{d:'M'+entry.join(' ')+'q-39 '+(exit[1]-entry[1])/2+' '+
+    (exit[0]-entry[0])+' '+(exit[1]-entry[1]),fill:'none',pathLength:1},chart);
   const dots=[];
   let prior,bank=-1,last=-1,focus=0,extended=false;
   function resizeChart(value){
@@ -76,12 +82,22 @@ function territory({visit,track,nest,enabled}){
     const n=3+side*10,target=frame[n+7]-1;
     const history=i=>trailAt(side,i);
     const reach=[0,0,0,0];
+    const root=rootAt(side),charted=!!frame[root+2];
+    let rootScout=0,rootReach=0;
     let scout=0,returning=0,hauler=0,carrier=0,count=0;
     for(let k=TRIPS;k<frame.length;k+=6){
       if(frame[k]!==side)continue;
       const i=frame[k+2]-1,id=frame[k+1],searching=frame[k+3],duration=frame[k+5]-frame[k+4];
       const progress=Math.min(2,Math.max(0,(now-frame[k+4])*2/duration));
-      reach[i]=Math.max(reach[i],Math.min(progress,1));
+      const detour=viaRoot(frame,k),arc=(Math.min(progress,2-progress)*72-53.4)/15;
+      if(detour){
+        rootReach=Math.max(rootReach,Math.min(1,arc));
+        if(searching&&!charted)rootScout=id;
+      }
+      // Convert the longer arc back to the shared map's branch scale.
+      const distance=detour?(Math.min(progress,2-progress)*72-4*Math.min(1,Math.max(arc,0)))/68:
+        Math.min(progress,2-progress);
+      reach[i]=Math.max(reach[i],progress>=1?1:distance);
       const home=progress>=1,loaded=home&&!searching;
       if(searching && !known(i)){
         if(home)returning ||= id;
@@ -90,7 +106,6 @@ function territory({visit,track,nest,enabled}){
         if(home)carrier ||= id;
         else hauler ||= id;
       }
-      const distance=home?2-progress:progress;
       const far=i===3 && distance>trunk[3];
       const span=i===3?distance*68:distance*27.4/trunk[i];
       const along=Math.min(1,span/27.4);
@@ -98,7 +113,8 @@ function territory({visit,track,nest,enabled}){
         Math.max(0,span-27.4)/(27.4/trunk[Math.min(i,2)]-27.4);
       const [x0,y0]=far?spur:[22+(fork-22)*along,51];
       const [x1,y1]=exits[far?3:Math.min(i,2)];
-      const x=x0+(x1-x0)*branch;
+      const bend=detour&&arc>0&&arc<1?arc*(1-arc)*(78+exit[0]-entry[0]):0;
+      const x=x0+(x1-x0)*branch-bend;
       const y=y0+(y1-y0)*branch+(home?3:-3);
       const dot=dots[count]??=mark('circle',{stroke:'#14291e','stroke-width':.8},chart);
       count++;
@@ -118,10 +134,14 @@ function territory({visit,track,nest,enabled}){
       heaviest=Math.max(heaviest,wear);
       plant.style.display=open?'':'none';
       button.hidden=!open;
-      branch.setAttribute('stroke',open?'#cee695':'#ffc76c');
+      branch.setAttribute('stroke',i===3&&frame[root+5]?'#db8b68':open?'#cee695':'#ffc76c');
       branch.setAttribute('stroke-width',1.3+3*wear);
       branch.setAttribute('stroke-dasharray',Math.max(0,(explored-trunk[i])/(1-trunk[i]))+' 1');
     }
+    loop.setAttribute('stroke',charted?'#b6e882':'#ffc76c');
+    loop.setAttribute('stroke-width',1.5+2.5*Math.min(1,frame[root+4]/50));
+    loop.setAttribute('stroke-dasharray',(frame[root+1]?1:rootReach)+' 1');
+    loop.style.display=frame[root+1]||rootReach?'':'none';
     base.setAttribute('stroke-dasharray',Math.min(1,extent)+' 1');
     base.setAttribute('stroke-width',1.3+3*heaviest);
     if(frame===prior && bank===side)return;
@@ -130,7 +150,10 @@ function territory({visit,track,nest,enabled}){
     $('mapName').textContent=(side?'East':'West')+' trails';
     const site=paths[target+1],a=history(target),p=report+6+target*5;
     let caption;
-    if(extended&&!known(3)&&(returning||scout)){
+    if(rootScout){
+      focus=rootScout;
+      caption='Scout '+focus+(frame[root+1]?' · Root report':' · Root search');
+    }else if(extended&&!known(3)&&(returning||scout)){
       focus=returning||scout;
       caption='Scout '+focus+(returning?' returning':' · Beyond Vine');
     }else if(target<0){
@@ -152,4 +175,50 @@ function territory({visit,track,nest,enabled}){
     $('growth').textContent=frame[PROCESSED+side]+' processed';
   }
   return {update,toggle,close:()=>show(false)};
+}
+
+// The fork lens follows one destination, with two ways to get there.
+// Trips in progress belong to the path chosen at departure.
+function rootCrossing({switchSide,track,order}){
+  const panel=$('forkPanel'),soil=$('soilToggle'),watch=$('rootTrack');
+  let previous,bank=-1,focus=0;
+  $('rootSide').onclick=switchSide;
+  soil.onclick=()=>order(previous[rootAt(bank)+5]?0:1);
+  watch.onclick=()=>{if(focus)track(focus)};
+  return (frame,side,visible)=>{
+    panel.hidden=!visible;
+    if(!visible || (frame===previous&&bank===side))return;
+    previous=frame;bank=side;focus=0;
+    const at=rootAt(side),known=frame[at+2]>0,closed=!!frame[at+5];
+    const active=[0,0],scouting=[0,0];
+    let best=Infinity,scout=false,returning=false;
+    for(let k=TRIPS;k<frame.length;k+=6){
+      if(frame[k]!==side||frame[k+2]!==4)continue;
+      const path=+viaRoot(frame,k),searching=!!frame[k+3];
+      if(searching)scouting[path]++;
+      else active[path]++;
+      if(!path)continue;
+      // Prefer a worker on the arch, then one approaching it.
+      const t=(frame[1]-frame[k+4])/(frame[k+5]-frame[k+4]);
+      if(searching&&t>=.5)returning=true;
+      const distance=Math.min(t,1-t)*144;
+      const score=Math.abs(distance-60.9)+(t<.5?1:0);
+      if(score<best){best=score;focus=frame[k+1];scout=searching}
+    }
+    $('rootSide').textContent=(side?'East':'West')+' ⇄';
+    $('rootCount').textContent=known?frame[at+4]+' delivered via root':
+      returning?'Scout returning':scouting[1]?'Scout exploring':closed?'Awaiting scout':'Root uncharted';
+    const ready=soilReady(frame,side);
+    $('soilLine').classList.toggle('unknown',!closed&&!ready);
+    $('soilLine').classList.toggle('blocked',closed);
+    $('rootLine').classList.toggle('unknown',!known);
+    $('soilTrip').textContent=closed?'Closed':ready?'104 s':'?';
+    $('rootTrip').textContent=known?'112 s':'?';
+    for(const [i,id] of ['soilFlow','rootFlow'].entries()){
+      $(id).textContent=active[i]?active[i]+' hauling':scouting[i]?'Scouting':'Idle';
+    }
+    soil.textContent=closed?'Reopen soil':'Close soil trail';
+    watch.disabled=!focus;
+    watch.textContent=focus?'Follow '+(scout?'scout':'worker')+' '+focus+' ↗':'No root traffic';
+  };
 }

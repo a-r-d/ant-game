@@ -49,6 +49,22 @@
   </div>
   <div class="flex spread"><button id="watchTrail"></button><button id="growth" title="Leaves processed in the garden · Watch the nest"></button></div>
 </aside>
+<aside id="forkPanel" class="hud" hidden aria-label="Two routes to Heliconia">
+  <div class="flex spread">
+    <button id="rootSide" title="Switch colony (C)"></button>
+    <span id="rootCount"></span>
+  </div>
+  <div id="branchFlow">
+    <svg viewBox="0 0 80 40" aria-hidden="true">
+      <path id="soilLine" d="M6 20C24 -2 56 -2 74 20"/>
+      <path id="rootLine" d="M6 20C24 42 56 42 74 20"/>
+      <circle cx="6" cy="20" r="3" fill="#eae1cb"/><circle cx="74" cy="20" r="4" fill="#ed714b"/>
+    </svg>
+    <span>Soil</span><span id="soilTrip"></span><span id="soilFlow"></span>
+    <span>Root</span><span id="rootTrip"></span><span id="rootFlow"></span>
+  </div>
+  <div class="flex spread"><button id="soilToggle"></button><button id="rootTrack"></button></div>
+</aside>
 <aside id="routes" class="hud" hidden aria-label="Trail management">
   <div class="flex spread"><div class="label">FORAGING TRAILS</div><button id="dismiss" aria-label="Close trails">×</button></div>
   <div class="flex spread"><h2 id="nestName">West colony</h2><button class="textAction" id="switchNest">Switch ⇄</button></div>
@@ -59,7 +75,7 @@
     <button data-visit="0"><svg viewBox="0 0 24 24"><path d="m2 19 4-9 5-5 5 2 6 12H2Z"/><path d="M9 19v-3a3 3 0 0 1 6 0v3"/></svg>Nest</button>
     <button data-visit="4"><svg viewBox="0 0 24 24"><path d="M2 15q3-5 5 0t5 0 5 0 5 0M4 10V5m16 5V5M2 8h20"/></svg>Crossing</button>
   </div>
-  <div class="flex spread" id="layers"><button class="textAction" id="mapToggle" aria-pressed="false">Colony map · B</button><a href="?start=0" id="found">New colony ↗</a></div>
+  <div class="flex spread" id="layers"><button class="textAction" id="mapToggle" aria-pressed="false">Colony map · B</button><button class="textAction" id="visitRoot" data-visit="7" hidden>Root fork · Y</button><a href="?start=0" id="found">New colony ↗</a></div>
   <div id="plants" role="group" aria-label="Choose a plant"></div>
   <p id="report"></p>
   <div id="actions">
@@ -131,6 +147,11 @@
     <p>Up to two diggers share both jobs. Choose which gets first call on them, or pause both. Press U for the nursery or C to compare colonies.</p>
     <a id="stockStart" href="?view=store&amp;seed=273&amp;start=1594">Restart with 31 cuttings waiting ↗</a>
   </div>
+  <div id="rootGuide" hidden>
+    <h2>Two ways to Heliconia</h2>
+    <p>The soil trail is quicker. The colony sends a scout around the busy stretch after 700 deliveries from the grove or three failed attempts to book a cut there. Watch her climb the root beside the pool. Haulers can use it once she brings back a report.</p>
+    <p>Close the soil trail to send a scout sooner. Workers already out finish their trips. Both routes reach the same leaves. Press B to see the routes on the map or C to switch colonies.</p>
+  </div>
   <div id="gardenGuide" hidden>
     <h2>Feeding the garden</h2>
     <p>Follow a cutting from the pile on the left. A gardener clips off pieces and presses them into the comb. The workers illustrate the process. The food and queue readouts come from the colony.</p>
@@ -170,6 +191,8 @@
   <label for="prefer">Foraging preference</label>
   <select id="prefer"><option value="0">Automatic</option><option value="1">Guava</option><option value="2">Cecropia</option><option value="3">Vine</option><option value="4" disabled hidden>Uncharted</option></select>
   <small id="orderHelp">Choose Trails for scout reports and one-minute orders. Workers finish their trips before taking new orders.</small>
+  <a id="rootStart" href="?view=root">Restart at the root crossing ↗</a>
+  <small>Watch workers take two different paths to the same leaves. Press Y in free play to visit the fork.</small>
   <a id="digStart" href="?view=dig">Restart at the first expansion ↗</a>
   <small>Watch West workers open a seventh place for brood. Pause digging to see how a smaller nursery affects the colony.</small>
   <a id="storeStart" href="?view=store">Restart at the leaf store ↗</a>

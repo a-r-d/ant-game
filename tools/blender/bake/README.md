@@ -38,7 +38,7 @@ The crowd worker uses vertices from the full mesh, with the same joints, normals
 
 ## From blade to jaws
 
-The full blade uses -8 for the permanent portion and -9 through -12 for the inserts. Each insert vertex stores its nearest seam point along the same transverse row in the RGB channel. Four weights in the blade instance matrix collapse the inserts onto their seams or unfold them again. The [Rust client](../../../crates/ant-client/src/harvest.rs) computes these weights from cut ages, plant fullness and approaching loads in the version 7 snapshot.
+The full blade uses -8 for the permanent portion and -9 through -12 for the inserts. Each insert vertex stores its nearest seam point along the same transverse row in the RGB channel. Four weights in the blade instance matrix collapse the inserts onto their seams or unfold them again. The [Rust client](../../../crates/ant-client/src/harvest.rs) computes these weights from cut ages, plant fullness and approaching loads in the version 8 snapshot.
 
 `cuts.bin` stores four column-major 4 × 4 transforms from cargo space to blade space. Bake the full leaf before the cargo meshes. Each cargo vertex needs the corresponding insert's original position in its RGB channel to keep dew in place through the cut. The tests check every position and all four seams.
 
@@ -51,6 +51,10 @@ During pickup a negative cargo phase tells both vertex passes to use the client'
 [Trail wear](trails.py) uses two signed distances on the bark vertices so that a triangle can straddle a lane. On the banks, only continuous soil has V = 4. Here the shader samples `banks.png` as linear data at 12 pixels per body length, with X from -8 to 20 and Z from -18 to 38. The red, green and blue channels follow Guava, Cecropia and Vine respectively. Each includes both cut edges and a fainter approach for scouts. The Rust client supplies the current wear on each route. Beyond Guava, red carries the Heliconia trail starting at Z = 21. Its first few body lengths overlap the shared blue Vine approach.
 
 [The Heliconia grove](glade.py) copies the last row of soil vertices at Z = 38 and extends the forest to Z = 72. Soil uses V = 5 and samples the red channel of `glade.png`, with Z from 10 to 66. Keep the cutting blade at (9.6, 0.128, 55.28) aligned with [the Rust approach](../../../crates/ant-client/src/harvest.rs). V from 6 through 7 maps the curled bracts and V = 8 marks the dew beads on them. The whole grove uses one instance in slot 25. Check both shaders when changing these attributes.
+
+The [root crossing](../../../crates/ant-client/src/root.rs) leaves the straight Heliconia trail at Z = 38 and rejoins it at Z = 49. The raised path runs almost 15 body lengths, with a crest at (14.05, 1.06, 43.5). The two lanes sit 0.62 body lengths to either side of the center. The root broadens on the bends to support the leading feet. The buried ends inherit soil color from the actual triangles beneath them. V = 9 marks the bark, with U measured across the bend. W in the fourth column of the glade matrix records wear from the first 50 deliveries. V = 10 marks the pool, with U increasing from zero at the center to one at the rim.
+
+Keep both meshes clear of the workers. A bromeliad rooted on the original bank can reach into the glade. The [terrain tests](test_banks.py) probe the topmost surface on both paths every 0.025 body lengths along Z. The glade budget is 20,500 triangles including the root, pool and flowers.
 
 The offline bake reads [sampled approaches](../../../assets/crossing/approaches.route.json). After changing the walking paths, build the game and run `node tools/blender/bake/sample-trails.mjs > assets/crossing/approaches.route.json` from the repository root. Rebuild to include the new masks.
 

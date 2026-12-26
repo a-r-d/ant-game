@@ -14,6 +14,7 @@ pub const USAGE: &str = "Run two autonomous leafcutter colonies in accelerated g
   --frontier                        Allow scouts to push on to the Heliconia stand
   --no-dig                          Suspend all excavation in both frontier colonies
   --store-first                     Give frontier storage priority over new brood beds
+  --close-soil                      Close the soil path to Heliconia in both nests
   --yield-after N                   Seek a detour after N lost cuts (0 disables)
   --threshold N                     Minimum alternate stock (1..1000)
   --reserve N                       Food reserve in seconds (0..600)
@@ -33,6 +34,7 @@ pub struct Options {
     pub frontier: bool,
     pub no_dig: bool,
     pub store_first: bool,
+    pub close_soil: bool,
     pub commands: Vec<(u64, Order)>,
 }
 
@@ -68,6 +70,7 @@ impl Options {
         let mut frontier = false;
         let mut no_dig = false;
         let mut store_first = false;
+        let mut close_soil = false;
         while let Some(flag) = args.next() {
             match flag.as_str() {
                 "--mirror" => {
@@ -88,6 +91,10 @@ impl Options {
                 }
                 "--store-first" => {
                     store_first = true;
+                    continue;
+                }
+                "--close-soil" => {
+                    close_soil = true;
                     continue;
                 }
                 "--trips" => {
@@ -151,6 +158,9 @@ impl Options {
         if store_first && !frontier {
             return Err("--store-first requires --frontier".into());
         }
+        if close_soil && !frontier {
+            return Err("--close-soil requires --frontier".into());
+        }
         if !frontier
             && commands.iter().any(|&(_, o)| {
                 matches!(
@@ -177,6 +187,7 @@ impl Options {
             frontier,
             no_dig,
             store_first,
+            close_soil,
             commands,
         })
     }

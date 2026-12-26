@@ -14,6 +14,10 @@ fn run(options: Options, mut report: Option<Report<'_>>) -> Result<(), Box<dyn s
         for side in Side::ALL {
             world.favor_store(side, options.store_first);
             world.allow_digging(side, !options.no_dig);
+            world.close_soil(side, options.close_soil);
+        }
+        if options.close_soil {
+            println!("Both colonies must reach Heliconia over the root");
         }
         if options.no_dig {
             println!("Excavation suspended for both colonies");

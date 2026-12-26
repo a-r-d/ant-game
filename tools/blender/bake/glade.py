@@ -1,6 +1,8 @@
 """The Heliconia glade, sharing the far bank's last row at Z = 38."""
 
+from bisect import bisect_right
 from math import cos, sin, tau
+from random import Random
 
 from banks import Banks
 from harvest import cross, stem
@@ -22,6 +24,8 @@ def floor(mesh, bank):
         for x, *_ in seam:
             edge = clamp((abs(x - 9.6) - (2.6 if z < 45 else 5)) / 2)
             wave = sin(0.73 * x + 0.48 * z) + cos(1.4 * z - 0.82 * x)
+            if 10 <= x <= 14.5 and 40 <= z <= 48:
+                edge = 0
             # The earthen apron stays flat under both hairpins.
             rise = max(0, z - 56) * 0.05
             h = edge * (0.23 + 0.21 * wave) + rise * rise * (18 + 2 * wave)
@@ -30,6 +34,8 @@ def floor(mesh, bank):
             soil = mix(color("391e14"), color("975231"), mesh.rng.random() * 0.75)
             green = clamp((abs(x - 9.6) - 2.1) * 0.32 + 0.27 * wave)
             c = mix(soil, color("425e1f"), green)
+            if 40 <= z <= 48:
+                wet *= 1 - 0.58 * clamp((x - 10.6) * 0.85) * clamp((17 - x) * 0.65)
             mesh.vertex((x, h, z), n, mul(c, wet), uv=(0, 5))
         mesh.surface(row - count, count)
     mesh.soil.capture(mesh, 0)
@@ -181,7 +187,7 @@ def glade(bank):
     floor(mesh, bank)
     heliconia(mesh)
     for x, z, s in (
-        (4.4, 45, 2.5), (14.9, 47, 2.7), (17.4, 51.2, 3.6), (1.4, 52.3, 2.9),
+        (4.4, 45, 2.5), (17.2, 46.7, 2.7), (17.4, 51.2, 3.6), (1.4, 52.3, 2.9),
         (1.7, 55.5, 4.1), (3.5, 58, 3.7), (7.1, 58.5, 3.4), (12, 59.7, 4.8),
         (15, 57, 4), (19.1, 56, 4.6), (21, 52, 2.7),
     ):
@@ -202,4 +208,231 @@ def glade(bank):
         x = 9.6 + r.choice((-1, 1)) * r.uniform(3.86, 5.02)
         p = mesh.soil.at(x, r.uniform(49.7, 55.6))
         grain(mesh, r, p, r.triangular(0.018, 0.15, 0.027), color("a06034"))
+    crossing(mesh)
     return mesh.vertices, mesh.indices
+
+
+def path(z):
+    """Match the two worker lanes and the walkable crown in root.rs."""
+    phase = tau * 0.5 * clamp((z - 38) / 11)
+    a = sin(phase) ** 2
+    rise = max(0, (a - 0.56) / 0.44)
+    rate = (tau / 22) * sin(2 * phase)
+    return 9.6 + 4.45 * a, 1.06 * rise * rise, 4.45 * rate, 2.12 * rise * rate / 0.44
+
+
+def flare(z):
+    # On a bend, the leading feet spread farther across X than the
+    # thorax. Widen there without raising the original flat trail.
+    turn = clamp((abs(z - 43.5) - 0.11) * 0.49)
+    return 0.06 + 0.365 * turn ** 1.53
+
+
+def soil_tint(mesh):
+    """Interpolate the two original soil triangles under a buried root."""
+    pigment = {(v[0], v[2]): v[6:9] for v in mesh.vertices if v[10] == 5}
+    xs = sorted({x for x, z in pigment})
+    zs = sorted({z for x, z in pigment})
+
+    def sample(x, z):
+        i, j = bisect_right(xs, x), bisect_right(zs, z)
+        a, b = xs[i-1], xs[i]
+        c, d = zs[j-1], zs[j]
+        u, v = (x - a) / (b - a), (z - c) / (d - c)
+        if u + v > 1:
+            a, b, c, d, u, v = b, a, d, c, 1 - u, 1 - v
+        return tuple((1 - u - v) * p + u * q + v * r
+                     for p, q, r in zip(pigment[a, c], pigment[b, c], pigment[a, d]))
+
+    return sample
+
+
+def crossing(mesh):
+    soil = soil_tint(mesh)
+    # Roll both sides steeply below a broad, nearly level crown. The wood
+    # sinks under the earth at the two junctions with the low trail.
+    cols = (-1.7, -1.55, -1.42, -1.32, -1.19, -0.94, -0.62, -0.32,
+            0, 0.32, 0.62, 0.94, 1.19, 1.32, 1.42, 1.55, 1.7)
+    for i in range(73):
+        z = 39 + i / 8
+        mid, y, dx, dy = path(z)
+        row = len(mesh.vertices)
+        for u in cols:
+            side = -1 if u < 0 else 1
+            a = abs(u)
+            fold = sin(2.5 * z + side) + 0.42 * cos(5.9 * z - side)
+            shoulder = clamp((a - 1.19) / 0.51)
+            extra = flare(z)
+            if side < 0:
+                extra = min(extra, max(0, mid - 11.88))
+            offset = u + side * extra * clamp((a - 0.62) / 0.57) + shoulder * 0.085 * fold
+            x = mid + offset
+            sink = (0.24 + y) * shoulder ** 1.7
+            split = 0.44 * sin(4.72 * u + z) + 0.17 * cos(12 * u + 0.37 * z)
+            dust = clamp((x - 10.76) * 3) * clamp((mid - 10.61 + split) * 1.2)
+            h = y - sink + (1 - clamp(y * 32)) * (0.007 * dust - 0.004)
+            slope = side * (0.24 + y) * 3.33 * shoulder ** 0.7
+            n = normal(slope, 1, -dy * (1 - shoulder ** 1.7) - slope * dx)
+            ridge = 0.45 + 0.32 * sin(12 * u + 0.6 * fold) + 0.17 * sin(z + 5 * u)
+            c = mix(color("4b251a"), color("a86c3c"), ridge)
+            lichen = clamp((a - 0.95) * 1.5) * clamp(0.46 + fold * 0.57)
+            c = mix(c, color("578923"), lichen)
+            exposed = clamp((mid - 12.08 + 0.19 * split) * 1.3)
+            c = mix(soil(x, z), mul(c, 1 - 0.78 * shoulder), exposed)
+            mesh.vertex((x, h, z), n, c, uv=(offset, 9))
+        if i:
+            mesh.surface(row - len(cols), len(cols))
+
+    r = Random(4191)
+    spring(mesh, r)
+    fringe(mesh, r)
+
+
+def pool_edge(a, radius, height):
+    k = radius * (1 + 0.053 * sin(5 * a) + 0.037 * cos(7 * a))
+    return 11.94 + 0.953 * k * cos(a), height, 43.5 + 1.655 * k * sin(a)
+
+
+def spring(mesh, r):
+    # A dark waterline below a broken rim. Rings nearest the trunk catch
+    # less sky than the outer edge beneath a small opening in the canopy.
+    count = 40
+    center = mesh.vertex((11.94, 0.061, 43.5), UP, color("174c54"), uv=(0, 10))
+    for radius in (0.27, 0.54, 0.78, 0.93, 1):
+        row = len(mesh.vertices)
+        for j in range(count):
+            a = tau * j / count
+            p = pool_edge(a, radius, 0.061)
+            light = clamp(0.5 + 0.31 * sin(5 * p[0] + 0.7 * p[2]) + 0.17 * cos(5 * p[2]))
+            c = mix(color("0a423e"), color("57c6b5"), light * (0.22 + radius))
+            c = mix(c, color("202716"), clamp((radius - 0.76) * 3.5))
+            shade = 0.38 + 0.62 * clamp((12.67 - p[0]) * 0.84)
+            mesh.vertex(p, UP, mul(c, shade), uv=(radius, 10))
+        for j in range(count):
+            b, c = row + j, row + (j + 1) % count
+            if radius == 0.27:
+                mesh.triangle(center, c, b)
+            else:
+                mesh.triangle(b - count, c - count, b)
+                mesh.triangle(b, c - count, c)
+
+    for radius, y, tint, slope in (
+        (0.915, 0.036, "302010", -1),
+        (1, 0.094, "66482d", -0.47),
+        (1.075, 0.132, "486629", 0),
+        (1.18, 0.079, "78512b", 0.51),
+        (1.26, -0.062, "462415", 1),
+    ):
+        row = len(mesh.vertices)
+        for j in range(count):
+            a = tau * j / count
+            wave = 0.021 * sin(13 * a) + 0.016 * cos(6 * a)
+            p = pool_edge(a, radius, y + wave)
+            n = normal(slope * cos(a), 1, 0.58 * slope * sin(a))
+            mesh.vertex(p, n, mul(color(tint), r.uniform(0.49, 1.32)))
+        if radius > 0.915:
+            for j in range(count):
+                b, c = row + j, row + (j + 1) % count
+                mesh.triangle(b - count, c - count, b)
+                mesh.triangle(b, c - count, c)
+
+
+def strand(mesh, points, radius, tint, sides=6):
+    """Parallel transport a fluted rootlet across bends in its center line."""
+    radial = UP
+    for i, p in enumerate(points):
+        t = i / (len(points) - 1)
+        a, b = points[max(i - 1, 0)], points[min(i + 1, len(points) - 1)]
+        axis = normal(*(y - x for x, y in zip(a, b)))
+        other = normal(*cross(axis, radial))
+        radial = cross(other, axis)
+        width = radius * (1 - 0.78 * t) * (1 + 0.12 * sin(13 * t))
+        row = len(mesh.vertices)
+        for j in range(sides):
+            phi = j * tau / sides
+            n = shift(mul(radial, cos(phi)), other, sin(phi))
+            q = shift(p, n, width * (1 + 0.1 * cos(3 * phi + 0.5 * t)))
+            c = mul(tint, (0.69 + 0.27 * n[1]) * (1 + 0.28 * sin(3 * phi)))
+            mesh.vertex(q, n, c, uv=(q[0] - path(q[2])[0], 9))
+        if i:
+            for j in range(sides):
+                a, b = row + j, row + (j + 1) % sides
+                mesh.triangle(a - sides, b - sides, a)
+                mesh.triangle(a, b - sides, b)
+
+
+def buttress(mesh):
+    for side in (-1, 1):
+        vine = []
+        for i in range(29):
+            u = i / 28
+            z = 41.14 + u * 4.75
+            mid, h, *_ = path(z)
+            x = max(10.94, mid + side * (1.51 + flare(z) - 0.09 * sin(9 * u + side)))
+            y = -0.08 + h * (0.75 + 0.18 * cos(12 * u - side)) - 0.115 * clamp((0.15 - h) * 13)
+            vine.append((x, y, z))
+        strand(mesh, vine, 0.147, color("a0592c"), 7)
+        for j in (9, 13, 18):
+            twig = []
+            x, y, z = vine[j]
+            for k in range(11):
+                t = k / 10
+                q = x + side * t * (0.42 + 0.15 * cos(j))
+                w = z + t * (0.37 * sin(j) + 0.09 * cos(8 * t + j))
+                twig.append((q, y - (y + 0.08) * t ** 1.68, w))
+            strand(mesh, twig, 0.074, color("c68751"), 5)
+
+
+def bloom(mesh, p, size, heading):
+    """A little three-petaled spray above the wet moss."""
+    d = angle(heading)
+    q = shift(p, d, 0.23 * size, size * 0.68)
+    cane = color("76951c")
+    stem(mesh, p, q, size * 0.026, cane, 4)
+    for i in range(3):
+        b = heading + 2.4 * i
+        center = shift(q, angle(b), size * (0.12 + 0.1 * i), size * (0.37 - i * 0.08))
+        stem(mesh, q, center, 0.014 * size, cane, 4)
+        for j in range(3):
+            v = angle(b + tau * j / 3)
+            w = (-v[2], 0, v[0])
+            for k, width in enumerate((0.011, 0.098, 0.124, 0.022)):
+                u = k / 3
+                row = len(mesh.vertices)
+                for s in (-1, 0, 1):
+                    t = shift(center, v, 0.244 * size * u, 0.11 * size * u * (1.29 - u))
+                    pt = shift(t, w, s * width * size, (0.012 if s else 0) * size)
+                    c = mix(color("8930cf"), color("ffa4ef"), clamp(0.82 * u + 0.18 * abs(s)))
+                    mesh.vertex(pt, UP, c)
+                if k:
+                    mesh.surface(row - 3, 3, True)
+            tip = shift(center, v, 0.031 * size, 0.063 * size)
+            stem(mesh, center, tip, 0.012 * size, color("ffa430"), 3)
+            grain(mesh, mesh.rng, tip, 0.022 * size, color("ffdd35"))
+
+
+def fringe(mesh, r):
+    buttress(mesh)
+    # Delicate lancelets, wet stones, curled tips and a few emergent sprays.
+    for i in range(45):
+        a = r.uniform(1.9, 4.36)
+        p = pool_edge(a, r.uniform(1, 1.15), 0.087)
+        s = r.uniform(0.04, 0.123)
+        tint = mix(color("443225"), color("314921"), r.random())
+        mesh.rock(p, s, s * 0.91, tint, 5, r.random())
+        if i % 4:
+            p = shift(p, UP, 0.5 * s)
+            for k in range(4):
+                d = angle(2.4 * k + a)
+                tip = shift(p, d, s * r.uniform(0.45, 1.44), s * r.uniform(0.81, 2.03))
+                mesh.blade(p, tip, 0.23 * s, mix(color("42752e"), color("d7dc32"), r.random()))
+        else:
+            dew(mesh, shift(p, UP, 0.83 * s), UP, 0.32 * s, color("749a41"))
+    for a, s in ((2.57, 0.61), (2.91, 0.39), (3.77, 0.47)):
+        p = pool_edge(a, 1.015, 0.086)
+        bloom(mesh, p, s, -0.16)
+    for x, z, size in ((15.63, 41.84, 1.07), (15.92, 44.2, 0.65)):
+        mesh.fern(mesh.soil.at(x, z), size)
+    for i in range(4):
+        p = mesh.soil.at(15.76 + 0.13 * sin(i * 2.13), 42.88 + i * 0.25)
+        mesh.mushroom(p, 0.61 - 0.08 * i, angle(i * 2.41))

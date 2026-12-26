@@ -15,18 +15,18 @@ const load = name => new WebAssembly.Instance(new WebAssembly.Module(bytes('ant_
 const floats = data => new Float32Array(data.buffer, data.byteOffset, data.length / 4);
 const worker = floats(bytes('worker.bin'));
 
-// Independent of the sampled heightfield. Index the original bark faces
+// Independent of the sampled heightfield. Index the original terrain faces
 // by their projected bounds, then cast a vertical ray at each foot.
-function bark() {
-  const mesh = bytes('twig.bin');
+function surface(name, include) {
+  const mesh = bytes(name + '.bin');
   const vertices = floats(mesh);
-  const indices = new Uint32Array(mesh.buffer, mesh.byteOffset + 48 * info.twig.vertices, info.twig.indices);
+  const indices = new Uint32Array(mesh.buffer, mesh.byteOffset + 48 * info[name].vertices, info[name].indices);
   const cells = new Map();
   const cell = x => Math.floor(x * 8);
-  const key = (i, j) => j * 128 + i;
+  const key = (i, j) => j * 4096 + i;
   for (let k = 0; k < indices.length; k += 3) {
     const a = 12 * indices[k], b = 12 * indices[k + 1], c = 12 * indices[k + 2];
-    if (vertices[a + 11] !== -5) continue;
+    if (!include(vertices[a + 11], vertices[a + 10])) continue;
     const [x, y, z] = vertices.subarray(a, a + 3);
     const u = vertices[b] - x, v = vertices[b + 1] - y, w = vertices[b + 2] - z;
     const p = vertices[c] - x, q = vertices[c + 1] - y, r = vertices[c + 2] - z;
@@ -48,7 +48,7 @@ function bark() {
   return (x, z) => {
     let top = -Infinity;
     for (const hit of cells.get(key(cell(x), cell(z))) ?? []) top = Math.max(top, hit(x, z));
-    assert(Number.isFinite(top), 'A planted foot missed the twig');
+    assert(Number.isFinite(top), 'A planted foot missed the ' + name);
     return top;
   };
 }
@@ -105,18 +105,19 @@ const sim = load('worker'), client = load('client');
 const poses = adapters(bundle).loadRig(client);
 assert.equal(bytes('lanes.bin').length, client.lane_words() * 4);
 
-const ground = bark();
+const ground = surface('twig', material => material === -5);
 const errors = [], loaded = [], empty = [];
 const frame = 1 / 60;
 let samples = 0, closePairs = 0, buried = 0;
 
-function crossing(fraction) {
+const onTwig = m => Math.abs(m[14]) <= 10.5;
+function crossing(fraction, include = onTwig) {
   const ptr = client.render(fraction, frame, 1.6);
   const [twig, banks, leaves, near, far] = new Uint32Array(client.memory.buffer, client.counts(), 5);
   const trail = new Map();
   for (let i = 0; i < near + far; i++) {
     const m = new Float32Array(client.memory.buffer, ptr + 64 * (twig + banks + leaves + i), 16);
-    if (Math.abs(m[14]) > 10.5) continue;
+    if (!include(m)) continue;
     // The next render reuses instance memory and can change the batch
     // ordering. The tone seeded by worker ID is unique in this fixture.
     assert(!trail.has(m[3]), 'Ambiguous worker tone on the crossing');
@@ -176,3 +177,26 @@ console.log(loaded.length, 'loaded and', empty.length, 'empty stance samples at 
 check('Loaded stance slip per frame', loaded, .004, .012);
 check('Empty stance slip per frame', empty, .006, .013);
 assert(closePairs < samples / 100, 'Frequent crowding on the twig');
+
+// The raised root meets the flat bank at each end. Its crown must support
+// the outer feet around the bends as well as the centers of both lanes.
+// Select by world position so disabling the foot correction fails this test.
+const fork = surface('glade', (material, band) => material === -2 && (band === 9 || band === 5));
+const onRoot = m => m[12] > 11 && Math.abs(m[14] - 43.5) < 3.5;
+const gaps = [];
+for (const side of [0, 1]) {
+  assert.equal(sim.begin_frontier(2027, 3200), client.version());
+  client.control(7, side, 0);
+  client.control(11, 7, 0);
+  for (let t = 3201; t <= 3770; t++) {
+    const n = sim.advance(1);
+    new Uint32Array(client.memory.buffer, client.input(), n).set(new Uint32Array(sim.memory.buffer, sim.buffer(), n));
+    assert(client.accept(n));
+    for (const m of crossing(.018, onRoot).values()) {
+      for (const {x, y, z} of stance(m)) gaps.push(Math.abs(y - fork(x, z)));
+    }
+  }
+}
+assert(gaps.length > 5000, 'Insufficient traffic on the root');
+console.log(gaps.length, 'planted feet on the root');
+check('Root vertical error', gaps, .006, .012);

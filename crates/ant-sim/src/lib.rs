@@ -4,7 +4,7 @@ mod nest;
 mod workers;
 pub use ant_protocol::*;
 use nest::Nest;
-pub use nest::{Census, Exploration, Totals};
+pub use nest::{Census, Exploration, Root, Totals};
 pub use workers::Task;
 
 /// One food unit covers a single adult for five minutes.
@@ -125,6 +125,9 @@ pub struct World {
 
     plants: [Plant; Patch::ALL.len()],
     frontier: bool,
+    // Shared future Heliconia pickup times by blade section. A soil
+    // forager can arrive before a worker already out on the longer path.
+    root_cuts: [Seconds; 4],
     nests: [Nest; 2],
     events: Vec<Event>,
 }
@@ -150,6 +153,7 @@ impl World {
             tick: 0,
             plants,
             frontier: false,
+            root_cuts: [0; 4],
             nests,
             events: Vec::with_capacity(16),
         }
@@ -178,6 +182,13 @@ impl World {
     pub fn favor_store(&mut self, side: Side, value: bool) {
         if self.frontier {
             self.nests[side.index()].favor_store(value);
+        }
+    }
+    /// Stop new soil departures to Heliconia for one nest. Scouts and
+    /// foragers already out keep their original route and any claim.
+    pub fn close_soil(&mut self, side: Side, closed: bool) {
+        if self.frontier {
+            self.nests[side.index()].close_soil(closed);
         }
     }
     pub fn patches(&self) -> &'static [Patch] {
@@ -217,8 +228,10 @@ impl World {
     pub fn task(&self, s: Side, id: AntId) -> Option<Task> {
         self.nests[s.index()].workers.task(id)
     }
+    /// Planning time for a new hauler. Use each issued trip's timestamps
+    /// to follow it, since it can outlive a closure or a new discovery.
     pub fn trip_seconds(&self, s: Side, p: Patch) -> u64 {
-        self.nests[s.index()].travel[p.index()]
+        self.nests[s.index()].distance(p)
     }
     /// Takes effect at the next planning step. Does not mutate issued claims.
     /// Heliconia orders are ignored before the colony has discovered it.
@@ -259,13 +272,39 @@ impl World {
         }
         // Complete both economies and collect intentions before spending
         // any shared stock. No nest can see the other's future claims.
-        let wants = self
+        let mut wants = self
             .nests
             .each_mut()
             .map(|n| n.settle(t, &self.plants, patches, &mut self.events));
         for &p in patches {
+            let mut via_root = [false; 2];
+            if p == Patch::Heliconia {
+                // Root workers take four seconds longer to reach the leaf.
+                // Divert any soil departure that would put two jaws at the
+                // blade at once or recut a section before it recovers.
+                for (i, nest) in self.nests.iter_mut().enumerate() {
+                    if wants[i] != Some(p) {
+                        continue;
+                    }
+                    let cut = t + nest.travel[p.index()] / 2;
+                    let busy =
+                        cut < self.root_cuts[cut_section(t)] + 5 || self.root_cuts.contains(&cut);
+                    via_root[i] = nest.haul_via_root(busy);
+                    if busy && !via_root[i] {
+                        wants[i] = None;
+                        let stand = &self.plants[p.index()];
+                        if stand.credit >= 60 && stand.leaves() > 0 {
+                            nest.soil_blocked();
+                        }
+                    }
+                }
+            }
             if let Some(side) = self.plants[p.index()].grant(wants.map(|w| w == Some(p))) {
-                self.nests[side.index()].harvest(t, Some(p));
+                let root = via_root[side.index()];
+                if root {
+                    self.root_cuts[cut_section(t)] = t + ROOT_TRAVEL / 2;
+                }
+                self.nests[side.index()].harvest(t, Some(p), root);
                 let other = side.other().index();
                 if wants[other] == Some(p) {
                     self.nests[other].missed_cut(t);

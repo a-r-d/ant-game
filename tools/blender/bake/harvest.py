@@ -180,9 +180,11 @@ def planting(mesh):
         (4.1, 29),
         (3, 29),
         (17.8, 39),
-        (14.5, 40),
+        # These two outer straps stay beyond the alternate root,
+        # including the shoulders used when carriers round the bend.
+        (15.22, 40),
         (4.8, 42),
-        (16, 42),
+        (17.8, 42),
         (21, 42),
         (3, -18),
         (-3, -19),

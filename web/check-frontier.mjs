@@ -96,7 +96,7 @@ export function checkFrontier(load,loadRig,sim,advance){
     const emergences=[0,0];
     const wear=new Array(8).fill(0);
     const use=Array.from({length:8},()=>new Uint8Array(seconds+105));
-    assert.equal(begin(seed,0),7);
+    assert.equal(begin(seed,0),8);
     for(let t=0;t<=seconds;t++){
       const frame=advance(t?1:0,scene);
       for(let i=HEADER;i<frame.length;i+=6){

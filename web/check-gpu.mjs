@@ -4,7 +4,7 @@
 // Add --allow-write=frame.png before the script and frame.png after it to save a still.
 // A second positional argument selects the starting game second, default 1066.
 // To save the URL views and tour stills, pass --allow-write=shots and use the arguments
-// shots/run views. This creates run-{carrier,harvest,rider,rider-portrait,rider-dismount,heliconia,heliconia-portrait,nursery,dig,dig-portrait,expanded,store,store-portrait,stocked,young,nest,garden,garden-portrait,queen,waste,waste-portrait,fern,tour-carrier,tour-ramp,tour-drop,tour-garden,tour-bite,tour-press}.png.
+// shots/run views. This creates run-{carrier,harvest,rider,rider-portrait,rider-dismount,heliconia,heliconia-portrait,root,root-portrait,nursery,dig,dig-portrait,expanded,store,store-portrait,stocked,young,nest,garden,garden-portrait,queen,waste,waste-portrait,fern,tour-carrier,tour-ramp,tour-drop,tour-garden,tour-bite,tour-press}.png.
 
 import { adapters } from './check-bundle.mjs';
 async function convert(bytes, input, output) {
@@ -85,6 +85,7 @@ const views = {
   harvest: {start:1066, action:12, worker:54, distance:3.7},
   rider: {start:1068, action:15, worker:32},
   heliconia: {start:710, action:11, arg:6, frontier:true},
+  root: {start:3385, action:11, arg:7, frontier:true},
   nursery: {start:90, action:13, arg:3, frontier:true},
   dig: {start:103, action:13, arg:3, frontier:true},
   expanded: {start:444, action:13, arg:3, frontier:true},
@@ -123,7 +124,15 @@ function prepareView(scene, view, aspect) {
   const counts = new Uint32Array(memory,scene.counts(),meshes.length);
   const camera = new Float32Array(memory,scene.camera(),16);
   if (!camera.every(Number.isFinite) || !counts[3]) throw Error('Invalid camera or missing detailed workers');
-  if (view === 'heliconia') {
+  if (view === 'root') {
+    if (status[0] || camera[7]<0 || counts[25]!==1 || Math.abs(camera[14]*camera[15]+camera[2]-43.5)>.1)
+      throw Error('Expected the two approaches to Heliconia');
+    const first=counts.slice(0,3).reduce((a,b)=>a+b,0);
+    const traffic=Array.from({length:counts[3]+counts[4]},(_,i)=>
+      new Float32Array(memory,ptr+64*(first+i),16)).filter(m=>Math.abs(m[14]-43.5)<4);
+    if(!traffic.some(m=>m[12]<10.5) || !traffic.some(m=>m[12]>13 && m[13]>.55))
+      throw Error('Missing traffic on the soil trail or raised root');
+  } else if (view === 'heliconia') {
     if (status[0] || camera[7]<0 || counts[9]!==4 || counts[25]!==1 || camera[14]*camera[15]+camera[2]<50)
       throw Error('Expected the far bank and its cutting blade');
   } else if (view==='store' || view==='stocked') {
@@ -316,6 +325,8 @@ try {
   if (saveViews) await save(Deno.args[0]+'-waste-portrait.png',closeup,384,832);
   const glade = await render(384,832,{view:'heliconia'});
   if (saveViews) await save(Deno.args[0]+'-heliconia-portrait.png',glade,384,832);
+  const fork = await render(384,832,{view:'root'});
+  if (saveViews) await save(Deno.args[0]+'-root-portrait.png',fork,384,832);
   const nursery = await render(384,832,{view:'dig'});
   if (saveViews) await save(Deno.args[0]+'-dig-portrait.png',nursery,384,832);
   const annex = await render(384,832,{view:'store'});

@@ -103,6 +103,9 @@ pub(super) fn visit(w: &mut Walker, cuts: &[Matrix; 4], lanes: &[f32], trip: &[u
         * match w.patch {
             1 => 0.109,
             2 => 0.18,
+            // The longer branch rejoins below the drip tip. Start its
+            // approach on the far, level shoulder instead of mid-climb.
+            4 if ant_protocol::root_trip(w.scout, u64::from(trip[5] - trip[4])) => 5.2 / 72.,
             4 => 7.2 / 68.,
             _ => 0.14,
         };

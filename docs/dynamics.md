@@ -12,16 +12,19 @@ The experiments below predate the change from rounding the sampling tick down to
 
 ## The longer route
 
-[Free play](living-world.md) adds Heliconia after the three nearby searches and a first shared delivery. A scout's round trip takes 52 seconds. A hauler's takes 104. At normal growth, the grove holds 330 to 410 fragments and replaces 19 to 28 per minute, depending on seed.
+[Free play](living-world.md) adds Heliconia after the three nearby searches and a first shared delivery. On soil a scout’s round trip takes 52 seconds and a hauler’s takes 104. The [root path](living-world.md#two-paths-to-one-plant) takes 56 and 112 respectively. At normal growth, the grove holds 330 to 410 fragments and replaces 19 to 28 per minute, depending on seed.
 
 Once the nest knows Heliconia, it will consider leaving a productive, uncrowded trail when a scout brings a fresh report. The alternative needs enough stock for one round trip at the cutting rate, at least the usual switching reserve and a score more than 10% above the incumbent. The score is reported stock divided by round-trip seconds, truncated to hundredths. The colony can act on an old estimate of its own route. Player preferences still take priority when usable.
 
-On seed 2027, both nests collected more fragments and launched slightly more flights in 24 hours on the larger map. Learning the longer route raised the staffing target from 84 to 101 workers. More brood went into the workforce, and more adult mouths needed feeding. The map also changes route policy, supply and [excavation](living-world.md#one-crew-two-jobs). The table compares whole runs on one seed.
+On seed 2027, both nests collected more fragments in 24 hours on the larger map. West launched the same number of flights and East launched two fewer. Learning the longer route raised the staffing target from 84 to 101 workers. More brood went into the workforce, and more adult mouths needed feeding. The map also changes route policy, supply and [excavation](living-world.md#one-crew-two-jobs). The table compares whole runs on one seed.
 
 | Map | Deliveries West / East | From Heliconia | Flights West / East | Seconds hungry |
 | --- | ---: | ---: | ---: | ---: |
 | Three sites | 57,440 / 57,495 | 0 / 0 | 124 / 125 | 0 / 0 |
-| Four sites | 65,356 / 65,213 | 18,359 / 17,567 | 127 / 127 | 0 / 0 |
+| Four sites | 65,003 / 64,854 | 17,721 / 18,251 | 124 / 123 | 0 / 0 |
+| Four sites, soil closed at the fork | 64,439 / 64,516 | 17,692 / 18,202 | 100 / 100 | 0 / 0 |
+
+Closing the shorter path makes the colony plan for 107 workers once the scout confirms the detour. Both nests spent more food raising and feeding workers. In this run, even the colony that brought back nearly as many leaves still launched fewer flights. The ordinary four-site run sent 13,866 West loads and 14,018 East loads over the root. These are part of the Heliconia totals.
 
 A larger cutting queue also changes when a nest sends out foragers. As the reserve nears 60 food, dispatch leaves one queue slot free for arrivals. Excavation moves this limit up by 16 cuttings. The extra trips can change which colony claims a scarce fragment. Food only increases after the gardener processes a delivery.
 

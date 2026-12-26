@@ -13,6 +13,12 @@ pub const DIG_CREW: u32 = 2;
 pub const STORE_INITIAL: u32 = 20;
 pub const STORE_LIMIT: u32 = 36;
 pub const STORE_WORK: u32 = 180;
+/// The longer path to Heliconia. Its distinct round trip encodes the
+/// path on a live trip, including after the other path closes or reopens.
+pub const ROOT_TRAVEL: Seconds = 112;
+pub fn root_trip(scout: bool, duration: Seconds) -> bool {
+    duration == if scout { ROOT_TRAVEL / 2 } else { ROOT_TRAVEL }
+}
 
 /// The plant offers one slot each time its cutting credit crosses a minute.
 /// Neighboring slots alternate margins. An insert gets at least five seconds
@@ -105,6 +111,9 @@ pub struct Trip {
     pub arrive: Seconds,
 }
 impl Trip {
+    pub fn via_root(self) -> bool {
+        self.patch == Some(Patch::Heliconia) && root_trip(self.scout, self.arrive - self.depart)
+    }
     pub fn carrying(self, tick: u64) -> bool {
         !self.scout && tick >= (self.depart + self.arrive) * HZ / 2 && tick < self.arrive * HZ
     }
@@ -141,7 +150,7 @@ mod tests {
 /// Browser snapshots are explicitly laid out little-endian u32 words.
 /// A trip carries its timing, so the client interpolates without per-frame IPC.
 pub mod snapshot {
-    pub const VERSION: u32 = 7;
+    pub const VERSION: u32 = 8;
     pub const PATCHES: usize = super::Patch::ALL.len();
     pub const NEST: usize = 10;
     pub const REPORTS: usize = 3 + 2 * NEST;
@@ -174,7 +183,11 @@ pub mod snapshot {
     // and a flag indicating priority over the nursery. DIG controls both.
     pub const STORE: usize = DIG + 2 * DIG_STRIDE;
     pub const STORE_STRIDE: usize = 4;
-    pub const HEADER: usize = STORE + 2 * STORE_STRIDE;
+    // Per colony: first scout departure, sighting, report, recruitment,
+    // deliveries over the root and the regular soil path's closure flag.
+    pub const ROOT: usize = STORE + 2 * STORE_STRIDE;
+    pub const ROOT_STRIDE: usize = 6;
+    pub const HEADER: usize = ROOT + 2 * ROOT_STRIDE;
     pub const TRIP: usize = 6;
     pub const MAX_TRIPS: usize = 256;
     pub const CAPACITY: usize = HEADER + TRIP * MAX_TRIPS;

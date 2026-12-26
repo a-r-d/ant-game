@@ -10,12 +10,20 @@ const PROCESSED=WINNER+1+3*PATCHES, EXPLORATION=PROCESSED+2, ROUTE=6;
 const NURSERY_WORK=EXPLORATION+2*PATCHES*ROUTE, DIG=NURSERY_WORK+2;
 const DIG_STRIDE=4, STORE=DIG+2*DIG_STRIDE, STORE_STRIDE=4;
 const storeAt=side=>STORE+STORE_STRIDE*side;
-const TRIPS=STORE+2*STORE_STRIDE;
+const ROOT=STORE+2*STORE_STRIDE, ROOT_STRIDE=6;
+const rootAt=side=>ROOT+side*ROOT_STRIDE;
+const TRIPS=ROOT+2*ROOT_STRIDE;
+// Round trip uniquely identifies which path a Heliconia trip took.
+// A changed order must never move a worker already on her way.
+const viaRoot=(frame,k)=>frame[k+2]===4 && frame[k+5]-frame[k+4]===(frame[k+3]?56:112);
 const digAt=side=>DIG+DIG_STRIDE*side;
 const reportAt=side=>23+side*REPORT;
 const trailAt=(side,i)=>EXPLORATION+ROUTE*(PATCHES*side+i);
 const trailKnown=(frame,side,i)=>frame[reportAt(side)+6+5*i]!==0xffffffff;
 const expanding=(frame,side)=>frame[trailAt(side,3)]!==0;
+// The report carries the shortest open approach. A reopened soil
+// trail can still need its own scout when the root was found first.
+const soilReady=(frame,side)=>trailKnown(frame,side,3)&&frame[reportAt(side)+REPORT-1]===104;
 const paths=['Searching','Guava','Cecropia','Vine','Heliconia'];
 async function loadMeshes() {
   const bitmap = img => createImageBitmap(new Blob([decode(img)],{type:'image/png'}),{colorSpaceConversion:'none'});
@@ -119,11 +127,12 @@ async function boot(){
   const seed=challenge?challenge.seed:fork?15:Number(params.get('seed')??2027)>>>0;
   const rider=params.get('view')==='rider';
   const glade=params.get('view')==='heliconia';
+  const rootView=!challenge&&!fork&&params.get('view')==='root';
   // Fixed gallery shots rely on particular worker IDs. A free game and
   // new colony always use the larger territory, including during a tour.
   const crossing=!params.has('view')&&!params.has('tour');
-  const frontier=!challenge&&!fork&&(glade||digging||storeView||crossing||params.has('frontier'));
-  const opening=storeView?440:digging?103:bed>=0?1100:rider?1068:glade?710:crossing?812:1066;
+  const frontier=!challenge&&!fork&&(glade||rootView||digging||storeView||crossing||params.has('frontier'));
+  const opening=rootView?3385:storeView?440:digging?103:bed>=0?1100:rider?1068:glade?710:crossing?812:1066;
   const start=challenge?challenge.start:fork?1922:Math.max(0,Math.min(3600,Number(params.get('start')??opening)))|0;
   const map=territory({
     visit:id=>visit(id),track:id=>control(9,id),nest:()=>control(13),
@@ -144,6 +153,7 @@ async function boot(){
       else if(challenge)book.open(innerWidth>760);
       else if(params.has('tour')){control(10,1);document.body.classList.add('bare')}
       else if(glade)visit(6);
+      else if(rootView)visit(7);
       else if(rider)control(15);
       else if(params.get('view')==='carrier')control(6);
       else if(params.get('view')==='harvest')control(12);
@@ -177,14 +187,22 @@ async function boot(){
     }
     if(inside)for(const b of $('beds').children)b.setAttribute('aria-pressed',String(+b.dataset.bed===bed));
   }
+  let atFork=false;
   const control=(action,x=0,y=0)=>{
-    dirty=true;ride=0;api.control(action,x,y);
+    dirty=true;ride=0;
+    if(action===7 && atFork){
+      api.control(7,x,0);
+      action=11;x=7;
+    }
+    if(![1,2,4].includes(action))atFork=action===11 && x===7;
+    if(atFork && action===11)map.close();
+    api.control(action,x,y);
     if(action===13)room(true,x);
     else if(inside && ![1,2,3,4,7,10].includes(action))room(false);
     // A tour starting in the central chamber heads for the garden. Clear
     // the old excavation selection even if the player stops mid-pan.
     else if(inside && action===10 && x && focusBed!=='queen' && focusBed!=='waste')room(true);
-    const location=focusBed==='cuttings'?'Leaf store':focusBed==='garden'?'Fungus garden':focusBed==='nursery'?'Nursery':focusBed?focusBed+' chamber':inside?'Inside the nest':action===11?sites[x]:action===10&&x?'Camera tour':action===6?'On the trail':action===12?'Harvest':
+    const location=atFork?'Root crossing':focusBed==='cuttings'?'Leaf store':focusBed==='garden'?'Fungus garden':focusBed==='nursery'?'Nursery':focusBed?focusBed+' chamber':inside?'Inside the nest':action===11?sites[x]:action===10&&x?'Camera tour':action===6?'On the trail':action===12?'Harvest':
       action===0||action===7||action===8?'Creek crossing':'Forest floor';
     set('place','BELIZE  /  '+location.toUpperCase());
   };
@@ -197,6 +215,10 @@ async function boot(){
   }});
   addEventListener('resize',()=>{dirty=true});
   const set=(id,text)=>{if($(id).textContent!==text)$(id).textContent=text};
+  const forkPanel=rootCrossing({
+    switchSide,track:id=>control(9,id),
+    order:closed=>worker.postMessage({soil:[side,closed]}),
+  });
   const excavation=$('earthworks'), digToggle=$('digToggle');
   $('places').onclick=switchSide;
   digToggle.onclick=()=>{
@@ -266,6 +288,8 @@ async function boot(){
     set('clock',[Math.floor(sec/3600),Math.floor(sec/60)%60,sec%60].map(x=>String(x).padStart(2,'0')).slice(sec<3600?1:0).join(':'));
     set('colony',side?'East colony':'West colony');
     set('adults',frame[n]+' adults');
+    if(selected)atFork=false;
+    forkPanel(frame,side,atFork);
     showExcavation(frame[n+9],frame[reportAt(side)+2]);
     if(inside){
       set('arrivals',String(frame[n+5]));
@@ -302,8 +326,8 @@ async function boot(){
   const guide=$('guide');
   const help=()=>{
     if(guide.open)return guide.close();
-    const section=ride?'rider':focusBed||'crossing';
-    for(const name of ['crossing','rider','cuttings','garden','nursery','queen','waste'])$(name+'Guide').hidden=name!==section;
+    const section=ride?'rider':atFork?'root':focusBed||'crossing';
+    for(const name of ['crossing','root','rider','cuttings','garden','nursery','queen','waste'])$(name+'Guide').hidden=name!==section;
     guide.showModal();
   };
   $('help').onclick=help;$('close').onclick=help;
@@ -368,6 +392,7 @@ async function boot(){
   addEventListener('keydown',e=>{
     if(guide.open||$('raceMenu').open||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
     if(e.key==='Escape'&&!$('routes').hidden){book.open(false);return}
+    if(e.key.toLowerCase()==='y' && frontier){book.open(false);visit(7);return}
     if(e.key==='4' && frontier && frame && trailKnown(frame,side,3)){book.open(false);visit(6);return}
     if(/^[0-3]$/.test(e.key)){book.open(false);visit(+e.key);return}
     const chamber={l:1,g:2,u:3,q:4,w:5}[e.key.toLowerCase()];

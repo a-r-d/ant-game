@@ -140,7 +140,12 @@ pub(super) fn travel(t: f32) -> f32 {
 }
 
 pub(super) fn plant_feet(mut m: Matrix, w: &Walker, lanes: &[f32]) -> Matrix {
-    if w.pos.2.abs() > 13.6 {
+    // The crown of the root is a strip with one height per row.
+    // Soil traffic beside it stays on the flat bank at the same Z.
+    let on_root = w.patch == 4
+        && (40.0..47.0).contains(&w.pos.2)
+        && ant_protocol::root_trip(w.scout, u64::from(w.arrive - w.depart));
+    if w.pos.2.abs() > 13.6 && !on_root {
         return m;
     }
     let x = V::from(&m[0]);
@@ -156,7 +161,12 @@ pub(super) fn plant_feet(mut m: Matrix, w: &Walker, lanes: &[f32]) -> Matrix {
         for (pair, (width, reach)) in TOES.into_iter().enumerate() {
             let dx = if side == 0 { -width } else { width };
             let toe = w.pos + x * dx + z * (reach + step[(pair + side) % 2]);
-            let dy = height(lanes, toe.0, toe.2) - toe.1;
+            let ground = if on_root {
+                root::height(toe.2)
+            } else {
+                height(lanes, toe.0, toe.2)
+            };
+            let dy = ground - toe.1;
             high = high.max(dy);
             low = low.min(dy);
             legs[pair] = dy;

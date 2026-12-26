@@ -95,6 +95,56 @@ class TestBanks(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.soil.at(0, 0)
 
+    def test_raised_root_and_direct_trail_share_both_junctions(self):
+        from collections import defaultdict
+        from math import floor, hypot, pi, sin
+
+        from glade import glade
+
+        vertices, indices = glade(self.vertices)
+        cells = defaultdict(list)
+        surface = [v for v in vertices if v[10] == 10]
+        self.assertGreater(len(surface), 100)
+        for v in surface:
+            self.assertEqual(v[1], 0.061)
+            self.assertTrue(0 <= v[9] <= 1)
+        self.assertGreater(sum(v[10] == 9 for v in vertices), 1000)
+        crossing = [
+            tuple(vertices[j][:3] for j in indices[i:i + 3])
+            for i in range(0, len(indices), 3)
+        ]
+        for tri in self.triangles + crossing:
+            xs, _, zs = zip(*tri)
+            if max(zs) < 38 or min(zs) > 49 or max(xs) < 8 or min(xs) > 16:
+                continue
+            for x in range(floor(min(xs)), floor(max(xs)) + 1):
+                for z in range(floor(min(zs)), floor(max(zs)) + 1):
+                    cells[x, z].append(tri)
+
+        # Reproduce the Rust path, independent of the mesh sampler. At
+        # high playback speeds a single step can straddle a join. Test
+        # the continuous surface between rows as well as the vertices.
+        length = 0
+        last = (0, 0)
+        for j in range(441):
+            z = 38 + j / 40
+            a = sin(pi * (z - 38) / 11) ** 2
+            dx, h = 4.45 * a, 1.06 * max(0, (a - 0.56) / 0.44) ** 2
+            if j:
+                length += hypot(dx - last[0], h - last[1], 1 / 40)
+            last = dx, h
+            for offset, y, tolerance in ((dx, h, 0.005), (0, 0, 0.001)):
+                for lane in (-0.62, 0.62):
+                    # Extended front legs spread across more X on a bend.
+                    outer = 1.17 + 0.32 * min(1, max(0, abs(z - 43.5) - 0.2) * 0.55) ** 1.5
+                    reach = (outer - 0.62) if offset else 0.43
+                    for foot in (-reach, -0.33, 0, reach):
+                        x = 9.6 + offset + lane + foot
+                        hits = list(heights(cells[floor(x), floor(z)], x, z))
+                        self.assertTrue(hits, (x, z))
+                        self.assertLess(abs(max(hits) - y), tolerance, (x, y, z, hits))
+        self.assertAlmostEqual(length, 15, delta=0.004)
+
     def test_heliconia_joins_the_bank_and_leaves_both_cut_edges_clear(self):
         from collections import defaultdict
         import json

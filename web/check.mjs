@@ -1,12 +1,13 @@
 // End-to-end protocol test without a browser or npm dependencies.
 // Uses a fresh native trace as the reference for the compiled Wasm worker.
 import { checkFrontier, trackExpansion } from './check-frontier.mjs';
+import { checkRoot, trackRoot } from './check-root.mjs';
 import { checkRider } from './check-rider.mjs';
 import { checkFeeding } from './check-feeding.mjs';
 import { checkRefuse } from './check-refuse.mjs';
 import { checkQueen } from './check-queen.mjs';
 import { adapters, REPORTS, REPORT, PATCH_REPORT, WINNER, CANOPY, PROCESSED, NURSERY_WORK,
-  DIG, DIG_STRIDE, STORE, STORE_STRIDE, HEADER, meshCount, glade } from './check-bundle.mjs';
+  DIG, DIG_STRIDE, STORE, STORE_STRIDE, ROOT, ROOT_STRIDE, HEADER, meshCount, glade } from './check-bundle.mjs';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -26,7 +27,7 @@ function load(name) {
 }
 try {
   const sim=load('worker'),client=load('client');
-  assert.equal(client.version(),7);
+  assert.equal(client.version(),8);
   assert.equal(sim.begin(2027,0),client.version());
   const {loadRig}=adapters(bundle);
   const poses=loadRig(client);
@@ -79,6 +80,9 @@ try {
     assert.deepEqual([...dig],patches===4?row.slice(32,36).map(Number):[10,0,0,0]);
     const store=frame.subarray(STORE+STORE_STRIDE*side,STORE+STORE_STRIDE*(side+1));
     assert.deepEqual([...store],patches===4?row.slice(36,40).map(Number):[20,0,0,0]);
+    const branch=frame.subarray(ROOT+ROOT_STRIDE*side,ROOT+ROOT_STRIDE*(side+1));
+    assert.deepEqual([...branch],patches===4?row.slice(40,46).map(Number):[0,0,0,0,0,0]);
+    assert(branch[4]<=(delivered[4]??0),'A root load was not delivered to the nest');
     // Every indoor worker is either resting, tending the garden, nursing or digging.
     const excavators=dig[1]+store[1];
     assert(excavators<=2);
@@ -92,7 +96,7 @@ try {
 
   function startRun(run,seed,mode,duration){
     const frontier=mode!=='classic';
-    const options=mode==='no-dig'||mode==='store-first'?['--'+mode]:[];
+    const options=frontier&&mode!=='frontier'?['--'+mode]:[];
     execFileSync('cargo',['run','--locked','--release','-p','simulator','--',
       ...duration,'--seed',String(seed),'--scout-detours',...(frontier?['--frontier']:[]),
       ...options,'--out',join(dir,run)],{cwd:root,stdio:'inherit'});
@@ -100,6 +104,7 @@ try {
     for(const side of [0,1]){
       if(mode==='no-dig')sim.dig(side,0);
       if(mode==='store-first')sim.favor_store(side,1);
+      if(mode==='close-soil')sim.close_soil(side,1);
     }
     return csv('colonies',run);
   }
@@ -147,7 +152,9 @@ try {
     let cursor=0;
     const first=advance(0);
     const checkDigging=mode==='classic'?null:trackExpansion(mode);
+    const checkBranch=trackRoot(trips,mode==='close-soil');
     checkDigging?.(first);
+    checkBranch(first);
     checkCanopy(first,0);
     for(const side of [0,1])checkColony(first,colonies[side],side,patches);
     for(let t=1;t<=1800;t++){
@@ -157,6 +164,7 @@ try {
       assert.equal(frame[WINNER],0);
       assert.equal(frame[2],frame.length);
       checkDigging?.(frame);
+      checkBranch(frame);
       for(let i=HEADER;i<frame.length;i+=6) {
         const [s,id,route,scout,start,end]=frame.subarray(i,i+6);
         if(start===t) assert.deepEqual([s?'East':'West',String(id),routes[route],String(scout),String(start),String(end)],trips[cursor++]);
@@ -164,12 +172,13 @@ try {
       if(t%60===0) for(let side=0;side<2;side++){
         const row=colonies[t/60*2+side];
         checkColony(frame,row,side,patches);
+        const heliconia=mode==='close-soil' && frame[ROOT+side*ROOT_STRIDE+2] ? 112 : 104;
         for(let p=1;p<=patches;p++){
           const i=REPORTS+side*REPORT+6+(p-1)*PATCH_REPORT;
           const hauling=trips.filter(([s,,route,scout,start,end])=>s===row[1]&&route===routes[p]&&
             scout==='0'&&start<=t&&end>t).length;
           assert.equal(frame[i+2],hauling);
-          assert.equal(frame[i+4],(side?[80,62,46,104]:[46,62,80,104])[p-1]);
+          assert.equal(frame[i+4],(side?[80,62,46,heliconia]:[46,62,80,heliconia])[p-1]);
         }
       }
       if(t%29===0 || t===1066) for(const side of [0,1]){
@@ -270,10 +279,16 @@ try {
     }
     return tone;
   }
-  function checkPickup(seed,{id,side,patch,section,cut}){
+  function checkPickup(seed,{id,side,patch,section,cut},closed=false){
     client.control(7,side,0);
-    (patch===3?sim.begin_frontier:sim.begin)(seed,cut-1);
-    advance(0);
+    if(closed){
+      sim.begin_frontier(seed,0);
+      for(const colony of [0,1])sim.close_soil(colony,1);
+      for(let left=cut-1;left>0;left-=60)advance(Math.min(left,60));
+    }else{
+      (patch===3?sim.begin_frontier:sim.begin)(seed,cut-1);
+      advance(0);
+    }
     if(patch===3){
       // Visit the far blade, then track the exact native worker. There
       // can be a nearer pickup on a different trail at the same second.
@@ -301,6 +316,10 @@ try {
     assert(!harvestFrame(.5,patch,section).lift);
     advance(1);
     assert.equal(harvestFrame(.9,patch,section).weight,0);
+    if(closed){
+      client.control(5,0,0);
+      return tone;
+    }
     advance(3);
     if(patch===0)assert.equal(harvestFrame(0,patch,section).weight,1);
     if(patch!==3)return;
@@ -606,6 +625,13 @@ try {
   sim.dig(1,1);
   assert.deepEqual(frames.at(-1),advance(0));
   assert.equal(frames.at(-1)[DIG+DIG_STRIDE+3],1);
+  await send({soil:[1,1]});
+  sim.close_soil(1,1);
+  assert.deepEqual(frames.at(-1),advance(0));
+  assert.equal(frames.at(-1)[ROOT+ROOT_STRIDE+5],1);
+  await send({soil:[1,0]});
+  sim.close_soil(1,0);
+  assert.deepEqual(frames.at(-1),advance(0));
   checkTrace(2027,'no-dig');
   checkTrace(2027,'store-first');
   for(const seed of [2027,2]){
@@ -617,9 +643,12 @@ try {
     }
   }
 
+  const detours=checkTrace(2027,'close-soil');
+  checkRoot(load,loadRig,sim,advance,detours,checkPickup);
+
   // Keep the full day cheap by omitting the trip log and advancing by the
   // browser's maximum batch. Compare both colonies at every minute boundary.
-  for(const mode of ['classic','frontier','no-dig','store-first']){
+  for(const mode of ['classic','frontier','no-dig','store-first','close-soil']){
     const run=mode+'-day',frontier=mode!=='classic',noDig=mode==='no-dig';
     const day=startRun(run,2027,mode,['--hours','24']);
     assert.equal(day.length,2*(1440+1));
@@ -634,6 +663,10 @@ try {
       assert(+end[31]>+noon[31],end[1]+' stopped delivering Heliconia in the second half of the day');
       assert.deepEqual(end.slice(32,36).map(Number),noDig?[6,0,0,0]:[10,0,360,1]);
       assert.deepEqual(end.slice(36,40).map(Number),noDig?[20,0,0,0]:[36,0,180,Number(mode==='store-first')]);
+      assert(+end[44]>+noon[44],'No root deliveries in the second half of the day');
+      assert.equal(+end[45],Number(mode==='close-soil'));
+      if(mode==='close-soil')assert.equal(+end[31],+end[44]);
+      else assert(+end[31]-end[44]>+noon[31]-noon[44],'No deliveries on the soil path');
     }
     console.log('24 hours matched for '+run+' across '+day.length+' colony snapshots.');
   }

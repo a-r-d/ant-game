@@ -12,6 +12,8 @@ mod harvest;
 const SAMPLES: usize = 185;
 #[path = "locomotion.rs"]
 mod locomotion;
+#[path = "root.rs"]
+mod root;
 pub const LANES: usize = locomotion::WORDS;
 #[path = "nest.rs"]
 mod nest;
@@ -142,7 +144,7 @@ pub struct Scene {
     // Keep the outdoor composition while inspecting the two nests.
     surface: Option<Camera>,
     fit_chamber: Option<u32>,
-    fit_glade: bool,
+    far_lens: Option<u32>,
     room: Room,
     approach: Option<passage::Approach>,
     delivery: Option<passage::Delivery>,
@@ -175,7 +177,7 @@ impl Default for Scene {
             camera: Camera::default(),
             surface: None,
             fit_chamber: None,
-            fit_glade: false,
+            far_lens: None,
             room: Room::Main,
             approach: None,
             delivery: None,
@@ -222,10 +224,12 @@ fn walker(lanes: &[f32], r: &[u32], now: f32) -> Walker {
     // This diorama has one location per plant. East's Guava and Vine
     // travel times are reversed, so the same path takes a different pace.
     // Keep the simulation's real midpoint and arrival in either colony.
+    let via_root = r[2] == 4 && ant_protocol::root_trip(scout, u64::from(r[5] - r[4]));
     let length = match r[2] {
         1 => 30.8,
         2 => 40.,
         3 => 52.,
+        _ if via_root => 72.,
         _ => 68.,
     };
     let dist = length * (1. - (2. * progress - 1.).abs());
@@ -234,7 +238,17 @@ fn walker(lanes: &[f32], r: &[u32], now: f32) -> Walker {
     let rhythm = noise(id) * (2. * PI);
     let pace = 0.067 * (dist * 1.53 + rhythm).sin() + 0.028 * (dist * 3.1 - rhythm).sin();
     let dist = dist + pace * locomotion::ease((dist.min(length - dist) - 1.5) * 0.6);
-    let z = dist - 15.4;
+    // Both ways leave the fallen twig and reach the same cutting margin.
+    // The root adds four body lengths between Z=38 and Z=49.
+    let z = if via_root && dist >= 53.4 {
+        if dist < 68.4 {
+            root::z(dist - 53.4)
+        } else {
+            dist - 19.4
+        }
+    } else {
+        dist - 15.4
+    };
     let mut pos = path(lanes, lane, z);
     let mut up = Y;
     let tangent = path(lanes, lane, z + 0.22) - path(lanes, lane, z - 0.22);
@@ -246,7 +260,12 @@ fn walker(lanes: &[f32], r: &[u32], now: f32) -> Walker {
     let glade = r[2] == 4;
     let branch = (r[2].min(3) as f32 - 2.) * 0.64;
     let left = length - dist;
-    if glade && z > 25. {
+    if via_root && (38.0..=49.).contains(&z) {
+        let (p, heading, normal) = root::path(z, pos.0);
+        pos = p;
+        up = normal;
+        forward = if homeward { heading * -1. } else { heading };
+    } else if glade && z > 25. {
         let t = ((z - 25.) * 0.25).min(1.);
         pos.0 += 0.64 * (13. + 4. * t - 2. * t * t);
         forward.0 = 0.64 * (1. - t) * forward.2;
@@ -279,7 +298,7 @@ fn walker(lanes: &[f32], r: &[u32], now: f32) -> Walker {
             branch * (length - 15.4 - 0.95 - 12.)
         };
         pos.0 = end + cos * 0.62;
-        pos.2 = length - 15.4 - 0.95 + 0.62 * sin;
+        pos.2 = (if via_root { 68. } else { length }) - 15.4 - 0.95 + 0.62 * sin;
         forward = V(-sin, 0., cos);
     }
     if dist < 1.8 {
@@ -539,8 +558,12 @@ impl Scene {
 
         // Fit both the fork and the flower spike after the first viewport
         // arrives. A manual orbit or pan takes ownership of the camera.
-        if self.fit_glade {
-            self.camera = Camera::glade(self.camera.aspect);
+        if let Some(site) = self.far_lens {
+            self.camera = if site == 7 {
+                Camera::fork(self.camera.aspect)
+            } else {
+                Camera::glade(self.camera.aspect)
+            };
         }
         self.walkers.clear();
         if let Some(tour) = &mut self.tour {
@@ -679,6 +702,8 @@ impl Scene {
                 let mut glade = model(V::default(), Z, Y, V(1., 1., 1.), 0., -2.);
                 glade[1][3] = self.input[CANOPY + 3 * PLANT].min(1000) as f32 * 0.001;
                 glade[2][3] = wear[3] as f32 / 255.;
+                let root = ROOT + self.side as usize * ROOT_STRIDE;
+                glade[3][3] = self.input[root + 4].min(50) as f32 / 50.;
                 self.batches[GLADE].push(glade);
             }
             harvest::decorate(
@@ -717,7 +742,10 @@ impl Scene {
                 continue;
             }
             let m = body_pose(w);
-            let low = depth > 14. * body && w.id != self.selected;
+            // A tall viewport pulls the fork camera back to keep both
+            // trails visible. Preserve articulated legs on the arch.
+            let on_arch = self.far_lens == Some(7) && (w.pos.2 - 43.5).abs() < 3.;
+            let low = depth > 14. * body && w.id != self.selected && !on_arch;
             let section = if live {
                 ant_protocol::cut_section(u64::from(w.depart))
             } else {
@@ -815,7 +843,7 @@ impl Scene {
         if !x.is_finite() || !y.is_finite() {
             return;
         }
-        self.fit_glade = action == 11 && x as u32 == 6;
+        self.far_lens = (action == 11 && matches!(x as u32, 6 | 7)).then_some(x as u32);
         self.auto = false;
         self.seek_cut = false;
         if let RideView::Following(lens) = self.ride {
@@ -1023,6 +1051,35 @@ mod tests {
         assert!(at(51.).pos.2 > 50.);
         assert!(!at(51.).loaded && at(53.).loaded);
         assert!(at(104.).pos.2 < -15.);
+    }
+
+    #[test]
+    fn the_root_has_two_lanes_and_a_continuous_climb_in_both_directions() {
+        let s = crossing();
+        for (scout, seconds) in [(0, 112), (1, 56)] {
+            let trip = [0, 97, 4, scout, 0, seconds];
+            let mut last = walker(&s.lanes, &trip, 0.);
+            let mut crest = [false; 2];
+            for i in 1..seconds * 60 {
+                let now = i as f32 / 60.;
+                let w = walker(&s.lanes, &trip, now);
+                assert_eq!(w.loaded, scout == 0 && now >= seconds as f32 / 2.);
+                let d = w.pos - last.pos;
+                if (37.0..49.0).contains(&w.pos.2) {
+                    assert!(d.dot(d) < 0.0045, "jump at {now}");
+                    assert!(w.up.dot(w.forward).abs() < 0.001);
+                    assert!((root::height(w.pos.2) - w.pos.1).abs() < 0.005);
+                    if (w.pos.2 - 43.5).abs() < 0.08 {
+                        let back = usize::from(w.until_cut < 0.);
+                        let center = if back == 0 { 14.67 } else { 13.43 };
+                        assert!((w.pos.0 - center).abs() < 0.1 && w.pos.1 > 1.);
+                        crest[back] = true;
+                    }
+                }
+                last = w;
+            }
+            assert_eq!(crest, [true; 2]);
+        }
     }
 
     #[test]

@@ -37,6 +37,14 @@ Press **B** for the colony map. Select a plant to visit it, or select the captio
 
 Left alone, East starts cutting first. West stays at Guava for another eight minutes. [Jump to the first West cut](https://a-r-d.github.io/ant-game/?view=heliconia&start=676) and follow a carrier home. On [another seed](https://a-r-d.github.io/ant-game/?seed=2&start=0) West brings home its first Heliconia leaf by **04:16**.
 
+## Two ways to Heliconia
+
+[Follow scout 108](https://a-r-d.github.io/ant-game/?view=root&start=3301) up a root beside a rain pool. East already uses this detour. West has just lost three chances to cut a leaf. When the scout returns at **55:33**, the first West hauler leaves by the new route.
+
+[![Leafcutters carrying fragments over the exposed root beside the soil trail in Firefox](assets/scene/root.jpg)](https://a-r-d.github.io/ant-game/?view=root&start=3416)
+
+Press **Y** to see both paths. Close the soil trail and watch the last workers on it bring their leaves home. Press **C** to compare the neighboring colony or **B** to see the fork on the map. [Compare the same seed with and without a closure](docs/living-world.md#two-paths-to-one-plant).
+
 ## From leaf to trail
 
 [Meet worker 54 at Vine](https://a-r-d.github.io/ant-game/?view=harvest). Watch her antennae sweep aside as she braces against the leaf. Two quick bites, then her hooked jaws close over a strip of leaf. Follow a droplet as she levers the piece upright and turns for home. Pause with **Space** and zoom in to see the [folded edge, fine hairs and ridges on her head](assets/scene/mandibles.jpg).
@@ -109,7 +117,7 @@ Replay it and use **? → Foraging preference** to favor Cecropia before she ret
 | Inspect trails / choose a race | **T** / **R** |
 | Visit the leaf store, fungus garden, nursery, queen or waste chamber | **L**, **G**, **U**, **Q**, **W** |
 | Enter the nest or return to the surface | **N** |
-| Visit the entrance, Guava, Cecropia, Vine or a reported Heliconia grove | **0**, **1**, **2**, **3**, **4** |
+| Watch the fork or close the soil path to Heliconia | **Y** or **Root fork** in Trails |\n| Visit the entrance, Guava, Cecropia, Vine or a reported Heliconia grove | **0**, **1**, **2**, **3**, **4** |
 | Start or stop the camera tour / toggle sound | **V** / **M** |
 | Pause / resume | **Space** |
 | Leave the forest on screen | **F** for full screen, **H** to hide the controls |

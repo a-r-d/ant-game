@@ -5,7 +5,7 @@ const races = [
   {name:'Across the creek', seed:24, start:540},
   {name:'A dwindling harvest', seed:43, start:540},
 ];
-const sites = ['Nest entrance', 'Guava', 'Cecropia', 'Vine', 'Creek crossing', 'Fan maidenhair','Heliconia'];
+const sites = ['Nest entrance', 'Guava', 'Cecropia', 'Vine', 'Creek crossing', 'Fan maidenhair','Heliconia','Root crossing'];
 // Site 4 is the original crossing bookmark and 5 is the fern.
 const plantCamera=id=>id===4?6:id;
 const plants = [
@@ -79,6 +79,7 @@ function trailBook({race,order,visit,switchSide}){
     const chosen=[choices[side],pref,target,1,2,3,4].find(known)||1;
     choices[side]=chosen;
     set('nestName',name()+' colony');
+    $('visitRoot').hidden=!known(4);
     set('food',(frame[n+4]/300).toFixed(1));
     set('brood',frame[n+9]);
     set('winged',frame[b+1]+'/16');
@@ -105,7 +106,13 @@ function trailBook({race,order,visit,switchSide}){
       }
       $('who'+i).classList.toggle('shared',shared);
       set('who'+i,shared?'Both colonies':i===target?'Active':i===other?(side?'West':'East'):'');
-      set('summary'+i,frame[p+4]+'s trip · '+frame[p+2]+' hauling · '+frame[p+3]+' delivered');
+      const root=rootAt(side);
+      let length=frame[p+4]+'s';
+      if(i===4){
+        if(frame[root+5]&&!frame[root+2])length='Closed';
+        else if(soilReady(frame,side)&&frame[root+2])length='104/112s';
+      }
+      set('summary'+i,length+' · '+frame[p+2]+' hauling · '+frame[p+3]+' delivered');
     }
     const p=b+6+5*(chosen-1);
     let description=frame[p]===0xffffffff?'Waiting for the first scout.':

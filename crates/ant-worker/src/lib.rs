@@ -145,6 +145,15 @@ impl Driver {
                 c.store_work,
                 u32::from(c.store_first),
             ]);
+            let root = ROOT + side.index() * ROOT_STRIDE;
+            words[root..root + ROOT_STRIDE].copy_from_slice(&[
+                c.root.departed as u32,
+                c.root.sighted as u32,
+                c.root.reported as u32,
+                c.root.recruited as u32,
+                c.root.delivered.min(u64::from(u32::MAX)) as u32,
+                u32::from(c.root.closed),
+            ]);
             for (i, route) in c.exploration.iter().enumerate() {
                 let at = EXPLORATION + (PATCHES * side.index() + i) * ROUTE;
                 words[at..at + ROUTE].copy_from_slice(&[
@@ -283,6 +292,17 @@ pub extern "C" fn favor_store(side: u32, first: u32) {
     });
 }
 #[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
+pub extern "C" fn close_soil(side: u32, closed: u32) {
+    if side > 1 || closed > 1 {
+        return;
+    }
+    DRIVER.with_borrow_mut(|d| {
+        if d.race.is_none() {
+            d.world.close_soil(Side::ALL[side as usize], closed == 1);
+        }
+    });
+}
+#[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
 pub extern "C" fn advance(seconds: u32) -> usize {
     DRIVER.with_borrow_mut(|d| {
         d.advance(seconds.min(60));
@@ -297,6 +317,35 @@ pub extern "C" fn buffer() -> *const u32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn closing_the_soil_path_does_not_reroute_active_trips() {
+        let read = || {
+            advance(0);
+            DRIVER.with_borrow(|d| d.words[..d.words[LENGTH] as usize].to_vec())
+        };
+        begin_frontier(2027, 710);
+        let mut before = read();
+        assert!(
+            before[HEADER..]
+                .as_chunks::<TRIP>()
+                .0
+                .iter()
+                .any(|r| r[0] == 0 && r[2] == 4 && r[5] - r[4] == 104)
+        );
+        close_soil(0, 1);
+        close_soil(2, 1);
+        close_soil(0, 2);
+        before[ROOT + 5] = 1;
+        assert_eq!(read(), before);
+        close_soil(0, 0);
+        before[ROOT + 5] = 0;
+        assert_eq!(read(), before);
+        begin(2027, 710);
+        let classic = read();
+        close_soil(0, 1);
+        assert_eq!(read(), classic);
+    }
 
     #[test]
     fn priority_changes_only_the_selected_flag_until_the_next_tick() {

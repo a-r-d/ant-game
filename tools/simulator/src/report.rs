@@ -82,6 +82,7 @@ impl<'a> Report<'a> {
             writeln!(settings, "frontier = true")?;
             writeln!(settings, "digging_allowed = {}", !opt.no_dig)?;
             writeln!(settings, "store_first = {}", opt.store_first)?;
+            writeln!(settings, "close_soil = {}", opt.close_soil)?;
         }
         settings.flush()?;
         let mut minutes = open("colonies.csv")?;
@@ -89,7 +90,7 @@ impl<'a> Report<'a> {
             minutes,
             "minute,side,adults,workers,soldiers,resting,gardeners,nurses,scouts,hauling,food,queue,brood,winged,target,preference,home,guava,cecropia,vine,processed,overflow,lost,workers_born,soldiers_born,alates,flights,hunger_deaths,age_deaths,hungry_seconds,changes{}",
             if opt.frontier {
-                ",heliconia,nursery_capacity,diggers,excavated,digging_allowed,store_capacity,store_diggers,store_work,store_first"
+                ",heliconia,nursery_capacity,diggers,excavated,digging_allowed,store_capacity,store_diggers,store_work,store_first,root_departed,root_sighted,root_reported,root_recruited,root_delivered,soil_closed"
             } else {
                 ""
             }
@@ -115,6 +116,9 @@ impl<'a> Report<'a> {
         }
         if opt.frontier {
             details.push_str(" · Heliconia frontier");
+            if opt.close_soil {
+                details.push_str(" · Soil path closed");
+            }
             if opt.no_dig {
                 details.push_str(" · Excavation suspended");
             } else if opt.store_first {
@@ -251,6 +255,17 @@ impl<'a> Report<'a> {
                     c.store_diggers,
                     c.store_work,
                     u8::from(c.store_first)
+                )?;
+                let root = c.root;
+                write!(
+                    line,
+                    ",{},{},{},{},{},{}",
+                    root.departed,
+                    root.sighted,
+                    root.reported,
+                    root.recruited,
+                    root.delivered,
+                    u8::from(root.closed)
                 )?;
             }
             writeln!(line)?;
