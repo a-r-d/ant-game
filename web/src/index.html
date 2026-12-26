@@ -41,6 +41,7 @@
   <div class="flex spread"><span id="stockKind" class="label"></span><button id="stockClose" aria-label="Close inventory">×</button></div>
   <strong id="stockNow"></strong>
   <div id="stockDetail"></div>
+  <div id="stockFlow" hidden></div>
   <div id="stockTotal"></div>
 </aside>
 <aside id="range" class="hud" aria-label="Colony map" hidden>
@@ -143,7 +144,7 @@
   <button id="close" aria-label="Close">×</button><div class="label">FIELD GUIDE</div>
   <div id="crossingGuide">
     <h2>At the crossing</h2>
-    <p>Watch the loaded workers return to the nest. Scouts explore the far bank and bring news of food back to the nest. The private shrub is on the nest bank, outside this view.</p>
+    <p>Watch the loaded workers return to the nest. Scouts explore the far bank and bring news of food back to the nest. In free play the first plants run out. Look for scouts heading farther up the trail.</p>
   </div>
   <div id="riderGuide" hidden>
     <h2>A tiny passenger</h2>
@@ -151,8 +152,10 @@
   </div>
   <div id="cuttingsGuide" hidden>
     <h2>From trail to garden</h2>
+    <p>In free play, each carrier walks down the ramp, waits for a free spot and unloads before the nest counts her cutting. Press I to check the queue.</p>
     <p>The store holds 20 cuttings. When waiting and incoming loads fill it for six seconds, workers start a second bay. It takes 180 worker-seconds to open room for 16 more. Watch the new bay fill when the garden falls behind.</p>
     <p>Up to two diggers share both jobs. Choose which gets first call on them, or pause both. Press U for the nursery or C to compare colonies.</p>
+    <a id="bayStart" href="?view=delivery&amp;ant=23&amp;start=291">Follow the first worker into the upper bay ↗</a>
     <a id="stockStart" href="?view=store&amp;seed=273&amp;start=1594">Restart with 31 cuttings waiting ↗</a>
   </div>
   <div id="rootGuide" hidden>
@@ -192,8 +195,8 @@
   <dl>
     <dt>Nest cutaway · Surface</dt><dd>N · Esc</dd>
     <dt>Cuttings · Garden · Nursery · Queen · Waste</dt><dd>L · G · U · Q · W</dd>
+    <dt>Inspect food</dt><dd>Tap the pile or plant · I</dd>
     <dt>Follow a forager</dt><dd>Click an ant or her load</dd>
-    <dt>Food inventory</dt><dd>I · Tap pile or plant</dd>
     <dt>Pan · Orbit</dt><dd>Drag · Right-drag</dd>
     <dt>Zoom</dt><dd>Scroll or pinch</dd>
     <dt>Release · Reset</dt><dd>Esc · Home</dd>
@@ -212,7 +215,8 @@
   <small>Watch workers take two different paths to the same leaves. Press Y in free play to visit the fork.</small>
   <a id="digStart" href="?view=dig">Restart at the first expansion ↗</a>
   <small>Watch West workers open a seventh place for brood. Pause digging to see how a smaller nursery affects the colony.</small>
-  <a id="storeStart" href="?view=store">Restart at the leaf store ↗</a>
+  <a id="deliveryStart" href="?view=delivery">Follow the first delivery underground ↗</a>
+  <a id="storeStart" href="?view=store&amp;range&amp;start=135">Watch the second unloading bay take shape ↗</a>
   <small>Watch the diggers open a second bay for incoming cuttings.</small>
   <a id="fresh" href="?start=0">Start a new colony ↗</a>
   <small>In free play, Guava and Vine each yield 40 pieces. Follow the scouts as they search farther afield. Tap a reported plant, the pile of cuttings or the fungus garden to check supplies. Press I to inspect the store.</small>

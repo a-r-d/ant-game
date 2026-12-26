@@ -4,9 +4,9 @@
 // Add --allow-write=frame.png before the script and frame.png after it to save a still.
 // A second positional argument selects the starting game second, default 1066.
 // To save the URL views and tour stills, pass --allow-write=shots and use the arguments
-// shots/run views. This creates run-{carrier,harvest,rider,rider-portrait,rider-dismount,guava-full,guava-half,guava-bare,heliconia,heliconia-portrait,root,root-portrait,nursery,dig,dig-portrait,expanded,store,store-portrait,stocked,annex-empty,annex-dig,annex-dig-portrait,annex-starter,annex,annex-portrait,young,nest,garden,garden-portrait,queen,waste,waste-portrait,fern,tour-carrier,tour-ramp,tour-drop,tour-garden,tour-bite,tour-press}.png.
+// shots/run views. This creates run-{carrier,harvest,rider,rider-portrait,rider-dismount,guava-full,guava-half,guava-bare,descent,deposited,upper,upper-portrait,heliconia,heliconia-portrait,root,root-portrait,nursery,dig,dig-portrait,expanded,store,store-portrait,stocked,annex-empty,annex-dig,annex-dig-portrait,annex-starter,annex,annex-portrait,young,nest,garden,garden-portrait,queen,waste,waste-portrait,fern,tour-carrier,tour-ramp,tour-drop,tour-garden,tour-bite,tour-press}.png.
 
-import { adapters, vault, mycelium, sprites, GARDEN, RANGE, STOCK } from './check-bundle.mjs';
+import { adapters, vault, mycelium, sprites, GARDEN, RANGE, STOCK, PORT, STORE, INTERIOR, REPORTS, storeLeaf } from './check-bundle.mjs';
 async function convert(bytes, input, output) {
   const process = new Deno.Command('ffmpeg', {
     args:['-loglevel','error',...input,'-i','pipe:0','-frames:v','1',...output,'pipe:1'],
@@ -87,6 +87,9 @@ const views = {
   'guava-full': {start:47, action:11, arg:1, range:true, attached:40},
   'guava-half': {start:96, action:11, arg:1, range:true, attached:20},
   'guava-bare': {start:150, action:11, arg:1, range:true, attached:0},
+  descent: {start:67, action:9, arg:2, interior:true, advance:6},
+  deposited: {start:67, action:9, arg:2, interior:true, advance:9},
+  upper: {start:299, action:13, arg:1, interior:true},
   heliconia: {start:710, action:11, arg:6, frontier:true},
   root: {start:3385, action:11, arg:7, frontier:true},
   nursery: {start:90, action:13, arg:3, frontier:true},
@@ -108,11 +111,17 @@ const views = {
 function prepareView(scene, view, aspect) {
   const shot = views[view];
   loadRig(scene);
-  (shot.range?sim.begin_range:shot.frontier?sim.begin_frontier:sim.begin)(2027,shot.start);
+  (shot.interior?sim.begin_interior:shot.range?sim.begin_range:shot.frontier?sim.begin_frontier:sim.begin)(2027,shot.start);
   sample(0,scene);
   scene.control(shot.action,shot.arg ?? 0,0);
   let ptr = scene.render(0,0,aspect);
-  if (view === 'carrier') {
+  if(shot.advance){
+    for(let i=0;i<shot.advance;i++){
+      scene.render(.999,.5,aspect);
+      sample(1,scene);
+      ptr=scene.render(0,.5,aspect);
+    }
+  } else if (view === 'carrier') {
     // Pause simulation after selection. Only the follow camera eases in.
     for (let i=0; i<5; i++) ptr = scene.render(0,0.74,aspect);
   } else if (view === 'harvest') {
@@ -131,7 +140,15 @@ function prepareView(scene, view, aspect) {
   const counts = new Uint32Array(memory,scene.counts(),meshes.length);
   const camera = new Float32Array(memory,scene.camera(),16);
   if (!camera.every(Number.isFinite) || (!counts[3] && view!=='annex-empty' && view!=='guava-bare')) throw Error('Invalid camera or missing detailed workers');
-  if (shot.range) {
+  if(shot.interior){
+    const state=new Uint32Array(memory,scene.input(),PORT+4);
+    if(!state[INTERIOR]||status[6]!==2||camera[7]>=0||counts[13]||counts[storeLeaf]!==state[REPORTS+2])
+      throw Error('Store contents differ from the physical queue');
+    if(view==='upper'){
+      if(state[STORE]!==36 || state[PORT+1]!==1<<20 || status[0])throw Error('Missing first upper bay deposit');
+    }else if(status[0]!==2 || status[2]!==Number(view==='descent') || state[8]!==Number(view==='deposited'))
+      throw Error('Delivery credited at wrong phase or wrong worker followed');
+  } else if (shot.range) {
     const input=new Uint32Array(memory,scene.input(),STOCK+3);
     if(!input[RANGE] || input[STOCK+1]!==shot.attached || input[STOCK+2]!==40 || counts[9]<3)
       throw Error('Unexpected finite Guava stock');
@@ -204,7 +221,8 @@ function prepareView(scene, view, aspect) {
              camera[7]<=0 || Math.abs(camera[15]-shot.distance)>0.001) {
     throw Error('Wrong worker or camera for '+view);
   }
-  const url=shot.range?'?range&view=1&start='+shot.start:
+  const url=shot.interior?(view==='upper'?'?range&view=store&start=299':'?view=delivery'):
+    shot.range?'?range=surface&view=1&start='+shot.start:
     view.startsWith('annex')?'?view=annex&start='+shot.start:view==='young'?'?view=nest&start=90':'?view='+view;
   console.log(url, 'second', camera[11], 'worker', status[0], 'distance', camera[15]);
   return ptr;
@@ -360,6 +378,8 @@ try {
   if (saveViews) await save(Deno.args[0]+'-root-portrait.png',fork,384,832);
   const nursery = await render(384,832,{view:'dig'});
   if (saveViews) await save(Deno.args[0]+'-dig-portrait.png',nursery,384,832);
+  const upper = await render(384,832,{view:'upper'});
+  if(saveViews)await save(Deno.args[0]+'-upper-portrait.png',upper,384,832);
   const annex = await render(384,832,{view:'store'});
   if (saveViews) await save(Deno.args[0]+'-store-portrait.png',annex,384,832);
   for (const view of ['annex-dig','annex']) {

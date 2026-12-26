@@ -11,7 +11,7 @@ const PERIOD: f32 = 5.;
 const PICK: f32 = 1.32;
 const TOSS: f32 = 3.24;
 const ONE: V = V(1., 1., 1.);
-const SILL: V = V(-3.54, 0.28, -1.71);
+pub(super) const SILL: V = V(-3.54, 0.28, -1.71);
 
 pub(super) struct Face {
     pub bank: f32,
@@ -92,17 +92,7 @@ impl Face {
             return;
         }
         for i in 0..queue.min(STORE_LIMIT).saturating_sub(STORE_INITIAL) {
-            // Fill from the back of the shelf, two stacks to either side.
-            // Stagger the cuts so lower layers remain visible from the front.
-            let tier = i / 4;
-            let x = if i % 2 == 0 { -0.31 } else { 0.31 };
-            let z = if i % 4 < 2 { -0.76 } else { -0.34 };
-            let p = SILL
-                + V(x, 0.063 * tier as f32, z)
-                + V(noise(304 + i) - 0.5, 0., noise(23 + i) - 0.5) * 0.081;
-            let yaw = 1.16 * (noise(520 + i) - 0.5) + (i % 3) as f32 * PI;
-            let tone = 0.7 + 0.3 * noise(132 + i) + 0.15 * tier as f32;
-            groups[STORE_LEAF].push(model(p, swivel(Z, yaw), Y, ONE, 0., tone));
+            groups[STORE_LEAF].push(super::stored_leaf(STORE_INITIAL + i));
         }
     }
 

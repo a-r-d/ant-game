@@ -12,6 +12,10 @@ fn run(options: Options, mut report: Option<Report<'_>>) -> Result<(), Box<dyn s
         world = world.with_range();
         println!("Guava and Vine each offer {FINITE_CUTS} cuttings. No private shrubs.");
     }
+    if options.interior {
+        world = world.with_interior();
+        println!("Haulers deliver to the leaf store after descending into the nest");
+    }
     if options.frontier {
         world = world.with_frontier();
         println!("Scouts can search beyond the crossing for Heliconia");

@@ -114,7 +114,7 @@ pub(super) fn draw(groups: &mut [Vec<Matrix>; MESHES], data: &[u32], side: u32, 
     }
     groups[MIDDEN].push(model(HEAP, Z, Y, ONE, 0., 1.));
     shadow(groups, HEAP, Z, V(1.78, 1., 1.37));
-    let indoors = nest::indoor_workers(nest);
+    let indoors = nest::indoor_workers(nest).saturating_sub(data[port(side)]);
     if indoors == 0 {
         return;
     }

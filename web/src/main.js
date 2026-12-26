@@ -15,7 +15,9 @@ const rootAt=side=>ROOT+side*ROOT_STRIDE;
 const SECOND_BED=ROOT+2*ROOT_STRIDE, SECOND_BED_STRIDE=6;
 const secondAt=side=>SECOND_BED+side*SECOND_BED_STRIDE;
 const RANGE=SECOND_BED+2*SECOND_BED_STRIDE, STOCK=RANGE+1, STOCK_STRIDE=3;
-const TRIPS=STOCK+(PATCHES+2)*STOCK_STRIDE+2*40;
+const INTERIOR=STOCK+(PATCHES+2)*STOCK_STRIDE+2*40;
+const PORT=INTERIOR+1, PORT_STRIDE=4+128*7, TRIPS=PORT+2*PORT_STRIDE;
+const portAt=side=>PORT+side*PORT_STRIDE;
 // Round trip uniquely identifies which path a Heliconia trip took.
 // A changed order must never move a worker already on her way.
 const viaRoot=(frame,k)=>frame[k+2]===4 && frame[k+5]-frame[k+4]===(frame[k+3]?56:112);
@@ -135,10 +137,12 @@ async function boot(){
   // Fixed gallery shots rely on particular worker IDs. A free game and
   // new colony always use the larger territory, including during a tour.
   const crossing=!params.has('view')&&!params.has('tour');
-  const range=!challenge&&!fork&&(params.has('range')||params.get('view')==='range'||(crossing&&!params.has('frontier')));
+  const deliveryView=params.get('view')==='delivery';
+  const range=!challenge&&!fork&&(params.has('range')||deliveryView||params.get('view')==='range'||(crossing&&!params.has('frontier')));
+  const interior=range && params.get('range')!=='surface';
   const frontier=!challenge&&!fork&&(range||glade||rootView||annexView||digging||storeView||crossing||params.has('frontier'));
   $('secondGarden').hidden=!frontier;
-  const opening=range?85:annexView?3554:rootView?3385:storeView?440:digging?103:bed>=0?1100:rider?1068:glade?710:crossing?812:1066;
+  const opening=deliveryView?67:range?85:annexView?3554:rootView?3385:storeView?440:digging?103:bed>=0?1100:rider?1068:glade?710:crossing?812:1066;
   const start=challenge?challenge.start:fork?1922:Math.max(0,Math.min(annexView?7200:3600,Number(params.get('start')??opening)))|0;
   const map=territory({
     visit:id=>visit(id),track:id=>control(9,id),nest:()=>control(13),
@@ -158,6 +162,7 @@ async function boot(){
       if(fork)control(9,64);
       else if(challenge)book.open(innerWidth>760);
       else if(params.has('tour')){control(10,1);document.body.classList.add('bare')}
+      else if(deliveryView)control(9,Number(params.get('ant')??2)>>>0);
       else if(glade)visit(6);
       else if(rootView)visit(7);
       else if(rider)control(15);
@@ -176,7 +181,7 @@ async function boot(){
     }
     frame=data;pending=false;dirty=true;
   };
-  worker.postMessage({wasm:wasm.buffer,version:api.version(),seed,start,fork,frontier,range,race:!!challenge},[wasm.buffer]);
+  worker.postMessage({wasm:wasm.buffer,version:api.version(),seed,start,fork,frontier,range,interior,race:!!challenge},[wasm.buffer]);
   const passage=$('passage');
   let shade=0,focusBed='',gardenVisible=false,ride=0;
   function room(value,bed=-1){
@@ -197,10 +202,21 @@ async function boot(){
   // the camera. A report in Trails can be older than this direct observation.
   const card=$('stockCard');
   let inspected=0;
+  function transferLabel(ant) {
+    if(!frame[INTERIOR])return 'Delivery replay';
+    const p=portAt(side);
+    for(let i=0;i<frame[p];i++){
+      const row=p+4+7*i;
+      if(frame[row]===ant)return ['Descending','Waiting for a slot',frame[row+6]>=20?'Upper bay':'Unloading','Returning to work'][frame[row+4]];
+    }
+    return '';
+  }
   function inventory(id){
     inspected=id;
     card.hidden=!id;
     if(!frame||!id)return;
+    const flow=$('stockFlow');
+    flow.hidden=id<=PATCHES || !frame[INTERIOR];
     const n=3+side*10, bank=side?'East':'West';
     if(id<=PATCHES){
       const at=STOCK+STOCK_STRIDE*(id-1);
@@ -217,7 +233,13 @@ async function boot(){
       const food=(frame[n+4]/300).toFixed(1)+' fungus food';
       set('stockKind',bank+' · '+(id===5?'Leaf store':'Fungus garden'));
       set('stockNow',id===5?raw:food);
-      set('stockDetail',(id===5?food:raw)+' in reserve');
+      const entry=portAt(side),incoming=frame[entry+3];
+      if(frame[INTERIOR]){
+        const stages=[0,0,0,0];
+        for(let i=0;i<frame[entry];i++)stages[frame[entry+8+i*7]]++;
+        set('stockFlow',stages[0]+' descending · '+stages[1]+' waiting · '+stages[2]+' unloading');
+      }
+      set('stockDetail',(id===5?food:raw)+(frame[INTERIOR]?' · '+incoming+' in transit':' in reserve'));
       set('stockTotal',frame[n+5]+' delivered · '+frame[PROCESSED+side]+' processed in all');
     }
   }
@@ -238,7 +260,7 @@ async function boot(){
     // A tour starting in the central chamber heads for the garden. Clear
     // the old excavation selection even if the player stops mid-pan.
     else if(inside && action===10 && x && focusBed!=='queen' && focusBed!=='waste' && focusBed!=='annex')room(true);
-    const location=atFork?'Root crossing':focusBed==='annex'?'Second garden':focusBed==='cuttings'?'Leaf store':focusBed==='garden'?'Fungus garden':focusBed==='nursery'?'Nursery':focusBed?focusBed+' chamber':inside?'Inside the nest':action===11?sites[x]:action===10&&x?'Camera tour':action===6?'On the trail':action===12?'Harvest':
+    const location=atFork?'Root crossing':focusBed==='annex'?'Second garden':focusBed==='cuttings'?'Leaf store':focusBed==='garden'?'Fungus garden':focusBed==='nursery'?'Nursery':focusBed?focusBed+' chamber':inside?'Inside the nest':action===11?sites[x]:action===10&&x?'Camera tour':action===6||action===9?'On the trail':action===12?'Harvest':
       action===0||action===7||action===8?'Creek crossing':'Forest floor';
     set('place','BELIZE  /  '+location.toUpperCase());
   };
@@ -351,6 +373,7 @@ async function boot(){
     // manual takeover in sync with the frame that Rust actually submitted.
     if(inside!==!!(status[6]&2)){
       room(!!(status[6]&2));
+      inventory(0);
       set('place',inside?'BELIZE  /  INSIDE THE NEST':'BELIZE  /  CAMERA TOUR');
     }
     if(shade!==status[7] || shade){
@@ -374,7 +397,7 @@ async function boot(){
       set('reserve',(frame[n+4]/300).toFixed(1)+' food');
       set('young',frame[n+9]+(frontier?'/'+frame[digAt(side)]:'')+' brood');
       set('loads',Math.max(0,frame[n+1]-frame[n+2]-frame[n+3])+' indoors');
-      set('route',frame[reportAt(side)+2]+' queued');
+      set('route',frame[INTERIOR]?frame[portAt(side)+3]+' in transit':frame[reportAt(side)+2]+' queued');
     }else{
       set('loads',status[5]+' loaded');
       set('route',paths[frame[n+7]]);
@@ -388,7 +411,7 @@ async function boot(){
     $('focus').hidden=!selected&&!ride&&!growing;
     if(ride===4)set('focus','Waiting for a hitchhiker');
     else if(ride===8)set('focus','Worker #'+selected+' · Hitchhiker');
-    else if(selected)set('focus',inside?'Worker #'+selected+' · Delivery replay':(status[3]?'Scout':'Worker')+' #'+selected+' · '+(trailKnown(frame,side,status[1]-1)?paths[status[1]]:'Exploring')+(status[2]?' · Carrying':''));
+    else if(selected)set('focus',inside?'Worker #'+selected+' · '+transferLabel(selected):(status[3]?'Scout':'Worker')+' #'+selected+' · '+(trailKnown(frame,side,status[1]-1)?paths[status[1]]:'Exploring')+(status[2]?' · Carrying':''));
     else if(growing)set('focus','Young garden · '+frame[PROCESSED+side]+' processed');
     const label=ride===4?'Stop looking':selected?'Release worker':'Follow a carrier';
     const follow=$('follow').querySelector('span');

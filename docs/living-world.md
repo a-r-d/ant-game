@@ -2,7 +2,7 @@
 
 ## What happens when Guava runs out?
 
-[Start a new colony](https://a-r-d.github.io/ant-game/?seed=2027&start=0) or [watch the last minute at Guava](https://a-r-d.github.io/ant-game/?range&view=1&start=85). Tap a leaf to check its supply. At 01:25 West sees 23 pieces on Guava. Ten workers have already claimed a piece and 13 pieces remain available. Watch a worker lift a crescent and look at the gap she leaves.
+[Start a new colony](https://a-r-d.github.io/ant-game/?seed=2027&start=0) or [watch the last minute at Guava](https://a-r-d.github.io/ant-game/?range&view=1&start=85). Tap a leaf to check its supply. At 01:25 West sees 23 pieces on Guava. Three workers have already claimed a piece and 20 pieces remain available. Watch a worker lift a crescent and look at the gap she leaves.
 
 In this opening the private shrubs yield nothing. West and East share every stand. When a worker sets out, her claim reduces the available stock. That piece stays on the plant until she cuts it halfway through the trip. When all pieces are claimed, those workers finish their trips. The stripped stands stay bare.
 
@@ -10,16 +10,39 @@ In this opening the private shrubs yield nothing. West and East share every stan
 | --- | --- | --- |
 | Nearest stand | Guava | Vine |
 | First load at the entrance | 01:11 | 01:14 |
-| Last reservation there | 02:02 | 01:59 |
-| Last physical cut there | 02:25 | 02:22 |
-| First Cecropia load home | 03:05 | 03:08 |
-| First Heliconia load home | 04:30 | 04:26 |
-| Deliveries in 24 hours | 54,968 | 53,973 |
-| Flights in 24 hours | 77 | 70 |
+| First deposit | 01:16 | 01:19 |
+| Last reservation there | 02:08 | 02:08 |
+| Last physical cut there | 02:31 | 02:31 |
+| Last nearby deposit | 03:00 | 03:03 |
+| First Cecropia deposit | 03:32 | 03:42 |
+| Heliconia scout reports | 02:54 | 02:53 |
+| First Heliconia deposit | 08:39 | 32:01 |
+| Deliveries in 24 hours | 53,318 | 53,467 |
+| Flights in 24 hours | 65 | 65 |
 
-Use `--range --scout-detours` to reproduce the table. The search expands once the colony has brought a load home and reserved half the nearest stand. The next search reaches Heliconia near the last four reservations, after a Cecropia report. A blocked or depleted stand can prompt a search earlier. The 46-second round trip gives way to 62 seconds at Cecropia, then 104 seconds at Heliconia or 112 on the root. Each colony must receive its own scout report before assigning a worker to the plant.
+Use `--interior --scout-detours` to reproduce the table. The search expands once the colony has brought a load home and reserved half the nearest stand. The next search reaches Heliconia near the last four reservations, after a Cecropia report. A blocked or depleted stand can prompt a search earlier. The 46-second surface trip gives way to 62 seconds at Cecropia, then 104 seconds at Heliconia or 112 on the root. Each colony must receive its own scout report before assigning a worker to the plant.
 
 Cecropia and Heliconia are large renewable stands. Their available stocks cap at 200 and 340 fragments. Each grows up to 41 per minute at normal settings, just under the cutting rate. That sustains a long game after both short trails dry up. The scenery represents many leaves at those two stands. Only the two finite blades preserve individual wounds. The territory still has four plants.
+
+## How much does an unloading route matter?
+
+[Watch worker 2 arrive](https://a-r-d.github.io/ant-game/?view=delivery). At 01:11 she enters the tunnel with the first piece of Guava. At 01:14 she gets an unloading spot. Worker 3 waits behind her at 01:15. At **01:16** West counts its first delivery and worker 3 takes her place. The first six gardeners start on the next second. Two more finish chewing at 01:18, just as worker 3 deposits the second cutting.
+
+The floor has 20 slots and one approach. Workers dig through the back wall and open a second approach with 16 slots. [Watch the first upper deposit](https://a-r-d.github.io/ant-game/?view=delivery&ant=23&start=291) at 04:59. With both approaches open, two carriers can put their leaves down in the same second. [Visit the first simultaneous drop](https://a-r-d.github.io/ant-game/?range&view=store&start=1925) and press **I**.
+
+| Seed 2027 over 24 hours | West | East |
+| --- | ---: | ---: |
+| Deposits on the floor | 26,692 | 26,768 |
+| Deposits on the upper shelf | 26,626 | 26,699 |
+| Cuttings processed | 53,317 | 53,466 |
+| Worker-seconds waiting for a berth | 4,306 | 4,439 |
+| Longest wait in seconds | 9 | 10 |
+| Deposits with all digging paused | 40,159 | 43,069 |
+| Worker-seconds waiting with digging paused | 109,201 | 1,698,531 |
+
+Each colony ended with one cutting stored. Both ran through the day without hunger or overflow. With `--no-dig`, neither colony launched a flight. That comparison also stops nursery and garden expansion. It measures the effect of all excavation together. The main benefit of this shelf in the automatic run was the second unloading route. The raw queue never exceeded two cuttings.
+
+To isolate the cost of the journey, [run the finite surface comparison](https://a-r-d.github.io/ant-game/?range=surface&start=85) with `--range --scout-detours`. Workers there receive immediate credit at the entrance and can work again that second. West and East deliver 54,968 and 53,973 pieces in a day. This changes when workers can leave, which nest wins disputed cuts and even the timing of scouting. At 01:25 in that run, 10 of the 23 attached pieces at Guava are reserved.
 
 ## Renewable reference map
 

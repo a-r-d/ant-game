@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { REPORTS, REPORT, PROCESSED, DIG, DIG_STRIDE, STORE, STORE_STRIDE, GARDEN, GARDEN_STRIDE,
-  vault, mycelium, clod, sprites, meshCount } from './check-bundle.mjs';
+  PORT, PORT_STRIDE, vault, mycelium, clod, sprites, meshCount } from './check-bundle.mjs';
 
 const garden=(frame,side)=>frame.subarray(GARDEN+GARDEN_STRIDE*side,GARDEN+GARDEN_STRIDE*(side+1));
 
@@ -17,9 +17,11 @@ export function trackGarden(mode){
       const [work,crew,first,needed,extra,tending]=garden(frame,side);
       const n=3+10*side,dig=DIG+side*DIG_STRIDE,store=STORE+side*STORE_STRIDE;
       const arrived=frame[n+5],queue=frame[REPORTS+REPORT*side+2];
-      // Workers unload before processing or excavation. A new room
-      // finished this tick cannot take the same tick's overflow.
-      const waiting=Math.min(nest.capacity,nest.queue+arrived-nest.arrived);
+      // Physical deposits enter the queue after the gardeners finish.
+      // Reference scenarios still credit the load at the entrance.
+      const loaded=arrived-nest.arrived;
+      const after=mode==='interior'?loaded:0;
+      const waiting=Math.min(nest.capacity,nest.queue+loaded-after);
       const stations=nest.built===240?2:1;
       const limit=Math.min(waiting,stations,Math.floor((18000-nest.food)/300));
       const labor=partial[side]+tending;
@@ -27,14 +29,14 @@ export function trackGarden(mode){
       const leaves=Math.floor(labor/8);
       partial[side]=labor%8;
       assert(!partial[side] || queue,'Partial work on a missing leaf');
-      assert.equal(queue,waiting-leaves);
+      assert.equal(queue,waiting-leaves+after);
       nest.served+=leaves;
       nest.extra+=Number(leaves===2);
       assert.equal(frame[PROCESSED+side],nest.served);
       assert.equal(extra,nest.extra);
 
       const diggers=crew+frame[dig+1]+frame[store+1];
-      assert(diggers<=2 && diggers+tending<=frame[n+1]-frame[n+2]-frame[n+3]);
+      assert(diggers<=2 && diggers+tending<=frame[n+1]-frame[n+2]-frame[n+3]-frame[PORT+side*PORT_STRIDE]);
       assert.equal(first,Number(mode==='garden-first'));
       if(nest.demand<6){
         const ready=allowed && queue>=2 && (first || nest.served>=2500);

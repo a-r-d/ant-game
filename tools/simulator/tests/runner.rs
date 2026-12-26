@@ -224,5 +224,52 @@ fn report_is_reproducible_and_cannot_overwrite_an_earlier_run() -> io::Result<()
             assert!(cells[51].parse::<u32>().expect("partial garden labor") < 8);
         }
     }
+    for (mode, columns) in [("--range", 52), ("--interior", 55)] {
+        let dir = root.join(mode);
+        assert!(
+            simulator()
+                .args([
+                    mode,
+                    "--scout-detours",
+                    "--minutes",
+                    "6",
+                    "--trips",
+                    "--out"
+                ])
+                .arg(&dir)
+                .output()?
+                .status
+                .success()
+        );
+        let records = fs::read_to_string(dir.join("colonies.csv"))?;
+        assert!(
+            records
+                .lines()
+                .all(|line| line.split(',').count() == columns)
+        );
+        let departures = fs::read_to_string(dir.join("trips.csv"))?;
+        assert!(!departures.contains(",Home,"));
+        assert!(departures.contains("West,2,Guava,0,25,71"));
+        let trace = dir.join("transit.csv");
+        if mode == "--range" {
+            assert!(!trace.exists());
+            continue;
+        }
+        let log = fs::read_to_string(trace)?;
+        let first = log
+            .lines()
+            .filter(|line| line.contains(",West,2,Guava,25,71,"))
+            .collect::<Vec<_>>();
+        assert_eq!(
+            first,
+            [
+                "71,West,2,Guava,25,71,0,-1",
+                "74,West,2,Guava,25,71,2,0",
+                "76,West,2,Guava,25,71,3,0"
+            ]
+        );
+        assert!(log.contains("75,West,3,Guava,26,72,1,-1"));
+        assert!(log.contains("299,West,23,Cecropia,232,294,3,20"));
+    }
     fs::remove_dir_all(root)
 }

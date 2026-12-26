@@ -1,5 +1,6 @@
 // End-to-end protocol test without a browser or npm dependencies.
 // Uses a fresh native trace as the reference for the compiled Wasm worker.
+import { checkInterior, trackInterior, checkPort } from './check-interior.mjs';
 import { checkRange, checkRangeStock, trackRange } from './check-range.mjs';
 import { checkFrontier, trackExpansion } from './check-frontier.mjs';
 import { checkAnnex, trackGarden } from './check-annex.mjs';
@@ -10,7 +11,7 @@ import { checkRefuse } from './check-refuse.mjs';
 import { checkQueen } from './check-queen.mjs';
 import { adapters, REPORTS, REPORT, PATCH_REPORT, WINNER, CANOPY, PROCESSED, NURSERY_WORK,
   DIG, DIG_STRIDE, STORE, STORE_STRIDE, ROOT, ROOT_STRIDE, GARDEN, GARDEN_STRIDE, RANGE, STOCK, STOCK_STRIDE,
-  HEADER, meshCount, glade } from './check-bundle.mjs';
+  INTERIOR, PORT, PORT_STRIDE, HEADER, meshCount, glade } from './check-bundle.mjs';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -30,7 +31,7 @@ function load(name) {
 }
 try {
   const sim=load('worker'),client=load('client');
-  assert.equal(client.version(),10);
+  assert.equal(client.version(),11);
   assert.equal(sim.begin(2027,0),client.version());
   const {loadRig}=adapters(bundle);
   const poses=loadRig(client);
@@ -90,10 +91,10 @@ try {
     const annex=patches===4?row.slice(46,51).map(Number):[0,0,0,0,0];
     assert.deepEqual([...garden],[...annex,+row[6]]);
     assert(garden[4]<=frame[PROCESSED+side],'Second bed exceeded total leaf processing');
-    // Every indoor worker is either resting, tending the garden, nursing or digging.
+    const transiting=checkPort(frame,row,side);
     const excavators=dig[1]+store[1]+garden[1];
     assert(excavators<=2);
-    assert.equal(frame[j+1]-frame[j+2]-frame[j+3],Number(row[5])+Number(row[6])+Number(row[7])+excavators);
+    assert.equal(frame[j+1]-frame[j+2]-frame[j+3],Number(row[5])+Number(row[6])+Number(row[7])+excavators+transiting);
     assert(frame[j+9]<=dig[0],'Brood exceeded the excavated space');
     assert(frame[report+2]<=store[0],'Leaf queue exceeded storage capacity');
     assert.equal(frame[j+5],frame[PROCESSED+side]+frame[report+2]+Number(row[21]));
@@ -103,12 +104,12 @@ try {
 
   function startRun(run,seed,mode,duration){
     const frontier=mode!=='classic';
-    const options=frontier&&mode!=='range'?['--frontier']:[];
+    const options=frontier&&mode!=='range'&&mode!=='interior'?['--frontier']:[];
     if(frontier&&mode!=='frontier')options.push('--'+mode);
     execFileSync('cargo',['run','--locked','--release','-p','simulator','--',
       ...duration,'--seed',String(seed),'--scout-detours',
       ...options,'--out',join(dir,run)],{cwd:root,stdio:'inherit'});
-    const begin=mode==='range'?sim.begin_range:frontier?sim.begin_frontier:sim.begin;
+    const begin=mode==='interior'?sim.begin_interior:mode==='range'?sim.begin_range:frontier?sim.begin_frontier:sim.begin;
     assert.equal(begin(seed,0),client.version());
     for(const side of [0,1]){
       if(mode==='no-dig')sim.dig(side,0);
@@ -121,23 +122,29 @@ try {
   }
   function checkTrace(seed,mode){
     const run=mode==='classic'?'trace':mode+'-'+seed,patches=mode==='classic'?3:4;
-    const colonies=startRun(run,seed,mode,['--minutes','30','--trips']);
+    // Include the first simultaneous entrance and both unloading routes.
+    const minutes=mode==='interior'?45:30;
+    const colonies=startRun(run,seed,mode,['--minutes',String(minutes),'--trips']);
     const raw=csv('trips',run);
     const trips=raw.filter(row=>row[2]!=='Home');
     const plants=csv('plants',run);
-    assert.equal(plants.length,31*patches);
+    assert.equal(plants.length,(minutes+1)*patches);
     // Reconstruct each margin from native trip times, independent of Wasm's
     // active trips. A scout never cuts. Each 42/min slot advances the section.
     const harvests=trips.filter(row=>row[3]==='0').map(([side,id,route,,start,end])=>({
       id:+id, side:side==='West'?0:1, patch:routes.indexOf(route)-1, start:+start,
       cut:(Number(start)+Number(end))/2, section:Math.floor(start*42/60)%4,
     })).sort((a,b)=>a.cut-b.cut||a.start-b.start);
-    const checkStock=mode==='range'?trackRange(raw,plants,harvests):null;
+    const range=mode==='range'||mode==='interior';
+    const checkStock=range?trackRange(raw,plants,harvests):null;
+    const indoor=mode==='interior'?trackInterior(trips,csv('transit',run),routes):null;
     if(checkStock)checkRangeStock(colonies,plants);
     const lastCut=Array.from({length:2*patches},()=>Array(4).fill(-Infinity));
     let nextCut=0;
     function checkCanopy(frame,t){
-      assert.equal(frame[RANGE],Number(mode==='range'));
+      assert.equal(frame[RANGE],Number(range));
+      assert.equal(frame[INTERIOR],Number(!!indoor));
+      indoor?.step(frame);
       checkStock?.(frame);
       while(nextCut<harvests.length && harvests[nextCut].cut<=t){
         const {patch,side,section,cut}=harvests[nextCut++];
@@ -174,13 +181,13 @@ try {
     const first=advance(0);
     const checkDigging=mode==='classic'?null:trackExpansion(mode);
     const checkGarden=trackGarden(mode);
-    const checkBranch=trackRoot(trips,mode==='close-soil');
+    const checkBranch=trackRoot(trips,mode==='close-soil',indoor?.deposits);
     checkDigging?.(first);
     checkGarden(first);
     checkBranch(first);
     checkCanopy(first,0);
     for(const side of [0,1])checkColony(first,colonies[side],side,patches);
-    for(let t=1;t<=1800;t++){
+    for(let t=1;t<=60*minutes;t++){
       const frame=advance(1);
       assert.equal(frame[1],t);
       checkCanopy(frame,t);
@@ -228,7 +235,8 @@ try {
       }
     }
     assert.equal(cursor,trips.length);
-    console.log('Native and Wasm match for '+run+' across 1,800 seconds and '+cursor+' shared trips.');
+    indoor?.finish();
+    console.log('Native and Wasm match for '+run+' across '+(60*minutes)+' seconds and '+cursor+' shared trips.');
     return harvests;
   }
   const harvests=checkTrace(2027,'classic');
@@ -690,17 +698,28 @@ try {
     const cuts=checkTrace(seed,'range');
     checkRange(load,loadRig,sim,advance,seed,cuts,checkPickup);
   }
+  await send({wasm:asset('ant_worker.wasm'),version:client.version(),seed:2027,start:0,frontier:true,range:true,interior:true});
+  sim.begin_interior(2027,0);
+  for(const seconds of [60,8,8,0,60]){
+    await send({seconds});
+    assert.deepEqual(frames.at(-1),advance(seconds));
+    assert.equal(frames.at(-1)[INTERIOR],1);
+  }
+  for(const seed of [2027,2]){
+    const cuts=checkTrace(seed,'interior');
+    checkInterior(load,loadRig,sim,advance,seed,cuts);
+  }
   const detours=checkTrace(2027,'close-soil');
   checkRoot(load,loadRig,sim,advance,detours,checkPickup);
   checkAnnex(load,loadRig,sim,advance);
 
   // Keep the full day cheap by omitting the trip log and advancing by the
   // browser's maximum batch. Compare both colonies at every minute boundary.
-  for(const mode of ['classic','frontier','no-dig','store-first','garden-first','no-annex','close-soil','range']){
+  for(const mode of ['classic','frontier','no-dig','store-first','garden-first','no-annex','close-soil','range','interior']){
     const run=mode+'-day',frontier=mode!=='classic',noDig=mode==='no-dig';
     const day=startRun(run,2027,mode,['--hours','24']);
     assert.equal(day.length,2*(1440+1));
-    if(mode==='range')checkRangeStock(day,csv('plants',run));
+    if(mode==='range'||mode==='interior')checkRangeStock(day,csv('plants',run));
     for(let minute=0;minute<=1440;minute++){
       const frame=advance(minute?60:0);
       assert.equal(frame[1],minute*60);
@@ -710,7 +729,7 @@ try {
     if(frontier)for(const side of [0,1]){
       const noon=day[720*2+side],end=day[1440*2+side];
       assert(+end[31]>+noon[31],end[1]+' stopped delivering Heliconia in the second half of the day');
-      if(mode==='range'){
+      if(mode==='range'||mode==='interior'){
         // Long trips can ease pressure on the nursery before it fills.
         assert(+end[32]>=9 && +end[32]<=10);
         assert.equal(+end[32],6+Math.floor(+end[34]/90));

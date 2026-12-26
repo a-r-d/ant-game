@@ -87,7 +87,7 @@ fn pearl(batches: &mut [Vec<Matrix>; MESHES], pos: V, facing: V, size: f32) {
 pub(super) fn draw(batches: &mut [Vec<Matrix>; MESHES], data: &[u32], side: u32, now: f32) {
     let start = 3 + side as usize * NEST;
     let nest = &data[start..start + NEST];
-    let indoors = nest::indoor_workers(nest);
+    let indoors = nest::indoor_workers(nest).saturating_sub(data[port(side)]);
     let brood = nest[9] > 0;
     let offset = side as f32 * 1.7;
     let clock = now + offset;
@@ -167,7 +167,7 @@ mod tests {
             (1, [5, 2, 1], true, 2),
             (1, [5, 4, 1], true, 0),
         ] {
-            let mut data = [0; 3 + 2 * NEST];
+            let mut data = [0; HEADER];
             let nest = &mut data[3 + side as usize * NEST..];
             nest[1..4].copy_from_slice(&crew);
             nest[9] = u32::from(brood);
@@ -178,6 +178,13 @@ mod tests {
             assert_eq!(groups[SPRITES].len(), count + 1 + 2 * usize::from(brood));
             assert_eq!(groups[WORKER].len(), count);
             assert_eq!(!groups[EGG].is_empty(), brood);
+            data[port(side)] = crew[0] - crew[1] - crew[2];
+            let mut busy = std::array::from_fn(|_| Vec::new());
+            draw(&mut busy, &data, side, 1100.);
+            assert!(
+                busy[WORKER].is_empty(),
+                "a carrier cannot also attend the queen"
+            );
         }
     }
 

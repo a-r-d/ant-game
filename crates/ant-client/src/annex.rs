@@ -36,7 +36,7 @@ pub(in crate::scene) fn draw(
     now: f32,
 ) {
     let base = 3 + side as usize * NEST;
-    let indoor = indoor_workers(&data[base..]);
+    let indoor = indoor_workers(&data[base..]).saturating_sub(data[port(side)]);
     let at = SECOND_BED + side as usize * SECOND_BED_STRIDE;
     let work = data[at].min(GARDEN_WORK);
     let face = excavation::Face::garden(work, data[at + 1].min(indoor));

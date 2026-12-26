@@ -1,8 +1,27 @@
-//! A trip ends at the mouth. Keep a copy of this particular arrival to
-//! illustrate delivery below ground without changing simulation ownership.
+//! Match a surface trip to its continuing indoor assignment. Older fixed
+//! scenes keep the single-carrier replay for their original timelines.
 use super::*;
 use locomotion::ease;
+use nest::transport;
 use std::f32::consts::TAU;
+
+// Reconstruct the original ant at the mouth even on a direct visit to
+// the store, with no earlier camera position or rendered frame required.
+fn courier(lanes: &[f32], data: &[u32], side: u32, i: usize, now: f32) -> (Walker, f32) {
+    let rows = passengers(data, side);
+    let [id, patch, depart, arrive, stage, since, slot] = rows[i];
+    let mut source = walker(lanes, &[side, id, patch, 0, depart, arrive], arrive as f32);
+    harvest::assign(&mut source, data);
+    let age = now - since as f32;
+    let ahead = transport::ahead(rows, i, now);
+    (transport::pose(source, stage, age, ahead, slot), age)
+}
+
+fn find_carrier(data: &[u32], side: u32, source: Walker) -> Option<usize> {
+    passengers(data, side).iter().position(|r| {
+        r[0] == source.id && r[1] == source.patch && r[2] == source.depart && r[3] == source.arrive
+    })
+}
 
 #[derive(Clone, Copy)]
 pub(super) struct Approach {
@@ -85,11 +104,9 @@ impl Delivery {
 
 impl Scene {
     pub(super) fn approach(&mut self, now: f32) {
-        let Some(&w) = self
-            .walkers
-            .iter()
-            .find(|w| w.id == self.selected && w.loaded && w.pos.2 < -3.)
-        else {
+        let Some(&w) = self.walkers.iter().find(|w| {
+            w.id == self.selected && w.loaded && (self.input[INTERIOR] != 0 || w.pos.2 < -3.)
+        }) else {
             self.approach = None;
             return;
         };
@@ -119,7 +136,12 @@ impl Scene {
         if self.side != a.side || self.selected != a.source.id {
             return;
         }
-        if Approach::count(a.side, a.source.patch, &self.input) <= a.delivered {
+        let entered = if self.input[INTERIOR] != 0 {
+            find_carrier(&self.input, a.side, a.source).is_some()
+        } else {
+            Approach::count(a.side, a.source.patch, &self.input) > a.delivered
+        };
+        if !entered {
             self.selected = 0;
             self.auto = false;
             return;
@@ -143,6 +165,54 @@ impl Scene {
         }
     }
 
+    // A transit keeps its original identity through the return leg, even
+    // when another worker deposits on the same tick. The camera never
+    // advances the queue and an expired job cannot start another replay.
+    fn follow_carrier(&mut self, now: f32, shade: &mut u32) -> [u32; 3] {
+        let Some(ref d) = self.delivery else {
+            return [0; 3];
+        };
+        let Some(i) =
+            find_carrier(&self.input, self.side, d.source).filter(|_| self.selected == d.source.id)
+        else {
+            self.delivery = None;
+            self.selected = 0;
+            self.fit_chamber = Some(1);
+            self.camera = self.bed_camera(1);
+            if let Some(tour) = &mut self.tour {
+                tour.transition(
+                    Shot::Garden {
+                        from_surface: false,
+                    },
+                    self.camera,
+                );
+            }
+            return [0; 3];
+        };
+        let (w, age) = courier(&self.lanes, &self.input, self.side, i, now);
+        let stage = passengers(&self.input, self.side)[i][4];
+        let elapsed = now - w.arrive as f32;
+        let narrow = ease((1. - self.camera.aspect) / 0.56);
+        let down = ease(elapsed / 3.);
+        let settle = if stage == RETURN {
+            ease((age - 1.3) / 3.7)
+        } else {
+            0.
+        };
+        let to = self.bed_camera(1);
+        let aim = V(w.pos.0, w.pos.1, w.pos.2.max(-2.7))
+            + V(0.19 + 0.21 * down, 0.54 - 0.13 * down, 0.25);
+        self.camera = Camera {
+            center: aim.lerp(to.center, settle),
+            yaw: (1.47 + 0.19 * down) * (1. - settle) + to.yaw * settle,
+            distance: (4.97 + 1.45 * narrow + 0.48 * down) * (1. - settle) + to.distance * settle,
+            pitch: (0.23 + 0.08 * down) * (1. - settle) + to.pitch * settle,
+            aspect: self.camera.aspect,
+        };
+        *shade = (1000. * (1. - ease(elapsed / 0.54))).round() as u32;
+        [w.id, w.patch, u32::from(stage != RETURN)]
+    }
+
     pub(super) fn underground(&mut self, now: f32, dt: f32) {
         let mut shade = self.tour.as_ref().map_or(0, Tour::shade);
         let mut subject = [0; 3];
@@ -152,7 +222,11 @@ impl Scene {
         } else if let Some(bed) = self.fit_chamber {
             self.camera = self.bed_camera(bed);
         }
-        let delivery = self.delivery.as_mut().map(|d| {
+        let live = self.input[INTERIOR] != 0;
+        if live {
+            subject = self.follow_carrier(now, &mut shade);
+        }
+        let delivery = self.delivery.as_mut().filter(|_| !live).map(|d| {
             if now > d.clock {
                 d.elapsed = (d.elapsed + dt.min(0.4)).min(60.);
             }
@@ -194,6 +268,12 @@ impl Scene {
                 delivery,
                 &self.grips[1],
             ),
+        }
+        if self.room == Room::Main && live {
+            for (i, r) in passengers(&self.input, self.side).iter().enumerate() {
+                let (w, age) = courier(&self.lanes, &self.input, self.side, i, now);
+                transport::draw(&mut self.batches, w, r[4], age, now, &self.grips[1], r[6]);
+            }
         }
         // A negative aspect selects the underground lighting rig in
         // both shaders. Projection uses its magnitude as usual.

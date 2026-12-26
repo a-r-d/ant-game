@@ -511,6 +511,14 @@ impl Scene {
             camera.yaw -= 0.14 - 0.11 * tall;
             camera.pitch = 0.25;
             camera.distance = (3.54 / aspect).clamp(4.17, 8.9);
+            if self.input[INTERIOR] != 0 {
+                // See the mouth, queue, floor and upper unloading shelf in
+                // one shot. Leave clear ground in front of the raw cuttings.
+                camera.center = V(-3.81, 0.78 + tall * 0.25, -1.23);
+                camera.distance = (4.85 / aspect).clamp(5.82, 12.6);
+                camera.yaw = 1.50;
+                camera.pitch = 0.22;
+            }
         } else if bed == 3 && self.frontier() {
             // Keep the two workers at the back wall in view above the brood.
             let tall = locomotion::ease((1.1 - aspect) / 0.54);
@@ -953,7 +961,7 @@ impl Scene {
                 6 => Room::Annex,
                 _ => Room::Main,
             };
-            if self.room != Room::Main {
+            if self.room != Room::Main || self.input[INTERIOR] != 0 {
                 self.delivery = None;
             }
             // A direct link opens before the first frame supplies its aspect.

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { REPORTS, REPORT, PATCH_REPORT, EXPLORATION, CANOPY, HEADER, STOCK, STOCK_STRIDE,
-  CUTS, glade, meshCount } from './check-bundle.mjs';
+  CUTS, PORT, PORT_STRIDE, glade, storeLeaf, meshCount } from './check-bundle.mjs';
 
 const site=(side,p)=>REPORTS+side*REPORT+6+p*PATCH_REPORT;
 const history=(side,p)=>EXPLORATION+6*(4*side+p);
@@ -82,9 +82,10 @@ export function trackRange(trips,plants,cuts){
     for(const side of [0,1]){
       const n=3+10*side;
       assert.equal(frame[n+2]+frame[n+3],visible[side]);
-      assert.equal(frame[n+5],returns[side],'An unrecorded load arrived');
+      const carried=frame[PORT+side*PORT_STRIDE+3];
+      assert.equal(frame[n+5]+carried,returns[side],'An unrecorded load arrived');
       const delivered=[0,1,2,3].reduce((sum,p)=>sum+frame[site(side,p)+3],0);
-      assert.equal(delivered,returns[side]);
+      assert.equal(delivered,frame[n+5]);
     }
   };
 }
@@ -168,6 +169,25 @@ export function checkRange(load,loadRig,sim,advance,seed,cuts,checkPickup){
   for(let left=last+4;left>0;left-=8)go(Math.min(left,8));
   assert.deepEqual(go(0),saved,'Fast-forward changed the finite cut order');
 
+  // A pile can appear for just a single tick. An empty store has no generic
+  // cache in range mode, even after thousands of deliveries.
+  sim.begin_range(seed,0);
+  const seen=[new Set(),new Set()];
+  for(let t=0;t<=420;t++){
+    const frame=go(t?1:0);
+    for(const side of [0,1]){
+      const q=frame[REPORTS+side*REPORT+2];
+      if(seen[side].has(q) && t!==420)continue;
+      scene.control(7,side,0);
+      scene.control(13,1,0);
+      scene.render(0,0,side?393/852:1.6);
+      const counts=new Uint32Array(scene.memory.buffer,scene.counts(),meshCount);
+      assert.equal(counts[13],0);
+      assert.equal(counts[storeLeaf],q);
+      seen[side].add(q);
+    }
+  }
+  for(const amounts of seen)assert(amounts.has(0) && amounts.has(1));
   for(const side of [0,1]){
     const first=cuts.find(c=>c.patch===3 && c.side===side);
     assert(first,'Colony never traveled as far as Heliconia');

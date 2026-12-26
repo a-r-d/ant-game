@@ -13,6 +13,7 @@ pub struct Report<'a> {
     plants: Writer,
     events: Writer,
     trips: Option<Writer>,
+    transit: Option<Writer>,
     html: &'a mut Writer,
     previous: [Totals; 2],
 }
@@ -78,6 +79,9 @@ impl<'a> Report<'a> {
             opt.minutes, opt.settings, opt.commands
         )?;
         writeln!(settings, "scout_detours = {}", opt.scout_detours)?;
+        if opt.interior {
+            writeln!(settings, "interior = true")?;
+        }
         if opt.range {
             writeln!(settings, "range = true")?;
         }
@@ -93,9 +97,14 @@ impl<'a> Report<'a> {
         let mut minutes = open("colonies.csv")?;
         writeln!(
             minutes,
-            "minute,side,adults,workers,soldiers,resting,gardeners,nurses,scouts,hauling,food,queue,brood,winged,target,preference,home,guava,cecropia,vine,processed,overflow,lost,workers_born,soldiers_born,alates,flights,hunger_deaths,age_deaths,hungry_seconds,changes{}",
+            "minute,side,adults,workers,soldiers,resting,gardeners,nurses,scouts,hauling,food,queue,brood,winged,target,preference,home,guava,cecropia,vine,processed,overflow,lost,workers_born,soldiers_born,alates,flights,hunger_deaths,age_deaths,hungry_seconds,changes{}{}",
             if opt.frontier {
                 ",heliconia,nursery_capacity,diggers,excavated,digging_allowed,store_capacity,store_diggers,store_work,store_first,root_departed,root_sighted,root_reported,root_recruited,root_delivered,soil_closed,garden_work,garden_diggers,garden_first,garden_needed,annex_processed,garden_progress"
+            } else {
+                ""
+            },
+            if opt.interior {
+                ",transiting,carrying_inside,stored"
             } else {
                 ""
             }
@@ -113,6 +122,12 @@ impl<'a> Report<'a> {
             writeln!(file, "side,ant,route,scout,depart,arrive")?;
             trips = Some(file);
         }
+        let mut transit = None;
+        if opt.interior && opt.trips {
+            let mut file = open("transit.csv")?;
+            writeln!(file, "second,side,ant,route,depart,arrive,phase,slot")?;
+            transit = Some(file);
+        }
         let s = opt.settings;
         // Only formatted numbers and enum names enter the inline script.
         let mut details = String::new();
@@ -123,6 +138,9 @@ impl<'a> Report<'a> {
             details.push_str(" · Heliconia frontier");
             if opt.range {
                 details.push_str(" · Finite Guava and Vine · No private shrubs");
+            }
+            if opt.interior {
+                details.push_str(" · Underground delivery");
             }
             if opt.close_soil {
                 details.push_str(" · Soil path closed");
@@ -170,6 +188,7 @@ impl<'a> Report<'a> {
             plants,
             events,
             trips,
+            transit,
             html,
             previous: [Totals::default(); 2],
         })
@@ -192,6 +211,22 @@ impl<'a> Report<'a> {
             return Ok(());
         };
         for s in Side::ALL {
+            if let Some(interior) = &mut self.transit {
+                for tr in world.transit(s).filter(|tr| tr.since == world.seconds()) {
+                    let trip = tr.trip;
+                    writeln!(
+                        interior,
+                        "{},{s},{},{},{},{},{},{}",
+                        tr.since,
+                        trip.ant,
+                        name(trip.patch),
+                        trip.depart,
+                        trip.arrive,
+                        tr.phase as u32,
+                        tr.slot.map_or(-1, i64::from)
+                    )?;
+                }
+            }
             for trip in world.trips(s).filter(|t| t.depart == world.seconds()) {
                 let patch = if trip.patch.is_some() {
                     name(trip.patch)
@@ -291,6 +326,15 @@ impl<'a> Report<'a> {
                     c.garden_progress
                 )?;
             }
+            if world.in_interior() {
+                write!(
+                    line,
+                    ",{},{},{}",
+                    c.transiting,
+                    c.carrying_inside,
+                    world.stored(side)
+                )?;
+            }
             writeln!(line)?;
             // One compact record per minute in the offline viewer. Derive
             // traffic rates from exact counters, not from sampled workers.
@@ -344,6 +388,9 @@ impl<'a> Report<'a> {
     pub fn finish(mut self) -> io::Result<()> {
         if let Some(mut trips) = self.trips {
             trips.flush()?;
+        }
+        if let Some(mut transit) = self.transit {
+            transit.flush()?;
         }
         self.minutes.flush()?;
         self.plants.flush()?;

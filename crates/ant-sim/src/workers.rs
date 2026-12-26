@@ -1,4 +1,4 @@
-use crate::{AntId, Seconds, Trip, draw};
+use crate::{AntId, Seconds, Transit, Trip, draw};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Task {
@@ -9,6 +9,7 @@ pub enum Task {
     ExcavateStore,
     ExcavateGarden,
     Travel(Trip),
+    Transit(Transit),
 }
 
 /// Dense columns with stable public identities. A moved row retains its ID.
@@ -61,6 +62,12 @@ impl Workers {
             } else {
                 None
             }
+        })
+    }
+    pub fn transit(&self) -> impl Iterator<Item = Transit> + '_ {
+        self.task.iter().filter_map(|job| match job {
+            Task::Transit(tr) => Some(*tr),
+            _ => None,
         })
     }
     pub fn dispatch(&mut self, mut trip: Trip) -> bool {

@@ -1,5 +1,5 @@
-//! The snapshot counts indoor workers without tracking their positions.
-//! Reconstruct this cutaway from the selected nest and the simulation clock.
+//! Real carriers use the indoor trip ledger. The remaining attendants and
+//! gardeners illustrate work from the available nest labor and stocks.
 use super::*;
 use locomotion::ease;
 
@@ -9,6 +9,8 @@ pub(super) mod annex;
 mod excavation;
 #[path = "feeding.rs"]
 mod feeding;
+#[path = "transport.rs"]
+pub(super) mod transport;
 
 pub(super) const FUNGUS: V = V(0., 0., -0.64);
 pub(super) const LEAVES: V = V(-3.45, 0., -0.24);
@@ -275,6 +277,43 @@ pub(super) fn indoor_workers(nest: &[u32]) -> u32 {
     nest[1].saturating_sub(nest[2]).saturating_sub(nest[3])
 }
 
+// Geometry for a specific receiving slot. The delivery and the stored
+// instance must meet here even when only the upper shelf is occupied.
+fn stored_leaf(i: u32) -> Matrix {
+    if i < ant_protocol::STORE_INITIAL {
+        let tier = i / 4;
+        let x = if i.is_multiple_of(2) { -0.35 } else { 0.35 };
+        let z = if i % 4 < 2 { -0.24 } else { 0.24 };
+        let pos = LEAVES
+            + V(x, 0.073 * tier as f32 + 0.018, z)
+            + V(noise(i + 19) - 0.5, 0., noise(i + 61) - 0.5) * 0.094;
+        let size = 1.15 + noise(i + 7) * 0.17;
+        let yaw = 0.89 * (noise(i + 12) - 0.5) + (i % 3) as f32 * PI;
+        model(
+            pos,
+            swivel(Z, yaw),
+            Y,
+            V(size, size, size),
+            0.,
+            0.79 + 0.36 * noise(i + 72),
+        )
+    } else {
+        let i = i - ant_protocol::STORE_INITIAL;
+        use excavation::SILL;
+        // Fill from the back of the shelf, two stacks to either side.
+        // Stagger the cuts so lower layers remain visible from the front.
+        let tier = i / 4;
+        let x = if i.is_multiple_of(2) { -0.31 } else { 0.31 };
+        let z = if i % 4 < 2 { -0.76 } else { -0.34 };
+        let p = SILL
+            + V(x, 0.063 * tier as f32, z)
+            + V(noise(304 + i) - 0.5, 0., noise(23 + i) - 0.5) * 0.081;
+        let yaw = 1.16 * (noise(520 + i) - 0.5) + (i % 3) as f32 * PI;
+        let tone = 0.7 + 0.3 * noise(132 + i) + 0.15 * tier as f32;
+        model(p, swivel(Z, yaw), Y, V(1., 1., 1.), 0., tone)
+    }
+}
+
 pub(super) fn draw(
     batches: &mut [Vec<Matrix>; MESHES],
     data: &[u32],
@@ -302,7 +341,9 @@ pub(super) fn draw(
     };
     // Workers assigned below the central vault cannot also staff this room.
     let digging = data[SECOND_BED + side as usize * SECOND_BED_STRIDE + 1];
-    let indoors = indoor_workers(nest).saturating_sub(digging);
+    let indoors = indoor_workers(nest)
+        .saturating_sub(digging)
+        .saturating_sub(data[port(side)]);
     let mut assigned = u32::from(delivery.is_some());
     let [dig, store] = excavation::Face::projects(data, side, indoors.saturating_sub(assigned));
     let bank = dig.bank;
@@ -324,29 +365,19 @@ pub(super) fn draw(
     if data[RANGE] == 0 {
         bed(&mut batches[CACHE], LEAVES, cache);
     } else {
-        // Keep a single arrival legible. Fill four uneven stacks, one
-        // cupped cutting per waiting leaf. The excavated shelf takes the rest.
-        for i in 0..queue.min(ant_protocol::STORE_INITIAL) {
-            let tier = i / 4;
-            let x = if i % 2 == 0 { -0.35 } else { 0.35 };
-            let z = if i % 4 < 2 { -0.24 } else { 0.24 };
-            let pos = LEAVES
-                + V(x, 0.073 * tier as f32 + 0.018, z)
-                + V(noise(i + 19) - 0.5, 0., noise(i + 61) - 0.5) * 0.094;
-            let size = 1.15 + noise(i + 7) * 0.17;
-            let yaw = 0.89 * (noise(i + 12) - 0.5) + (i % 3) as f32 * PI;
-            batches[STORE_LEAF].push(model(
-                pos,
-                swivel(Z, yaw),
-                Y,
-                V(size, size, size),
-                0.,
-                0.79 + 0.36 * noise(i + 72),
-            ));
+        let p = port(side);
+        let mut slots = if data[INTERIOR] != 0 {
+            u64::from(data[p + 1]) | (u64::from(data[p + 2]) << 32)
+        } else {
+            (1u64 << queue.min(ant_protocol::STORE_LIMIT)) - 1
+        };
+        while slots != 0 {
+            batches[STORE_LEAF].push(stored_leaf(slots.trailing_zeros()));
+            slots &= slots - 1;
         }
     }
     bed(&mut batches[BROOD], NURSERY, nursery);
-    store.stock(batches, queue);
+    store.stock(batches, if data[RANGE] != 0 { 0 } else { queue });
 
     if let Some((w, elapsed)) = delivery {
         let (ant, leaf) = unload(w, elapsed, now, grip, cache);
@@ -436,8 +467,9 @@ pub(super) fn draw(
     }
     // A returning carrier or a pantry digger replaces the left shuttle.
     // If both are here, move the cache attendant to the wall as well.
-    let cache_attendant = cache > 0. && (delivery.is_none() || store.crew == 0);
-    if delivery.is_none() && store.crew == 0 {
+    let cache_attendant =
+        cache > 0. && (delivery.is_none() || store.crew == 0) && data[port(side)] == 0;
+    if data[INTERIOR] == 0 && delivery.is_none() && store.crew == 0 {
         let incoming = if nest[2] > 0 { 0.57 } else { 0. };
         let (ant, scrap) = shuttle(gallery(-1.), clock - 3.35, 22.8, 0.87, incoming);
         show(3, ant, scrap);

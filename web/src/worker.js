@@ -1,7 +1,7 @@
 let ready;
 async function initialize(data) {
   const sim=(await WebAssembly.instantiate(data.wasm)).instance.exports;
-  const begin=data.range?sim.begin_range:data.frontier?sim.begin_frontier:sim.begin;
+  const begin=data.interior?sim.begin_interior:data.range?sim.begin_range:data.frontier?sim.begin_frontier:sim.begin;
   if((data.fork?sim.begin_fork():begin(data.seed,data.start))!==data.version)throw Error('Incompatible Wasm versions');
   if(data.race)sim.start_race();
   return sim;

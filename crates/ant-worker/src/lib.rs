@@ -3,6 +3,13 @@ use ant_protocol::snapshot::*;
 use ant_sim::*;
 use std::cell::RefCell;
 
+enum Scenario {
+    Classic,
+    Frontier,
+    Range,
+    Interior,
+}
+
 struct Driver {
     world: World,
     words: [u32; CAPACITY],
@@ -20,25 +27,22 @@ impl Driver {
     }
 
     fn new(seed: u32, start: u32) -> Self {
-        Self::start(seed, start, false)
+        Self::start(seed, start, Scenario::Classic)
     }
 
-    fn start(seed: u32, start: u32, frontier: bool) -> Self {
-        Self::game(seed, start, frontier, false)
-    }
-
-    fn game(seed: u32, start: u32, frontier: bool, range: bool) -> Self {
-        let mut world = World::new(Settings {
+    fn start(seed: u32, start: u32, scenario: Scenario) -> Self {
+        let world = World::new(Settings {
             seed: u64::from(seed),
             ..Settings::default()
         })
         .with_scout_detours();
-        if range {
-            world = world.with_range();
-        } else if frontier {
-            world = world.with_frontier();
-        }
-        for _ in 0..start.min(if frontier { 7200 } else { 3600 }) {
+        let (mut world, limit) = match scenario {
+            Scenario::Classic => (world, 3600),
+            Scenario::Frontier => (world.with_frontier(), 7200),
+            Scenario::Range => (world.with_range(), 7200),
+            Scenario::Interior => (world.with_interior(), 7200),
+        };
+        for _ in 0..start.min(limit) {
             world.advance_second();
         }
         Self::from_world(world)
@@ -112,6 +116,7 @@ impl Driver {
         words[VERSION_INDEX] = VERSION;
         words[SECONDS] = w.seconds() as u32;
         words[RANGE] = u32::from(w.in_range());
+        words[INTERIOR] = u32::from(w.in_interior());
         words[RACE_WINNER] = self.race.unwrap_or_default();
         let mut n = HEADER;
         // A reservation is still physically attached until the midpoint.
@@ -189,6 +194,36 @@ impl Driver {
                 c.missed_cuts,
                 c.patience,
             ]);
+            if w.in_interior() {
+                let p = port(side.index() as u32);
+                let stored = w.stored(side);
+                words[p..p + PORT_STRIDE].fill(0);
+                words[p..p + 4].copy_from_slice(&[
+                    c.transiting,
+                    stored as u32,
+                    (stored >> 32) as u32,
+                    c.carrying_inside,
+                ]);
+                if c.transiting as usize > MAX_TRANSIT {
+                    return 0;
+                }
+                let rows = words[p + 4..p + 4 + c.transiting as usize * TRANSIT]
+                    .as_chunks_mut::<TRANSIT>()
+                    .0;
+                for (row, carrier) in rows.iter_mut().zip(w.transit(side)) {
+                    let t = carrier.trip;
+                    *row = [
+                        t.ant as u32,
+                        id(t.patch),
+                        t.depart as u32,
+                        t.arrive as u32,
+                        carrier.phase as u32,
+                        carrier.since as u32,
+                        carrier.slot.unwrap_or(u32::MAX),
+                    ];
+                }
+                rows.sort_unstable_by_key(|r| (r[3], r[0]));
+            }
             let mut haulers = [0; PATCHES];
             let shrub = w.home(side);
             let home = STOCK + (PATCHES + side.index()) * STOCK_STRIDE;
@@ -288,12 +323,17 @@ pub extern "C" fn begin(seed: u32, start: u32) -> u32 {
 }
 #[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
 pub extern "C" fn begin_frontier(seed: u32, start: u32) -> u32 {
-    DRIVER.with_borrow_mut(|d| *d = Driver::start(seed, start, true));
+    DRIVER.with_borrow_mut(|d| *d = Driver::start(seed, start, Scenario::Frontier));
     VERSION
 }
 #[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
 pub extern "C" fn begin_range(seed: u32, start: u32) -> u32 {
-    DRIVER.with_borrow_mut(|d| *d = Driver::game(seed, start, true, true));
+    DRIVER.with_borrow_mut(|d| *d = Driver::start(seed, start, Scenario::Range));
+    VERSION
+}
+#[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
+pub extern "C" fn begin_interior(seed: u32, start: u32) -> u32 {
+    DRIVER.with_borrow_mut(|d| *d = Driver::start(seed, start, Scenario::Interior));
     VERSION
 }
 #[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
@@ -392,6 +432,43 @@ mod tests {
     use super::*;
 
     #[test]
+    fn interior_packet_is_a_snapshot_not_a_replay_queue() {
+        let mut driver = Driver::start(2027, 0, Scenario::Interior);
+        for end in [71, 75, 76, 78, 81, 299, 1925] {
+            while driver.world.seconds() < end {
+                driver.advance((end - driver.world.seconds()).min(8) as u32);
+            }
+            let n = driver.snapshot();
+            let packet = &driver.words[..n];
+            assert!(valid(packet));
+            let mut direct = Driver::start(2027, end as u32, Scenario::Interior);
+            let m = direct.snapshot();
+            assert_eq!(packet, &direct.words[..m]);
+            for side in [0, 1] {
+                let p = port(side);
+                assert_eq!(
+                    packet[p + 1].count_ones() + packet[p + 2].count_ones(),
+                    packet[REPORTS + side as usize * REPORT + 2]
+                );
+                assert_eq!(
+                    packet[p + 3] as usize,
+                    passengers(packet, side)
+                        .iter()
+                        .filter(|r| r[4] != ant_protocol::snapshot::RETURN)
+                        .count()
+                );
+            }
+            if end == 75 {
+                assert_eq!(packet[8], 0);
+                assert_eq!(passengers(packet, 0)[0], [2, 1, 25, 71, STORE_DROP, 74, 0]);
+                assert_eq!(passengers(packet, 0)[1][4], WAIT);
+            } else if end == 76 {
+                assert_eq!((packet[8], packet[PORT + 1], packet[PROCESSED]), (1, 1, 0));
+            }
+        }
+    }
+
+    #[test]
     fn closing_the_soil_path_does_not_reroute_active_trips() {
         let read = || {
             advance(0);
@@ -484,7 +561,7 @@ mod tests {
 
     #[test]
     fn an_unreported_glade_cannot_replace_a_timed_order() {
-        let mut d = Driver::start(2027, 32, true);
+        let mut d = Driver::start(2027, 32, Scenario::Frontier);
         d.prefer(Side::West, Some(Patch::Guava), 60);
         d.advance(10);
         d.prefer(Side::West, Some(Patch::Heliconia), 1);

@@ -88,6 +88,9 @@ pub struct Census {
     pub garden_progress: u32,
     pub scouts: u32,
     pub hauling: u32,
+    /// Includes workers returning from the store with empty jaws.
+    pub transiting: u32,
+    pub carrying_inside: u32,
     pub food: u32,
     pub queue: u32,
     pub brood: u32,
@@ -194,6 +197,7 @@ pub(crate) struct Nest {
     last_rejection: Seconds,
     pub preference: Option<Patch>,
     pub(super) home: Plant,
+    pub(super) interior: Option<interior::Interior>,
     near: Option<Patch>,
     stripped: [bool; Patch::ALL.len()],
     food: u32,
@@ -249,6 +253,7 @@ impl Nest {
             last_rejection: 0,
             preference: None,
             home: Plant::new(60, 1000, side),
+            interior: None,
             near: None,
             stripped: [false; Patch::ALL.len()],
             food: 24 * FOOD,
@@ -304,6 +309,8 @@ impl Nest {
             garden_progress: self.garden_progress,
             scouts: 0,
             hauling: 0,
+            transiting: 0,
+            carrying_inside: 0,
             food: self.food,
             queue: self.queue,
             brood: self.brood.len() as u32,
@@ -327,6 +334,10 @@ impl Nest {
                 Task::ExcavateGarden => c.garden_diggers += 1,
                 Task::Travel(t) if t.scout => c.scouts += 1,
                 Task::Travel(_) => c.hauling += 1,
+                Task::Transit(tr) => {
+                    c.transiting += 1;
+                    c.carrying_inside += u32::from(tr.loaded());
+                }
             }
         }
         c
@@ -422,6 +433,11 @@ impl Nest {
     ) -> [bool; Patch::ALL.len()] {
         let mut reports = [false; Patch::ALL.len()];
         for i in (0..self.workers.task.len()).rev() {
+            if let Task::Transit(tr) = self.workers.task[i]
+                && !tr.finished(t)
+            {
+                continue;
+            }
             if let Task::Travel(trip) = self.workers.task[i] {
                 if t == (trip.depart + trip.arrive).div_ceil(2)
                     && let Some(p) = trip.patch
@@ -482,32 +498,11 @@ impl Nest {
                         reports[p.index()] = true;
                     }
                 } else {
-                    // An established route can withstand a short challenge.
-                    // Count actual shared deliveries while there are no recent
-                    // losses, including returning workers from earlier trips.
-                    if self.scout_detours
-                        && self.rejections == 0
-                        && trip.patch.is_some()
-                        && trip.patch == self.target
-                    {
-                        self.unopposed_returns = (self.unopposed_returns + 1).min(CUTS_PER_MINUTE);
+                    if self.interior.is_some() {
+                        self.workers.task[i] = Task::Transit(Transit::enter(trip));
+                        continue;
                     }
-                    if let Some(p) = trip.patch {
-                        let route = &mut self.exploration[p.index()];
-                        if route.delivered == 0 {
-                            route.delivered = t;
-                        }
-                        route.wear = route.wear.saturating_add(10);
-                    }
-                    self.totals.delivered[trip.patch.map_or(0, |p| p.index() + 1)] += 1;
-                    if trip.via_root() {
-                        self.root.delivered += 1;
-                    }
-                    if self.queue < self.store.capacity() {
-                        self.queue += 1;
-                    } else {
-                        self.totals.overflow += 1;
-                    }
+                    self.deliver(trip, t);
                 }
             }
             self.workers.task[i] = Task::Rest;
@@ -521,6 +516,35 @@ impl Nest {
         self.guards.retain(|&expiry| expiry > t);
         self.totals.age_deaths += (before - self.guards.len()) as u64;
         reports
+    }
+
+    fn deliver(&mut self, trip: Trip, t: Seconds) {
+        // An established route can withstand a short challenge.
+        // Count actual shared deliveries while there are no recent
+        // losses, including returning workers from earlier trips.
+        if self.scout_detours
+            && self.rejections == 0
+            && trip.patch.is_some()
+            && trip.patch == self.target
+        {
+            self.unopposed_returns = (self.unopposed_returns + 1).min(CUTS_PER_MINUTE);
+        }
+        if let Some(p) = trip.patch {
+            let route = &mut self.exploration[p.index()];
+            if route.delivered == 0 {
+                route.delivered = t;
+            }
+            route.wear = route.wear.saturating_add(10);
+        }
+        self.totals.delivered[trip.patch.map_or(0, |p| p.index() + 1)] += 1;
+        if trip.via_root() {
+            self.root.delivered += 1;
+        }
+        if self.queue < self.store.capacity() {
+            self.queue += 1;
+        } else {
+            self.totals.overflow += 1;
+        }
     }
 
     fn feed(&mut self, now: Seconds, events: &mut Vec<Event>) {
@@ -551,7 +575,8 @@ impl Nest {
             // Never leave a scheduled cut with no worker to make it.
             let candidate = jobs.iter().position(|job| *job == Task::Rest).or_else(|| {
                 jobs.iter().position(|job| {
-                    !matches!(job, Task::Travel(tr)
+                    !matches!(job, Task::Transit(_))
+                        && !matches!(job, Task::Travel(tr)
                         if !tr.scout && tr.patch.is_some_and(|p| self.finite(p))
                             && !tr.carrying(now * HZ))
                 })
@@ -659,16 +684,30 @@ impl Nest {
         // gap between deliveries. Keep enough food through the worst gap
         // on the current manifest, plus a small margin for processing.
         // This only defers laying. No cutting becomes food early.
-        let mut incoming = [0; ROOT_TRAVEL as usize + 1];
+        const LAG: Seconds = DESCENT + UNLOAD + 1;
+        let lag = if self.interior.is_some() { LAG } else { 0 };
+        let mut incoming = [0; (ROOT_TRAVEL + LAG + 1) as usize];
         for tr in self.workers.trips().filter(|tr| !tr.scout) {
-            incoming[(tr.arrive - now) as usize] += FOOD;
+            incoming[(tr.arrive - now + lag) as usize] += FOOD;
+        }
+        if self.interior.is_some() {
+            for due in self.workers.transit().filter_map(|tr| tr.earliest(now)) {
+                incoming[(due - now) as usize] += FOOD;
+            }
         }
         let mouths = self.adults() + self.winged;
+        // A carrier's wait at the gallery can outlast the predicted drop.
+        // Keep half a minute of upkeep in hand against those delays.
+        let margin = if self.interior.is_some() { 30 } else { 16 };
         let mut available = self.queue * FOOD;
-        for (dt, leaves) in incoming.into_iter().enumerate().skip(1) {
+        for (dt, &leaves) in incoming[..=(ROOT_TRAVEL + lag) as usize]
+            .iter()
+            .enumerate()
+            .skip(1)
+        {
             available += leaves;
             let due = dt as u32 * mouths;
-            reserve = reserve.max(due.saturating_sub(available) + 16 * mouths);
+            reserve = reserve.max(due.saturating_sub(available) + margin * mouths);
         }
         reserve
     }
@@ -683,13 +722,18 @@ impl Nest {
         {
             return;
         }
-        // Count only cuttings still waiting after processing, never loads
-        // out on the trail. Once commissioned the room can be completed
-        // even if the priority changes or the queue clears.
+        // Workers already waiting to unload also signal pressure, but
+        // their leaves are unavailable to gardeners until after deposit.
         if self.annex.demand < LAY_INTERVAL {
             if self.annex.allowed
-                && self.queue >= 2
                 && (self.annex.first || self.totals.processed >= MATURE_GARDEN)
+                && self.queue
+                    + self
+                        .workers
+                        .transit()
+                        .filter(|tr| matches!(tr.phase, TransitPhase::Store | TransitPhase::Wait))
+                        .count() as u32
+                    >= 2
             {
                 self.annex.demand += 1;
             } else {
@@ -768,6 +812,9 @@ impl Nest {
         self.garden_progress %= GARDEN_CREW;
         self.food += done * FOOD;
         self.queue -= done;
+        if let Some(indoor) = &mut self.interior {
+            indoor.consume(done);
+        }
         self.totals.processed += u64::from(done);
         self.annex.processed += u64::from(done == 2);
     }
@@ -785,6 +832,17 @@ impl Nest {
         }
         let reports = self.returns(t, plants, events);
         self.tend_garden();
+        // Gardeners can use a newly stored leaf on the next tick. First
+        // finish any older cutting, freeing its place for another hauler.
+        if let Some(indoor) = &mut self.interior {
+            for trip in indoor
+                .advance(t, self.store.capacity(), &mut self.workers)
+                .into_iter()
+                .flatten()
+            {
+                self.deliver(trip, t);
+            }
+        }
         self.feed(t, events);
         self.mature(t, events);
         self.plan(t, plants, patches, events, reports)
@@ -875,10 +933,26 @@ impl Nest {
     // Count workers already tending brood or leaves towards this reserve.
     fn can_leave(&self) -> bool {
         let indoors = (self.workers.len() / 4).min(GARDEN_CREW + 4);
-        self.free() > 0 && self.workers.len() - self.workers.trips().count() as u32 > indoors
+        let away = self
+            .workers
+            .task
+            .iter()
+            .filter(|job| matches!(job, Task::Travel(_) | Task::Transit(_)))
+            .count() as u32;
+        self.free() > 0 && self.workers.len() - away > indoors
     }
     fn committed(&self) -> u32 {
-        self.queue + self.workers.trips().filter(|tr| !tr.scout).count() as u32
+        self.queue
+            + self
+                .workers
+                .task
+                .iter()
+                .filter(|job| match job {
+                    Task::Travel(tr) => !tr.scout,
+                    Task::Transit(tr) => tr.loaded(),
+                    _ => false,
+                })
+                .count() as u32
     }
     fn needs_leaves(&self) -> bool {
         // Leave one queue slot for arrivals before the next processing step.
@@ -1043,13 +1117,16 @@ impl Nest {
     pub fn balanced(&self, plants: &[Plant; Patch::ALL.len()]) -> bool {
         let total = &self.totals;
         let deliveries = total.arrivals();
-        let in_flight = self.workers.trips().filter(|t| !t.scout).count() as u64;
+        let in_flight = u64::from(self.committed() - self.queue);
         let claims = plants
             .iter()
             .chain([&self.home])
             .map(|p| p.claims[self.side.index()])
             .sum::<u64>();
         self.home.valid()
+            && self.interior.as_ref().is_none_or(|i| {
+                i.valid(&self.workers, self.queue, self.store.capacity()) && total.overflow == 0
+            })
             && claims == deliveries + total.lost + in_flight
             && deliveries == total.processed + total.overflow + u64::from(self.queue)
             && u64::from(self.food) + total.spent + total.eaten
@@ -1082,6 +1159,33 @@ impl Nest {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_retiring_carrier_finishes_the_indoor_return_before_leaving() {
+        let side = Side::West;
+        let mut w = World::new(Settings::default())
+            .with_interior()
+            .with_scout_detours();
+        for _ in 0..70 {
+            w.advance_second();
+        }
+        let workers = &mut w.nests[side.index()].workers;
+        assert_eq!(workers.ids[1], 2);
+        workers.retire[1] = 71;
+        for t in 71..=80 {
+            w.advance_second();
+            assert!(matches!(w.task(side, 2), Some(Task::Transit(_))));
+            assert_eq!(w.census(side).totals.age_deaths, 0);
+            if t == 76 {
+                assert_eq!(w.census(side).totals.arrivals(), 1);
+            }
+            assert!(w.balanced());
+        }
+        w.advance_second();
+        assert_eq!(w.task(side, 2), None);
+        assert_eq!(w.census(side).totals.age_deaths, 1);
+        assert!(w.balanced());
+    }
 
     #[test]
     fn starving_last_cutter_makes_one_cut_before_losing_the_load() {

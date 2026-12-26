@@ -152,7 +152,7 @@ mod tests {
 /// Browser snapshots are explicitly laid out little-endian u32 words.
 /// A trip carries its timing, so the client interpolates without per-frame IPC.
 pub mod snapshot {
-    pub const VERSION: u32 = 10;
+    pub const VERSION: u32 = 11;
     pub const PATCHES: usize = super::Patch::ALL.len();
     pub const NEST: usize = 10;
     pub const REPORTS: usize = 3 + 2 * NEST;
@@ -202,7 +202,28 @@ pub mod snapshot {
     // grant yields one of forty pieces, even if two trails share the plant.
     pub const CUTS: usize = STOCK + (PATCHES + 2) * STOCK_STRIDE;
     pub const PIECES: usize = 40;
-    pub const HEADER: usize = CUTS + 2 * PIECES;
+    pub const INTERIOR: usize = CUTS + 2 * PIECES;
+    // Occupied slot mask and inbound count precede the original trip key,
+    // simulation phase, phase start and reserved or just-deposited slot.
+    pub const PORT: usize = INTERIOR + 1;
+    pub const TRANSIT: usize = 7;
+    pub const MAX_TRANSIT: usize = 128;
+    pub const PORT_STRIDE: usize = 4 + MAX_TRANSIT * TRANSIT;
+    pub const DESCEND: u32 = 0;
+    pub const WAIT: u32 = 1;
+    pub const STORE_DROP: u32 = 2;
+    pub const RETURN: u32 = 3;
+    pub const HEADER: usize = PORT + 2 * PORT_STRIDE;
+
+    pub fn port(side: u32) -> usize {
+        PORT + side as usize * PORT_STRIDE
+    }
+
+    pub fn passengers(data: &[u32], side: u32) -> &[[u32; TRANSIT]] {
+        let p = port(side);
+        let n = data[p] as usize;
+        data[p + 4..p + 4 + n * TRANSIT].as_chunks::<TRANSIT>().0
+    }
     pub const TRIP: usize = 6;
     pub const MAX_TRIPS: usize = 256;
     pub const CAPACITY: usize = HEADER + TRIP * MAX_TRIPS;
@@ -214,6 +235,7 @@ pub mod snapshot {
         if data.len() < HEADER
             || data[VERSION_INDEX] != VERSION
             || data[RANGE] > 1
+            || data[INTERIOR] > data[RANGE]
             || data[RACE_WINNER] > 3
             || data[LENGTH] as usize != data.len()
             || data.len() > CAPACITY
@@ -222,6 +244,32 @@ pub mod snapshot {
             return false;
         }
         let now = data[SECONDS];
+        for side in [0, 1] {
+            let p = port(side);
+            if data[p] as usize > MAX_TRANSIT
+                || data[p + 3] > data[p]
+                || (data[INTERIOR] == 0 && data[p] != 0)
+            {
+                return false;
+            }
+            for &[ant, patch, depart, arrive, stage, since, slot] in passengers(data, side) {
+                let capacity = data[STORE + side as usize * STORE_STRIDE];
+                if ant == 0
+                    || !(1..=PATCHES as u32).contains(&patch)
+                    || depart >= arrive
+                    || arrive > since
+                    || since > now
+                    || stage > RETURN
+                    || if stage < STORE_DROP {
+                        slot != u32::MAX
+                    } else {
+                        slot >= capacity || slot >= super::STORE_LIMIT
+                    }
+                {
+                    return false;
+                }
+            }
+        }
         data[HEADER..].as_chunks::<TRIP>().0.iter().all(|r| {
             r[0] < 2
                 && r[1] != 0

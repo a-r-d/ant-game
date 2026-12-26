@@ -25,7 +25,7 @@ On the crossing, zoom in until you can see the claws. Watch the downhill feet re
 
 [Start at 00:00](https://a-r-d.github.io/ant-game/?seed=2027&start=0). West has enough food to get started. Its first scout brings back news of Guava at **00:25**. There are just **40 pieces** there. East starts on Vine with another 40. Neither plant grows back.
 
-[Watch West strip Guava](https://a-r-d.github.io/ant-game/?range&view=1&seed=2027&start=46). Tap the blade to see how much remains. The last ten pieces may already have a worker on the way. [Come back at 02:36](https://a-r-d.github.io/ant-game/?range&view=1&seed=2027&start=156) and look for the exposed midrib. By now West has sent scouts looking beyond the fork.
+[Watch West strip Guava](https://a-r-d.github.io/ant-game/?range&view=1&seed=2027&start=46). Tap the blade to see how much remains. The count distinguishes pieces already claimed from what another worker can take. [Come back at 02:36](https://a-r-d.github.io/ant-game/?range&view=1&seed=2027&start=156) and look for the exposed midrib. By now West has sent scouts looking beyond the fork.
 
 [![Workers cutting the margins of the finite Guava blade in Firefox](assets/scene/guava.jpg)](https://a-r-d.github.io/ant-game/?range&view=1&seed=2027&start=90)
 
@@ -34,6 +34,16 @@ Press **L**, then tap the pile or press **I**. The inventory keeps raw cuttings 
 [![The first West foraging trail with scouts and returning leafcutters in Firefox](assets/scene/discovery.jpg)](https://a-r-d.github.io/ant-game/?frontier&seed=2027&start=113)
 
 Press **B** for the colony map. Select a plant to visit it, or select the caption to follow a worker. **T** opens the scout reports and lets you favor a plant. The other colony keeps making its own decisions. [Replay the opening and see what comes next](docs/living-world.md).
+
+## Follow one cutting into the store
+
+[Ride home with West worker 2](https://a-r-d.github.io/ant-game/?view=delivery&seed=2027). She reaches the entrance at **01:11**. Watch the **Cuttings** count stay at zero as she descends the ramp. At **01:16** she puts the leaf down, freeing the unloading spot for the next worker. She can take another job at **01:21**.
+
+[![Carriers waiting to unload in West’s first gallery in Firefox](assets/scene/queue.jpg)](https://a-r-d.github.io/ant-game/?range&view=store&start=78)
+
+[Watch the diggers at 01:36](https://a-r-d.github.io/ant-game/?range&view=store&start=96). The second bay costs **180 worker-seconds** to excavate. It opens another approach and 16 storage places. [Follow worker 23](https://a-r-d.github.io/ant-game/?view=delivery&seed=2027&ant=23&start=291) as she puts the first piece on the new shelf. Press **I** to see how many workers are descending, waiting and unloading.
+
+[![West’s new unloading bay after the first deposit, with live inventory](assets/scene/upper-bay.jpg)](https://a-r-d.github.io/ant-game/?range&view=store&start=299)
 
 ## Beyond the fork
 
@@ -103,7 +113,7 @@ The nursery, leaf store and second garden share **two diggers**. [Start at 01:43
 
 [![Two leafcutters transferring a scrap beside the heap in Firefox](assets/scene/waste.jpg)](https://a-r-d.github.io/ant-game/?view=waste)
 
-[Follow worker 30 home](https://a-r-d.github.io/ant-game/?view=carrier). At 18:00 on the game clock she disappears into the mound. The cutaway replays her delivery with the same worker and leaf. The colony counts the delivery at the entrance and tracks only totals indoors.
+In the earlier gallery scenario, [follow worker 30 home](https://a-r-d.github.io/ant-game/?view=carrier). At 18:00 on the game clock she disappears into the mound. The cutaway replays her delivery with the same worker and leaf. For the current indoor simulation, [start with the first real delivery](https://a-r-d.github.io/ant-game/?view=delivery).
 
 [![A returning worker bringing her blade down the left gallery in Firefox](assets/scene/delivery.jpg)](https://a-r-d.github.io/ant-game/?tour)
 
@@ -170,7 +180,7 @@ A Web Worker runs the simulation. A second Rust module builds the scene and cont
 The same simulation runs natively without a browser or GPU. Run a full day, then record six shorter experiments in a fresh directory.
 
 ```sh
-cargo run --release -p simulator -- --hours 24 --scout-detours --frontier
+cargo run --release -p simulator -- --hours 24 --scout-detours --interior
 cargo run --release -p simulator -- --tour runs/first-look
 ```
 

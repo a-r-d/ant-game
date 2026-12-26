@@ -1,8 +1,10 @@
 //! Continuous, headless leafcutter model. One clock, no host-provided time,
 //! I/O or entropy. All accounting uses integers. See docs/headless.md.
+mod interior;
 mod nest;
 mod workers;
 pub use ant_protocol::*;
+pub use interior::{DESCENT, RETURN, Transit, TransitPhase, UNLOAD};
 use nest::Nest;
 pub use nest::{Census, Exploration, Root, Totals};
 pub use workers::Task;
@@ -208,6 +210,32 @@ impl World {
             }
         }
         self
+    }
+    /// Include the journey through the entrance, both storage galleries
+    /// and the return leg when budgeting workers and food.
+    #[must_use]
+    pub fn with_interior(mut self) -> Self {
+        if !self.in_interior() {
+            assert_eq!(self.tick, 0, "select indoor transport before advancing");
+            self = self.with_range();
+            for nest in &mut self.nests {
+                nest.interior = Some(interior::Interior::default());
+            }
+        }
+        self
+    }
+    pub fn in_interior(&self) -> bool {
+        self.nests[0].interior.is_some()
+    }
+    pub fn transit(&self, side: Side) -> impl Iterator<Item = Transit> + '_ {
+        self.nests[side.index()].workers.transit()
+    }
+    /// One bit per occupied slot. Approaching workers still have their leaf.
+    pub fn stored(&self, side: Side) -> u64 {
+        self.nests[side.index()]
+            .interior
+            .as_ref()
+            .map_or(0, interior::Interior::stored)
     }
     pub fn in_range(&self) -> bool {
         self.finite.is_some()

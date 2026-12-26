@@ -6,10 +6,10 @@ const deliveries=(frame,side)=>frame[REPORTS+(side+1)*REPORT-2];
 
 // Native trips identify the path by duration. The two routes still share
 // a single plant and a single cumulative delivery counter per colony.
-export function trackRoot(trips,closed){
+export function trackRoot(trips,closed,deposits){
   const history=['West','East'].map(name=>{
     const records=[0,0,0,0],arrivals=[];
-    for(const [colony,,plant,role,start,end] of trips){
+    for(const [colony,id,plant,role,start,end] of trips){
       if(name!==colony || plant!=='Heliconia')continue;
       const scout=role==='1',duration=end-start;
       if(duration===(scout?52:104)){
@@ -25,7 +25,8 @@ export function trackRoot(trips,closed){
       if(!scout){
         assert(records[2]>0 && records[2]<=start,'Root hauler recruited before a scout returned');
         records[3]||=+start;
-        arrivals.push(+end);
+        const when=deposits?deposits.get([colony,id,start].join(',')):+end;
+        if(when)arrivals.push(when);
       }
     }
     if(closed)assert(arrivals.length>0,'No root trips after closing the soil');
