@@ -214,21 +214,86 @@ fn clearance(p: V, trails: &Trails, canopy: bool) -> f32 {
     d2
 }
 
-fn cover(batches: &mut [Vec<Matrix>; MESHES], trails: &Trails, key: u32, center: V, canopy: bool) {
-    let rand = |i| noise(key.wrapping_add(i));
-    let axis = |n| match n {
+// Rendering and foot placement share the same permanent tile transform.
+// Sampling the submitted instances would make feet depend on the camera.
+fn tile_key(trails: &Trails, row: u32, col: u32) -> u32 {
+    let (stand, stride) = if row >= 7 || col >= 8 {
+        (2, 10)
+    } else if row < FIRST_ROWS {
+        (0, 8)
+    } else {
+        (1, 8)
+    };
+    let key = trails[stand].as_ref().map_or(0, |t| t.site.key);
+    key.wrapping_add((row * stride + col) * 0x1b4d3)
+}
+
+fn tile_pose(key: u32) -> (V, f32) {
+    let axis = match key % 4 {
         0 => Z,
         1 => V(1., 0., 0.),
         2 => Z * -1.,
         _ => V(-1., 0., 0.),
     };
+    (axis, 0.76 + noise(key.wrapping_add(9)) * 0.52)
+}
+
+const GRID: usize = 17 * 17;
+pub(super) const GROUND_WORDS: usize = GRID + 64 * 6 * 3;
+
+pub(super) fn ground(trails: &Trails, heights: &[f32], toe: V) -> f32 {
+    let row = ((toe.2 - 56.) / 8.) as u32;
+    let col = ((toe.0 + 16.) / 8.) as u32;
+    let origin = V(-12. + 8. * col as f32, 0., 60. + 8. * row as f32);
+    let (axis, rise) = tile_pose(tile_key(trails, row, col));
+    let x = (toe - origin).dot(Y.cross(axis));
+    let z = (toe - origin).dot(axis);
+    let u = (2. * x + 8.).clamp(0., 16.);
+    let v = (2. * z + 8.).clamp(0., 16.);
+    let i = (u as usize).min(15);
+    let j = (v as usize).min(15);
+    let a = u - i as f32;
+    let b = v - j as f32;
+    let k = i + 17 * j;
+    // Match the exact two faces of each half-length cell. The build
+    // verifies the diagonal and the five flanks of each gravel grain.
+    let mut h = if a + b <= 1. {
+        heights[k] * (1. - a - b) + heights[k + 1] * a + heights[k + 17] * b
+    } else {
+        heights[k + 18] * (a + b - 1.) + heights[k + 1] * (1. - b) + heights[k + 17] * (1. - a)
+    };
+    for grain in heights[GRID..].as_chunks::<18>().0 {
+        let dx = x - grain[0];
+        let dz = z - grain[2];
+        if dx.abs() > 0.051 || dz.abs() > 0.051 || grain[1] <= h {
+            continue;
+        }
+        let peak = V::from(grain);
+        let mut p = V::from(&grain[15..]) - peak;
+        for edge in grain[3..].as_chunks::<3>().0 {
+            let q = V::from(edge) - peak;
+            let det = p.0 * q.2 - p.2 * q.0;
+            let s = (dx * q.2 - dz * q.0) / det;
+            let t = (dz * p.0 - dx * p.2) / det;
+            if s >= 0. && t >= 0. && s + t <= 1. {
+                h = h.max(peak.1 + s * p.1 + t * q.1);
+                break;
+            }
+            p = q;
+        }
+    }
+    rise * h
+}
+
+fn cover(batches: &mut [Vec<Matrix>; MESHES], trails: &Trails, key: u32, center: V, canopy: bool) {
+    let (axis, rise) = tile_pose(key);
     batches[REACH].push(model(
         center,
-        axis(key % 4),
+        axis,
         Y,
-        V(1., 0.76 + rand(9) * 0.52, 1.),
+        V(1., rise, 1.),
         0.,
-        0.93 + rand(2) * 0.15,
+        0.93 + noise(key.wrapping_add(2)) * 0.15,
     ));
     for i in 0..7 {
         let seed = key.wrapping_add(i * 43);
@@ -507,10 +572,10 @@ pub(super) fn draw(
     data: &[u32],
     camera: Camera,
 ) {
-    let Some(first) = &trails[0] else {
+    if trails[0].is_none() {
         batches[BACKDROP].push(glade);
         return;
-    };
+    }
     if camera.center.2 + camera.distance.max(14.) < 34. {
         return;
     }
@@ -584,17 +649,10 @@ pub(super) fn draw(
             if delta.dot(delta) > (camera.distance + 26.).powi(2) {
                 continue;
             }
-            let (key, tile) = if row >= 7 || col >= 8 {
-                (trails[2].as_ref().map_or(0, |t| t.site.key), 10 * row + col)
-            } else if row < FIRST_ROWS {
-                (first.site.key, 8 * row + col)
-            } else {
-                (trails[1].as_ref().map_or(0, |t| t.site.key), 8 * row + col)
-            };
             cover(
                 batches,
                 trails,
-                key.wrapping_add(tile * 0x1b4d3),
+                tile_key(trails, row, col),
                 center,
                 data[CANOPY_ROUTE] != 0,
             );
@@ -857,6 +915,38 @@ mod tests {
     }
 
     #[test]
+    fn footholds_match_both_triangles_and_the_grain_on_every_tile_rotation() {
+        let mut s = scene(3);
+        s.control(11, 10., 0.);
+        s.frame(0., 0., 1.6);
+        let mut h = [0.; GROUND_WORDS];
+        let k = 9 * 17 + 10;
+        h[k + 1] = 0.01;
+        h[k + 17] = 0.02;
+        h[k + 18] = -0.01;
+        // One gravel peak above the center of the tile.
+        h[GRID + 1] = 0.04;
+        for i in 0..5 {
+            let (s, c) = (i as f32 * 2. * PI / 5.).sin_cos();
+            h[GRID + 3 + 3 * i] = c * 0.04;
+            h[GRID + 5 + 3 * i] = s * 0.04;
+        }
+        let mut rotations = std::collections::BTreeSet::new();
+        for tile in &s.batches[REACH] {
+            let x = V::from(&tile[0]);
+            let z = V::from(&tile[2]);
+            let center = V::from(&tile[3]);
+            let height = |u, v| ground(&s.trails, &h, center + x * u + z * v) / tile[1][1];
+            rotations.insert((z.0 as i32, z.2 as i32));
+            assert!((height(1.125, 0.625) - 0.0075).abs() < 1e-6);
+            assert!((height(1.375, 0.875) - 0.0025).abs() < 1e-6);
+            assert!((height(0.02, 0.) - 0.02).abs() < 1e-5);
+            assert_eq!(height(4., 0.), 0.);
+        }
+        assert_eq!(rotations.len(), 4);
+    }
+
+    #[test]
     fn next_discovery_preserves_the_old_forest() {
         let mut s = scene(1);
         s.control(11, 8., 0.);
@@ -901,7 +991,7 @@ mod tests {
                     for tick in duration * 15..duration * 45 {
                         let now = tick as f32 / 60.;
                         let mut w = travel(&lanes, &trip, now, Some(&trail));
-                        harvest::visit(&mut w, &cuts, &lanes, &trip, Some(&trail));
+                        harvest::visit(&mut w, &cuts, &lanes, &trip, Some(&trail), &[]);
                         assert_eq!(w.loaded, scout == 0 && tick >= duration * 30);
                         if tick == duration * 30 {
                             let gap = trail.site.pos - w.pos;

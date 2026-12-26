@@ -1,7 +1,7 @@
 // End-to-end protocol test without a browser or npm dependencies.
 // Uses a fresh native trace as the reference for the compiled Wasm worker.
 import { trackWilds, checkWildViews } from './check-wilds.mjs';
-import { chartSurface, checkCanopyViews } from './check-canopy.mjs';
+import { chartSurface, checkCanopyViews, checkCacaoTraffic } from './check-canopy.mjs';
 import { trackBrood, checkNurses } from './check-brood.mjs';
 import { checkVisitViews } from './check-visits.mjs';
 import { checkCuttings, trackCultivation, checkCultivationViews } from './check-cultivation.mjs';
@@ -795,6 +795,7 @@ try {
   checkTrace(2027,'lush_sanitation');
   checkWildViews(load,loadRig,sim,advance);
   checkCanopyViews(load,loadRig,sim,advance,chart,territory);
+  checkCacaoTraffic(load,loadRig,sim,advance);
   checkVisitViews(load,loadRig,sim,advance);
   checkCultivationViews(load,loadRig,sim,advance);
   checkSanitationViews(load,loadRig,sim,advance);

@@ -3,7 +3,7 @@
 // of the twig 18 ms after each whole second, then one 60 Hz frame later.
 // Reconstruct the full rig's stance claws on the CPU for both LODs. This
 // tests transforms and ground data, not the GPU implementation of skinning.
-import { adapters } from './check-bundle.mjs';
+import { adapters, outdoor, reach, workerTone } from './check-bundle.mjs';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
@@ -200,3 +200,41 @@ for (const side of [0, 1]) {
 assert(gaps.length > 5000, 'Insufficient traffic on the root');
 console.log(gaps.length, 'planted feet on the root');
 check('Root vertical error', gaps, .006, .012);
+
+// Follow the first recruits around opposite shoulders of Inga and back
+// with a load. Recover the ground from the actual rendered tiles, without
+// using the simulation seed to predict the tile orientation or elevation.
+const dirt = surface('reach', () => true);
+const grove = [];
+for (const [seed, side, id, cut] of [[2027, 0, 51, 1644], [2, 1, 49, 1566]]) {
+  const begin = side ? sim.begin_canopy : sim.begin_waste_bay;
+  assert.equal(begin(seed, cut - 19), client.version());
+  client.control(14, 0, 0);
+  client.control(7, side, 0);
+  for (let t = cut - 18; t <= cut + 18; t++) {
+    const n = sim.advance(1);
+    new Uint32Array(client.memory.buffer, client.input(), n).set(new Uint32Array(sim.memory.buffer, sim.buffer(), n));
+    assert(client.accept(n));
+    if (t === cut - 18) {
+      client.control(11, 10, 0);
+      client.control(9, id, 0);
+      outdoor(client, 0, 1.6, .75);
+    }
+    for (let j = 0; j < 8; j++) {
+      const {batch, workers} = outdoor(client, j / 8, 1.6, 1 / 8);
+      // Around the cut, the jaw and head take over the two packed channels.
+      if (Math.abs(t + j / 8 - cut) < 1) continue;
+      const worker = workers.find(m => m[3] === workerTone(id));
+      assert(worker && (worker[15] >= 24) === (t >= cut), 'Unexpected Cacao pose for #' + id + ' at ' + (t + j / 8));
+      const tiles = batch(reach);
+      for (const {x, y, z} of stance(worker)) {
+        const m = tiles.find(m => Math.abs(m[12] - x) <= 4 && Math.abs(m[14] - z) <= 4);
+        assert(m, 'Missing tile beneath a Cacao worker');
+        const axis = i => (x - m[12]) * m[i] + (z - m[14]) * m[i + 2];
+        grove.push(Math.abs(y - m[13] - m[5] * dirt(axis(0), axis(8))));
+      }
+    }
+  }
+}
+assert(grove.length > 1500 && Math.max(...grove) < .002, 'Missed a Cacao foothold');
+check('Cacao vertical error', grove, .00055, .0006);

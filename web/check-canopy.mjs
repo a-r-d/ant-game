@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { SITES, SITE_STRIDE, STOCK, STOCK_STRIDE, REPORTS, REPORT, PATCH_REPORT, PORT, PORT_STRIDE,
+import { HEADER, outdoor, SITES, SITE_STRIDE, STOCK, STOCK_STRIDE, REPORTS, REPORT, PATCH_REPORT, PORT, PORT_STRIDE,
   TRANSIT, meshCount, workerTone, cacao, reach, tuft, duff, understory, gardenWork } from './check-bundle.mjs';
 
 const site=SITES+2*SITE_STRIDE,stock=STOCK+6*STOCK_STRIDE;
@@ -158,6 +158,96 @@ export function checkCanopyViews(load,loadRig,sim,advance,chart,territory){
         }
       }
       assert(bent,'Carrier missed the selected side of Inga');
+    }
+  }
+}
+
+// Reconstruct the full run from active trips. Count close pairs once per
+// pair of departures, even if they stay close across many samples. Include
+// both LODs and check visibility so hiding an ant cannot improve the score.
+export function checkCacaoTraffic(load,loadRig,sim,advance){
+  const scene=load('client');
+  loadRig(scene);
+  for(const side of [0,1]){
+    sim.begin_waste_bay(2027,1500);
+    scene.control(14,0,0);
+    scene.control(7,side,0);
+    const seen=new Set(),deposits=new Set(),close=new Set();
+    let peak=0,minimum=Infinity;
+    for(let t=1501;t<=1990;t++){
+      const frame=advance(1,scene);
+      const port=PORT+side*PORT_STRIDE;
+      for(let i=0;i<frame[port];i++){
+        const p=port+4+i*TRANSIT;
+        const [id,patch,depart,,phase,since,slot]=frame.subarray(p,p+TRANSIT);
+        if(patch!==7 || phase!==3 || since!==t)continue;
+        const key=id+'@'+depart;
+        assert(!deposits.has(key) && gardenWork(frame,side)[slot]);
+        deposits.add(key);
+      }
+      const trips=[];
+      for(let i=HEADER;i<frame.length;i+=6){
+        if(frame[i]!==side || frame[i+2]!==7)continue;
+        const [,id,,scout,depart,arrive]=frame.subarray(i,i+6),cut=(depart+arrive)/2;
+        if(Math.abs(t-cut)<=13)trips.push({tone:workerTone(id),scout,depart,cut,key:id+'@'+depart});
+      }
+      if(!trips.length)continue;
+      scene.control(11,10,0);
+      scene.control(2,3,0);
+      scene.control(1,0,1.3);
+      for(let j=0;j<10;j++){
+        const now=t+j/10,near=trips.filter(w=>Math.abs(w.cut-now)<=12);
+        peak=Math.max(peak,near.filter(w=>Math.abs(w.cut-now)<=5).length);
+        const {workers,batch}=outdoor(scene,j/10,3.25,0);
+        const poses=near.map(({tone,scout,depart,cut,key})=>{
+          const m=workers.find(m=>m[3]===tone);
+          assert(m,'Missing Cacao worker '+key+' at '+now);
+          if(!scout && now>=cut){
+            const section=Math.floor(depart*42/60)%4;
+            const loads=batch(5+section).filter(b=>b[15]<0?now-cut<.43:b[3]===tone);
+            assert.equal(loads.length,1,'Lost Cacao section for '+key+' at '+now);
+            seen.add(key);
+          }
+          return m;
+        });
+        for(let a=0;a<poses.length;a++)for(let b=0;b<a;b++){
+          const p=poses[a],q=poses[b];
+          const d=Math.hypot(p[12]-q[12],p[14]-q[14]);
+          if(d<.35)close.add([near[a].key,near[b].key].sort().join(','));
+          minimum=Math.min(minimum,d);
+        }
+      }
+    }
+    console.log('Cacao',side?'East':'West','peak',peak,'min gap',minimum.toFixed(4),'close pairs',close.size,'deposits',deposits.size);
+    assert.deepEqual([peak,close.size,deposits.size],side?[8,0,84]:[5,0,68]);
+    assert.deepEqual(deposits,seen);
+    assert(minimum>.85,'Crowded Cacao approach');
+  }
+
+  // Short contacts can fall between 10 Hz samples. Revisit the crossing,
+  // adjacent bites and the scout turn at 60 Hz, including the opposite bend.
+  for(const [seed,side,time,a,b,gap] of [
+    [2027,1,1676,53,59,1.00], [2027,0,1684,48,53,1.10],
+    [9,0,2288,74,76,1.10], [17,1,1655,14,69,.80], [2,1,1818,54,65,.85],
+  ]){
+    sim.begin_waste_bay(seed,time-1);
+    scene.control(14,0,0);
+    scene.control(7,side,0);
+    let prev;
+    for(let tick=0;tick<180;tick++){
+      if(tick%60===0)advance(Number(tick>0),scene);
+      if(!tick)scene.control(11,10,0);
+      const {workers}=outdoor(scene,tick%60/60);
+      const pair=[a,b].map(id=>workers.find(m=>m[3]===workerTone(id))?.slice());
+      assert(pair.every(Boolean),'Hidden Cacao pair '+a+', '+b);
+      const [p,q]=pair;
+      assert(Math.hypot(p[12]-q[12],p[14]-q[14])>gap,'Cacao contact on seed '+seed+' at '+(time-1+tick/60));
+      if(prev)pair.forEach((m,i)=>{
+        const n=prev[i];
+        assert(Math.hypot(m[12]-n[12],m[14]-n[14])<.1,'Cacao path jumped');
+        assert(m[8]*n[8]+m[10]*n[10]>.97*Math.hypot(m[8],m[10])*Math.hypot(n[8],n[10]),'Cacao heading snapped');
+      });
+      prev=pair;
     }
   }
 }

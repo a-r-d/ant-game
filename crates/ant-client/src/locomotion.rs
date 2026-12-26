@@ -3,13 +3,14 @@
 use super::*;
 
 // web/build.py packs the two paths, both arc-length tables, then the
-// crossing and mound heightfields from web/footing.py.
+// crossing and mound heightfields and the grove tile from web/footing.py.
 const ARC: usize = 2 * SAMPLES * 6;
 const FIELD: usize = ARC + 2 * SAMPLES;
 const WIDTH: usize = 37;
 const MOUND: usize = FIELD + 209 * WIDTH;
 const BANK: usize = 65;
-pub(super) const WORDS: usize = MOUND + BANK * BANK;
+const GROVE: usize = MOUND + BANK * BANK;
+pub(super) const WORDS: usize = GROVE + wilds::GROUND_WORDS;
 
 pub(super) fn height(lanes: &[f32], x: f32, z: f32) -> f32 {
     if z < -13. {
@@ -300,13 +301,35 @@ pub(super) fn travel(t: f32) -> f32 {
     }
 }
 
-pub(super) fn plant_feet(mut m: Matrix, w: &Walker, lanes: &[f32]) -> Matrix {
+pub(super) fn plant_feet(
+    mut m: Matrix,
+    w: &Walker,
+    lanes: &[f32],
+    trails: &wilds::Trails,
+) -> Matrix {
     // The crown of the root is a strip with one height per row.
     // Soil traffic beside it stays on the flat bank at the same Z.
     let on_root = w.patch == 4
         && (40.0..47.0).contains(&w.pos.2)
         && ant_protocol::root_trip(w.scout, u64::from(w.arrive - w.depart));
-    if w.pos.2 > 13.6 && !on_root {
+    // Enter the tiled forest only once all six feet have left the glade.
+    // Give both packed channels back to the jaws before bracing to cut.
+    let grove = if w.patch == 7 && w.pos.2 > 56.8 {
+        let edge = ease((w.pos.2 - 56.8) / 1.2);
+        let hold = if w.loaded {
+            harvest::LIFT
+        } else {
+            harvest::CUT
+        };
+        if w.scout {
+            edge
+        } else {
+            edge * ease((w.until_cut.abs() - hold) / 0.4)
+        }
+    } else {
+        0.
+    };
+    if w.pos.2 > 13.6 && !on_root && grove == 0. {
         return m;
     }
     let x = V::from(&m[0]);
@@ -324,6 +347,8 @@ pub(super) fn plant_feet(mut m: Matrix, w: &Walker, lanes: &[f32]) -> Matrix {
             let toe = w.pos + x * dx + z * (reach + step[(pair + side) % 2]);
             let ground = if on_root {
                 root::height(toe.2)
+            } else if grove > 0. {
+                grove * wilds::ground(trails, &lanes[GROVE..], toe)
             } else {
                 height(lanes, toe.0, toe.2)
             };
@@ -483,7 +508,7 @@ mod tests {
         w.size = 1.;
         w.phase = 30.;
         let m = model(w.pos, Z, Y, V(1., 1., 1.), w.phase, 1.);
-        let planted = plant_feet(m, &w, &lanes);
+        let planted = plant_feet(m, &w, &lanes, &Default::default());
         assert!(planted[3][1] < -0.035);
         // Left front and right middle feet belong to the same tripod.
         for (side, pair, y) in [(0, 0, 0.), (1, 1, -0.16)] {
@@ -491,6 +516,33 @@ mod tests {
             let toe = planted[3][1] + (byte as f32 - 128.) / 1024.;
             assert!((toe - y).abs() < 0.0005);
         }
+    }
+
+    #[test]
+    fn cacao_feet_release_the_brace_channels_and_leave_earlier_trails_alone() {
+        let mut lanes = [0.; WORDS];
+        lanes[GROVE..GROVE + 289].fill(0.01);
+        let trails = wilds::Trails::default();
+        let mut w = walker(&lanes, &[0, 53, 7, 0, 1588, 1760], 1671.);
+        w.pos = V(9., 0., 93.);
+        let feet = |ant: &Walker| plant_feet(body_pose(ant), ant, &lanes, &trails);
+        for loaded in [false, true] {
+            w.loaded = loaded;
+            let hold = if loaded { -harvest::LIFT } else { harvest::CUT };
+            w.until_cut = hold;
+            assert_eq!(feet(&w), body_pose(&w));
+            w.until_cut += hold.signum() * 0.2;
+            let halfway = feet(&w);
+            w.until_cut += hold.signum();
+            let walking = feet(&w);
+            for i in [1, 2] {
+                let low = (halfway[i][3] as u32 & 255) as i32 - 128;
+                let high = (walking[i][3] as u32 & 255) as i32 - 128;
+                assert!(low > 0 && (high - 2 * low).abs() <= 1);
+            }
+        }
+        w.patch = 6;
+        assert_eq!(feet(&w), body_pose(&w));
     }
 
     #[test]
@@ -508,7 +560,7 @@ mod tests {
         for tripod in 0..2 {
             w.phase = 6. + 12. * tripod as f32;
             let m = model(w.pos, Z, w.up, V(1., 1., 1.), w.phase, 1.);
-            let planted = plant_feet(m, &w, &lanes);
+            let planted = plant_feet(m, &w, &lanes, &Default::default());
             for (pair, (width, reach)) in TOES.into_iter().enumerate() {
                 let side = (pair + tripod) % 2;
                 let dx = if side == 0 { -width } else { width };

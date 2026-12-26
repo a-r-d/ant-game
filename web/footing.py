@@ -1,4 +1,4 @@
-"""Sample the actual twig triangles under the workers' feet, in body lengths."""
+"""Sample the actual terrain under the workers' feet, in body lengths."""
 from math import ceil, floor
 import struct
 
@@ -68,3 +68,26 @@ def entrance(banks, info):
                     rows[j + 272][i + 32] = y + s * (v - y) + t * (q - y)
     assert all(None not in row for row in rows), "Hole in the nest entrance"
     return b"".join(struct.pack("<65f", *row) for row in rows)
+
+
+def reach(tile, info):
+    """One rotated tile serves the whole approach. Preserve its exact diagonals and grains."""
+    split = info["vertices"] * 48
+    points = list(struct.iter_unpack("<3f36x", tile[:split]))
+    faces = list(struct.iter_unpack("<3I", tile[split:]))
+    assert len(points) == 17 * 17 + 64 * 6 and len(faces) == 512 + 64 * 5
+    for k, (x, _, z) in enumerate(points[:289]):
+        row, col = divmod(k, 17)
+        assert (x, z) == (col * 0.5 - 4, row * 0.5 - 4)
+        if row < 16 and col < 16:
+            i = (16 * row + col) * 2
+            assert faces[i:i + 2] == [(k, k + 17, k + 1), (k + 17, k + 18, k + 1)]
+    for i in range(64):
+        top = 289 + 6 * i
+        x, _, z = points[top]
+        for j in range(5):
+            assert faces[512 + i * 5 + j] == (top, top + 1 + (j + 1) % 5, top + 1 + j)
+            u, _, v = points[top + 1 + j]
+            assert max(abs(u - x), abs(v - z)) <= 0.051
+    return struct.pack("<289f", *(p[1] for p in points[:289])) + b"".join(
+        struct.pack("<3f", *p) for p in points[289:])

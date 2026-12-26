@@ -27,8 +27,8 @@ pub(super) fn assign(w: &mut Walker, data: &[u32]) {
     }
 }
 
-const LIFT: f32 = 0.43;
-const CUT: f32 = 0.52;
+pub(super) const LIFT: f32 = 0.43;
+pub(super) const CUT: f32 = 0.52;
 // The flat leaf slides past the tips before they close. As it turns,
 // the crease in the mesh takes over this insertion (see pinched in WGSL).
 const INSERTION: f32 = 0.022;
@@ -162,20 +162,48 @@ pub(super) fn visit(
     lanes: &[f32],
     trip: &[u32],
     trail: Option<&wilds::Trail>,
+    traffic: &[[u32; TRIP]],
 ) {
     let age = -w.until_cut;
     let half = (trip[5] - trip[4]) as f32 * 0.5;
-    let duration = half
-        * match w.patch {
-            _ if trail.is_some() => 5.4 / trail.map_or(68., |t| t.length),
-            1 => 0.109,
-            2 => 0.18,
-            // The longer branch rejoins below the drip tip. Start its
-            // approach on the far, level shoulder instead of mid-climb.
-            4 if ant_protocol::root_trip(w.scout, u64::from(trip[5] - trip[4])) => 5.2 / 72.,
-            4 => 7.2 / 68.,
-            _ => 0.14,
-        };
+    // A scout covers this branch in half the time of a cutter. At a
+    // busy fork she inspects the returning loads before the lanes fan
+    // out. All cutters within eight seconds of her visit are in flight
+    // throughout the turn, even after a seek or a change of camera.
+    let mut watch = None;
+    let duration = match (w.patch, trail) {
+        // Keep the two streams in step with the cutting slots. A fixed
+        // distance here lets faster branches hit the crossing too soon.
+        (7, Some(_)) if !w.scout => 3.9,
+        (7, Some(route)) => {
+            let approach = half * (8.2 / route.length);
+            if age.abs() >= approach {
+                return;
+            }
+            // Compare twice the midpoint times to preserve half ticks.
+            if traffic.iter().any(|r| {
+                r[0] == trip[0]
+                    && r[2] == w.patch
+                    && r[3] == 0
+                    && (r[4] + r[5]).abs_diff(w.depart + w.arrive) <= 2 * 8
+            }) {
+                watch = route.point(route.length - 6., 0.);
+                approach
+            } else {
+                half * (5.4 / route.length)
+            }
+        }
+        (_, Some(route)) => half * (5.4 / route.length),
+        (1, _) => half * 0.109,
+        (2, _) => half * 0.18,
+        // The longer branch rejoins below the drip tip. Start its
+        // approach on the far, level shoulder instead of mid-climb.
+        (4, _) if ant_protocol::root_trip(w.scout, u64::from(trip[5] - trip[4])) => {
+            half * (5.2 / 72.)
+        }
+        (4, _) => half * (7.2 / 68.),
+        _ => half * 0.14,
+    };
     if age.abs() >= duration {
         return;
     }
@@ -194,8 +222,15 @@ pub(super) fn visit(
         CUT
     };
     let elapsed = ((age.abs() - hold) / (duration - hold)).clamp(0., 1.);
-    // Ease the last approach and first loaded steps to zero speed at
-    // the brace. Keep the shared trail's original speed at the outer join.
+    // Spend less time beside the adjacent bite on the two inside
+    // arcs. The extra progress and its slope vanish at the trail join.
+    // The brace still settles to a stop on both sides of the cut.
+    let inside = back == (outward.0 > 0.);
+    let elapsed = if w.patch == 7 && !w.scout && inside {
+        elapsed + 0.82 * elapsed * (1. - elapsed).powi(4)
+    } else {
+        elapsed
+    };
     let t = elapsed * (1. - (1. - elapsed).powi(24));
     let jaw = if w.scout || back {
         0.
@@ -203,27 +238,39 @@ pub(super) fn visit(
         (1. - ease(age.abs() / hold)) * (age * 25.).sin()
     };
 
-    // Join the shared route at its actual location and tangent. A wider
-    // outside line lets a returning load clear the next ant on the same side.
+    // Join the shared route at its actual location and tangent.
     let join = travel(lanes, trip, w.depart as f32 + half + sign * duration, trail);
     let base = V::from(&blade[3]);
     let axis = V::from(&blade[2]);
-    let (stop, mid, facing) = if w.scout {
+    let (stop, mid, facing, handle) = if let Some((look, forward)) = watch {
+        let mid = look.lerp(join.pos, 0.42) - Y.cross(forward) * (0.095 * sign);
+        (look, mid, forward * -1., (mid - look) * 0.4)
+    } else if w.scout {
         // Scouts sample the drip tip, leaving both cutting margins free.
         let tip = V(base.0, 0., base.2) + axis * 8.5;
         let lateral = V::from(&blade[0]).unit() * sign;
-        (
-            tip + along * 0.45,
-            tip + along * 0.91 + lateral * 0.56,
-            along,
-        )
+        let stop = tip + along * 0.45;
+        let mid = tip + along * 0.91 + lateral * 0.56;
+        (stop, mid, along, (mid - stop) * 0.4)
     } else {
         let rim = V(base.0, 0., base.2) + axis * 6.75;
-        let clearance = if back { 2.97 } else { 1.95 };
+        // On the right margin, empty workers take the long way
+        // around a returning blade. On the left, carriers turn wide.
+        // The first control point guides the abdomen clear of the next
+        // bite. Neither the socket nor the reserved margin moves.
+        let (clearance, side, away) = match (w.patch, outward.0 > 0., back) {
+            (7, true, true) => (1.85, 0.39, 0.69),
+            (7, true, false) => (3.43, 1.64, 0.28),
+            (7, false, true) => (3.25, 1.50, 0.30),
+            (7, false, false) => (1.70, 0.04, 0.48),
+            (_, _, true) => (2.97, 0.83, 0.39),
+            _ => (1.95, 0.19, 0.39),
+        };
         (
             V(corner.0, 0., corner.2) + outward * (0.472 * w.size),
             rim + outward * clearance,
             outward,
+            outward * side + along * away,
         )
     };
     let delta = mid - stop;
@@ -231,23 +278,11 @@ pub(super) fn visit(
     let tail = join.pos - mid;
     let rest = tail.dot(tail).sqrt();
     let split = reach / (reach + rest);
-    let tangent = (along + tail.unit() * 0.65).unit();
+    let tangent = (watch.map_or(along, |(_, forward)| forward * -1.) + tail.unit() * 0.65).unit();
     let bend = 0.27 * reach.min(rest);
     let path = |u: f32| {
         if u < split {
-            curve(
-                [
-                    stop,
-                    stop + if w.scout {
-                        delta * 0.4
-                    } else {
-                        outward * (if back { 0.83 } else { 0.19 }) + along * 0.39
-                    },
-                    mid - tangent * bend,
-                    mid,
-                ],
-                u / split,
-            )
+            curve([stop, stop + handle, mid - tangent * bend, mid], u / split)
         } else {
             curve(
                 [

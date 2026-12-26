@@ -63,6 +63,23 @@ On seed 2 the longer approach wins because the ground costs less to cross. East 
 
 Cacao is the outer limit of this forest. After depletion the food forecast still covers haulers on the way home. Once they return, the long trail stops inflating the reserve. In a day with no orders, seed 2027 delivers 44,787 cuttings to West and 44,874 to East, with 15 flights each and no hunger or overflow. The [same seed with five times the local growth](https://a-r-d.github.io/ant-game/?canopy=lush&seed=2027&start=3600&map) opens no new stands in 24 hours. The longer trip can cost lives. On seed 15 East spends 36 seconds hungry and loses three adults to hunger. The earlier two-stand run on that seed has no hunger deaths.
 
+### Traffic at the Cacao blade
+
+[East workers 53 and 59](https://a-r-d.github.io/ant-game/?view=delivery&bay&side=east&seed=2027&ant=53&start=1675) head for the same cutting position five seconds apart. At **27:56.35**, 53 is leaving and 59 is still empty. The left frame shows their old crossing. In the right frame 59 has gone around the outside. Both are Firefox captures at the same time with the same camera controls.
+
+[![Before and after the change to the Cacao turn, looking down on the loaded and empty workers](../assets/scene/cacao-passing.jpg)](https://a-r-d.github.io/ant-game/?view=delivery&bay&side=east&seed=2027&ant=53&start=1676)
+
+The direction of traffic determines who goes wide. An empty worker takes the outside at the right edge of the blade. At the left edge the loaded worker takes it. Smaller scouts slip between the two lines. [Watch East scout 37](https://a-r-d.github.io/ant-game/?view=delivery&bay&side=east&seed=2027&ant=37&start=1726) stop short of the busy turn. A scout who finds the fork empty still inspects the tip.
+
+The [packaged replay](../web/check-canopy.mjs) samples both nests separately at 10 Hz in free play on seed 2027, without orders. Peak traffic counts workers within five seconds of the cut or scout turn. For spacing, both ants must be within twelve seconds of their turn. A close pair counts once per pair of trips if the centers come within 0.35 body lengths. The last column counts cuttings placed in the store.
+
+| Nest | Peak traffic | Close pairs before | Close pairs now | Closest centers now | Deposits |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| West | 5 | 2 | 0 | 0.899 | 68 |
+| East | 8 | 49 | 0 | 0.921 | 84 |
+
+The test also visits five short encounters at 60 Hz, including a scout and two cutters at neighboring positions. Center distances alone cannot establish mesh clearance. In separate checks of the animated models, feet and feelers can still brush another worker. This turn changes the route through the last few steps at Cacao. The colonies keep their original cutting slots, travel times and depot assignments.
+
 ## When the heap fills
 
 The [waste bay](https://a-r-d.github.io/ant-game/?view=bay) is a pocket in the back wall of the waste chamber. It adds four places to the eight on the original heap. Each new scrap that forms while all eight places are occupied counts toward a request. One vacant place between composting and the next delivery is normal. Two vacancies clear the first warning. A second warning before that happens commits the colony to the work.

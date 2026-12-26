@@ -59,6 +59,10 @@ Tap a leaf or [ride with worker 37](https://a-r-d.github.io/ant-game/?view=passi
 
 [Follow her back through the leaf litter](https://a-r-d.github.io/ant-game/?view=delivery&bay&ant=51&seed=2027&start=1638). After reporting, she takes the first hauling job herself. Watch for the moment the green fragment tips upright between her jaws. She cuts at **27:24**, reaches the [nest entrance](https://a-r-d.github.io/ant-game/?view=delivery&bay&ant=51&seed=2027&start=1727) at **28:50** and deposits five seconds later.
 
+[Ride with East worker 53](https://a-r-d.github.io/ant-game/?view=delivery&bay&side=east&seed=2027&ant=53&start=1673). She lifts her cutting at **27:54**. Watch worker 59 take the outside of the bend to reach the same bite five seconds later. [Stay with 53 into the store](https://a-r-d.github.io/ant-game/?view=delivery&bay&side=east&seed=2027&ant=53&start=1758) to see her put away cutting 556 at **29:25**.
+
+[![Worker 59 passes East carrier 53 under the yellow pods in Firefox](assets/scene/cacao-turn.jpg)](https://a-r-d.github.io/ant-game/?view=delivery&bay&side=east&seed=2027&ant=53&start=1675)
+
 Press **B** for the map, **T** for reports or **7** to visit Cacao after a report. Tap the blade at [30:05](https://a-r-d.github.io/ant-game/?view=cacao&seed=2027&start=1805). All 42 remaining pieces already belong to workers on their way. [By 31:31](https://a-r-d.github.io/ant-game/?view=cacao&seed=2027&start=1891) the last blade is down to its midrib.
 
 The trail turns west on this seed. [Watch East choose the other side of Inga](https://a-r-d.github.io/ant-game/?view=cacao&seed=2&side=east&start=1566&map) or [give the nearby forest five times the regrowth](https://a-r-d.github.io/ant-game/?canopy=lush&seed=2027&start=1983&map). With enough food close to home, neither colony makes the expedition. [How the forest expands](docs/living-world.md#the-fork-beyond-inga)

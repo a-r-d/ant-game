@@ -292,7 +292,19 @@ fn travel(lanes: &[f32], r: &[u32], now: f32, trail: Option<&wilds::Trail>) -> W
     let glade = r[2] >= 4;
     let branch = (r[2].min(3) as f32 - 2.) * 0.64;
     let left = length - dist;
-    if let Some((p, heading)) = trail.and_then(|t| t.point(dist, pos.0)) {
+    // Small, fast scouts can overtake down the middle of the last
+    // Cacao branch. Keep both loaded and empty haulers on their banks.
+    let split = if r[2] == 7 && trail.is_some() {
+        locomotion::ease((40. - left) / 6.)
+    } else {
+        0.
+    };
+    let offset = if scout {
+        pos.0 * (1. - split)
+    } else {
+        pos.0 + pos.0.signum() * split * 0.33
+    };
+    if let Some((p, heading)) = trail.and_then(|t| t.point(dist, offset)) {
         pos = p;
         forward = if homeward { heading * -1. } else { heading };
     } else if via_root && (38.0..=49.).contains(&z) {
@@ -336,7 +348,7 @@ fn travel(lanes: &[f32], r: &[u32], now: f32, trail: Option<&wilds::Trail>) -> W
         pos.2 = (if via_root { 68. } else { length }) - 15.4 - 0.95 + 0.62 * sin;
         forward = V(-sin, 0., cos);
     }
-    let dx = (noise(id + 321) - 0.5) * 0.115;
+    let dx = (noise(id + 321) - 0.5) * 0.115 * if scout { 1. - split } else { 1. };
     pos = pos + up.cross(forward).unit() * dx;
     let size = (0.92 + noise(id) * 0.14) * if scout { 0.81 } else { 1. };
     let stride = if loaded { 0.165 } else { 0.22 };
@@ -738,12 +750,8 @@ impl Scene {
         }
         self.delivery = None;
         self.room = Room::Main;
-        for (row, r) in self.input[HEADER..self.len]
-            .as_chunks::<TRIP>()
-            .0
-            .iter()
-            .enumerate()
-        {
+        let traffic = self.input[HEADER..self.len].as_chunks::<TRIP>().0;
+        for (row, r) in traffic.iter().enumerate() {
             if r[0] == self.side {
                 let trail = r[2]
                     .checked_sub(5)
@@ -754,7 +762,7 @@ impl Scene {
                     w.outer_return = Some(outer_return(&self.input, row));
                 }
                 harvest::assign(&mut w, &self.input);
-                harvest::visit(&mut w, &self.cuts, &self.lanes, r, trail);
+                harvest::visit(&mut w, &self.cuts, &self.lanes, r, trail, traffic);
                 self.walkers.push(w);
             }
         }
@@ -840,7 +848,7 @@ impl Scene {
             if let Some(w) = self.walkers.iter().find(|w| w.id == self.selected)
                 && let Some(t) = ride_time(w)
             {
-                let m = locomotion::plant_feet(body_pose(w), w, &self.lanes);
+                let m = locomotion::plant_feet(body_pose(w), w, &self.lanes, &self.trails);
                 let minim = self.minim(fragment(m, w, now, true), t);
                 rider_view::frame(&mut lens, w, &minim, t);
                 self.ride = RideView::Following(lens);
@@ -959,7 +967,7 @@ impl Scene {
             let cut = &self.cuts[section];
             let worker = if live {
                 harvest::brace(
-                    locomotion::plant_feet(m, w, &self.lanes),
+                    locomotion::plant_feet(m, w, &self.lanes, &self.trails),
                     w,
                     cut,
                     &self.grips,
