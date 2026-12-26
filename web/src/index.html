@@ -150,6 +150,10 @@
   <div class="panel">
     <button id="pause" title="Pause or resume (Space)" aria-label="Pause"><svg viewBox="0 0 24 24"><path id="symbol" d="M8 5V19M16 5V19" stroke-width="3"/></svg></button>
     <time id="clock">00:00</time>
+    <button id="saves" type="button" hidden aria-haspopup="dialog" aria-controls="saveMenu" aria-describedby="clock" title="Save &amp; resume (S)" aria-label="Save and resume">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4a1 1 0 011-1h12a1 1 0 011 1v17l-7-4-7 4Z"/></svg>
+      <span>Save &amp; resume</span>
+    </button>
     <div class="divider"></div>
     <button class="speed active" data-speed="1">1×</button>
     <button class="speed" data-speed="3">3×</button>
@@ -157,6 +161,38 @@
   </div>
   <button id="follow" title="Follow a worker or release (A)"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2V6 M12 18V22 M2 12H6 M18 12H22"/></svg><span>Follow a carrier</span></button>
 </footer>
+<dialog id="saveMenu" aria-labelledby="saveTitle" aria-describedby="saveDetails">
+  <button id="saveClose" type="button" aria-label="Close save menu">×</button>
+  <div class="label">FREE PLAY &nbsp; / &nbsp; THIS BROWSER</div>
+  <h2 id="saveTitle" autofocus tabindex="-1">Save &amp; resume</h2>
+  <div class="saveRows">
+    <div class="saveRow">
+      <div>
+        <strong>Current game</strong>
+        <div id="saveCurrent"></div>
+      </div>
+      <button type="button" id="saveNow">Save game</button>
+    </div>
+    <div class="saveRow">
+      <div>
+        <strong id="slotTitle">Saved game</strong>
+        <div id="saveSlot"></div>
+        <div id="saveDate"></div>
+      </div>
+      <button type="button" id="loadNow">Resume</button>
+    </div>
+  </div>
+  <div id="saveStatus" role="status" aria-atomic="true"></div>
+  <div id="saveQuestion" hidden>
+    <div class="flex">
+      <button id="saveCancel" type="button">Cancel</button>
+      <button id="saveConfirm" type="button" aria-describedby="saveStatus"></button>
+    </div>
+  </div>
+  <p id="saveDetails">One manual save keeps both colonies in this browser. No account or autosave. Clearing site data removes your save.</p>
+  <p>You’ll return paused at 1×. Camera, selection, sound and speed aren’t saved.</p>
+  <small>Up to 24 simulated hours and 4,096 actions. A simulation update can make an older save incompatible.</small>
+</dialog>
 <dialog id="guide">
   <button id="close" aria-label="Close">×</button><div class="label">FIELD GUIDE</div>
   <div id="crossingGuide">
@@ -220,6 +256,10 @@
     <button class="textAction" id="harvest">Watch the next cut · K</button>
     <button class="textAction" id="rider">Find a hitchhiker · J</button>
   </div>
+  <div class="flex spread" id="games">
+    <button class="textAction" id="guideSaves" type="button" aria-haspopup="dialog" aria-controls="saveMenu" hidden>Save &amp; resume · S</button>
+    <a id="fresh" href="?start=0">New colony ↗</a>
+  </div>
   <dl>
     <dt>Nest cutaway · Surface</dt><dd>N · Esc</dd>
     <dt>Cuttings · Garden · Nursery · Queen · Waste</dt><dd>L · G · U · Q · W</dd>
@@ -253,7 +293,6 @@
   <small>Tap a leaf to follow its carrier inside. Press I to see how many workers are waiting for an unloading bay.</small>
   <a id="storeStart" href="?view=store&amp;range&amp;start=135">Watch the second unloading bay take shape ↗</a>
   <small>Watch the diggers open a second bay for incoming cuttings.</small>
-  <a id="fresh" href="?start=0">Start a new colony ↗</a>
   <small>In free play, Guava and Vine each yield 40 pieces. If nearby trees run short, follow the scouts past Piper and Inga. The last trail forks toward a finite stand of Cacao. Press 7 once your scout reports. Tap a reported plant, the pile of cuttings or the fungus garden to check supplies. Press I to inspect the store.</small>
   <a id="story" href="?case=fork">Restart at the scout’s return <span>↗</span></a>
   <small id="storyline">Follow scout 64 home. At 32:11 her report gives West a reason to leave a crowded tree.</small>

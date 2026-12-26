@@ -67,13 +67,19 @@ def package():
     target = ROOT / os.environ.get("CARGO_TARGET_DIR", "target") / TARGET / "release"
     for name in ("ant_client.wasm", "ant_worker.wasm"):
         files[name] = enc((target / name).read_bytes())
+    # Only the simulation binary affects replay compatibility. Changes to
+    # cameras, UI, art or shaders can ship without invalidating a colony.
+    simulation = hashlib.sha256((target / "ant_worker.wasm").read_bytes()).hexdigest()
+    validation = load("save-format.js")
     shaders = {key: load("scene." + key) for key in ("wgsl", "vert", "frag")}
     script = "\n".join([
         "'use strict';",
         "const files=" + json.dumps(files) + ";",
         "const info=" + json.dumps(info) + ";",
         "const shaders=" + json.dumps(shaders) + ";",
-        "const workerSource=" + json.dumps(load("worker.js")) + ";",
+        "const workerSource=" + json.dumps(validation + "\n" + load("worker.js")) + ";",
+        "const simulationBuild=" + json.dumps(simulation) + ";",
+        validation, load("local-slot.js"), load("saves.js"),
         load("webgpu.js"), load("webgl.js"), load("trails.js"), load("territory.js"), load("forest.js"),
         load("benchmark.js"), load("main.js")])
     html = load("index.html").replace("/*STYLE*/", load("style.css")).replace("/*BUNDLE*/", script)

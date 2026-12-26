@@ -27,6 +27,14 @@ Leafcutters is an open-source strategy game you can leave running like a screens
 
 On the crossing, zoom in until you can see the claws. Watch the downhill feet reach into a furrow while the worker tips her leaf back uphill. Press **Space** to freeze a step. For a view from the water, [look up through the fan maidenhair](https://a-r-d.github.io/ant-game/?view=fern).
 
+## Come back to your colony
+
+[Open free play](https://a-r-d.github.io/ant-game/), tap the bookmark beside the clock or press **S**, then choose **Save game**. Next time, open the same menu and choose **Resume**. Both colonies come back paused, down to the workers carrying cuttings through the tunnels.
+
+[![Two carriers inside the West leaf store, with a timed Cacao order and Save & resume beside the clock in Firefox](assets/scene/free-play.jpg)](https://a-r-d.github.io/ant-game/?seed=2027&start=1733)
+
+There’s one manual slot in this browser. It holds up to 24 simulated hours and 4,096 actions. Clearing site data removes it. A simulation update can make a save incompatible. [What the slot keeps and how to check a delivery](docs/browser.md#save-and-resume).
+
 ## Room for two
 
 [Watch West at 19:22](https://a-r-d.github.io/ant-game/?view=passing). Worker 16 has been out for over two minutes. Worker 37 left 79 seconds later for a much closer tree. Now their leaves are almost touching. Look for 37 on the low side of the twig, with the outgoing workers streaming past higher up.
@@ -254,6 +262,7 @@ Replay it and use **? → Foraging preference** to favor Cecropia before she ret
 | Watch the next cut | **K** or **Watch the next cut** in the field guide |
 | Inspect supplies | Tap the pile, fungus garden or a reported plant. **I** opens the store count |
 | Follow a worker | Click an ant or her leaf, or press **A** to find a carrier |
+| Save or resume a free game | **S** or the bookmark beside the clock |
 | Explore the twig | Drag to pan, right-drag to orbit, scroll or pinch to zoom |
 | Watch the creek crossing in free play | **P**, then tap a carrier or press **A** to follow |
 | Look down from above / reset the view | **O** / **Home** |

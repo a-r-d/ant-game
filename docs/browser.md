@@ -53,6 +53,7 @@ The single HTML file embeds both Wasm modules, a dedicated worker, meshes, anima
 
 | Action | Control |
 | --- | --- |
+| Save or resume both colonies in free play | S or the bookmark beside the clock |
 | Watch both return paths over the creek | P in free play, then A to follow the highlighted carrier |
 | Follow a particular worker | Click her body or leaf |
 | Find a hitchhiker | J or **Find a hitchhiker** in the field guide |
@@ -79,7 +80,26 @@ The single HTML file embeds both Wasm modules, a dedicated worker, meshes, anima
 | Pause, resume or accelerate | Space or the bottom playback controls |
 | Hide controls, full screen, diagnostics | H, F, D |
 
-On the surface, the bottom counter shows all loaded workers on that colony's shared routes, including those beyond the camera. Diagnostics show how many workers were submitted to the renderer. The clock stops when the document is hidden. Reloading restarts the world. There is no save file.
+On the surface, the bottom counter shows all loaded workers on that colony's shared routes, including those beyond the camera. Diagnostics show how many workers were submitted to the renderer. The clock stops when the document is hidden. Reloading opens the world described by the URL. Your local slot stays available until you replace it or clear site data.
+
+## Save and resume
+
+In [free play](https://a-r-d.github.io/ant-game/), tap the clock bookmark or press **S**. You can also open **Save & resume** from the field guide. Opening the menu pauses play. Choose **Save game** and wait for the confirmation. Replacing a slot requires a second click. Close the menu to return to your previous speed and pause state.
+
+On a later visit, open the same menu and check the saved seed, clock and date. Choose **Resume** and confirm that you want to leave the current game. You’ll be back at the West crossing, paused at 1×. The order timers and colony clock do not advance while you are away.
+
+<img src="../assets/scene/saved-annex.jpg" alt="The save menu on a phone with two West diggers at 236 of 240 worker-seconds" width="300">
+
+- **Included** are both colonies, discoveries, plant stocks, active orders, timed preferences, workers and their loads, tunnels, excavation, stores, brood and garden jobs. An order given while paused is included even if you save immediately.
+- **Outside the save** are camera position, selection, sound settings, speed and purely visual effects. A flight already counted by the colony stays counted. Its animation does not restart.
+- **One local slot** holds up to 24 simulated hours and 4,096 individual commands. One build priority change can issue two commands. The clock can keep running beyond these limits. The game will leave the existing slot alone if it cannot save the new run.
+- **There is no autosave, account or sync.** Use the same browser profile and site. Opening a downloaded copy from disk may use different storage or have none. Private browsing or clearing site data can remove the save. Gallery links, race scenarios, special growth settings and comparison runs have no save controls. Starting the camera tour from a regular free game keeps the slot available.
+- **Incompatible or damaged data** stays in place. If the simulation binary changes, the earlier save may need the original build. Cancel to keep the old slot. Replace it only if you are ready to lose it.
+
+### Try two saves
+
+1. [Open the annex dig at 07:08](https://a-r-d.github.io/ant-game/?seed=2027&start=428). Press **X** and save at 07:13. With no earlier orders, two workers have completed 236 of 240 worker-seconds. Reload, resume, press **X** again and start the clock. West opens the annex at 07:15.
+2. [Open West before the first Cacao delivery](https://a-r-d.github.io/ant-game/?seed=2027&start=1728). Press **L** and save at 28:53 while worker 51 is unloading. Resume after reloading. She deposits the same piece at 28:55. If you gave a timed preference at the save point, the remaining seconds will count down from that point.
 
 ## The root crossing
 
@@ -223,6 +243,7 @@ The two views reuse the same stretch of forest. Guava is closer for West, Vine f
 - After building, run `node web/check.mjs`. The packaged worker and native simulator must match across 28 traces and 17 full days. The [expedition checks](../web/check-wilds.mjs) compare generated positions, first reports, claims, every actual handoff, both nursery rooms, reloads and pauses. The [Cacao checks](../web/check-canopy.mjs) cover both branches on the map, pre-report locks, worker tracking, cutting and indoor delivery at 1× and 8×. A high-growth control must avoid all three expeditions during the comparison. The [brood checks](../web/check-brood.mjs) reconstruct care, emergence and bed reuse. The [visit checks](../web/check-visits.mjs) compare exclusive assignments, walking times, food shortages, care and emergence with native logs. The [garden checks](../web/check-cultivation.mjs) reconstruct pickups, food reservations and presses, compare slot reuse and follow the same worker at 1× and 8×. The [sanitation checks](../web/check-sanitation.mjs) reconstruct the queue, worker assignment, deposit and composting clock, then compare grip and camera at 1× and 8×. They track the diggers and all four bay places through reservation, deposit and reuse. The [GPU checks](../web/check-gpu.mjs) measure visibility of the harvest blades and all three stages of brood.
 - The [hitchhiker checks](../web/check-rider.mjs) measure the distance from each planted claw to the animated blade and check the step onto bark and the subsequent delivery replay.
 - The same command runs the [footing check](../web/check-footing.mjs). It reconstructs the detailed rig on the CPU, compares claw and ankle heights with the original bark triangles and measures horizontal slip over 1/60 second while the same feet remain planted. It reports loaded and empty workers separately. The close-pair count measures crowding and cannot detect individual leg intersections.
+- [Save checks](../web/check-save.mjs) run two copies of the packaged worker and a third uninterrupted Wasm simulation. They compare whole packets across the Cacao deposit, timed expiry, excavation and later worker assignments. Tests also cover a second save after loading, invalid replays, storage errors and stale writes.
 - For an optional WebGPU smoke test with Deno and FFmpeg, see [check-gpu.mjs](../web/check-gpu.mjs). It uses offscreen targets and replaces the browser's image upload with decoded RGBA. It exercises shader compilation, the two Wasm modules, a resize, a Vine pickup, two crowd views and a winning flight with translucent wings. It can also save 1280 × 800 frames of the carrier close-up, the lift at Vine, the rider and dismount, young and mature nests, both excavation sites in portrait and landscape, the stocked bay, the completed nursery, the fern, the grove and the fork in portrait and landscape and six stages of the tour. Validate browser presentation separately.
 - To measure a change to the WebGL renderer, [compare two builds](benchmark.md#compare-two-builds-at-the-same-camera-position) from the same camera in Firefox.
 - The [creek checks](../web/check-passing.mjs) compare two paths with the [earlier crossing](living-world.md#passing-on-the-twig) over an hour. They follow four carriers at 1× and 8× in landscape and portrait, checking the same cutting through the entrance, any wait and the occupied storage slot.

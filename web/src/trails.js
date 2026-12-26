@@ -161,5 +161,5 @@ function trailBook({race,order,visit,switchSide}){
     set('objective',winner===3?'Both colonies launched together.':
       (winner===1?'Your colony':'The rival colony')+' launched 16 winged ants first.');
   }
-  return {update,open,finish};
+  return {update,open,finish,reset(){choices.fill(0);previous=undefined;open(false)}};
 }

@@ -9,6 +9,7 @@ import { checkSanitation, trackSanitation, checkSanitationViews } from './check-
 import { checkInterior, trackInterior, checkPort } from './check-interior.mjs';
 import { checkEntrance } from './check-entrance.mjs';
 import { checkPassing, trackGrooves } from './check-passing.mjs';
+import { checkSave } from './check-save.mjs';
 import { checkRange, checkRangeStock, trackRange } from './check-range.mjs';
 import { checkFrontier, trackExpansion } from './check-frontier.mjs';
 import { checkAnnex, trackGarden } from './check-annex.mjs';
@@ -42,7 +43,7 @@ try {
   const sim=load('worker'),client=load('client');
   assert.equal(client.version(),19);
   assert.equal(sim.begin(2027,0),client.version());
-  const chart=chartSurface(),{loadRig,territory}=adapters(bundle,undefined,chart);
+  const chart=chartSurface(),{loadRig,territory,localSlot}=adapters(bundle,undefined,chart);
   const poses=loadRig(client);
   const routes=['Home','Guava','Cecropia','Vine','Heliconia','Piper','Inga','Cacao'];
   const paused='lush_waste_bay-no-dig';
@@ -669,6 +670,7 @@ try {
   // Exercise the packaged worker adapter too. Send an order during asynchronous
   // startup, then try to control the opposing nest before the next tick.
   const source=JSON.parse(bundle.match(/^const workerSource=(.+);$/m)[1]);
+  await checkSave(source,asset('ant_worker.wasm'),client.version(),localSlot);
   const frames=[];
   const receive=new Function('postMessage','let onmessage;\n'+source+'\nreturn onmessage;')(frame=>frames.push(frame));
   const send=data=>receive({data});

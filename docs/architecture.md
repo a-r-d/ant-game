@@ -26,7 +26,7 @@ The table describes the intended stack. Today JavaScript loads both modules, tra
 | Interface | Rust with web-sys, HTML and CSS | Rust owns input interpretation and HUD state. Update DOM summaries on changes. Keep the per-frame scene on the canvas. |
 | Assets | Blender, Python, GLB, glTF Transform, Meshoptimizer, KTX2/Basis Universal | Editable sources, repeatable exports and compressed runtime assets. |
 | Testing | Cargo tests, wasm-bindgen-test, Playwright and benchmarks | Test rules natively, check native and Wasm replay agreement, then exercise the actual page on WebGPU. |
-| Storage and deployment | IndexedDB for future saves, static HTTPS hosting | No account or server required to run a match. Cloudflare Pages or equivalent is sufficient. |
+| Storage and deployment | One localStorage slot in free play, static HTTPS hosting | Saves stay in the browser. GitHub Pages serves the standalone game. |
 
 Target desktop browsers with WebGPU first. Check adapter and device availability at startup and explain an unsupported setup. Keep enough state on the CPU to rebuild graphics resources after device loss. Pause the match while recovering.
 
@@ -78,6 +78,16 @@ Stagger expensive decisions by stable ID. Schedule exact deadlines in ticks. For
 At each tick, apply validated orders in a stable order, advance movement, resolve competing claims and simultaneous effects, settle colony changes, then evaluate results for all sides together. Record the accepted tick, issuer, sequence, target and payload of each command. Record the map, seed, initial settings and rules version with the log. Keep gameplay randomness separate from visual variation.
 
 Replay the accepted orders for **both** sides with live rival decisions disabled. Compare canonical state at checkpoints across native Rust and Wasm, including paused and variable-frame-rate runs. Use tick counts, integer resource units and deterministic tie-breaking for rules. Keep render-only floats out of checksums. Investigate the first divergent tick. Verify cross-browser replay separately before relying on it.
+
+### Restoring a free game
+
+The [current worker](../web/src/worker.js) advances the economy in whole seconds. A packet by itself leaves out state needed for later decisions. The [save](browser.md#save-and-resume) therefore contains the seed, starting second, current second, ordered inputs for both nests and the complete packet at the save point. The [versioned format](../web/src/save-format.js) bounds the clock to one day and the journal to 4,096 commands. The [storage wrapper](../web/src/local-slot.js) includes the renderer’s fraction of a second, the save date and a fingerprint of the simulation Wasm. A change to art alone leaves the simulation fingerprint intact.
+
+Each journal row contains the elapsed second, control, nest and value. Foraging orders also carry the duration. The five controls are foraging, digging, store priority, annex priority and closure of the soil trail. The worker processes messages in arrival order. Combined changes retain their internal order. A pause, camera move or speed change consumes no journal entries.
+
+On resume the browser checks the size, format, fingerprint, protocol, ranges, monotonic timestamps and checksums. Checksums detect accidental changes. A disposable renderer checks the packet before the worker can switch worlds. A separate Wasm instance runs ordinary free play from zero, making its own colony decisions, advancing at most 60 seconds per call and stopping at each command. The worker compares every resulting word with the saved packet. Only a match replaces the running simulation. The original journal remains attached for subsequent saves. Resetting the renderer clears old tracking IDs and prevents spurious flight animations.
+
+The game reads and writes a single key, `leafcutters.free-play`. Before replacing the slot it compares the stored text with the version the player confirmed and uses a browser lock when available. A single write preserves the old value on a quota error. Invalid saves are never cleared automatically.
 
 ### Moving data to the screen
 

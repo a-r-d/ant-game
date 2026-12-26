@@ -222,7 +222,11 @@ function territory({visit,track,nest,enabled}){
     $('watchTrail').textContent=caption+(focus?'  ↗':'');
     $('growth').textContent=frame[PROCESSED+side]+' processed';
   }
-  return {update,toggle,close:()=>show(false)};
+  // The same number of discovered stands can hide a different seeded fork.
+  function reset(){
+    bank=-1;prior=undefined;focus=0;show(false);
+  }
+  return {update,toggle,close:()=>show(false),reset};
 }
 
 // The fork lens follows one destination, with two ways to get there.

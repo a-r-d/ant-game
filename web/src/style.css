@@ -259,7 +259,8 @@ body.testing canvas{object-fit:contain;cursor:default}
 #watchTrail:enabled:hover,#growth:hover,#layers a:hover,#fresh:hover{text-decoration:underline}
 #layers{margin:12px 0}
 #layers a,#fresh{font-weight:600;text-decoration:none;color:var(--leaf)}
-#fresh{display:block;margin-top:16px}
+#games{margin-top:13px;gap:10px;flex-wrap:wrap}
+#fresh{font-size:13px}
 #mapToggle[aria-pressed=true]{color:white}
 #orders button:disabled{opacity:.4}
 .unseen svg{visibility:hidden}
@@ -415,3 +416,49 @@ body.testing canvas{object-fit:contain;cursor:default}
 #watchScrap,#watchCutting,#watchNurse{width:100%;margin-top:9px;padding:7px 12px;border-radius:16px;background:var(--leaf);color:#142310;font-size:12px;font-weight:600}
 #watchNurse[aria-pressed=true]{background:#d3e69222;box-shadow:inset 0 0 0 1px #d3e69266;color:var(--leaf)}
 @media(max-height:510px){#inspectYoung:not([hidden]){margin-top:3px;padding-top:4px}}
+
+/* In free play the clock doubles as a bookmark. */
+#saves{display:flex;gap:6px;border-radius:12px;padding:0 5px}
+#saves svg{width:16px;height:16px;color:var(--leaf);stroke-width:2}
+#saves span{font-size:12px;color:var(--leaf)}
+@media(max-width:540px){#saves span{display:none}}
+#saves:hover svg,#saves:focus-visible svg{fill:var(--leaf)}
+#saveMenu{width:min(394px,92vw);padding:26px 25px 23px;max-height:92dvh;overscroll-behavior:contain;
+  background:linear-gradient(135deg,#1d3529fa,#0b1d16fa);box-shadow:0 14px 50px #020d0a75}
+#saveMenu .label{margin:0 26px 0 0}
+#saveMenu h2{margin:8px 0 19px;outline:none}
+#saveMenu button{border-radius:24px;min-height:41px;padding:8px 15px;background:#385442;font-weight:600;font-size:13px}
+#saveMenu button:enabled:hover{filter:brightness(1.14)}
+#saveMenu button:disabled{cursor:default;opacity:.48}
+#saveMenu #saveClose{position:absolute;right:13px;top:11px;font:25px/1 system-ui;width:41px;padding:0;background:none}
+#saveMenu #saveClose:enabled:hover{background:#fff1}
+#saveMenu #saveConfirm,#saveMenu #loadNow:enabled,#saveMenu #saveNow.primary{background:var(--leaf);color:#142b1a}
+.saveRows{border-block:1px solid #dcf1d22e;font-size:12px;color:#cbdaca;font-variant-numeric:tabular-nums}
+.saveRow{display:grid;grid-template-columns:1fr minmax(98px,auto);align-items:center;gap:10px;padding:15px 0;overflow-wrap:anywhere}
+.saveRow+.saveRow{border-top:1px solid #dcf1d21f}
+.saveRow strong{display:block;font:20px/1.15 Georgia,serif;letter-spacing:-.02em;color:var(--cream);margin-bottom:4px}
+#saveDate:not(:empty){margin-top:3px}
+#saveStatus:not(:empty){margin-top:15px;line-height:1.5;color:var(--leaf);overflow-wrap:anywhere}
+#saveStatus.warning,#saveMenu #saveSlot.warning{color:#ffd59b}
+#saveQuestion .flex{justify-content:space-between;gap:10px;margin-top:12px}
+#saveMenu p{font-size:13px;line-height:1.5;margin:13px 0 0}
+#saveMenu small{color:#b4c8b8}
+@media(max-width:395px){
+  .panel:has(#saves:not([hidden])){gap:1px;padding:4px;font-size:13px}
+  .panel:has(#saves:not([hidden])) .divider{margin:0 4px}
+  .panel:has(#saves:not([hidden])) button{min-width:31px}
+  #saves{gap:4px;padding:0 2px}
+  #saveMenu{padding:21px 18px}
+  .saveRow{grid-template-columns:1fr minmax(86px,auto)}
+  #saveMenu button{padding-inline:10px}
+}
+@media(max-width:340px){
+  .panel:has(#saves:not([hidden])){font-size:12px}
+  .panel:has(#saves:not([hidden])) button{min-width:27px}
+}
+@media(max-height:520px){
+  #saveMenu{padding:15px 20px}
+  #saveMenu h2{font-size:25px;margin:5px 0 8px}
+  .saveRow{padding:9px 0}
+  #saveMenu p,#saveMenu small{margin-top:8px;font-size:12px}
+}

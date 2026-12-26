@@ -99,7 +99,7 @@ async function boot(){
   let canvas=$('forest');
   const params=new URLSearchParams(location.search);
   const [client,meshes]=await Promise.all([WebAssembly.instantiate(decode(files['ant_client.wasm'])),loadMeshes()]);
-  const api=client.instance.exports;
+  let api=client.instance.exports;
   const poses=loadRig(api);
   let draw,backend='WebGPU';
   if(navigator.gpu && params.get('gpu')!=='gl'){
@@ -149,7 +149,7 @@ async function boot(){
     $('story').href='?';$('story').textContent='Restart the ordinary crossing';
     $('storyline').textContent='Watch the colonies strip their first stands and range farther for food.';
   }
-  const seed=challenge?challenge.seed:fork?15:Number(params.get('seed')??2027)>>>0;
+  let seed=challenge?challenge.seed:fork?15:Number(params.get('seed')??2027)>>>0;
   const rider=params.get('view')==='rider';
   const glade=params.get('view')==='heliconia';
   const annexView=!challenge&&!fork&&bed===6;
@@ -168,6 +168,10 @@ async function boot(){
   const wilds=visits||(!challenge&&!fork&&(params.has('wilds')||entranceView||wingView||wildCamera>=0));
   const noDig=wasteBay&&params.has('no-dig');
   const lush=wasteBay?(params.get('bay')==='busy'||(bayView&&!params.has('bay'))):canopy?params.get('canopy')==='lush':sanitation?params.get('sanitation')==='lush':wilds&&params.get('wilds')==='lush';
+  // Starting a tour during a live game is fine. Gallery URLs, challenges
+  // and comparison scenarios must never be able to write the local slot.
+  const freePlay=wasteBay&&crossing&&!lush&&!noDig&&
+    !['case','race','frontier','range','wilds','visits','cultivation','sanitation','canopy'].some(k=>params.has(k));
   const range=!challenge&&!fork&&(wilds||params.has('range')||deliveryView||params.get('view')==='range');
   const interior=range && params.get('range')!=='surface';
   const frontier=!challenge&&!fork&&(range||glade||rootView||annexView||digging||storeView||crossing||params.has('frontier'));
@@ -178,16 +182,43 @@ async function boot(){
     visit:id=>visit(id),track:id=>control(9,id),nest:()=>control(13),
     enabled:frontier&&(params.has('map')||((crossing||params.get('view')==='range')&&start<200)),
   });
-  for(const id of ['found','fresh'])$(id).href='?seed='+seed+'&start=0';
+  function newGameLinks(){
+    for(const id of ['found','fresh'])$(id).href='?seed='+seed+'&start=0';
+  }
+  newGameLinks();
   const wasm=decode(files['ant_worker.wasm']);
-  // Do not retain duplicate base64 payloads after the GPU uploads.
-  for(const key of Object.keys(files)) delete files[key];
-  worker.onerror=e=>fail(e.message);
+  // A restored renderer needs the small rig tables, not a second set
+  // of meshes, textures or GPU resources.
+  const compiled=client.module;
+  for(const key of Object.keys(files)){
+    if(!freePlay||!['poses.bin','cargo3.bin','cuts.bin','lanes.bin'].includes(key))delete files[key];
+  }
+  let request=null;
+  function askWorker(message){
+    if(!freePlay||request)throw Error('Cannot access this save right now.');
+    return new Promise((resolve,reject)=>{
+      worker.postMessage(message);
+      request={resolve,reject};
+    });
+  }
+  function accept(renderer,data){
+    if(data[0]!==renderer.version()||data.length>TRIPS+6*256)throw Error('Bad simulation packet');
+    const ptr=renderer.input();
+    new Uint32Array(renderer.memory.buffer,ptr,data.length).set(data);
+    if(!renderer.accept(data.length))throw Error('Rejected simulation packet');
+  }
+  worker.onerror=e=>{
+    request?.reject(Error(e.message));request=null;fail(e.message);
+  };
   worker.onmessage=({data})=>{
     if(data.error){fail(data.error);return;}
-    if(data[0]!==api.version() || data.length>TRIPS+6*256)throw Error('Bad simulation packet');
-    new Uint32Array(api.memory.buffer,api.input(),data.length).set(data);
-    if(!api.accept(data.length))throw Error('Rejected simulation packet');
+    if(data.saved||data.resumed||data.saveError||data.resumeError){
+      const error=data.saveError||data.resumeError;
+      if(error)request.reject(Error(error));else request.resolve(data);
+      request=null;
+      return;
+    }
+    accept(api,data);
     if(!frame){
       if(visits && params.get('side')==='east')changeSide(1);
       if(fork)control(9,64);
@@ -234,6 +265,8 @@ async function boot(){
     const traceOnLoad=!frame && cultivation && cuttingView && !params.has('tour');
     const inspectOnLoad=!frame && wilds && broodView && !params.has('tour');
     frame=data;pending=false;dirty=true;
+    // An already requested tick can arrive just after opening the slot.
+    saves.sync();
     if(scrapOnLoad)traceScrap(Number(params.get('scrap')));
     if(traceOnLoad)traceCutting(Number(params.get('cutting')));
     if(inspectOnLoad){
@@ -242,7 +275,7 @@ async function boot(){
       else nextYoung(1,nurseView);
     }
   };
-  worker.postMessage({wasm:wasm.buffer,version:api.version(),seed,start,fork,frontier,range,interior,wilds,visits,cultivation,sanitation,canopy,wasteBay,noDig,lush,race:!!challenge},[wasm.buffer]);
+  worker.postMessage({wasm:wasm.buffer,version:api.version(),seed,start,fork,frontier,range,interior,wilds,visits,cultivation,sanitation,canopy,wasteBay,noDig,lush,freePlay,race:!!challenge},[wasm.buffer]);
   const passage=$('passage');
   let shade=0,focusBed='',gardenVisible=false,ride=0;
   function room(value,bed=-1){
@@ -806,6 +839,10 @@ async function boot(){
     }finally{sound.disabled=false}
   };
   function setPaused(value){
+    // A slow frame can accumulate another tick while an advance is in
+    // flight. Freeze at the displayed fraction of the committed tick.
+    // Both an immediate continuation and a reload must start there.
+    if(value&&freePlay)elapsed=Math.min(elapsed,1-Number.EPSILON);
     dirty=true;paused=value;$('pause').setAttribute('aria-label',paused?'Resume':'Pause');
     if(planning&&!paused){
       planning=false;
@@ -825,6 +862,29 @@ async function boot(){
     speed=multiplier;
     document.querySelectorAll('.speed').forEach(b=>b.classList.toggle('active',Number(b.dataset.speed)===speed));
   }
+  async function restore(record,phase){
+    // Preflight the renderer before the worker can switch simulations.
+    // This scene stays off screen unless the worker reproduces every
+    // validated word. A new scene also resets flights, tracks and tours.
+    const next=new WebAssembly.Instance(compiled).exports;
+    loadRig(next);
+    try{accept(next,Uint32Array.from(record.words))}
+    catch{throw Error('This saved colony could not be displayed.')}
+    const result=await askWorker({resume:record});
+    api=next;frame=result.words;seed=result.seed;side=0;
+    pending=false;previous=0;elapsed=phase;
+    setPaused(true);changeSpeed(1);newGameLinks();
+    selected=traced=scrap=ride=nearby=0;
+    followVisit=atFork=atPassing=false;
+    pointers.clear();inventory(0);room(false);book.reset();map.reset();
+    document.body.classList.remove('bare');
+    set('place','BELIZE  /  CREEK CROSSING');
+  }
+  const saves=saveMenu({
+    enabled:freePlay,paused:()=>paused,setPaused,
+    current:()=>frame?{seed,seconds:frame[1]}:null,
+    ...localSlot({version:api.version(),capture:()=>askWorker({save:true}),restore,phase:()=>elapsed}),
+  });
   document.querySelectorAll('.speed').forEach(b=>b.onclick=()=>{
     changeSpeed(Number(b.dataset.speed));
     if(paused)$('pause').click();
@@ -850,7 +910,8 @@ async function boot(){
   $('hide').onclick=$('show').onclick=()=>{document.body.classList.toggle('bare');dirty=true};
   $('screen').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();
   addEventListener('keydown',e=>{
-    if(guide.open||$('raceMenu').open||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
+    if(guide.open||$('raceMenu').open||$('saveMenu').open||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
+    if(freePlay&&e.key.toLowerCase()==='s'){saves.open();return}
     if(e.key==='Escape'&&!$('routes').hidden){book.open(false);return}
     if(e.key==='Escape'&&inspected){closeCard();return}
     if(inspected>=firstBed && ['ArrowLeft','ArrowRight'].includes(e.key)){
@@ -916,7 +977,7 @@ async function boot(){
     if(frame&&!document.hidden&&(!paused||dirty||selected)){
       dirty=false;
       if(!paused)elapsed+=dt*speed;
-      if(elapsed>=1&&!pending){
+      if(!paused&&elapsed>=1&&!pending){
         const seconds=Math.min(60,Math.floor(elapsed));elapsed-=seconds;pending=true;
         worker.postMessage({seconds});
       }
