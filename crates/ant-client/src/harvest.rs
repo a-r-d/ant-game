@@ -170,12 +170,17 @@ pub(super) fn visit(
     // busy fork she inspects the returning loads before the lanes fan
     // out. All cutters within eight seconds of her visit are in flight
     // throughout the turn, even after a seek or a change of camera.
+    let search = trail.and_then(|route| route.search_limit(trip));
     let mut watch = None;
-    let duration = match (w.patch, trail) {
+    let duration = match (w.patch, trail, search) {
+        (5, Some(route), Some(limit)) => {
+            watch = route.point(limit, 0.);
+            half * (8.7 / limit)
+        }
         // Keep the two streams in step with the cutting slots. A fixed
         // distance here lets faster branches hit the crossing too soon.
-        (7, Some(_)) if !w.scout => 3.9,
-        (7, Some(route)) => {
+        (7, Some(_), _) if !w.scout => 3.9,
+        (7, Some(route), _) => {
             let approach = half * (8.2 / route.length);
             if age.abs() >= approach {
                 return;
@@ -193,15 +198,15 @@ pub(super) fn visit(
                 half * (5.4 / route.length)
             }
         }
-        (_, Some(route)) => half * (5.4 / route.length),
-        (1, _) => half * 0.109,
-        (2, _) => half * 0.18,
+        (_, Some(route), _) => half * (5.4 / route.length),
+        (1, _, _) => half * 0.109,
+        (2, _, _) => half * 0.18,
         // The longer branch rejoins below the drip tip. Start its
         // approach on the far, level shoulder instead of mid-climb.
-        (4, _) if ant_protocol::root_trip(w.scout, u64::from(trip[5] - trip[4])) => {
+        (4, _, _) if ant_protocol::root_trip(w.scout, u64::from(trip[5] - trip[4])) => {
             half * (5.2 / 72.)
         }
-        (4, _) => half * (7.2 / 68.),
+        (4, _, _) => half * (7.2 / 68.),
         _ => half * 0.14,
     };
     if age.abs() >= duration {
@@ -214,7 +219,9 @@ pub(super) fn visit(
     let outward = V::from(&blade[0]).unit() * cut[3][0].signum();
     let back = age >= 0.;
     let sign = if back { 1. } else { -1. };
-    let hold = if w.scout {
+    let hold = if search.is_some() {
+        0.8
+    } else if w.scout {
         0.1
     } else if back {
         LIFT
@@ -298,7 +305,13 @@ pub(super) fn visit(
     let tangent_at = |u: f32| (path((u + 0.005).min(1.)) - path((u - 0.005).max(0.))).unit() * sign;
     let heading = tangent_at(t);
     let turn = ease(elapsed / 0.17_f32.max(0.48 / (duration - hold)));
-    let pivot = (facing * -1. + along * (0.082 * jaw)).unit();
+    let mut pivot = (facing * -1. + along * (0.082 * jaw)).unit();
+    if search.is_some() && age.abs() < hold {
+        // Brace at the edge of the clearing and sample both shoulders.
+        // Ease back to the trail tangent before stepping into the turn.
+        let sweep = (PI * age / hold).sin();
+        pivot = rotate(pivot, Y, 0.78 * sweep * sweep.abs());
+    }
     w.pos = path(t) + along * (0.035 * jaw);
     // A returning worker nearly reverses direction. Interpolate yaw so
     // most of the turn doesn't happen in a few frames around the midpoint.

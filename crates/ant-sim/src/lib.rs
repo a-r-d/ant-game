@@ -358,6 +358,24 @@ impl World {
         }
         self
     }
+    /// Give each colony a limited first search beyond Heliconia.
+    ///
+    /// # Panics
+    /// Choose this rule before any departures.
+    #[must_use]
+    pub fn with_search(mut self) -> Self {
+        assert_eq!(self.tick, 0, "choose the search policy before advancing");
+        self = self.with_waste_bay();
+        for nest in &mut self.nests {
+            nest.short_return = Some(0);
+        }
+        self
+    }
+    /// Second the first empty survey reached home, or zero if none.
+    pub fn search_miss(&self, side: Side) -> Seconds {
+        self.nests[side.index()].short_return.unwrap_or(0)
+    }
+
     pub fn waste_bay_enabled(&self) -> bool {
         self.nests[0]
             .sanitation

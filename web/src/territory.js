@@ -115,7 +115,12 @@ function territory({visit,track,nest,enabled}){
     const reach=new Array(PATCHES).fill(0);
     const root=rootAt(side),charted=!!frame[root+2];
     let rootScout=0,rootReach=0,expedition=0,beyond=0;
+    let expeditionHome=false;
     let scout=0,returning=0,hauler=0,carrier=0,count=0;
+    // Show only the section actually walked, including while the next
+    // scout retraces it. A miss never exposes the stand or unlocks it.
+    const survey=frame[report+6+5*4+4];
+    if(frame.search?.[side]&&survey)reach[4]=108/survey;
     for(let k=TRIPS;k<frame.length;k+=6){
       if(frame[k]!==side)continue;
       const i=frame[k+2]-1,id=frame[k+1],searching=frame[k+3],duration=frame[k+5]-frame[k+4];
@@ -126,11 +131,12 @@ function territory({visit,track,nest,enabled}){
         if(searching&&!charted)rootScout=id;
       }
       // Convert the longer arc back to the shared map's branch scale.
+      const limit=i===4&&searching&&survey?Math.min(1,2*duration/survey):1;
       const distance=detour?(Math.min(progress,2-progress)*72-4*Math.min(1,Math.max(arc,0)))/68:
-        Math.min(progress,2-progress);
-      reach[i]=Math.max(reach[i],progress>=1?1:distance);
+        Math.min(progress,2-progress)*limit;
+      reach[i]=Math.max(reach[i],progress>=1?limit:distance);
       const home=progress>=1,loaded=home&&!searching;
-      if(i>=4&&searching&&!known(i)){expedition=id;beyond=i}
+      if(i>=4&&searching&&!known(i)){expedition=id;beyond=i;expeditionHome=home}
       if(searching && !known(i)){
         if(home)returning ||= id;
         else scout ||= id;
@@ -194,7 +200,7 @@ function territory({visit,track,nest,enabled}){
     let caption;
     if(expedition){
       focus=expedition;
-      caption='Scout '+focus+(frame[history(beyond)+1]?' returning':' · Beyond '+paths[beyond]);
+      caption='Scout '+focus+(expeditionHome?' returning':' · Beyond '+paths[beyond]);
     }else if(rootScout){
       focus=rootScout;
       caption='Scout '+focus+(frame[root+1]?' · Root report':' · Root search');

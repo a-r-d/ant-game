@@ -1,9 +1,20 @@
-// Keep the same four buttons in tab order as progress changes. Updating
+// Keep the same buttons in tab order as progress changes. Updating
 // their labels in place also keeps focus and scroll on a live entry.
 function colonyJournal({enabled,jump,switchSide,initial,toggleDig,prioritize,order}){
-  if(!enabled)return {open(){},update(){},alert(){}};
+  if(!enabled)return {open(){},update(){},alert(){},scouting(){}};
   const panel=$('journal'),toggle=$('journalToggle'),swap=$('journalSwitch');
   toggle.hidden=$('journalHelp').hidden=$('journalKey').hidden=false;
+  const search=document.createElement('button');
+  search.type='button';
+  search.dataset.entry='search';
+  search.hidden=true;
+  search.innerHTML=`<svg viewBox="0 0 48 48" aria-hidden="true">
+    <path fill="#668958" stroke="#c4dd94" d="M5 32 14 10l11 3 11-5 6 24-11 5-12-4-10 5Z"/>
+    <path stroke="#334e36" d="m14 11 5 21m6-19 6 23"/>
+    <path stroke="#fff2bc" stroke-width="2" stroke-dasharray="2 4" d="M12 31q18-5 9-10t11-4"/>
+    <circle cx="33" cy="17" r="3.5" stroke="#ffebbb" fill="#d88649"/>
+  </svg>`;
+  $('journalEntries').prepend(search);
   const entries={};
   for(const button of panel.querySelectorAll('[data-entry]')){
     const id=button.dataset.entry;
@@ -105,6 +116,22 @@ function colonyJournal({enabled,jump,switchSide,initial,toggleDig,prioritize,ord
     $('journalFood').classList.toggle('foodAlert',warning);
     $('journalFood').setAttribute('aria-label',warning?'Food · Check reserve':'Food');
   }
+  // Keep the field note visible when following a scout closes the book.
+  const cue=document.createElement('button');
+  cue.id='scoutCue';
+  cue.type='button';
+  cue.hidden=true;
+  cue.className='hud';
+  toggle.closest('header').after(cue);
+  cue.onclick=()=>jump('search');
+  cue.onkeydown=toggle.onkeydown;
+  function scouting(frame,side){
+    const row=scoutSearch(frame,side);
+    cue.hidden=!row||frame[1]>=row.until;
+    if(cue.hidden)return;
+    cue.disabled=!row.link;
+    text(cue,row.cue+(row.link?' · '+row.link+' ›':''));
+  }
   let previous;
   function update(model){
     if(!model||previous===model)return;
@@ -113,14 +140,18 @@ function colonyJournal({enabled,jump,switchSide,initial,toggleDig,prioritize,ord
       text(swap.firstElementChild,side?'East':'West');
       swap.setAttribute('aria-label',side?'East colony. Switch to West':'West colony. Switch to East');
     }
+    search.hidden=!rows.some(row=>row.id==='search');
+    // The survey already links to Piper until a later find takes its place.
+    entries.report.button.hidden=rows.some(row=>row.id==='search'&&row.done)&&
+      rows.some(row=>row.id==='report'&&row.target?.id===5);
     for(const row of rows){
       const {button,title,detail,link}=entries[row.id];
       text(title,row.title);
       text(detail,row.detail);
       text(link,row.link);
       button.disabled=!row.link;
-      button.classList.toggle('done',row.done);
-      button.classList.toggle('active',row.active);
+      button.classList.toggle('done',!!row.done);
+      button.classList.toggle('active',!!row.active);
       const state=row.done?'Complete':row.active?'In progress':'Waiting';
       const name=[row.title,state,row.detail,row.link].filter(Boolean).join('. ');
       if(button.getAttribute('aria-label')!==name)button.setAttribute('aria-label',name);
@@ -129,5 +160,5 @@ function colonyJournal({enabled,jump,switchSide,initial,toggleDig,prioritize,ord
     showFood(model.food,model.now);
     previous=model;
   }
-  return {open,update,alert};
+  return {open,update,alert,scouting};
 }

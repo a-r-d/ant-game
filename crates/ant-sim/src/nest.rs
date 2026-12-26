@@ -217,6 +217,9 @@ pub(crate) struct Nest {
     settings: Settings,
     scout_detours: bool,
     pub(super) wilds: bool,
+    /// None keeps the original exploration rules. A positive date is
+    /// evidence returned by this bank, never by its rival.
+    pub(super) short_return: Option<Seconds>,
     pub(super) visits_enabled: bool,
     pub(super) cultivation_enabled: bool,
     pub(super) sanitation: Option<Sanitation>,
@@ -280,6 +283,7 @@ impl Nest {
             settings,
             scout_detours: false,
             wilds: false,
+            short_return: None,
             visits_enabled: false,
             cultivation_enabled: false,
             sanitation: None,
@@ -553,7 +557,13 @@ impl Nest {
                 continue;
             }
             if let Task::Travel(trip) = self.workers.task[i] {
-                if t == (trip.depart + trip.arrive).div_ceil(2)
+                // The booked duration stays fixed even if fresher food
+                // reports arrive or a rival reaches the stand first.
+                let turned_short = trip.scout
+                    && trip.patch == Some(Patch::Piper)
+                    && 2 * (trip.arrive - trip.depart) < self.travel[Patch::Piper.index()];
+                if !turned_short
+                    && t == (trip.depart + trip.arrive).div_ceil(2)
                     && let Some(p) = trip.patch
                 {
                     let j = p.index();
@@ -594,7 +604,9 @@ impl Nest {
                 }
                 self.workers.passage[i] = None;
                 if trip.scout {
-                    if let (Some(p), Some(sample)) = (trip.patch, self.workers.sample[i])
+                    if turned_short {
+                        self.short_return = Some(t);
+                    } else if let (Some(p), Some(sample)) = (trip.patch, self.workers.sample[i])
                         && self.usable_sample(p, sample)
                     {
                         if trip.via_root() {
@@ -1325,7 +1337,26 @@ impl Nest {
                 } else {
                     opening.map_or(self.travel[i], |site| site.travel)
                 };
-                let arrive = t + distance / 2;
+                // If the last two stock reports cover 160 seconds of
+                // cutting, survey just beyond Heliconia (26 s one way).
+                // Scarcity or a failed survey funds the outer belt.
+                // Both budgets include the walk back to the nest.
+                let duration = if p == Patch::Piper
+                    && !self.reported(p)
+                    && let Some(missed) = self.short_return
+                {
+                    let reserve = self.seen[Patch::Cecropia.index()].unwrap_or(0)
+                        + self.seen[Patch::Heliconia.index()].unwrap_or(0);
+                    let budget = if missed == 0 && reserve * 60 >= CUTS_PER_MINUTE * 160 {
+                        54
+                    } else {
+                        64
+                    };
+                    (distance / 2).min(budget)
+                } else {
+                    distance / 2
+                };
+                let arrive = t + duration;
                 if self.workers.dispatch(Trip {
                     ant: 0,
                     patch: Some(p),

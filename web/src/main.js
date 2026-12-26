@@ -184,6 +184,7 @@ async function boot(){
   // and comparison scenarios must never be able to write the local slot.
   const freePlay=wasteBay&&crossing&&!lush&&!noDig&&
     !['case','race','frontier','range','wilds','visits','cultivation','sanitation','canopy'].some(k=>params.has(k));
+  const search=freePlay&&params.has('search');
   const range=!challenge&&!fork&&(wilds||params.has('range')||deliveryView||params.get('view')==='range');
   const interior=range && params.get('range')!=='surface';
   const frontier=!challenge&&!fork&&(range||glade||rootView||annexView||digging||storeView||crossing||params.has('frontier'));
@@ -195,7 +196,7 @@ async function boot(){
     enabled:frontier&&(params.has('map')||((crossing||params.get('view')==='range')&&start<200)),
   });
   function newGameLinks(){
-    for(const id of ['found','fresh'])$(id).href='?seed='+seed+'&start=0';
+    for(const id of ['found','fresh'])$(id).href='?seed='+seed+'&start=0'+((frame?frame.search:search)?'&search':'');
   }
   newGameLinks();
   const wasm=decode(files['ant_worker.wasm']);
@@ -230,10 +231,16 @@ async function boot(){
       request=null;
       return;
     }
+    if(data.search)data=Object.assign(data.words,{search:data.search});
     accept(api,data);
     if(!frame){
       if(visits && params.get('side')==='east')changeSide(1);
-      if(fork)control(9,64);
+      if(search&&params.get('search')==='follow'){
+        const target=scoutSearch(data,side)?.target;
+        if(target?.kind==='worker')control(9,target.id,1);
+        if(params.has('slow'))changeSpeed(0.25);
+      }
+      else if(fork)control(9,64);
       else if(challenge)book.open(innerWidth>760);
       else if(params.has('tour')){control(10,1);document.body.classList.add('bare')}
       else if(strideView||passingView||beetleView){
@@ -309,7 +316,7 @@ async function boot(){
       else nextYoung(1,nurseView);
     }
   };
-  worker.postMessage({wasm:wasm.buffer,version:api.version(),seed,start,fork,frontier,range,interior,wilds,visits,cultivation,sanitation,canopy,wasteBay,noDig,lush,freePlay,race:!!challenge},[wasm.buffer]);
+  worker.postMessage({wasm:wasm.buffer,version:api.version(),seed,start,fork,frontier,range,interior,wilds,visits,cultivation,sanitation,canopy,wasteBay,noDig,lush,freePlay,search,race:!!challenge},[wasm.buffer]);
   const passage=$('passage');
   let shade=0,focusBed='',gardenVisible=false,ride=0;
   function room(value,bed=-1){
@@ -664,6 +671,7 @@ async function boot(){
     }});
   function refreshJournal(){
     if(!freePlay)return;
+    journal.scouting(frame,side);
     const model=$('journal').hidden?null:journalData(frame,side);
     journal.alert(model?.food??foodData(frame,side));
     if(model)journal.update(model);
@@ -689,7 +697,7 @@ async function boot(){
     journal.open(false);
     map.close();
     const {kind,id}=target;
-    if(kind==='worker')control(9,id);
+    if(kind==='worker')control(9,id,entry==='search'?1:0);
     if(kind==='plant')visit(plantCamera(id));
     if(kind==='room')control(13,id);
     if(kind==='cutting')traceCutting(id);
@@ -976,6 +984,7 @@ async function boot(){
     catch{throw Error('This saved colony could not be displayed.')}
     const result=await askWorker({resume:record});
     api=next;frame=result.words;seed=result.seed;side=0;
+    if(result.search)frame.search=result.search;
     pending=false;previous=0;elapsed=phase;
     setPaused(true);changeSpeed(1);newGameLinks();
     selected=traced=scrap=ride=nearby=0;

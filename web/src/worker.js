@@ -5,7 +5,9 @@ async function initialize(data) {
   if(free&&(!saveInt(data.seed,0xffffffff)||!saveInt(data.start,7200)))throw Error('Invalid free play settings.');
   const {module,instance}=await WebAssembly.instantiate(data.wasm);
   const sim=instance.exports;
-  const begin=data.wasteBay ? (data.lush ? sim.begin_lush_waste_bay : sim.begin_waste_bay)
+  const search=free&&data.search===true;
+  const begin=search ? sim.begin_search
+    : data.wasteBay ? (data.lush ? sim.begin_lush_waste_bay : sim.begin_waste_bay)
     : data.canopy ? (data.lush ? sim.begin_lush_canopy : sim.begin_canopy)
     : data.sanitation ? (data.lush ? sim.begin_lush_sanitation : sim.begin_sanitation)
     : data.cultivation ? sim.begin_cultivation
@@ -24,13 +26,19 @@ async function initialize(data) {
   }
   if(data.race)sim.start_race();
   const history=free?{seed:data.seed,start:data.start,actions:[]}:null;
-  return {module,sim,version:data.version,history,second:data.start};
+  return {module,sim,version:data.version,history,second:data.start,search};
 }
 
 function snapshot(sim,seconds=0){
   const n=sim.advance(seconds);
   if(!n)throw Error('Simulation snapshot too large');
   return new Uint32Array(sim.memory.buffer,sim.buffer(),n).slice();
+}
+
+// The search journal is separate from the fixed renderer packet. Ordinary
+// sessions keep their existing wire format, including after a cross-mode load.
+function misses(sim){
+  return [sim.missed(0),sim.missed(1)];
 }
 
 // Only these five controls can be replayed. A message can change several
@@ -69,7 +77,7 @@ function update(data){
   }
   const words=snapshot(sim,seconds);
   current.second=words[1];
-  postMessage(words,[words.buffer]);
+  postMessage(current.search?{words,search:misses(sim)}:words,[words.buffer]);
 }
 
 function save(){
@@ -77,7 +85,8 @@ function save(){
   if(second>SAVE_DAY)throw Error('Saving is limited to the first 24 simulated hours.');
   if(history.full)throw Error('This colony has reached the limit of 4,096 saved orders.');
   const {seed,start,actions}=history;
-  const record={format:1,version,seed,start,second,actions:actions.map(row=>row.slice()),words:Array.from(snapshot(sim))};
+  const record={format:current.search?2:1,version,seed,start,second,actions:actions.map(row=>row.slice()),words:Array.from(snapshot(sim))};
+  if(current.search)record.search=misses(sim);
   record.check=saveCheck(record);
   postMessage({saved:record});
 }
@@ -87,7 +96,9 @@ function resume(record){
   validateSave(record,version);
   const {seed,start,second,actions}=record;
   const sim=new WebAssembly.Instance(module).exports;
-  if(sim.begin_waste_bay(seed,0)!==version)throw Error('Incompatible Wasm versions');
+  const search=record.format===2;
+  const begin=search?sim.begin_search:sim.begin_waste_bay;
+  if(begin(seed,0)!==version)throw Error('Incompatible Wasm versions');
   // Clock-only messages have no effect other than elapsed time. Rebuild
   // from zero in bounded advances, splitting exactly at each input.
   let now=0;
@@ -104,12 +115,15 @@ function resume(record){
   }
   advanceTo(second);
   const words=snapshot(sim);
-  if(words.length!==record.words.length||!words.every((v,i)=>v===record.words[i])){
+  const reply={resumed:true,words,seed,start,second};
+  if(search)reply.search=misses(sim);
+  if(words.length!==record.words.length||!words.every((v,i)=>v===record.words[i])||
+     (search&&!reply.search.every((v,i)=>v===record.search[i]))){
     throw Error('The replay did not match the saved colony.');
   }
   const history={seed,start,actions:actions.map(row=>row.slice())};
-  current={module,sim,version,history,second};
-  postMessage({resumed:true,words,seed,start,second},[words.buffer]);
+  current={module,sim,version,history,second,search};
+  postMessage(reply,[words.buffer]);
 }
 
 // A save, replacement or control arriving during initialization must see

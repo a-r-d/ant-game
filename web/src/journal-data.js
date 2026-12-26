@@ -1,5 +1,33 @@
 // A view of one committed packet. No history to replay on a bank switch,
 // a skipped tick or a load. Only reports and deposits have durable dates.
+// A short expedition has 27 seconds each way. A returning scout is
+// still in the field. Only her arrival can publish a result at the nest.
+function scoutSearch(frame,side){
+  if(!frame?.search)return null;
+  const id='search',miss=frame.search[side],reported=frame[trailAt(side,4)+2];
+  const history=miss?clockTime(miss)+' · No food in the clearing':'';
+  if(reported){
+    return {id,title:'Piper found at '+clockTime(reported),detail:history||'First search found food',
+      done:true,target:{kind:'plant',id:5},link:'Visit Piper',cue:'Piper found',until:reported+20};
+  }
+  for(let k=TRIPS;k<frame.length;k+=6){
+    if(frame[k]!==side||frame[k+2]!==5||!frame[k+3])continue;
+    const worker=frame[k+1],out=frame[k+4],home=frame[k+5],turn=(out+home)/2;
+    const returning=frame[1]>=turn,short=home-out===54;
+    const area=short?'Near clearing':'Far trail';
+    const title=(returning?'Returning from the ':'Searching the ')+area.toLowerCase();
+    const remaining=(returning?home:turn)-frame[1];
+    const cue=returning?area+' · Home in '+remaining+' s':area+' · '+remaining+' s to turn';
+    return {id,title,detail:history||cue,active:true,target:{kind:'worker',id:worker},
+      link:'Follow #'+worker,cue,until:home};
+  }
+  if(miss){
+    return {id,title:'Next search goes farther',detail:history,link:'',
+      cue:'No food in the clearing · Search farther next',until:miss+40};
+  }
+  return null;
+}
+
 function journalData(frame,side){
   if(!frame?.[WASTE_BAY])return null;
   const delivered=frame[8+10*side],processed=frame[PROCESSED+side];
@@ -29,7 +57,8 @@ function journalData(frame,side){
       if(state<3)phase=Math.max(phase,state);
     }
   }
-  const rows=[];
+  const search=scoutSearch(frame,side);
+  const rows=search?[search]:[];
   function entry(id,title,detail,done,active,target,link){
     rows.push({id,title,detail,done:!!done,active:!done&&!!active,target,link});
   }

@@ -161,6 +161,42 @@ function chooseStore(sim,scene,journalData,plantCamera){
   assert.equal(read(0).sites[2].crew,2);
 }
 
+// A trip, the map and the field notes must all refer to the same worker.
+// Compare direct seeks with a continuous run on either side of each report.
+export function checkSearch(load,journalData,chart,territory){
+  const sim=load('worker'),seek=load('worker');
+  let followed;
+  const map=territory({track:id=>{followed=id},enabled:true});
+  sim.begin_search(2027,288);
+  let previous=288;
+  for(const [t,id] of [[289,24],[316,24],[342,24],[343,0],[363,22],[371,22],[393,22],[422,22],[423,0]]){
+    const f=frame(sim,t-previous);
+    previous=t;
+    seek.begin_search(2027,t);
+    assert.deepEqual(f,frame(seek,0));
+    f.search=[sim.missed(0),sim.missed(1)];
+    assert.deepEqual(f.search,[seek.missed(0),seek.missed(1)]);
+    assert.deepEqual(f.search,[t>=343?343:0,0]);
+    const row=journalData(f,0).rows[0];
+    assert.equal(row.id,'search');
+    assert.equal(row.detail.includes('No food'),t>=343);
+    map.update(f,0,false,t,0);
+    assert.equal(chart.getElementById('branch4').hidden,t<423);
+    if(id){
+      assert.deepEqual(row.target,{kind:'worker',id});
+      chart.getElementById('watchTrail').onclick();
+      assert.equal(followed,id);
+      assert.equal(row.title.includes('Returning'),t>=316&&t<=342||t>=393);
+    }else if(t===343){
+      assert(!row.target&&!row.done);
+    }else{
+      assert(row.done);
+      assert.deepEqual(row.target,{kind:'plant',id:5});
+    }
+    if(t>=371)assert.equal(journalData(f,1).rows[0].link,'Visit Piper');
+  }
+}
+
 export async function checkJournal(journalData,plantCamera,load,loadRig,source,wasm){
   const live=load('worker'),fast=load('worker'),scene=load('client');
   loadRig(scene);

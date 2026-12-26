@@ -27,6 +27,12 @@ Leafcutters is an open-source strategy game you can leave running like a screens
 
 On the crossing, zoom in until you can see the claws. Watch the downhill feet reach into a furrow while the worker tips her leaf back uphill. Press **Space** to freeze a step. For a view from the water, [look up through the fan maidenhair](https://a-r-d.github.io/ant-game/?view=fern).
 
+## An empty search
+
+[Follow scout 24 into the clearing](https://a-r-d.github.io/ant-game/?search=follow&seed=2027&start=315&slow&gpu=gl). She turns back one second into the shot. Choose **8×** for the trip home. Open **Journal** at 05:43 to read what she found. When the next scout sets out, choose **Follow #22** to see how much farther she goes.
+
+[Start a colony with limited searches](https://a-r-d.github.io/ant-game/?search&seed=2027&start=0) · [Compare the two expeditions](docs/living-world.md#an-empty-search)
+
 ## Six feet on wet bark
 
 [Slow the crossing to quarter speed](https://a-r-d.github.io/ant-game/?view=stride&slow&seed=2027&start=2945). Watch the empty worker in front reach past a drop of water. The returning carrier crouches a little lower and takes shorter steps. Pick **Above** to see how they pass, then **Stride** to get back down to their level.

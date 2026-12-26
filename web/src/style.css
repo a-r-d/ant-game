@@ -484,6 +484,14 @@ body.testing canvas{object-fit:contain;cursor:default}
 
 /* A field journal stays out of the way of the clock and camera controls. */
 .bare #journal{display:none}
+#scoutCue{position:fixed;right:var(--space);top:calc(var(--space) + 56px);
+  max-width:calc(100vw - 2 * var(--space));border:1px solid #d7f1bd38;
+  color:var(--leaf);background:#142c22ef;border-radius:18px;padding:9px 14px;
+  font:600 13px/1.4 system-ui;font-variant-numeric:tabular-nums}
+#scoutCue:enabled:hover{background:#344e32}
+#scoutCue:disabled{cursor:default;color:#ffdaa2}
+.trailOpen #scoutCue,body:has(:is(#journal,#range,#stockCard,#earthworks,#forkPanel,#debug):not([hidden])) #scoutCue{display:none}
+@media(max-width:640px){#scoutCue{top:calc(var(--space) + 46px);font-size:12px}}
 #journal{position:fixed;top:calc(var(--space) + 56px);right:var(--space);
   width:min(342px,100vw - 2 * var(--space));max-height:calc(100dvh - 2 * var(--space) - 145px);
   display:flex;flex-direction:column;overflow:hidden;z-index:2;

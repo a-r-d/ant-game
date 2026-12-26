@@ -109,7 +109,12 @@ pub(super) struct Trail {
     path: Vec<Sample>,
     understory: Vec<(usize, Matrix)>,
     pub length: f32,
+    scout_seconds: f32,
 }
+pub(super) fn piper_search(patch: u32, scout: bool, seconds: u32) -> bool {
+    patch == 5 && scout && seconds == 54
+}
+
 impl Trail {
     pub fn read(data: &[u32], patch: u32) -> Option<Self> {
         let site = Site::read(data, patch)?;
@@ -139,7 +144,19 @@ impl Trail {
             path,
             length,
             understory,
+            // Generated stands have one travel time for both colonies.
+            scout_seconds: data[REPORTS + REPORT_SUMMARY + patch as usize * PATCH_REPORT - 1]
+                as f32
+                * 0.5,
         })
+    }
+
+    // A short Piper search keeps the ordinary scout's speed across the
+    // creek. Only the extent of this walk changes, never the site's path.
+    pub fn search_limit(&self, trip: &[u32]) -> Option<f32> {
+        let seconds = trip[5] - trip[4];
+        piper_search(trip[2], trip[3] != 0, seconds)
+            .then(|| self.length * seconds as f32 / self.scout_seconds.clamp(60., 64.))
     }
 
     pub fn point(&self, distance: f32, lane: f32) -> Option<(V, V)> {
@@ -1219,6 +1236,61 @@ mod tests {
         reload.control(11, 8., 0.);
         reload.frame(0., 0., 1.6);
         assert_eq!(s.models, reload.models);
+    }
+
+    #[test]
+    fn piper_search_keeps_the_crossing_pace_and_sweeps_before_the_blade() {
+        let mut s = scene(1);
+        let trip = [0, 17, 5, 1, 0, 54];
+        for (x, z, seconds) in [(10, 66, 120), (13, 70, 124), (16, 72, 128)] {
+            s.input[SITES + 1..SITES + 3].copy_from_slice(&[x, z]);
+            s.input[REPORTS + REPORT_SUMMARY + 5 * PATCH_REPORT - 1] = seconds;
+            let Some(trail) = Trail::read(&s.input, 5) else {
+                panic!("missing Piper trail");
+            };
+            let scout = |now| {
+                let mut w = travel(&s.lanes, &trip, now, Some(&trail));
+                harvest::visit(&mut w, &s.cuts, &s.lanes, &trip, Some(&trail), &[]);
+                w
+            };
+            let full = [0, 17, 5, 1, 0, seconds / 2];
+            let delta = scout(6.).pos - travel(&s.lanes, &full, 6., Some(&trail)).pos;
+            assert!(delta.dot(delta) < 1e-6);
+            let Some((stop, direction)) = trail.point(trail.length * 108. / seconds as f32, 0.)
+            else {
+                panic!("search turned before the fork");
+            };
+            assert!(stop.2 > 55.28);
+            for side in [-1., 1.] {
+                let w = scout(27. + side * 0.4);
+                let d = w.pos - stop;
+                assert!(d.dot(d) < 1e-6 && w.phase == 0.);
+                assert!(direction.cross(w.forward).1 * side > 0.6);
+            }
+            let mut last = scout(23.);
+            for tick in 1..=480 {
+                let w = scout(23. + tick as f32 / 60.);
+                let step = w.pos - last.pos;
+                assert!(step.dot(step) < 0.04 && !w.loaded);
+                assert!(w.pos.2 < trail.site.pos.2 - 6.3);
+                last = w;
+            }
+            assert!(last.forward.2 < 0.);
+        }
+    }
+
+    #[test]
+    fn piper_search_can_be_followed_from_a_paused_portrait_view() {
+        let mut s = scene(1);
+        let n = HEADER + TRIP;
+        s.input[..3].copy_from_slice(&[VERSION, 920, n as u32]);
+        s.input[HEADER..n].copy_from_slice(&[0, 17, 5, 1, 893, 947]);
+        assert!(s.accept(n));
+        s.control(9, 17., 0.);
+        s.frame(0., 0., 0.46);
+        assert_eq!(s.status[0], 17);
+        let d = s.walkers[0].pos + Y * 0.2 - s.camera.center;
+        assert!(d.dot(d) < 1e-6);
     }
 
     #[test]

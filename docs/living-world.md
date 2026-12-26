@@ -1,5 +1,28 @@
 # Beyond the Vine trail
 
+## An empty search
+
+[Follow West scout 24](https://a-r-d.github.io/ant-game/?search=follow&seed=2027&start=315&slow&gpu=gl) as she reaches a clearing beyond Heliconia. She sweeps left and right, then turns for home. Try **8×** for the return and **E** for the journal. The nest learns the result only when she gets back. The amber line on the colony map stops at the limit of her walk.
+
+| Near clearing at 05:15 | Far trail at 06:33 |
+| --- | --- |
+| ![Scout 24 in the clearing](../assets/scene/search/clear.jpg) | ![Scout 22 at the tip of a Piper leaf](../assets/scene/search/reach.jpg) |
+
+With seed 2027 and no orders, both colonies face the same finite Piper stand. West's first scout leaves at 04:49. East's smaller reserve sends its first scout straight to the far trail. Switch colonies with **C** at 06:11 to see why East can recruit while West is still waiting.
+
+| West clock | What changes |
+| --- | --- |
+| [05:43](https://a-r-d.github.io/ant-game/?search&journal&seed=2027&start=343) | Scout 24 returns empty. The clearing stays marked and Piper stays locked. |
+| [06:03](https://a-r-d.github.io/ant-game/?search&journal&seed=2027&start=363) | Scout 22 sets out. Select her journal entry to follow. |
+| [06:33](https://a-r-d.github.io/ant-game/?search=follow&seed=2027&start=393&slow&gpu=gl) | Scout 22 samples Piper. The nest still has no stock report. |
+| [07:03](https://a-r-d.github.io/ant-game/?search&journal&seed=2027&start=423) | Her return unlocks Piper. **Visit Piper** opens the stand. |
+
+[Portrait approach](../assets/scene/search/clearphone.jpg) · [Empty return](../assets/scene/search/empty.jpg) · [Successful report](../assets/scene/search/report.jpg)
+
+**How the colony decides.** The usual shortage and workforce checks still decide when to send a scout. With at least 112 leaves in the latest combined Cecropia and Heliconia reports, the nest budgets 27 seconds each way. That covers the 26 seconds to Heliconia and one more into the clearing. A lower reserve or an earlier empty return allows 32 seconds each way. The scout turns as soon as she reaches the seeded stand. A short trip samples no plant, claims no leaves and leaves the existing trail and bookings intact.
+
+**Controls.** [Seed 4 at 14:47](https://a-r-d.github.io/ant-game/?search&journal&seed=4&side=east&start=887) shows East going farther even after its reserve recovers to 114. On seed 5, both colonies start with the longer search and match the ordinary game through second 1000. [Native checks](../crates/ant-sim/tests/search.rs) cover these cases. [Browser checks](../web/check-journal.mjs) compare the journal, map and worker IDs after continuous play and direct starts. The screenshots use Chromium WebGL 2 at 1060 × 670 and 390 × 844.
+
 ## Passing on the twig
 
 [Watch the crossing at 19:22](https://a-r-d.github.io/ant-game/?view=passing) on seed 2027. Two workers have come from different trees. They have to fit their leaves past each other on the same strip of bark. Press **Space** and look for the curve of the low shoulder under worker 37's feet.
@@ -476,7 +499,7 @@ In this run the shortest queues came at a cost. West lost a worker to hunger wit
 
 ## What comes next
 
-1. Give scouts a choice of search areas and a limited time to explore. Let a failed search or an earlier harvest by a rival influence the next attempt.
+1. Extend [limited searches](#an-empty-search) to distinct forks. Let a rival’s earlier harvest influence which fork a scout tries next.
 2. Let rising water flood low trails. Scouts could revisit a ford when the rain stops.
 3. Let colonies compare the age of the queue, food reserves and remaining brood space when deciding which room deserves the next worker.
 

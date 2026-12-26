@@ -279,7 +279,7 @@ fn travel(lanes: &[f32], r: &[u32], now: f32, trail: Option<&wilds::Trail>) -> W
         2 => 40.,
         3 => 52.,
         _ if via_root => 72.,
-        _ => trail.map_or(68., |t| t.length),
+        _ => trail.map_or(68., |t| t.search_limit(r).unwrap_or(t.length)),
     };
     let dist = length * (1. - (2. * progress - 1.).abs());
     // A worker varies her pace a little between the two fixed endpoints.
@@ -1114,7 +1114,9 @@ impl Scene {
                 dt
             };
             self.camera.center =
-                if (w.patch == 7 || w.outer_return.is_some()) && dt == 0. && self.status[0] != w.id
+                if (w.patch == 7 || w.outer_return.is_some() || (w.patch == 5 && w.scout))
+                    && dt == 0.
+                    && self.status[0] != w.id
                 {
                     // A direct far-trail link may open on a paused clock.
                     dest
@@ -1397,6 +1399,13 @@ impl Scene {
                 // is cleared by frame() if that worker is no longer out.
                 self.selected = x as u32;
                 self.camera.distance = 5.4;
+                if y == 1. {
+                    // Approach a survey from the open side of the trail.
+                    // The ordinary crossing angle looks through Heliconia.
+                    self.camera.distance = 3.15;
+                    self.camera.yaw = 1.04;
+                    self.camera.pitch = 0.56;
+                }
             }
             10 => {
                 self.selected = 0;

@@ -15,7 +15,11 @@ function localSlot({version,capture,restore,phase},browser=window){
       let slot;
       try{slot=JSON.parse(raw)}
       catch{throw Error('This save is damaged.')}
-      if(!slot||slot.format!==1||slot.build!==simulationBuild)
+      // The last pre-search build used the same ordinary rules and packet.
+      // Resume still reconstructs and compares every word before switching.
+      const legacy=slot?.build==='a61b16f28fa93471162361855c2f1c749f54db2b096e971eb7be42c284e550fa'
+        &&slot.record?.format===1;
+      if(!slot||slot.format!==1||(!legacy&&slot.build!==simulationBuild))
         throw Error('This save needs a different version of Leafcutters.');
       const {record,savedAt,phase,check}=slot;
       validateSave(record,version);

@@ -15,6 +15,7 @@ enum Scenario {
     LushSanitation,
     Canopy,
     LushCanopy,
+    Search,
     WasteBay,
     LushWasteBay,
     Lush,
@@ -62,6 +63,7 @@ impl Driver {
             Scenario::Frontier => (world.with_frontier(), 7200),
             Scenario::Range => (world.with_range(), 7200),
             Scenario::Interior => (world.with_interior(), 7200),
+            Scenario::Search => (world.with_search(), 7200),
             Scenario::WasteBay | Scenario::LushWasteBay => (world.with_waste_bay(), 7200),
             Scenario::Canopy | Scenario::LushCanopy => (world.with_canopy(), 7200),
             Scenario::Sanitation | Scenario::LushSanitation => (world.with_sanitation(), 7200),
@@ -468,6 +470,19 @@ pub extern "C" fn begin_interior(seed: u32, start: u32) -> u32 {
 pub extern "C" fn begin_wilds(seed: u32, start: u32) -> u32 {
     DRIVER.with_borrow_mut(|d| *d = Driver::start(seed, start, Scenario::Wilds));
     VERSION
+}
+#[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
+pub extern "C" fn begin_search(seed: u32, start: u32) -> u32 {
+    DRIVER.with_borrow_mut(|d| *d = Driver::start(seed, start, Scenario::Search));
+    VERSION
+}
+#[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
+pub extern "C" fn missed(side: u32) -> u32 {
+    DRIVER.with_borrow(|d| {
+        Side::ALL
+            .get(side as usize)
+            .map_or(0, |&s| d.world.search_miss(s) as u32)
+    })
 }
 #[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
 pub extern "C" fn begin_waste_bay(seed: u32, start: u32) -> u32 {

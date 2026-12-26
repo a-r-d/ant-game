@@ -10,7 +10,7 @@ import { checkInterior, trackInterior, checkPort } from './check-interior.mjs';
 import { checkEntrance } from './check-entrance.mjs';
 import { checkPassing, trackGrooves } from './check-passing.mjs';
 import { checkSave } from './check-save.mjs';
-import { checkJournal } from './check-journal.mjs';
+import { checkJournal, checkSearch } from './check-journal.mjs';
 import { checkProvisions } from './check-provisions.mjs';
 import { checkRange, checkRangeStock, trackRange } from './check-range.mjs';
 import { checkFrontier, trackExpansion } from './check-frontier.mjs';
@@ -673,6 +673,7 @@ try {
   // startup, then try to control the opposing nest before the next tick.
   const source=JSON.parse(bundle.match(/^const workerSource=(.+);$/m)[1]);
   await checkSave(source,asset('ant_worker.wasm'),client.version(),localSlot);
+  checkSearch(load,journalData,chart,territory);
   await checkJournal(journalData,plantCamera,load,loadRig,source,asset('ant_worker.wasm'));
   await checkProvisions(load,source,asset('ant_worker.wasm'),journalData);
   const frames=[];

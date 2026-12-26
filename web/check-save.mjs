@@ -28,11 +28,13 @@ function player(source){
 
 // Give invalid fields valid envelope checksums to exercise the bounds checks
 // and the independent comparison against the reconstructed simulation.
-function reseal({format,version,seed,start,second,actions,words}){
-  const text=JSON.stringify([format,version,seed,start,second,actions,words]);
+function reseal({format,version,seed,start,second,actions,words,search}){
+  const fields=[format,version,seed,start,second,actions,words];
+  if(format===2)fields.push(search);
+  const text=JSON.stringify(fields);
   let check=2166136261;
   for(const c of text)check=Math.imul(check^c.charCodeAt(0),16777619);
-  return {format,version,seed,start,second,actions,words,check:check>>>0};
+  return {format,version,seed,start,second,actions,words,...(format===2?{search}:{}),check:check>>>0};
 }
 
 // Exercise the same storage adapter that the dialog uses. No browser
@@ -56,6 +58,21 @@ async function checkSlot(localSlot,record){
   assert.equal(seen.seconds,record.second);
   await localSlot(options,browser).load(seen);
   assert.deepEqual(loaded,{data:record,phase:.25});
+  // The pre-search build may supply only ordinary colonies. Reading a
+  // legacy slot must not overwrite it, even when replay will be attempted.
+  raw=JSON.stringify({...JSON.parse(original),
+    build:'a61b16f28fa93471162361855c2f1c749f54db2b096e971eb7be42c284e550fa'});
+  const prior=raw;
+  loaded=null;
+  if(record.format===1){
+    await slot.load(slot.read());
+    assert.deepEqual(loaded,{data:record,phase:.25});
+  }else{
+    assert(slot.read().error);
+    await assert.rejects(slot.load(slot.read()));
+    assert.equal(loaded,null);
+  }
+  assert.equal(raw,prior);
   loaded=null;
   for(const broken of ['{','x'.repeat(262145), ...[
     {format:2},{build:'older'},{phase:.75},{phase:1},{savedAt:-1},{record:null},
@@ -102,6 +119,7 @@ export async function checkSave(source,wasm,version,localSlot){
     assert.equal(reply.second,expected[1]);
     assert.deepEqual(record.words,[...expected]);
     assert.deepEqual(reply.words,expected);
+    assert.deepEqual(reply.search,record.search);
   };
   async function both(message){
     const expected=advance(message.seconds||0);
@@ -198,6 +216,9 @@ export async function checkSave(source,wasm,version,localSlot){
       [1733,'order',0,2,0],[1733,'dig',0,0],[1733,'store',1,1],
       [1733,'garden',1,0],[1733,'soil',1,1],[1733,'order',1,1,60],
     ]);
+    // This six-order colony was captured from published 6d9cce05.
+    // Its original format, action history and every snapshot word contribute.
+    assert.equal(queued.check,1928361302);
     await checkSlot(localSlot,queued);
     await restored.send({...init,seed:42,start:0});
     await resume(queued,east);
@@ -273,6 +294,42 @@ export async function checkSave(source,wasm,version,localSlot){
     await both({dig:[0,0],seconds:1});
     assert((await restored.send({save:true})).saveError);
     await both({seconds:1});
+
+    // Load a search colony into ordinary play, then load an ordinary
+    // colony back into that slot. The recorded mode must win over the URL.
+    sim.begin_search(init.seed,0);
+    const opening=await original.send({...init,search:true,start:0});
+    assert.deepEqual(opening,{words:advance(0),search:[0,0]});
+    const departure=await save(original);
+    assert.equal(departure.format,2);
+    await resume(departure,opening.words);
+    // Worker 24's turn at 316 is still private until her return at 343.
+    for(const seconds of [60,60,60,60,60,16,26,1]){
+      const words=advance(seconds),search=[sim.missed(0),sim.missed(1)];
+      assert.deepEqual(search,[words[1]===343?343:0,0]);
+      for(const game of [original,restored]){
+        assert.deepEqual(await game.send({seconds}),{words,search});
+      }
+    }
+    const searched=await save(original);
+    assert.deepEqual(searched.search,[343,0]);
+    await checkSlot(localSlot,searched);
+    assert.deepEqual(searched,await save(restored));
+    const forged=reseal({...searched,search:[0,0]});
+    assert.match((await restored.send({resume:forged})).resumeError,/replay/);
+    assert.deepEqual(searched,await save(restored));
+    await resume(queued,east);
+    assert.deepEqual(await restored.send({seconds:0}),east);
+    assert.deepEqual(await save(restored),queued);
+    await resume(searched,advance(0));
+    // Replay the second scout's departure and successful return, with
+    // both sessions retaining the missed expedition as a journal entry.
+    for(const seconds of [20,59,1]){
+      const words=advance(seconds);
+      for(const game of [original,restored]){
+        assert.deepEqual(await game.send({seconds}),{words,search:[343,0]});
+      }
+    }
 
     for(const mode of [{freePlay:false},{wasteBay:false,wilds:true},{race:true},{lush:true},{noDig:true},
       {gallery:true},{tour:true},{view:'passing'},{fork:true}]){

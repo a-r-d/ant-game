@@ -1,4 +1,4 @@
-// Shared by the storage UI and the worker. Only ordinary free play has
+// Shared by the storage UI and the worker. Only free play has
 // this replay format. Both validation and replay have hard work limits.
 const SAVE_DAY=86400, SAVE_ACTIONS=4096;
 const saveInt=(value,max)=>Number.isInteger(value)&&value>=0&&value<=max;
@@ -20,20 +20,27 @@ function saveChecksum(value){
   for(let i=0;i<text.length;i++)hash=Math.imul(hash^text.charCodeAt(i),16777619);
   return hash>>>0;
 }
-function saveCheck({format,version,seed,start,second,actions,words}){
-  return saveChecksum([format,version,seed,start,second,actions,words]);
+function saveCheck({format,version,seed,start,second,actions,words,search}){
+  const values=[format,version,seed,start,second,actions,words];
+  if(format===2)values.push(search);
+  return saveChecksum(values);
 }
 
 function validateSave(record,expectedVersion){
   const fields=['format','version','seed','start','second','actions','words','check'];
+  if(record?.format===2)fields.push('search');
   if(!record||typeof record!=='object'||Array.isArray(record)||
       Object.keys(record).length!==fields.length||!fields.every(k=>Object.hasOwn(record,k))){
     throw Error('This save is incomplete.');
   }
   const {format,version,seed,start,second,actions,words,check}=record;
-  if(format!==1||version!==expectedVersion)throw Error('This save needs a different version of Leafcutters.');
+  if((format!==1&&format!==2)||version!==expectedVersion)throw Error('This save needs a different version of Leafcutters.');
   if(!saveInt(seed,0xffffffff)||!saveInt(start,7200)||!saveInt(second,SAVE_DAY)||second<start){
     throw Error('Invalid seed or colony age.');
+  }
+  if(format===2&&(!Array.isArray(record.search)||record.search.length!==2||
+      !saveInt(record.search[0],second)||!saveInt(record.search[1],second))){
+    throw Error('Invalid scout reports.');
   }
   if(!Array.isArray(actions)||actions.length>SAVE_ACTIONS)throw Error('Invalid order history.');
   let at=start;

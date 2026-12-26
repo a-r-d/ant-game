@@ -153,6 +153,8 @@ On a later visit, open the same menu and check the saved seed, clock and date. C
 - **There is no autosave, account or sync.** Use the same browser profile and site. Opening a downloaded copy from disk may use different storage or have none. Private browsing or clearing site data can remove the save. Gallery links, race scenarios, special growth settings and comparison runs have no save controls. Starting the camera tour from a regular free game keeps the slot available.
 - **Incompatible or damaged data** stays in place. If the simulation binary changes, the earlier save may need the original build. Cancel to keep the old slot. Replace it only if you are ready to lose it.
 
+[Limited searches](living-world.md#an-empty-search) are an optional free-play rule. Use `?search&start=0` to start with it, or choose **Follow a scout beyond Heliconia** in the guide. Search and ordinary colonies share the same slot. Resume restores the saved rule regardless of the current URL. Search records use format 2 and verify each bank’s empty return against replay. Ordinary format 1 saves from [the previous release](https://github.com/a-r-d/ant-game/tree/6d9cce0503d7776204b92267638ce784808fc371) retain their original rules and must still match every replayed word.
+
 ### Try two saves
 
 1. [Open the annex dig at 07:08](https://a-r-d.github.io/ant-game/?seed=2027&start=428). Press **X** and save at 07:13. With no earlier orders, two workers have completed 236 of 240 worker-seconds. Reload, resume, press **X** again and start the clock. West opens the annex at 07:15.
