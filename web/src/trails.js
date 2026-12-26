@@ -5,14 +5,16 @@ const races = [
   {name:'Across the creek', seed:24, start:540},
   {name:'A dwindling harvest', seed:43, start:540},
 ];
-const sites = ['Nest entrance', 'Guava', 'Cecropia', 'Vine', 'Creek crossing', 'Fan maidenhair','Heliconia','Root crossing'];
+const sites = ['Nest entrance', 'Guava', 'Cecropia', 'Vine', 'Creek crossing', 'Fan maidenhair','Heliconia','Root crossing','Piper','Inga'];
 // Site 4 is the original crossing bookmark and 5 is the fern.
-const plantCamera=id=>id===4?6:id;
+const plantCamera=id=>id>4?id+3:id===4?6:id;
 const plants = [
   '<path fill="#85b568" d="M7 32Q-3 13 29 3Q37 31 7 32Z"/><path d="M3 37 26 8M10 29l1-12m5 6 10-4m-6-1v-7M9 30l10-2"/>',
   '<path fill="#83af75" d="M17 32 1 26 11 23 0 12 13 17 17 1 21 17 34 10 24 23 34 26Z"/><path d="M17 39V10m0 18 12-14M17 28 5 16m12 12 11-2M17 28l-11-2"/>',
   '<path fill="#b0bf58" d="M10 30Q-7 16 9 13Q12 1 31 4Q32 23 10 30Z"/><path d="M4 38q8-3 7-11L28 7M13 25l-4-8m7 5 9-4m-6 0-2-8"/>',
-  '<path fill="#72a75a" d="M16 39Q3 33 2 17Q16 21 16 39M18 32Q19 18 35 14Q35 30 18 32"/><path stroke="#eccc73" fill="#e46236" d="M18 30Q6 26 4 14L17 19L17 12Q10 9 12 1L20 8L20 14L31 5Q29 17 20 20Z"/>'
+  '<path fill="#72a75a" d="M16 39Q3 33 2 17Q16 21 16 39M18 32Q19 18 35 14Q35 30 18 32"/><path stroke="#eccc73" fill="#e46236" d="M18 30Q6 26 4 14L17 19L17 12Q10 9 12 1L20 8L20 14L31 5Q29 17 20 20Z"/>',
+  '<path fill="#72ab57" d="M20 36Q-1 27 7 8Q29 9 20 36Z"/><path d="M11 13 21 38m-6-13-6-5m7 6 2-7"/><path stroke="#f7d990" stroke-width="3" d="M21 32Q35 14 23 4"/>',
+  '<path fill="#80b34d" d="M17 29Q2 32 2 17Q13 16 17 29M18 31Q19 18 34 19Q32 31 18 31M17 16Q6 16 7 3Q18 4 17 16M19 17Q18 3 29 4Q31 13 19 17"/><path d="M18 39V10"/>'
 ];
 
 function trailBook({race,order,visit,switchSide}){
@@ -76,7 +78,7 @@ function trailBook({race,order,visit,switchSide}){
     const n=3+side*10, b=reportAt(side);
     const target=frame[n+7],other=frame[3+(1-side)*10+7],pref=frame[n+8];
     const known=i=>i>0 && trailKnown(frame,side,i-1);
-    const chosen=[choices[side],pref,target,1,2,3,4].find(known)||1;
+    const chosen=[choices[side],pref,target,1,2,3,4,5,6].find(known)||1;
     choices[side]=chosen;
     set('nestName',name()+' colony');
     $('visitRoot').hidden=!known(4);
@@ -88,7 +90,7 @@ function trailBook({race,order,visit,switchSide}){
       const p=b+6+5*(i-1);
       const row=$('plant'+i),shared=i===target&&i===other;
       const surveying=frame[trailAt(side,i-1)]>0;
-      row.hidden=i===4&&!surveying;
+      row.hidden=i>=4&&!surveying;
       if(row.hidden)continue;
       row.classList.toggle('unseen',!known(i));
       row.querySelector('b').textContent=known(i)?paths[i]:'Uncharted';
@@ -112,7 +114,7 @@ function trailBook({race,order,visit,switchSide}){
         if(frame[root+5]&&!frame[root+2])length='Closed';
         else if(soilReady(frame,side)&&frame[root+2])length='104/112s';
       }
-      const spent=frame[RANGE]&&(i===1||i===3)&&!frame[STOCK+(i-1)*STOCK_STRIDE+1];
+      const spent=finitePlant(frame,i)&&!frame[STOCK+(i-1)*STOCK_STRIDE+1];
       set('summary'+i,(spent?'Stripped':length)+' · '+frame[p+2]+' hauling · '+frame[p+3]+' delivered');
     }
     const p=b+6+5*(chosen-1);
@@ -133,11 +135,12 @@ function trailBook({race,order,visit,switchSide}){
     previous=frame;side=currentSide;
     const n=3+side*10,b=reportAt(side),pref=frame[n+8];
     $('farKey').hidden=!trailKnown(frame,side,3);
+    set('farKey',trailKnown(frame,side,5)?' · 4 · 5 · 6':trailKnown(frame,side,4)?' · 4 · 5':' · 4');
     $('prefer').disabled=!!(scenario&&side);
     $('prefer').value=String(pref);
     for(let i=1;i<=PATCHES;i++){
       const option=$('prefer').options[i];
-      option.hidden=i===4&&!expanding(frame,side);
+      option.hidden=i>=4&&!frame[trailAt(side,i-1)];
       option.disabled=!trailKnown(frame,side,i-1);
       option.textContent=option.disabled?'Uncharted':paths[i];
     }

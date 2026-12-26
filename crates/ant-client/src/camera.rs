@@ -291,7 +291,7 @@ impl Tour {
         }
         self.last_launch = last;
     }
-    pub fn compose(&self, camera: &mut Camera, subject: Option<V>) {
+    pub fn compose(&self, camera: &mut Camera, subject: Option<V>, plant: Option<Camera>) {
         let (goal, seconds) = match self.shot {
             Shot::Crossing => (
                 Camera {
@@ -368,7 +368,8 @@ impl Tour {
                 3.8,
             ),
             Shot::Plant(id) => {
-                let mut shot = Camera::destination(if id == 4 { 6 } else { id });
+                let mut shot =
+                    plant.unwrap_or_else(|| Camera::destination(if id == 4 { 6 } else { id }));
                 // Settle over the leaf, then slide across its edge as the
                 // next worker takes her load.
                 let slide = ease((self.elapsed - 7.) / 7.);

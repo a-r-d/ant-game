@@ -12,6 +12,7 @@ pub const USAGE: &str = "Run two autonomous leafcutter colonies in accelerated g
   --growth N                        Shared regrowth percent (0..500)
   --scout-detours                   Match the browser scout policy
   --frontier                        Allow scouts to push on to the Heliconia stand
+  --wilds                           Extend the frontier with seeded finite stands (includes --interior)
   --interior                        Follow haulers through real storage slots (includes --range)
   --range                           Start with finite Guava and Vine, no home shrub (includes --frontier)
   --no-dig                          Suspend all excavation in both frontier colonies
@@ -25,8 +26,10 @@ pub const USAGE: &str = "Run two autonomous leafcutter colonies in accelerated g
   --extra-soldier SIDE              Add one founding guard
   --block PATCH:START:LENGTH        Close a patch for LENGTH minutes
   --prefer SIDE:PATCH:START:LENGTH  Favor a patch, then hand back to automatic
-Sides: west, east. Patches: guava, cecropia, vine, heliconia (with --frontier).
-START is in whole minutes. A Heliconia preference requires a returned scout report.
+Sides: west, east. Patches: guava, cecropia, vine, heliconia (with --frontier),
+piper and inga (with --wilds).
+START is in whole minutes. Heliconia and all plants in --range or later modes
+require a returned scout report before you can favor them.
 Interventions can repeat on different patches (block) or different sides (prefer).";
 
 pub struct Options {
@@ -38,6 +41,7 @@ pub struct Options {
     pub frontier: bool,
     pub range: bool,
     pub interior: bool,
+    pub wilds: bool,
     pub no_dig: bool,
     pub store_first: bool,
     pub garden_first: bool,
@@ -59,6 +63,8 @@ fn patch(s: &str) -> Result<Patch, String> {
         "cecropia" => Ok(Patch::Cecropia),
         "vine" => Ok(Patch::Vine),
         "heliconia" => Ok(Patch::Heliconia),
+        "piper" => Ok(Patch::Piper),
+        "inga" => Ok(Patch::Inga),
         _ => Err(format!("unknown patch {s}")),
     }
 }
@@ -78,6 +84,7 @@ impl Options {
         let mut frontier = false;
         let mut range = false;
         let mut interior = false;
+        let mut wilds = false;
         let mut no_dig = false;
         let mut store_first = false;
         let mut garden_first = false;
@@ -97,8 +104,9 @@ impl Options {
                     frontier = true;
                     continue;
                 }
-                "--range" | "--interior" => {
-                    interior |= flag == "--interior";
+                "--range" | "--interior" | "--wilds" => {
+                    wilds |= flag == "--wilds";
+                    interior |= flag != "--range";
                     range = true;
                     frontier = true;
                     continue;
@@ -206,6 +214,9 @@ impl Options {
         {
             return Err("heliconia requires --frontier".into());
         }
+        if !wilds && commands.iter().any(|&(_, o)| matches!(o, Order::Block(p,_) | Order::Prefer(_,Some(p)) if Patch::GENERATED.contains(&p))) {
+            return Err("piper and inga require --wilds".into());
+        }
         commands.sort_by_key(|&(time, _)| time);
         if commands
             .last()
@@ -222,6 +233,7 @@ impl Options {
             frontier,
             range,
             interior,
+            wilds,
             no_dig,
             store_first,
             garden_first,

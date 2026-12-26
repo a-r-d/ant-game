@@ -25,6 +25,8 @@ The single HTML file embeds both Wasm modules, a dedicated worker, meshes, anima
 
 **Inspect supplies.** Tap a known plant, the raw leaf store or a fungus bed to see the live stock. Press **I** to check the current colony’s store from anywhere. **C** changes colonies. A drag or pinch moves the camera. At Guava and Vine, pieces already reserved are still attached until the worker reaches the plant. In free play each yields 40 pieces and stays bare once stripped. [Watch the search expand](living-world.md).
 
+**Follow an expedition.** [Start just before the first discovery](https://a-r-d.github.io/ant-game/?map&seed=2027&start=343). Select the amber scout caption to follow West worker 17. She can see Piper before anyone at the nest knows its name. At 06:19 open **Trails** to see the report. Keys **5** and **6** visit Piper and Inga after a scout has returned to the selected colony. The map grows on each outbound expedition. Compare a [full map](https://a-r-d.github.io/ant-game/?map&seed=2027&start=1190) with [abundant foliage](https://a-r-d.github.io/ant-game/?wilds=lush&map&seed=2027&start=1190).
+
 **Go beyond Vine on the renewable reference map.** Once all three reports and a first shared load reach home, look for a scout on an uncharted branch of the Vine trail. On [seed 2027 at 01:18](https://a-r-d.github.io/ant-game/?frontier&seed=2027&start=78), select **Scout 23** under the map. Her number stays on screen as the camera follows her. Press **B** to watch her return. Select the new plant or press **4** after the report. To watch the next wave of foragers, [jump to the grove at 11:50](https://a-r-d.github.io/ant-game/?view=heliconia). [Compare two seeds](living-world.md).
 
 **Catch a hitchhiker.** [Start at 17:48](https://a-r-d.github.io/ant-game/?view=rider). Look on the side of worker 32’s leaf. The smaller worker crosses the rim, steps onto the bark and heads for cover. Follow the carrier to the entrance or press **A** to release her. During play **J** waits for a suitable load. Only a subset of returning trips include a rider, for part of the crossing. The rider is a visual detail and changes neither the census nor the delivery. A [field study of hitchhiking in *Atta cephalotes*](https://digitalcommons.usf.edu/tropical_ecology/348/) informed this scene. The game leaves the reason for the ride open.
@@ -44,7 +46,8 @@ The single HTML file embeds both Wasm modules, a dedicated worker, meshes, anima
 | Find a carrier and move in close | A or the follow button |
 | Watch or manage the two Heliconia paths | Y or **Root fork** in Trails after discovery |
 | Visit the leaf store and manage excavation | L or **Cuttings** in the cutaway |
-| Visit the second garden in free play | X or **Annex** in the cutaway |\n| Visit the nursery and manage excavation | U or **Nursery** in the cutaway |
+| Visit the second garden in free play | X or **Annex** in the cutaway |
+| Visit the nursery and manage excavation | U or **Nursery** in the cutaway |
 | Go straight to the queen chamber | Q or **Queen** next to **Nursery** |
 | Watch workers dispose of scraps | W or **Waste** |
 | Enter the nest or return to the surface | N or the **Nest** / **Surface** button |
@@ -54,6 +57,7 @@ The single HTML file embeds both Wasm modules, a dedicated worker, meshes, anima
 | Switch between nests | C or the colony name |
 | Scout reports, orders and plant cameras | T or Trails |
 | Visit the entrance, Guava, Cecropia, Vine or a reported Heliconia grove | 0, 1, 2, 3, 4 |
+| Visit reported Piper or Inga | 5 or 6 |
 | Start or stop the camera tour | V |
 | Choose a flight race | R |
 | Toggle creek, foliage and close-up sounds | M |
@@ -149,12 +153,21 @@ In the second race, keep favoring Vine instead. East wins at 17:06. The short de
 
 ## Reproduce the world
 
-The opening uses seed 2027 after 85 simulated seconds, with scout detours enabled. Set the URL query to `?seed=42&start=0` to watch a different opening on the same terrain. Start is clamped to the first hour, or the first two hours for `?view=annex`. Use `?case=fork` to reconstruct the guided example. Add `&range` to a camera link such as `?view=1&range&start=90` to use finite plants and indoor transport with that lens. Use `?range=surface` for the finite comparison with immediate credit. Fixed gallery shots, races, the fork experiment and the scripted tour retain their historical scenarios. Only the history up to the opening frame is precomputed. Every decision afterwards is live.
+The default opening uses seed 2027 after 85 simulated seconds. **New colony** resets the clock. Both use the expanding forest. The worker reconstructs the run through the requested start time. Every subsequent decision is live. A URL does not save orders.
 
-Ordinary play, **New colony**, `?view=dig`, `?view=store`, `?view=annex`, `?view=root` and `?view=heliconia` use the expanded map. The other direct `?view=` links and `?tour` preserve the three-plant scenarios for their specific worker IDs and timings. Append `&frontier` to explore the larger map from one of those views. Starting a tour with **V** keeps the current world. The fork and the three races always use the original plants.
+| Scene | Query |
+| --- | --- |
+| Seeded expeditions, occupied nursery beds and physical deliveries | `?wilds` or the bare game URL. Add `&map` to show the colony map. |
+| Abundant foliage control | `?wilds=lush` |
+| New lenses, up to two hours from the start | `?view=piper`, `?view=inga`, `?view=wing`. To reuse another lens here, add `&wilds`. |
+| Earlier four-plant indoor model | `?range` or `?view=delivery`. Use `?range=surface` for the immediate handoff comparison. |
+| Four renewable stands | `?frontier`, `?view=dig`, `?view=store`, `?view=annex`, `?view=root` or `?view=heliconia` |
+| Historical gallery shots, races, scripted tour and guided fork | Use their original links. Starting a tour with **V** keeps the active world. |
+
+Use `&seed=42&start=0` to try another seed. Expanding forest and annex links accept starts through 7,200 seconds. Other lenses accept up to 3,600. Native comparisons use the same scout policy.
 
 ```sh
-cargo run --locked --release -p simulator -- --scout-detours --frontier --seed 2027 --minutes 30 --trips --out runs/live-check
+cargo run --locked --release -p simulator -- --scout-detours --wilds --seed 2027 --minutes 30 --trips --out runs/live-check
 cargo run --locked --release -p simulator -- --scout-detours --seed 15 --growth 200 --prefer west:cecropia:30:1 --minutes 34 --trips --out runs/scout-check
 ```
 
@@ -162,12 +175,12 @@ The original native policy remains the default without `--scout-detours`. In the
 
 ## From a trip to a draw
 
-1. The [worker](../crates/ant-worker/src/lib.rs) owns an `ant-sim` world and advances whole simulated seconds. The [version 11 snapshot](architecture.md#moving-data-to-the-screen) includes both nest summaries, scout reports, the first race result, four plant slots, processing and adult emergence totals, nursery and store capacities, digging progress and priority, eight plant histories, two additional route records, two second garden records, both storage masks, indoor carrier assignments and up to 256 shared trips. A claim reserves food at dispatch. The visible plant keeps that food until pickup.
+1. The [worker](../crates/ant-worker/src/lib.rs) owns an `ant-sim` world and advances whole simulated seconds. The [version 12 snapshot](architecture.md#moving-data-to-the-screen) includes both nest summaries, scout reports, the first race result, six plant slots, processing and adult emergence totals, nursery and store capacities, digging progress and priority, twelve plant histories, two additional route records, two second garden records, both storage masks, indoor carrier assignments, seeded site records and occupied nursery beds and up to 256 shared trips. A claim reserves food at dispatch. The visible plant keeps that food until pickup.
 2. The [Rust client](../crates/ant-client/src/scene.rs) derives gait, direction and pose from the trip clock. [Passing workers](../crates/ant-client/src/locomotion.rs) make room for each other on the twig. Each worker samples the bark under all six feet, crouching over hollows and rising over ridges. On a slope a carrier steadies her thorax and tips the leaf uphill around the bite. Deep creases and crowded legs can still clip. Picking keeps the same worker ID across mesh detail changes.
 3. The [asset baker](../tools/blender/bake/README.md) stores the four removable pieces and their original transforms. [Foragers](../crates/ant-client/src/harvest.rs) approach one of the two margins, brace and snip. At the trip midpoint a matching fragment takes the place of the missing section. The head pitches to reach the edge while the feet stay planted. The cutting jaws reach past the margin before closing. A strip of leaf folds between their overlapping edges during the 430 ms lift. Veins and droplets stay with the fragment as the worker turns. Scouts check the tip and return empty.
 4. The [WebGPU](../web/src/webgpu.js) and [WebGL 2](../web/src/webgl.js) adapters submit the same Rust batches. Each renders sunlight and shadows, the instanced scene and a depth-of-field pass. At close range the light picks out irregular grooves on the face, small pits on the plates and individual lenses on the eyes. These details stay fixed to the cuticle as it moves and fade with distance. The [detailed worker](../assets/scene/mandibles.jpg) has 550 tapered hairs on the body and limbs. The crowd mesh omits them. JavaScript also supplies the DOM controls, clock, worker messages and resource uploads. The target architecture still calls for the Rust wgpu crate. The current build uses direct browser GPU calls, which kept it buildable with the locally available offline toolchain.
 
-Each low blade represents a whole patch. A fresh cut stays open for at least two simulated seconds. In a depleted patch the notch can persist until a new reservation approaches. The four positions are reused, so the accelerated refill represents access to fresh foliage. Individual leaves higher on the plant retract toward their own stems with falling stock. Both colonies affect this silhouette. New plants need a returning scout. A working colony also learns immediately when its current plant runs out.
+In the renewable reference scenes each low blade represents a whole patch. A fresh cut stays open for at least two simulated seconds. In a depleted patch the notch can persist until a new reservation approaches. The four positions are reused, so the accelerated refill represents access to fresh foliage. Individual leaves higher on the plant retract toward their own stems with falling stock. Both colonies affect this silhouette. New plants need a returning scout. A working colony also learns immediately when its current plant runs out.
 
 The two views reuse the same stretch of forest. Guava is closer for West, Vine for East, so the crossing speed differs. The [launch animation](../crates/ant-client/src/flight.rs) starts when the flight counter increases. The economic event is simulated. The 12-second flight paths, loose leaf litter, pollen and moving tree crowns are visual details. A launch does not found a new colony yet.
 
@@ -175,8 +188,8 @@ The two views reuse the same stretch of forest. Guava is closer for West, Vine f
 
 - Run `cargo test --locked --workspace` for the clock, model, adapter, picking data and playback rules.
 - Run `python3 -B -m unittest discover -s tools/blender/bake` for the geometry and pose checks.
-- After building, run `node web/check.mjs` with a recent Node.js. This checks the **packaged** Wasm against a fresh native reference in six 30-minute runs, including every shared departure, route, identity and scheduled return. It checks 11,464 trips across classic seed 2027, expanded seeds 2027 and 2 and expanded seed 2027 with digging paused, storage first or the soil path closed. It also checks 331,384 cut ages across the six runs, compares plant fullness with native stock at each minute, and tests all four insert transforms at pickup. It reconstructs the jaw positions through the lift, compares the last lifting pose with the first walking pose and limits abrupt changes of heading during the turn.
-- The [discovery checks](../web/check-frontier.mjs) compare single-second and batched playback, trail wear and chamber growth. Five full days compare 14,410 native and Wasm colony snapshots across the original map, three excavation settings and a closure. Each nest must keep harvesting Heliconia in the second half of all four expanded days. The [hitchhiker checks](../web/check-rider.mjs) measure the distance from each planted claw to the animated blade and check the step onto bark and the subsequent delivery replay.
+- After building, run `node web/check.mjs`. The packaged worker and native simulator must match across 15 traces and ten full days. The [expedition checks](../web/check-wilds.mjs) compare generated positions, first reports, claims, every actual handoff, both nursery rooms, reloads and pauses. A high-growth control must avoid both expeditions during the comparison. The [GPU checks](../web/check-gpu.mjs) measure how much of each harvest blade is actually visible.
+- The [hitchhiker checks](../web/check-rider.mjs) measure the distance from each planted claw to the animated blade and check the step onto bark and the subsequent delivery replay.
 - The same command runs the [footing check](../web/check-footing.mjs). It reconstructs the detailed rig on the CPU, compares claw and ankle heights with the original bark triangles and measures horizontal slip over 1/60 second while the same feet remain planted. It reports loaded and empty workers separately. The close-pair count measures crowding and cannot detect individual leg intersections.
 - For an optional WebGPU smoke test with Deno and FFmpeg, see [check-gpu.mjs](../web/check-gpu.mjs). It uses offscreen targets and replaces the browser's image upload with decoded RGBA. It exercises shader compilation, the two Wasm modules, a resize, a Vine pickup, two crowd views and a winning flight with translucent wings. It can also save 1280 × 800 frames of the carrier close-up, the lift at Vine, the rider and dismount, young and mature nests, both excavation sites in portrait and landscape, the stocked bay, the completed nursery, the fern, the grove and the fork in portrait and landscape and six stages of the tour. Validate browser presentation separately.
 - To measure a change to the WebGL renderer, [compare two builds](benchmark.md#compare-two-builds-at-the-same-camera-position) from the same camera in Firefox.

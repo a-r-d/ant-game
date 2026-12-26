@@ -8,6 +8,15 @@ use super::*;
 // A shorter journey can displace a reservation in the order only while
 // both workers are at least 23 seconds away from the cutting margin.
 pub(super) fn assign(w: &mut Walker, data: &[u32]) {
+    if w.site.is_some() && !w.scout {
+        // The cutting atlas represents the last low blade of each stand.
+        // Its four margins recede together. A carrier always keeps the
+        // section selected at departure, including through the tunnel.
+        let attached = data[STOCK + (w.patch as usize - 1) * STOCK_STRIDE + 1];
+        let before = attached.saturating_add(u32::from(w.loaded));
+        w.layers = before.div_ceil(4).clamp(1, 10) as u8;
+        return;
+    }
     if data[RANGE] == 0 || w.scout || !matches!(w.patch, 1 | 3) {
         return;
     }
@@ -28,8 +37,12 @@ fn bite(socket: &Matrix, flat: f32) -> V {
     V::from(&socket[3]) - V::from(&socket[2]) * (INSERTION * flat)
 }
 
+fn source(w: &Walker) -> Matrix {
+    w.site.map_or_else(|| blade(w.patch), wilds::Site::blade)
+}
+
 pub(super) fn focus(camera: &mut Camera, w: &Walker, cuts: &[Matrix; 4]) {
-    let blade = blade(w.patch);
+    let blade = source(w);
     let cut = &cuts[w.section];
     // Look along the margin from just above the teeth. A steeper view
     // puts the near antenna directly across the bite during the lift.
@@ -83,6 +96,20 @@ pub(super) fn decorate(
             continue;
         }
         let ages = data[p + 1 + side as usize].to_le_bytes();
+        if i >= 4 {
+            let Some(site) = wilds::Site::read(data, i as u32 + 1) else {
+                continue;
+            };
+            let mut leaf = site.blade();
+            let held = data[STOCK + STOCK_STRIDE * i + 1].min(PIECES as u32);
+            let layers = held.div_ceil(4);
+            let support = if layers == 0 { 0. } else { 255. };
+            for col in &mut leaf {
+                col[3] = -(1. + 256. * layers as f32 + support);
+            }
+            batches[BLADE].push(leaf);
+            continue;
+        }
         let mut leaf = blade(i as u32 + 1);
         if data[RANGE] != 0 && matches!(i, 0 | 2) {
             let held = data[STOCK + STOCK_STRIDE * i + 1].min(PIECES as u32) as usize;
@@ -129,11 +156,18 @@ fn curve(points: [V; 4], t: f32) -> V {
 
 /// Fan around the tip, brace for two snips, then turn out toward the
 /// homebound lane. Scouts inspect the margin but never take the insert.
-pub(super) fn visit(w: &mut Walker, cuts: &[Matrix; 4], lanes: &[f32], trip: &[u32]) {
+pub(super) fn visit(
+    w: &mut Walker,
+    cuts: &[Matrix; 4],
+    lanes: &[f32],
+    trip: &[u32],
+    trail: Option<&wilds::Trail>,
+) {
     let age = -w.until_cut;
     let half = (trip[5] - trip[4]) as f32 * 0.5;
     let duration = half
         * match w.patch {
+            _ if trail.is_some() => 5.4 / trail.map_or(68., |t| t.length),
             1 => 0.109,
             2 => 0.18,
             // The longer branch rejoins below the drip tip. Start its
@@ -145,7 +179,7 @@ pub(super) fn visit(w: &mut Walker, cuts: &[Matrix; 4], lanes: &[f32], trip: &[u
     if age.abs() >= duration {
         return;
     }
-    let blade = blade(w.patch);
+    let blade = source(w);
     let cut = &cuts[w.section];
     let corner = mount(&blade, cut);
     let along = V::from(&blade[2]).unit();
@@ -171,7 +205,7 @@ pub(super) fn visit(w: &mut Walker, cuts: &[Matrix; 4], lanes: &[f32], trip: &[u
 
     // Join the shared route at its actual location and tangent. A wider
     // outside line lets a returning load clear the next ant on the same side.
-    let join = walker(lanes, trip, w.depart as f32 + half + sign * duration);
+    let join = travel(lanes, trip, w.depart as f32 + half + sign * duration, trail);
     let base = V::from(&blade[3]);
     let axis = V::from(&blade[2]);
     let (stop, mid, facing) = if w.scout {
@@ -266,7 +300,7 @@ pub(super) fn brace(mut m: Matrix, w: &Walker, cut: &Matrix, grips: &[Matrix; 2]
     if w.scout || w.until_cut <= -LIFT || w.until_cut >= CUT {
         return m;
     }
-    let corner = mount(&blade(w.patch), cut);
+    let corner = mount(&source(w), cut);
     let settle = ease((CUT - w.until_cut) / 0.19);
     let contact = settle * (1. - ease(-w.until_cut / LIFT));
     let weight = ease((CUT - w.until_cut) / 0.44);
@@ -304,7 +338,7 @@ pub(super) fn lift(w: &Walker, cut: &Matrix, grip: Matrix, socket: &Matrix, pitc
         return grip;
     }
     let t = ease(-w.until_cut / LIFT);
-    let blade = blade(w.patch);
+    let blade = source(w);
     let start = model(V::default(), V::from(&blade[2]), Y, V(1., 1., 1.), 0., 1.);
     let axis = |i: usize| orient(&start, V::from(&cut[i]));
     let head = |v| orient(&grip, rotate(v, X, pitch));

@@ -7,6 +7,7 @@ import struct
 
 from alate import alate
 from annex import annex, store_leaf
+from wing import wing
 from chamber import chamber, clod
 from midden import hollow, husk, midden
 from feed import flake, ration, tip
@@ -16,6 +17,7 @@ from vault import mycelium, vault
 from garden import brood, cache, garden
 from banks import Banks
 from glade import glade
+from wilds import split_grove, reach, piper, inga, tuft
 from cuticle import shade_cuticle
 from epiphytes import refine
 from trails import bank_texture, mark_bark
@@ -394,12 +396,16 @@ def bake(out):
     banks, faces = Banks().build()
     (out / "banks.png").write_bytes(bank_texture())
     index["banks"] = save_mesh(out, "banks", b"".join(VERTEX.pack(*v) for v in banks), faces)
-    grove, faces = glade(banks)
+    back = set()
+    grove, faces = glade(banks, back)
+    (grove, faces), (rear, rear_faces) = split_grove(grove, faces, back)
+    index["backdrop"] = save_mesh(out, "backdrop", b"".join(VERTEX.pack(*v) for v in rear), rear_faces)
     (out / "glade.png").write_bytes(bank_texture(glade=True))
     index["glade"] = save_mesh(out, "glade", b"".join(VERTEX.pack(*v) for v in grove), faces)
     for build in (
+        reach, piper, inga, tuft,
         chamber, garden, cache, brood, queen, alcove, egg, hollow, midden, husk,
-        ration, flake, tip, clod, annex, store_leaf, vault, mycelium,
+        ration, flake, tip, clod, annex, store_leaf, vault, mycelium, wing,
     ):
         vertices, faces = build()
         packed = b"".join(VERTEX.pack(*v) for v in vertices)

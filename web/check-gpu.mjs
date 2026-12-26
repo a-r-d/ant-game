@@ -4,9 +4,9 @@
 // Add --allow-write=frame.png before the script and frame.png after it to save a still.
 // A second positional argument selects the starting game second, default 1066.
 // To save the URL views and tour stills, pass --allow-write=shots and use the arguments
-// shots/run views. This creates run-{carrier,harvest,rider,rider-portrait,rider-dismount,guava-full,guava-half,guava-bare,descent,deposited,upper,upper-portrait,heliconia,heliconia-portrait,root,root-portrait,nursery,dig,dig-portrait,expanded,store,store-portrait,stocked,annex-empty,annex-dig,annex-dig-portrait,annex-starter,annex,annex-portrait,young,nest,garden,garden-portrait,queen,waste,waste-portrait,fern,tour-carrier,tour-ramp,tour-drop,tour-garden,tour-bite,tour-press}.png.
+// shots/run views. This creates run-{carrier,harvest,rider,rider-portrait,rider-dismount,guava-full,guava-half,guava-bare,descent,deposited,upper,upper-portrait,piper,piper-portrait,inga,inga-portrait,wing-dig,wing-dig-portrait,wing,wing-portrait,heliconia,heliconia-portrait,root,root-portrait,nursery,dig,dig-portrait,expanded,store,store-portrait,stocked,annex-empty,annex-dig,annex-dig-portrait,annex-starter,annex,annex-portrait,young,nest,garden,garden-portrait,queen,waste,waste-portrait,fern,tour-carrier,tour-ramp,tour-drop,tour-garden,tour-bite,tour-press}.png.
 
-import { adapters, vault, mycelium, sprites, GARDEN, RANGE, STOCK, PORT, STORE, INTERIOR, REPORTS, storeLeaf } from './check-bundle.mjs';
+import { adapters, vault, mycelium, sprites, GARDEN, RANGE, STOCK, PORT, STORE, INTERIOR, REPORTS, WING, SITES, SITE_STRIDE, wing, piper, reach, tuft, storeLeaf } from './check-bundle.mjs';
 async function convert(bytes, input, output) {
   const process = new Deno.Command('ffmpeg', {
     args:['-loglevel','error',...input,'-i','pipe:0','-frames:v','1',...output,'pipe:1'],
@@ -90,6 +90,10 @@ const views = {
   descent: {start:67, action:9, arg:2, interior:true, advance:6},
   deposited: {start:67, action:9, arg:2, interior:true, advance:9},
   upper: {start:299, action:13, arg:1, interior:true},
+  piper: {start:444, action:11, arg:8, wilds:true},
+  inga: {start:910, action:11, arg:9, wilds:true},
+  'wing-dig': {start:1850, action:13, arg:3, wilds:true},
+  wing: {start:2100, action:13, arg:3, wilds:true},
   heliconia: {start:710, action:11, arg:6, frontier:true},
   root: {start:3385, action:11, arg:7, frontier:true},
   nursery: {start:90, action:13, arg:3, frontier:true},
@@ -111,7 +115,7 @@ const views = {
 function prepareView(scene, view, aspect) {
   const shot = views[view];
   loadRig(scene);
-  (shot.interior?sim.begin_interior:shot.range?sim.begin_range:shot.frontier?sim.begin_frontier:sim.begin)(2027,shot.start);
+  (shot.wilds?sim.begin_wilds:shot.interior?sim.begin_interior:shot.range?sim.begin_range:shot.frontier?sim.begin_frontier:sim.begin)(2027,shot.start);
   sample(0,scene);
   scene.control(shot.action,shot.arg ?? 0,0);
   let ptr = scene.render(0,0,aspect);
@@ -140,7 +144,20 @@ function prepareView(scene, view, aspect) {
   const counts = new Uint32Array(memory,scene.counts(),meshes.length);
   const camera = new Float32Array(memory,scene.camera(),16);
   if (!camera.every(Number.isFinite) || (!counts[3] && view!=='annex-empty' && view!=='guava-bare')) throw Error('Invalid camera or missing detailed workers');
-  if(shot.interior){
+  if(shot.wilds && shot.action===11){
+    const index=shot.arg-8;
+    const at=SITES+index*SITE_STRIDE;
+    const state=new Uint32Array(memory,scene.input()+4*at,SITE_STRIDE);
+    if(!state[0] || !counts[reach] || !counts[tuft] || counts[piper+index]!==1 ||
+       counts[9]!==5+index || Math.abs(camera[2]+camera[14]*camera[15]-state[2])>=6)
+      throw Error('Missing generated landscape for '+view);
+  } else if(shot.wilds){
+    const [work,crew,mask]=new Uint32Array(memory,scene.input()+WING*4,3);
+    if(status[6]!==2 || camera[7]>=0 || !counts[11] || !counts[wing] ||
+       (view==='wing-dig'?(!crew || work>=270 || mask):(work!==270 || !mask)) ||
+       counts[17]!==mask.toString(2).replaceAll('0','').length)
+      throw Error('Excavation or brood does not match the new chamber');
+  } else if(shot.interior){
     const state=new Uint32Array(memory,scene.input(),PORT+4);
     if(!state[INTERIOR]||status[6]!==2||camera[7]>=0||counts[13]||counts[storeLeaf]!==state[REPORTS+2])
       throw Error('Store contents differ from the physical queue');
@@ -221,7 +238,8 @@ function prepareView(scene, view, aspect) {
              camera[7]<=0 || Math.abs(camera[15]-shot.distance)>0.001) {
     throw Error('Wrong worker or camera for '+view);
   }
-  const url=shot.interior?(view==='upper'?'?range&view=store&start=299':'?view=delivery'):
+  const url=shot.wilds?'?view='+(shot.action===13?'wing':view)+'&start='+shot.start:
+    shot.interior?(view==='upper'?'?range&view=store&start=299':'?view=delivery'):
     shot.range?'?range=surface&view=1&start='+shot.start:
     view.startsWith('annex')?'?view=annex&start='+shot.start:view==='young'?'?view=nest&start=90':'?view='+view;
   console.log(url, 'second', camera[11], 'worker', status[0], 'distance', camera[15]);
@@ -234,7 +252,24 @@ async function render(width, height, {cut=false, benchmark=null, view=null}={}) 
   if (view) ptr = prepareView(scene,view,width/height);
   else if (benchmark!==null) ptr = scene.benchmark(benchmark);
   else ptr = scene.render(cut ? 0.21 : 0.44, 0.016, width/height);
-  return capture(scene,ptr,width,height,cut || view==='harvest',benchmark);
+  const bytes=await capture(scene,ptr,width,height,cut || view==='harvest',benchmark);
+  if(width===1280 && (view==='piper'||view==='inga')){
+    // A distant bank once hid a whole clearing, even though every mesh
+    // was submitted. Draw the identical frame with just that blade hidden.
+    const mem=scene.memory.buffer;
+    const counts=new Uint32Array(mem,scene.counts(),meshes.length);
+    const at=counts.slice(0,9).reduce((a,b)=>a+b,view==='piper'?4:5);
+    const blade=new Float32Array(mem,ptr+64*at,16);
+    const y=blade[13];
+    blade[13]=-1000;
+    const bare=await capture(scene,ptr,width,height);
+    blade[13]=y;
+    let visible=0;
+    for(let i=0;i<bytes.length;i+=4)
+      if(bytes[i]!==bare[i] || bytes[i+1]!==bare[i+1] || bytes[i+2]!==bare[i+2])visible++;
+    if(visible<width*height*.02)throw Error('Cutting blade obscured at '+view);
+  }
+  return bytes;
 }
 
 async function capture(scene,ptr,width,height,cut=false,benchmark=null) {
@@ -382,7 +417,7 @@ try {
   if(saveViews)await save(Deno.args[0]+'-upper-portrait.png',upper,384,832);
   const annex = await render(384,832,{view:'store'});
   if (saveViews) await save(Deno.args[0]+'-store-portrait.png',annex,384,832);
-  for (const view of ['annex-dig','annex']) {
+  for (const view of ['piper','inga','wing-dig','wing','annex-dig','annex']) {
     const shot=await render(384,832,{view});
     if (saveViews) await save(Deno.args[0]+'-'+view+'-portrait.png',shot,384,832);
   }

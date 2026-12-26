@@ -8,6 +8,8 @@ enum Scenario {
     Frontier,
     Range,
     Interior,
+    Wilds,
+    Lush,
 }
 
 struct Driver {
@@ -33,6 +35,11 @@ impl Driver {
     fn start(seed: u32, start: u32, scenario: Scenario) -> Self {
         let world = World::new(Settings {
             seed: u64::from(seed),
+            regrowth_percent: if matches!(scenario, Scenario::Lush) {
+                500
+            } else {
+                100
+            },
             ..Settings::default()
         })
         .with_scout_detours();
@@ -41,6 +48,7 @@ impl Driver {
             Scenario::Frontier => (world.with_frontier(), 7200),
             Scenario::Range => (world.with_range(), 7200),
             Scenario::Interior => (world.with_interior(), 7200),
+            Scenario::Wilds | Scenario::Lush => (world.with_wilds(), 7200),
         };
         for _ in 0..start.min(limit) {
             world.advance_second();
@@ -117,6 +125,14 @@ impl Driver {
         words[SECONDS] = w.seconds() as u32;
         words[RANGE] = u32::from(w.in_range());
         words[INTERIOR] = u32::from(w.in_interior());
+        words[WILDS] = u32::from(w.wilds());
+        for (i, patch) in Patch::GENERATED.into_iter().enumerate() {
+            let at = SITES + i * SITE_STRIDE;
+            words[at..at + SITE_STRIDE].copy_from_slice(
+                &w.site(patch)
+                    .map_or([0; 4], |site| [1, site.x as u32, site.z as u32, site.key]),
+            );
+        }
         words[RACE_WINNER] = self.race.unwrap_or_default();
         let mut n = HEADER;
         // A reservation is still physically attached until the midpoint.
@@ -147,6 +163,12 @@ impl Driver {
                 c.diggers,
                 c.excavated,
                 u32::from(c.digging_allowed),
+            ]);
+            let wing = WING_WORK_AT + side.index() * WING_STRIDE;
+            words[wing..wing + WING_STRIDE].copy_from_slice(&[
+                c.wing_work,
+                c.wing_diggers,
+                c.wing_mask,
             ]);
             let store = STORE + side.index() * STORE_STRIDE;
             words[store..store + STORE_STRIDE].copy_from_slice(&[
@@ -287,7 +309,9 @@ impl Driver {
         for patch in Patch::ALL {
             let i = patch.index();
             let capacity = w.plant(patch).capacity;
-            words[CANOPY + i * PLANT] = attached[i].min(capacity) * 1000 / capacity;
+            words[CANOPY + i * PLANT] = (attached[i].min(capacity) * 1000)
+                .checked_div(capacity)
+                .unwrap_or_default();
             let at = STOCK + i * STOCK_STRIDE;
             words[at..at + STOCK_STRIDE].copy_from_slice(&[
                 w.plant(patch).leaves(),
@@ -334,6 +358,16 @@ pub extern "C" fn begin_range(seed: u32, start: u32) -> u32 {
 #[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
 pub extern "C" fn begin_interior(seed: u32, start: u32) -> u32 {
     DRIVER.with_borrow_mut(|d| *d = Driver::start(seed, start, Scenario::Interior));
+    VERSION
+}
+#[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
+pub extern "C" fn begin_wilds(seed: u32, start: u32) -> u32 {
+    DRIVER.with_borrow_mut(|d| *d = Driver::start(seed, start, Scenario::Wilds));
+    VERSION
+}
+#[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
+pub extern "C" fn begin_lush(seed: u32, start: u32) -> u32 {
+    DRIVER.with_borrow_mut(|d| *d = Driver::start(seed, start, Scenario::Lush));
     VERSION
 }
 #[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
@@ -568,10 +602,16 @@ mod tests {
         d.snapshot();
         assert_eq!(d.words[REPORTS], 50);
         assert_eq!(d.world.census(Side::West).preference, Some(Patch::Guava));
-        assert_eq!(d.words[REPORTS + REPORT - 1], 104);
+        assert_eq!(
+            d.words[REPORTS + REPORT_SUMMARY + 4 * PATCH_REPORT - 1],
+            104
+        );
         let mut classic = Driver::new(2027, 1100);
         classic.snapshot();
-        assert_eq!(classic.words[REPORTS + REPORT - 1], 0);
+        assert_eq!(
+            classic.words[REPORTS + REPORT_SUMMARY + 4 * PATCH_REPORT - 1],
+            0
+        );
     }
 
     #[test]

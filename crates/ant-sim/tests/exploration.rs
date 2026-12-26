@@ -86,7 +86,7 @@ fn far_search_requires_nearby_reports_and_a_real_shared_delivery() {
     let far = Patch::Heliconia;
     let mut world = classic.clone().with_frontier();
     assert_eq!(classic.patches(), Patch::NEARBY);
-    assert_eq!(world.patches(), Patch::ALL);
+    assert_eq!(world.patches(), Patch::AUTHORED);
     advance(&mut world, 77);
     for side in Side::ALL {
         // Private deliveries are already streaming in, all near sites found.

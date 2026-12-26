@@ -3,6 +3,7 @@
 <p align="center">
   <strong><a href="https://a-r-d.github.io/ant-game/">Play in your browser</a></strong>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?seed=2027&amp;start=0">Start a colony</a>
+  &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=inga">Explore the forest</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=harvest">Watch a cut</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=dig">Watch the nursery grow</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=annex">Dig a second garden</a>
@@ -35,6 +36,18 @@ Press **L**, then tap the pile or press **I**. The inventory keeps raw cuttings 
 
 Press **B** for the colony map. Select a plant to visit it, or select the caption to follow a worker. **T** opens the scout reports and lets you favor a plant. The other colony keeps making its own decisions. [Replay the opening and see what comes next](docs/living-world.md).
 
+## Beyond the last known plant
+
+[Pick up West scout 17 at 05:43](https://a-r-d.github.io/ant-game/?seed=2027&start=343&map). Select her name under the map. She is looking for food beyond Heliconia. She finds a stand of Piper at **05:49**. West has to wait another thirty seconds for her report before it can send cutters.
+
+[![Workers harvesting a blade beside the flower spikes of Piper](assets/scene/piper.jpg)](https://a-r-d.github.io/ant-game/?view=piper&seed=2027&start=449)
+
+After the last Piper cutting is claimed, [follow the second search](https://a-r-d.github.io/ant-game/?seed=2027&start=784&map). West scouts farther into the forest and finds Inga. Tap the blade under the white flowers to count the remaining pieces. [Ride home with the first West carrier](https://a-r-d.github.io/ant-game/?wilds&view=delivery&ant=24&seed=2027&start=965) and watch her deposit it at **16:14**.
+
+[![The first returning cutters at the flower brushes of Inga](assets/scene/inga.jpg)](https://a-r-d.github.io/ant-game/?view=inga&seed=2027&start=915)
+
+Compare [ordinary growth](https://a-r-d.github.io/ant-game/?seed=2027&start=1190&map) with [five times as much new foliage](https://a-r-d.github.io/ant-game/?wilds=lush&seed=2027&start=1190&map). The same colonies stay closer to home when they have enough. The current forest can add two shared stands. A different seed changes the ground, distances and amount to cut.
+
 ## Follow one cutting into the store
 
 [Ride home with West worker 2](https://a-r-d.github.io/ant-game/?view=delivery&seed=2027). She reaches the entrance at **01:11**. Watch the **Cuttings** count stay at zero as she descends the ramp. At **01:16** she puts the leaf down, freeing the unloading spot for the next worker. She can take another job at **01:21**.
@@ -44,6 +57,12 @@ Press **B** for the colony map. Select a plant to visit it, or select the captio
 [Watch the diggers at 01:36](https://a-r-d.github.io/ant-game/?range&view=store&start=96). The second bay costs **180 worker-seconds** to excavate. It opens another approach and 16 storage places. [Follow worker 23](https://a-r-d.github.io/ant-game/?view=delivery&seed=2027&ant=23&start=291) as she puts the first piece on the new shelf. Press **I** to see how many workers are descending, waiting and unloading.
 
 [![West’s new unloading bay after the first deposit, with live inventory](assets/scene/upper-bay.jpg)](https://a-r-d.github.io/ant-game/?range&view=store&start=299)
+
+## Dig a new nursery
+
+[Watch West dig through the back of its nursery](https://a-r-d.github.io/ant-game/?view=wing&seed=2027&start=1850). Pause digging while the colony keeps foraging. The main room still has ten places. Once workers put in **270 worker-seconds**, the opening leads to three more beds. [Come back at 01:35:00](https://a-r-d.github.io/ant-game/?view=wing&seed=2027&start=5700) to find eleven young in the two rooms.
+
+[![Two diggers carving a passage behind the brood in the main nursery](assets/scene/nursery-wing.jpg)](https://a-r-d.github.io/ant-game/?view=wing&seed=2027&start=1850)
 
 ## Beyond the fork
 
@@ -143,8 +162,11 @@ Replay it and use **? → Foraging preference** to favor Cecropia before she ret
 | Switch colonies / open the field guide | **C** / **?** |
 | Inspect trails / choose a race | **T** / **R** |
 | Visit the leaf store, fungus garden, nursery, queen or waste chamber | **L**, **G**, **U**, **Q**, **W** |
-| Watch or prioritize a second garden in free play | **X** or **Annex** in the nest |\n| Enter the nest or return to the surface | **N** |
-| Watch the fork or close the soil path to Heliconia | **Y** or **Root fork** in Trails |\n| Visit the entrance, Guava, Cecropia, Vine or a reported Heliconia grove | **0**, **1**, **2**, **3**, **4** |
+| Watch or prioritize a second garden in free play | **X** or **Annex** in the nest |
+| Enter the nest or return to the surface | **N** |
+| Watch the fork or close the soil path to Heliconia | **Y** or **Root fork** in Trails |
+| Visit the entrance, Guava, Cecropia, Vine or a reported Heliconia grove | **0**, **1**, **2**, **3**, **4** |
+| Visit reported Piper or Inga / open the map | **5**, **6** / **B** |
 | Start or stop the camera tour / toggle sound | **V** / **M** |
 | Pause / resume | **Space** |
 | Leave the forest on screen | **F** for full screen, **H** to hide the controls |
@@ -180,7 +202,7 @@ A Web Worker runs the simulation. A second Rust module builds the scene and cont
 The same simulation runs natively without a browser or GPU. Run a full day, then record six shorter experiments in a fresh directory.
 
 ```sh
-cargo run --release -p simulator -- --hours 24 --scout-detours --interior
+cargo run --release -p simulator -- --hours 24 --scout-detours --wilds
 cargo run --release -p simulator -- --tour runs/first-look
 ```
 

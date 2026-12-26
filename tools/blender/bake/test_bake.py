@@ -35,7 +35,7 @@ class TestBake(unittest.TestCase):
         self.assertEqual(len(vertices), counts["vertices"])
         self.assertEqual(len(indices) % 3, 0)
         self.assertLess(max(indices), len(vertices))
-        if name in ("worker-low", "leaf-low", "banks", "glade", "clod", "annex", "store-leaf"):
+        if name in ("worker-low", "leaf-low", "banks", "glade", "clod", "annex", "store-leaf", "wing"):
             # Sparse resampling must neither duplicate a point on a triangle
             # nor reverse its winding relative to the original normals.
             for triangle in struct.iter_unpack("<3I", data[split:]):
@@ -67,6 +67,12 @@ class TestBake(unittest.TestCase):
                 "tip",
                 "banks",
                 "glade",
+                "backdrop",
+                "reach",
+                "piper",
+                "inga",
+                "tuft",
+                "wing",
                 "clod",
                 "annex",
                 "store-leaf",
@@ -94,6 +100,9 @@ class TestBake(unittest.TestCase):
                 self.assertEqual(classes, {0, 1, 2} if name == "worker" else {0, 1})
             elif name == "hollow":
                 self.assertEqual(tags, {-101})
+            elif name == "wing":
+                self.assertEqual(tags, {-109})
+                self.assertLess(self.index[name]["indices"], 5300 * 3)
             elif name == "vault":
                 self.assertEqual(tags, {-101})
                 self.assertEqual({v[10] for v in vertices}, {0, 1, 2})
@@ -128,6 +137,14 @@ class TestBake(unittest.TestCase):
                     self.assertEqual(vertices[index][-1], -7 if i < body else -6)
                 self.assertLess(self.index[name]["indices"] // 3, 1600)
                 self.assertEqual(sum(v[11] == -6 for v in vertices), 4 * 13 * 6)
+            elif name in ("reach", "backdrop", "tuft"):
+                self.assertEqual(tags, {-2})
+                self.assertLess(self.index[name]["indices"] // 3, 3500)
+            elif name in ("piper", "inga"):
+                self.assertTrue(any(tag < -13 for tag in tags))
+                self.assertEqual({tag for tag in tags if tag > -13}, {-2})
+                self.assertEqual({int(v[6] / 2) for v in vertices if v[11] < -13}, set(range(8)))
+                self.assertLess(self.index[name]["indices"] // 3, 5400)
             elif name in ("banks", "glade"):
                 self.assertEqual({t for t in tags if t > -13}, {-2, -3} if name == "banks" else {-2})
                 self.assertTrue(any(t < -13 for t in tags))
@@ -296,6 +313,16 @@ class TestBake(unittest.TestCase):
                     self.assertLess(math.dist(bake.transform(pose, load, 1), target), 2e-5)
                     exposed = dx + height / 128 * round(v[8] / 2) / 256 * part
                     self.assertAlmostEqual(rib + exposed, target[0], delta=0.5 / 128)
+
+    def test_open_glade_and_rotatable_mud_tiles(self):
+        # The distant backdrop must come away cleanly. A rising bank under
+        # the new corridor would swallow the entire Piper cutting margin.
+        self.assertLess(max(v[1] for v in self.mesh("banks") if v[2] > 56 and v[10] == 4), 0)
+        self.assertEqual(max(v[2] for v in self.mesh("glade") if v[10] == 5), 56)
+        self.assertGreater(max(v[2] for v in self.mesh("backdrop") if v[10] == 5), 56)
+        border = [v for v in self.mesh("reach") if max(abs(v[0]), abs(v[2])) == 4]
+        self.assertEqual(len(border), 64)
+        self.assertEqual({(v[1], *v[3:6]) for v in border}, {(0, 0, 1, 0)})
 
     def test_crown_blades_have_independent_removal_order(self):
         counts = [20, 35, 11, 8]

@@ -8,6 +8,9 @@ pub const CUTS_PER_MINUTE: u32 = 42;
 pub const NURSERY_INITIAL: u32 = 6;
 pub const NURSERY_LIMIT: u32 = 10;
 pub const BED_WORK: u32 = 90;
+/// The deep brood room and its entrance open together.
+pub const WING_BEDS: u32 = 3;
+pub const WING_WORK: u32 = WING_BEDS * BED_WORK;
 pub const DIG_CREW: u32 = 2;
 /// Fresh cutting slots before and after opening the annex.
 pub const STORE_INITIAL: u32 = 20;
@@ -65,10 +68,21 @@ pub enum Patch {
     Cecropia,
     Vine,
     Heliconia,
+    Piper,
+    Inga,
 }
 impl Patch {
     pub const NEARBY: [Self; 3] = [Self::Guava, Self::Cecropia, Self::Vine];
-    pub const ALL: [Self; 4] = [Self::Guava, Self::Cecropia, Self::Vine, Self::Heliconia];
+    pub const AUTHORED: [Self; 4] = [Self::Guava, Self::Cecropia, Self::Vine, Self::Heliconia];
+    pub const GENERATED: [Self; 2] = [Self::Piper, Self::Inga];
+    pub const ALL: [Self; 6] = [
+        Self::Guava,
+        Self::Cecropia,
+        Self::Vine,
+        Self::Heliconia,
+        Self::Piper,
+        Self::Inga,
+    ];
     pub const fn index(self) -> usize {
         self as usize
     }
@@ -80,6 +94,8 @@ impl fmt::Display for Patch {
             Self::Cecropia => "Cecropia",
             Self::Vine => "Vine",
             Self::Heliconia => "Heliconia",
+            Self::Piper => "Piper",
+            Self::Inga => "Inga",
         })
     }
 }
@@ -152,7 +168,7 @@ mod tests {
 /// Browser snapshots are explicitly laid out little-endian u32 words.
 /// A trip carries its timing, so the client interpolates without per-frame IPC.
 pub mod snapshot {
-    pub const VERSION: u32 = 11;
+    pub const VERSION: u32 = 12;
     pub const PATCHES: usize = super::Patch::ALL.len();
     pub const NEST: usize = 10;
     pub const REPORTS: usize = 3 + 2 * NEST;
@@ -164,7 +180,7 @@ pub mod snapshot {
     pub const REPORT: usize = REPORT_SUMMARY + PATCHES * PATCH_REPORT;
     // Bitmask of the first flight after starting a race. Zero also means free play.
     pub const RACE_WINNER: usize = REPORTS + 2 * REPORT;
-    // Four plants, each with canopy fullness in thousandths followed by
+    // Six plants, each with canopy fullness in thousandths followed by
     // West and East ages of their four most recent cuts (4 x u8 seconds).
     pub const CANOPY: usize = RACE_WINNER + 1;
     pub const PLANT: usize = 3;
@@ -194,7 +210,7 @@ pub mod snapshot {
     pub const SECOND_BED: usize = ROOT + 2 * ROOT_STRIDE;
     pub const SECOND_BED_STRIDE: usize = 6;
     pub const RANGE: usize = SECOND_BED + 2 * SECOND_BED_STRIDE;
-    // Four shared stands, then each colony's private shrub. Available stock,
+    // Six shared stands, then each colony's private shrub. Available stock,
     // attached fragments including outbound loads, and reservable capacity.
     pub const STOCK: usize = RANGE + 1;
     pub const STOCK_STRIDE: usize = 3;
@@ -213,7 +229,14 @@ pub mod snapshot {
     pub const WAIT: u32 = 1;
     pub const STORE_DROP: u32 = 2;
     pub const RETURN: u32 = 3;
-    pub const HEADER: usize = PORT + 2 * PORT_STRIDE;
+    pub const WILDS: usize = PORT + 2 * PORT_STRIDE;
+    // Revealed on the first scout departure. Coordinates are signed whole
+    // world units. The key selects deterministic local terrain details.
+    pub const SITES: usize = WILDS + 1;
+    pub const SITE_STRIDE: usize = 4;
+    pub const WING_WORK_AT: usize = SITES + super::Patch::GENERATED.len() * SITE_STRIDE;
+    pub const WING_STRIDE: usize = 3;
+    pub const HEADER: usize = WING_WORK_AT + 2 * WING_STRIDE;
 
     pub fn port(side: u32) -> usize {
         PORT + side as usize * PORT_STRIDE
@@ -236,6 +259,7 @@ pub mod snapshot {
             || data[VERSION_INDEX] != VERSION
             || data[RANGE] > 1
             || data[INTERIOR] > data[RANGE]
+            || data[WILDS] > data[INTERIOR]
             || data[RACE_WINNER] > 3
             || data[LENGTH] as usize != data.len()
             || data.len() > CAPACITY
@@ -244,7 +268,26 @@ pub mod snapshot {
             return false;
         }
         let now = data[SECONDS];
+        let mut reachable = super::Patch::AUTHORED.len() as u32;
+        for site in data[SITES..WING_WORK_AT].as_chunks::<SITE_STRIDE>().0 {
+            if site[0] > data[WILDS] {
+                return false;
+            }
+            reachable += site[0];
+        }
+        if data[SITES + SITE_STRIDE] > data[SITES] {
+            return false;
+        }
         for side in [0, 1] {
+            let wing = WING_WORK_AT + side as usize * WING_STRIDE;
+            let work = data[wing];
+            if work > data[WILDS] * super::WING_WORK
+                || data[wing + 1] > work.min(super::DIG_CREW)
+                || data[wing + 2] >= 1 << super::WING_BEDS
+                || (work < super::WING_WORK && data[wing + 2] != 0)
+            {
+                return false;
+            }
             let p = port(side);
             if data[p] as usize > MAX_TRANSIT
                 || data[p + 3] > data[p]
@@ -255,7 +298,7 @@ pub mod snapshot {
             for &[ant, patch, depart, arrive, stage, since, slot] in passengers(data, side) {
                 let capacity = data[STORE + side as usize * STORE_STRIDE];
                 if ant == 0
-                    || !(1..=PATCHES as u32).contains(&patch)
+                    || !(1..=reachable).contains(&patch)
                     || depart >= arrive
                     || arrive > since
                     || since > now
@@ -273,7 +316,7 @@ pub mod snapshot {
         data[HEADER..].as_chunks::<TRIP>().0.iter().all(|r| {
             r[0] < 2
                 && r[1] != 0
-                && (1..=PATCHES as u32).contains(&r[2])
+                && (1..=reachable).contains(&r[2])
                 && r[3] <= 1
                 && r[4] <= now
                 && r[5] > now

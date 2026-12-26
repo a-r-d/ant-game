@@ -2,11 +2,13 @@
 //! I/O or entropy. All accounting uses integers. See docs/headless.md.
 mod interior;
 mod nest;
+mod wilds;
 mod workers;
 pub use ant_protocol::*;
 pub use interior::{DESCENT, RETURN, Transit, TransitPhase, UNLOAD};
 use nest::Nest;
 pub use nest::{Census, Exploration, Root, Totals};
+pub use wilds::Site;
 pub use workers::Task;
 
 /// One food unit covers a single adult for five minutes.
@@ -129,6 +131,7 @@ pub struct World {
 
     plants: [Plant; Patch::ALL.len()],
     frontier: bool,
+    sites: [Option<Site>; Patch::ALL.len()],
     // Only Guava and Vine need a permanent record of their last cuts.
     finite: Option<[Vec<(Seconds, Seconds)>; 2]>,
     // Shared future Heliconia pickup times by blade section. A soil
@@ -142,6 +145,10 @@ impl World {
         let bank = |s: Side| if settings.mirror { s.other() } else { s };
         let plants = Patch::ALL.map(|p| {
             let i = p.index() as u64;
+            let first = bank(Side::ALL[draw(settings.seed, 12 + i, 2) as usize]);
+            if Patch::GENERATED.contains(&p) {
+                return Plant::new(0, 0, first);
+            }
             // A stand of broad blades can sustain many more trips, but
             // hauling a cutting back ties up a worker for nearly two minutes.
             let (cap, regrowth) = if p == Patch::Heliconia {
@@ -151,7 +158,6 @@ impl World {
             };
             let growth =
                 (regrowth + draw(settings.seed, i + 5, 10)) * settings.regrowth_percent.min(500);
-            let first = bank(Side::ALL[draw(settings.seed, 12 + i, 2) as usize]);
             Plant::new(cap, growth, first)
         });
         let nests = Side::ALL.map(|side| Nest::new(side, bank(side), settings));
@@ -159,6 +165,7 @@ impl World {
             tick: 0,
             plants,
             frontier: false,
+            sites: [None; Patch::ALL.len()],
             finite: None,
             root_cuts: [0; 4],
             nests,
@@ -196,12 +203,13 @@ impl World {
             for nest in &mut self.nests {
                 nest.start_range();
             }
-            for p in Patch::ALL {
+            for p in Patch::AUTHORED {
                 let plant = &mut self.plants[p.index()];
                 let (capacity, rate) = match p {
                     Patch::Guava | Patch::Vine => (FINITE_CUTS, 0),
                     Patch::Cecropia => (200, 41),
                     Patch::Heliconia => (340, 41),
+                    Patch::Piper | Patch::Inga => unreachable!(),
                 };
                 let growth = rate * self.nests[0].growth_percent();
                 plant.capacity = capacity;
@@ -223,6 +231,36 @@ impl World {
             }
         }
         self
+    }
+    /// Begin with smaller renewable stands beyond the two finite blades.
+    /// A nest must search for new sources as its scouts report scarcity.
+    ///
+    /// # Panics
+    /// Select this mode before issuing the first tick, to preserve all claims.
+    #[must_use]
+    pub fn with_wilds(mut self) -> Self {
+        if !self.wilds() {
+            assert_eq!(self.tick, 0, "choose the forest before advancing");
+            self = self.with_interior();
+            for nest in &mut self.nests {
+                nest.wilds = true;
+            }
+            for (p, capacity, rate) in [(Patch::Cecropia, 54, 28), (Patch::Heliconia, 80, 40)] {
+                let plant = &mut self.plants[p.index()];
+                plant.capacity = capacity;
+                plant.stock = capacity * LEAF;
+                plant.growth_per_100_minutes = rate * self.nests[0].growth_percent();
+            }
+        }
+        self
+    }
+    pub fn wilds(&self) -> bool {
+        self.nests[0].wilds
+    }
+    /// An outbound search creates a shared physical destination. A nest
+    /// can recruit to it only after receiving its own scout's report.
+    pub fn site(&self, p: Patch) -> Option<Site> {
+        self.sites[p.index()]
     }
     pub fn in_interior(&self) -> bool {
         self.nests[0].interior.is_some()
@@ -293,8 +331,10 @@ impl World {
         }
     }
     pub fn patches(&self) -> &'static [Patch] {
-        if self.frontier {
+        if self.wilds() {
             &Patch::ALL
+        } else if self.frontier {
+            &Patch::AUTHORED
         } else {
             &Patch::NEARBY
         }
@@ -336,12 +376,13 @@ impl World {
     }
     /// Uncharted plants cannot preempt a valid standing or timed order.
     pub fn can_prefer(&self, side: Side, patch: Patch) -> bool {
-        (!self.in_range() && patch != Patch::Heliconia) || self.nests[side.index()].reported(patch)
+        (!self.in_range() && Patch::NEARBY.contains(&patch))
+            || self.nests[side.index()].reported(patch)
     }
     /// Takes effect at the next planning step. Does not mutate issued claims.
     pub fn order(&mut self, order: Order) {
         match order {
-            Order::Block(Patch::Heliconia, _) if !self.frontier => {}
+            Order::Block(p, _) if !self.patches().contains(&p) => {}
             // Do not replace a valid order while a scout is still returning.
             Order::Prefer(s, Some(p)) if !self.can_prefer(s, p) => {}
             Order::Block(p, b) => self.plants[p.index()].blocked = b,
@@ -377,7 +418,24 @@ impl World {
         let mut wants = self
             .nests
             .each_mut()
-            .map(|n| n.settle(t, &self.plants, patches, &mut self.events));
+            .map(|n| n.settle(t, &self.plants, patches, &mut self.events, &mut self.sites));
+        // Both nests have made their decisions. Create shared stock for
+        // any new scout route before either scout can reach the plant.
+        if self.wilds() {
+            for p in Patch::GENERATED {
+                let i = p.index();
+                let plant = &mut self.plants[i];
+                if let Some(site) = self.sites[i]
+                    && plant.capacity == 0
+                {
+                    plant.capacity = site.capacity;
+                    plant.stock = site.capacity * LEAF;
+                    for n in &mut self.nests {
+                        n.travel[i] = site.travel;
+                    }
+                }
+            }
+        }
         for &p in patches {
             let mut via_root = [false; 2];
             if p == Patch::Heliconia {
@@ -432,6 +490,14 @@ impl World {
     /// Check stock, food, nursery, adult and in-flight cargo identities.
     pub fn balanced(&self) -> bool {
         self.plants.iter().all(Plant::valid)
+            && Patch::GENERATED.into_iter().all(|p| {
+                let (capacity, travel) = self
+                    .site(p)
+                    .map_or((0, 0), |site| (site.capacity, site.travel));
+                self.plant(p).capacity == capacity
+                    && self.plant(p).replenished == 0
+                    && self.nests.iter().all(|n| n.travel[p.index()] == travel)
+            })
             && self.nests.iter().all(|n| n.balanced(&self.plants))
             && (!self.in_range()
                 || [Patch::Guava, Patch::Vine].into_iter().all(|p| {

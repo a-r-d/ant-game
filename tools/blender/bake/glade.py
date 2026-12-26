@@ -166,7 +166,8 @@ def heliconia(mesh):
     for i, (p, a, size, lift, droop, green) in enumerate((
         ((12.4, 1.08, 55.3), -0.67, 4.2, 1.57, 1.1, "448c19"),
         ((13.36, 0.81, 55.1), -0.66, 3.7, 1.21, 1.19, "78af24"),
-        ((12.3, 1.4, 56.1), 0.51, 4.07, 1.69, 1.18, "177938"),
+        # Keep this paddle below the view of Piper at the nearest sites.
+        ((12.3, 1.4, 56.1), 0.23, 4.07, 1.03, 0.96, "177938"),
         ((11.5, 1.72, 55.9), 2.76, 3.57, 1.91, 1.43, "4b9b20"),
         ((10.7, 0.79, 56.04), 3.02, 3.5, 0.88, 1.03, "598e13"),
         ((6.3, 0.93, 55.7), 2.3, 4.1, 1.86, 1.25, "2b801e"),
@@ -181,19 +182,33 @@ def heliconia(mesh):
             mesh.vertices[i] = (*v[:9], x, -z, -2)
 
 
-def glade(bank):
+def glade(bank, backdrop=None):
     mesh = Banks()
     r = mesh.rng
     floor(mesh, bank)
+    if backdrop is None:
+        backdrop = set()
+    # A complete hill closes the old horizon. The first foray into
+    # Piper country exchanges it for the next section of forest.
+    for i in range(0, len(mesh.indices), 3):
+        if any(mesh.vertices[v][2] > 56 for v in mesh.indices[i:i + 3]):
+            backdrop.add(i)
+
     heliconia(mesh)
     for x, z, s in (
         (4.4, 45, 2.5), (17.2, 46.7, 2.7), (17.4, 51.2, 3.6), (1.4, 52.3, 2.9),
         (1.7, 55.5, 4.1), (3.5, 58, 3.7), (7.1, 58.5, 3.4), (12, 59.7, 4.8),
         (15, 57, 4), (19.1, 56, 4.6), (21, 52, 2.7),
     ):
+        start = len(mesh.indices)
         mesh.rosette(shift(mesh.soil.at(x, z), UP, -0.18), s)
+        if z > 56:
+            backdrop.update(range(start, len(mesh.indices), 3))
     for x, z, s in ((4.58, 48.3, 1.54), (14.88, 50.1, 1.43), (7.67, 55.68, 1.38)):
+        start = len(mesh.indices)
         mesh.fern(shift(mesh.soil.at(x, z), UP, -0.04), s)
+        if z > 55:
+            backdrop.update(range(start, len(mesh.indices), 3))
     r.seed(709)
     for args in (
         (7.35, 44.8, 1.23, 2.0, 0.42, "b56323"),
@@ -201,7 +216,10 @@ def glade(bank):
         (6.3, 54.0, 0.15, 1.53, 0.46, "ce7932"),
         (10.67, 54.16, 1.46, 1.32, 0.47, "a56823"),
     ):
+        start = len(mesh.indices)
         fallen(mesh, r, *args)
+        if args[0] == 6.3:
+            backdrop.update(range(start, len(mesh.indices), 3))
     nursery(mesh, r, 5.52, 51.38, 0.41, 3)
     moss(mesh, r, 13.5, 52.13)
     for _ in range(118):

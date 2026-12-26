@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
-import { REPORTS, REPORT, PATCH_REPORT, EXPLORATION, CANOPY, HEADER, STOCK, STOCK_STRIDE,
+import { REPORTS, REPORT, PATCHES, PATCH_REPORT, EXPLORATION, CANOPY, HEADER, STOCK, STOCK_STRIDE,
   CUTS, PORT, PORT_STRIDE, glade, storeLeaf, meshCount } from './check-bundle.mjs';
 
 const site=(side,p)=>REPORTS+side*REPORT+6+p*PATCH_REPORT;
-const history=(side,p)=>EXPLORATION+6*(4*side+p);
+const history=(side,p)=>EXPLORATION+6*(PATCHES*side+p);
 const available=(frame,p)=>frame[STOCK+p*STOCK_STRIDE];
 const near=[0,2];
 
@@ -18,7 +18,7 @@ export function checkRangeStock(rows,plants){
   }
 }
 
-// Reconstruct all four stocks from native departures. A reservation
+// Reconstruct the original four stocks from native departures. A reservation
 // comes off available stock at dispatch, off the actual blade at pickup,
 // and reaches the fungus on return. Neither scouts nor Home add food.
 export function trackRange(trips,plants,cuts){
@@ -32,6 +32,9 @@ export function trackRange(trips,plants,cuts){
     byTime.get(time).push(event);
   }
   for(const {start,cut,side,patch:p} of cuts){
+    at(2*cut-start,()=>returns[side]++);
+    // The two generated stands are checked from their first scout onward.
+    if(p>=4)continue;
     const plant=patches[p];
     at(start,frame=>{
       assert(frame[history(side,p)+2],'Recruited before the first scout report');
@@ -40,7 +43,6 @@ export function trackRange(trips,plants,cuts){
       plant.outbound++;
     });
     at(cut,()=>plant.outbound--);
-    at(2*cut-start,()=>returns[side]++);
   }
   // The two short trails share a physical cutting order with the rival.
   // The next reservation may shorten the wait for a later, closer worker.
@@ -71,7 +73,7 @@ export function trackRange(trips,plants,cuts){
         `Plant ${p} at ${t}s`);
       assert.equal(frame[CANOPY+3*p],Math.min(1000,Math.floor(1000*attached/capacity)));
     }
-    assert(!frame.subarray(STOCK+4*STOCK_STRIDE,CUTS).some(Boolean));
+    assert(!frame.subarray(STOCK+PATCHES*STOCK_STRIDE,CUTS).some(Boolean));
     for(const [bank,row] of margins.entries()){
       const issued=row.filter(c=>c.start<=t).map(c=>c.start);
       const at=CUTS+40*bank;
@@ -84,7 +86,8 @@ export function trackRange(trips,plants,cuts){
       assert.equal(frame[n+2]+frame[n+3],visible[side]);
       const carried=frame[PORT+side*PORT_STRIDE+3];
       assert.equal(frame[n+5]+carried,returns[side],'An unrecorded load arrived');
-      const delivered=[0,1,2,3].reduce((sum,p)=>sum+frame[site(side,p)+3],0);
+      let delivered=0;
+      for(let p=0;p<PATCHES;p++)delivered+=frame[site(side,p)+3];
       assert.equal(delivered,frame[n+5]);
     }
   };

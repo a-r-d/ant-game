@@ -1,8 +1,30 @@
 # Beyond the Vine trail
 
+## Two expeditions past Heliconia
+
+[Follow scout 17](https://a-r-d.github.io/ant-game/?wilds&view=delivery&ant=17&seed=2027&start=343) into the new forest. The default game uses `--wilds --scout-detours`. Guava and Vine still run out. The two renewable stands now hold 54 and 80 fragments and grow up to 28 and 40 per minute respectively. A colony that needs leaves and has heard back from Heliconia checks its scouts’ estimates against what it can cut in one trip to each renewable stand. Low supplies prompt a longer search. Each colony needs its own returning scout before it can send cutters.
+
+| Seed 2027, no orders | Piper | Inga |
+| --- | ---: | ---: |
+| West scout leaves | 05:19 | 12:39 |
+| First sighting by West | 05:49 | 13:14 |
+| Report and first recruit in West | 06:19 | 13:49 |
+| First West cutting | 07:19 | 14:59 |
+| First West deposit | 08:24 | 16:14 |
+| Last cut by either colony | 11:16 | 19:29 |
+| West / East deposits | 58 / 58 | 72 / 65 |
+
+The first expedition to each stand fixes its location, route length and finite yield from the world seed. To search past Piper a colony must have deposited a Piper cutting and learned that every piece is claimed. [Watch worker 24 bring Inga home](https://a-r-d.github.io/ant-game/?wilds&view=delivery&ant=24&seed=2027&start=965). She reaches the entrance at 16:09 and deposits five seconds later. The distant leaves represent clusters. The last blade thins as the stand runs out.
+
+Compare [the ordinary map](https://a-r-d.github.io/ant-game/?seed=2027&start=1190&map) and [the same map with five times the regrowth](https://a-r-d.github.io/ant-game/?wilds=lush&seed=2027&start=1190&map). With plentiful foliage neither nest sends a scout beyond Heliconia in 24 hours. With ordinary growth West deposits 45,355 cuttings and East 45,556. Both launch 18 flights without hunger or overflow. The current map supports two new stands in fixed directions. The colonies keep working the renewable stands after Inga runs out.
+
+## A branch off the nursery
+
+In the default game each brood item needs 78 seconds of care. Six consecutive seconds with all ten beds occupied create demand for another room. The same two diggers who can enlarge the store and garden must spend 270 worker-seconds cutting a passage and chamber. [Watch them dig](https://a-r-d.github.io/ant-game/?view=wing&seed=2027&start=1850). Pause digging to hold the face in place. West normally opens the room at 32:11 and can use all three new beds. Each occupied bed keeps its place until emergence. [See eleven young in West](https://a-r-d.github.io/ant-game/?view=wing&seed=2027&start=5700). The three beds in the new branch show individual occupants. The pile in front and its attendants are illustrative.
+
 ## What happens when Guava runs out?
 
-[Start a new colony](https://a-r-d.github.io/ant-game/?seed=2027&start=0) or [watch the last minute at Guava](https://a-r-d.github.io/ant-game/?range&view=1&start=85). Tap a leaf to check its supply. At 01:25 West sees 23 pieces on Guava. Three workers have already claimed a piece and 20 pieces remain available. Watch a worker lift a crescent and look at the gap she leaves.
+The following two sections use the earlier four-plant indoor reference. [Start that colony](https://a-r-d.github.io/ant-game/?range&seed=2027&start=0) or [watch the last minute at Guava](https://a-r-d.github.io/ant-game/?range&view=1&start=85). Tap a leaf to check its supply. At 01:25 West sees 23 pieces on Guava. Three workers have already claimed a piece and 20 pieces remain available. Watch a worker lift a crescent and look at the gap she leaves.
 
 In this opening the private shrubs yield nothing. West and East share every stand. When a worker sets out, her claim reduces the available stock. That piece stays on the plant until she cuts it halfway through the trip. When all pieces are claimed, those workers finish their trips. The stripped stands stay bare.
 

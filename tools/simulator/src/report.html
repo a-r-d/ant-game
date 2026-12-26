@@ -59,7 +59,7 @@ const cases=[__DATA__];
 let rows=cases[0][3];
 const $=id=>document.getElementById(id);
 const limit=rows.length-1,fmt=t=>Math.floor(t/60)+':'+String(t%60).padStart(2,'0');
-const routes=['None','Guava','Cecropia','Vine','Heliconia'],palette=['#dadcd2','#78a353','#d99b31','#5c7997','#bc4864'],sides=['#07796e','#bd571d'];
+const routes=['None','Guava','Cecropia','Vine','Heliconia','Piper','Inga'],palette=['#dadcd2','#78a353','#d99b31','#5c7997','#bc4864','#587247','#955092'],sides=['#07796e','#bd571d'];
 const canvas=$('chart'),slider=$('minute'),labels=['Adults','Food in store','Leaves arriving per minute'];
 // Keep vertical scales and selected game minute fixed when comparing cases.
 const peaks=labels.map((_,k)=>10*Math.ceil(Math.max(...cases.map(c=>c[3].reduce((p,r)=>Math.max(p,r[0][k],r[1][k]),1)))/10));
@@ -122,7 +122,7 @@ function show(t){
  slider.value=t;$('clock').textContent=fmt(t);
  const r=rows[t],list=[['Adults',0],['Haulers',7],['At rest',9],['Brood',8],['Food',1],['Arrivals / min',2],['Harvest target',3],['Hungry sec / min',6],['Hunger deaths',11],['Total arrivals',10],['Flights',4]];
  $('census').innerHTML=list.map(([s,i])=>'<tr><td>'+s+'</td>'+[0,1].map(j=>'<td>'+(i===3?routes[r[j][i]]:r[j][i].toLocaleString('en-US'))+'</td>').join('')+'</tr>').join('');
- $('plants').innerHTML=r[2].map(([stock,cap,west,east,d,blocked],i)=>'<div class="patch"><div class="flex between"><b>'+routes[i+1]+(blocked?' · closed':'')+'</b><span>'+stock+' / '+cap+' leaves</span></div><div class="track"><div style="width:'+100*stock/cap+'%;background:'+palette[i+1]+'"></div></div></div>').join('');
+ $('plants').innerHTML=r[2].map(([stock,cap,west,east,d,blocked],i)=>!cap?'':'<div class="patch"><div class="flex between"><b>'+routes[i+1]+(blocked?' · closed':'')+'</b><span>'+stock+' / '+cap+' leaves</span></div><div class="track"><div style="width:'+100*stock/cap+'%;background:'+palette[i+1]+'"></div></div></div>').join('');
  const disputed=r[2].reduce((n,p)=>n+p[4],0),total=r[2].reduce((n,p)=>n+p[2]+p[3],0);
  $('pressure').textContent=disputed.toLocaleString('en-US')+' disputed cuts out of '+total.toLocaleString('en-US')+' shared claims so far.';
  const lines=[];

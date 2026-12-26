@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { REPORTS, REPORT, PROCESSED, DIG, DIG_STRIDE, STORE, STORE_STRIDE, GARDEN, GARDEN_STRIDE,
-  PORT, PORT_STRIDE, vault, mycelium, clod, sprites, meshCount } from './check-bundle.mjs';
+import { REPORTS, REPORT, INTERIOR, PROCESSED, DIG, DIG_STRIDE, STORE, STORE_STRIDE, GARDEN, GARDEN_STRIDE,
+  PORT, PORT_STRIDE, TRANSIT, WING, WING_STRIDE, vault, mycelium, clod, sprites, meshCount } from './check-bundle.mjs';
 
 const garden=(frame,side)=>frame.subarray(GARDEN+GARDEN_STRIDE*side,GARDEN+GARDEN_STRIDE*(side+1));
 
@@ -20,7 +20,7 @@ export function trackGarden(mode){
       // Physical deposits enter the queue after the gardeners finish.
       // Reference scenarios still credit the load at the entrance.
       const loaded=arrived-nest.arrived;
-      const after=mode==='interior'?loaded:0;
+      const after=frame[INTERIOR]?loaded:0;
       const waiting=Math.min(nest.capacity,nest.queue+loaded-after);
       const stations=nest.built===240?2:1;
       const limit=Math.min(waiting,stations,Math.floor((18000-nest.food)/300));
@@ -35,11 +35,17 @@ export function trackGarden(mode){
       assert.equal(frame[PROCESSED+side],nest.served);
       assert.equal(extra,nest.extra);
 
-      const diggers=crew+frame[dig+1]+frame[store+1];
+      const diggers=crew+frame[dig+1]+frame[store+1]+frame[WING+WING_STRIDE*side+1];
       assert(diggers<=2 && diggers+tending<=frame[n+1]-frame[n+2]-frame[n+3]-frame[PORT+side*PORT_STRIDE]);
       assert.equal(first,Number(mode==='garden-first'));
       if(nest.demand<6){
-        const ready=allowed && queue>=2 && (first || nest.served>=2500);
+        const port=PORT+side*PORT_STRIDE;
+        let pressure=queue;
+        for(let i=0;i<frame[port];i++){
+          const phase=frame[port+4+i*TRANSIT+4];
+          if(phase===1 || phase===2)pressure++;
+        }
+        const ready=allowed && pressure>=2 && (first || nest.served>=2500);
         nest.demand=ready?nest.demand+1:0;
       }
       assert.equal(needed,Number(nest.demand===6));

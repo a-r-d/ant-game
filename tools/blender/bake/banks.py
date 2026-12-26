@@ -237,7 +237,7 @@ class Banks:
             elif i:
                 self.surface(row - len(xs), len(xs), side < 0)
 
-        # Keep the far hillside under the glade when that mesh is drawn.
+        # Keep the far hillside under both the glade and its level extensions.
         # The first row of the glade duplicates the exact shared edge.
         for distance, rise, tint in (
             (41, 0.16, "4d4121"),
@@ -249,7 +249,7 @@ class Banks:
             for x in xs:
                 h = rise * (1 + 0.23 * cos(x * 1.54) + 0.24 * sin(x * 0.67))
                 if side > 0:
-                    h = {41: -0.3, 46: -0.36, 54: -1.75, 72: 2.4}[distance]
+                    h = {41: -0.3, 46: -0.36, 54: -1.75, 72: -0.24}[distance]
                 self.vertex((x, h, distance * side), UP, mul(color(tint), 1 + 0.3 * cos(x)), uv=(0, 4))
             self.surface(row - len(xs), len(xs), side < 0)
 

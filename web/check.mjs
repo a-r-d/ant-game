@@ -1,5 +1,6 @@
 // End-to-end protocol test without a browser or npm dependencies.
 // Uses a fresh native trace as the reference for the compiled Wasm worker.
+import { trackWilds, checkWildViews } from './check-wilds.mjs';
 import { checkInterior, trackInterior, checkPort } from './check-interior.mjs';
 import { checkRange, checkRangeStock, trackRange } from './check-range.mjs';
 import { checkFrontier, trackExpansion } from './check-frontier.mjs';
@@ -9,9 +10,9 @@ import { checkRider } from './check-rider.mjs';
 import { checkFeeding } from './check-feeding.mjs';
 import { checkRefuse } from './check-refuse.mjs';
 import { checkQueen } from './check-queen.mjs';
-import { adapters, REPORTS, REPORT, PATCH_REPORT, WINNER, CANOPY, PROCESSED, NURSERY_WORK,
+import { adapters, REPORTS, REPORT, PATCH_REPORT, HELICONIA, WINNER, CANOPY, PROCESSED, NURSERY_WORK,
   DIG, DIG_STRIDE, STORE, STORE_STRIDE, ROOT, ROOT_STRIDE, GARDEN, GARDEN_STRIDE, RANGE, STOCK, STOCK_STRIDE,
-  INTERIOR, PORT, PORT_STRIDE, HEADER, meshCount, glade } from './check-bundle.mjs';
+  INTERIOR, PORT, PORT_STRIDE, WILDS, WING, WING_STRIDE, HEADER, meshCount, glade } from './check-bundle.mjs';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -31,11 +32,13 @@ function load(name) {
 }
 try {
   const sim=load('worker'),client=load('client');
-  assert.equal(client.version(),11);
+  assert.equal(client.version(),12);
   assert.equal(sim.begin(2027,0),client.version());
   const {loadRig}=adapters(bundle);
   const poses=loadRig(client);
-  const routes=['Home','Guava','Cecropia','Vine','Heliconia'];
+  const routes=['Home','Guava','Cecropia','Vine','Heliconia','Piper','Inga'];
+  const wild=mode=>mode==='wilds'||mode==='lush';
+  const patchCount=mode=>wild(mode)?6:mode==='classic'?3:4;
   function advance(seconds,scene=client){
     const n=sim.advance(seconds);
     const frame=new Uint32Array(sim.memory.buffer,sim.buffer(),n);
@@ -72,7 +75,8 @@ try {
     const j=3+side*10, report=REPORTS+side*REPORT;
     const delivered=row.slice(16,20).map(Number);
     // Frontier traces append the new counter after all classic columns.
-    if(patches===4)delivered.push(+row[31]);
+    if(patches>=4)delivered.push(+row[31]);
+    if(patches===6)delivered.push(+row[55],+row[56]);
     assert.deepEqual([...frame.subarray(j,j+10)],[
       +row[2],+row[3],+row[9],+row[8],Math.round(+row[10]*300),delivered.reduce((a,b)=>a+b),
       +row[26],row[14]?routes.indexOf(row[14]):0,0,+row[12],
@@ -81,18 +85,21 @@ try {
     assert.equal(frame[NURSERY_WORK+side],Number(row[23])+Number(row[24])+Number(row[25]));
     const at=DIG+DIG_STRIDE*side;
     const dig=frame.subarray(at,at+DIG_STRIDE);
-    assert.deepEqual([...dig],patches===4?row.slice(32,36).map(Number):[10,0,0,0]);
+    assert.deepEqual([...dig],patches>=4?row.slice(32,36).map(Number):[10,0,0,0]);
     const store=frame.subarray(STORE+STORE_STRIDE*side,STORE+STORE_STRIDE*(side+1));
-    assert.deepEqual([...store],patches===4?row.slice(36,40).map(Number):[20,0,0,0]);
+    assert.deepEqual([...store],patches>=4?row.slice(36,40).map(Number):[20,0,0,0]);
     const branch=frame.subarray(ROOT+ROOT_STRIDE*side,ROOT+ROOT_STRIDE*(side+1));
-    assert.deepEqual([...branch],patches===4?row.slice(40,46).map(Number):[0,0,0,0,0,0]);
+    assert.deepEqual([...branch],patches>=4?row.slice(40,46).map(Number):[0,0,0,0,0,0]);
     assert(branch[4]<=(delivered[4]??0),'A root load was not delivered to the nest');
     const garden=frame.subarray(GARDEN+side*GARDEN_STRIDE,GARDEN+(side+1)*GARDEN_STRIDE);
-    const annex=patches===4?row.slice(46,51).map(Number):[0,0,0,0,0];
+    const annex=patches>=4?row.slice(46,51).map(Number):[0,0,0,0,0];
     assert.deepEqual([...garden],[...annex,+row[6]]);
     assert(garden[4]<=frame[PROCESSED+side],'Second bed exceeded total leaf processing');
     const transiting=checkPort(frame,row,side);
-    const excavators=dig[1]+store[1]+garden[1];
+    const atWing=WING+WING_STRIDE*side;
+    const wing=[...frame.subarray(atWing,atWing+WING_STRIDE)];
+    assert.deepEqual(wing,patches===6?row.slice(57,60).map(Number):[0,0,0]);
+    const excavators=dig[1]+store[1]+garden[1]+wing[1];
     assert(excavators<=2);
     assert.equal(frame[j+1]-frame[j+2]-frame[j+3],Number(row[5])+Number(row[6])+Number(row[7])+excavators+transiting);
     assert(frame[j+9]<=dig[0],'Brood exceeded the excavated space');
@@ -104,12 +111,13 @@ try {
 
   function startRun(run,seed,mode,duration){
     const frontier=mode!=='classic';
-    const options=frontier&&mode!=='range'&&mode!=='interior'?['--frontier']:[];
-    if(frontier&&mode!=='frontier')options.push('--'+mode);
+    const options=mode==='classic'?[]:mode==='lush'?['--wilds','--growth','500']:
+      ['range','interior','wilds','frontier'].includes(mode)?['--'+mode]:['--frontier','--'+mode];
     execFileSync('cargo',['run','--locked','--release','-p','simulator','--',
       ...duration,'--seed',String(seed),'--scout-detours',
       ...options,'--out',join(dir,run)],{cwd:root,stdio:'inherit'});
-    const begin=mode==='interior'?sim.begin_interior:mode==='range'?sim.begin_range:frontier?sim.begin_frontier:sim.begin;
+    const begin=wild(mode)?sim['begin_'+mode]:mode==='interior'?sim.begin_interior:
+      mode==='range'?sim.begin_range:frontier?sim.begin_frontier:sim.begin;
     assert.equal(begin(seed,0),client.version());
     for(const side of [0,1]){
       if(mode==='no-dig')sim.dig(side,0);
@@ -121,9 +129,9 @@ try {
     return csv('colonies',run);
   }
   function checkTrace(seed,mode){
-    const run=mode==='classic'?'trace':mode+'-'+seed,patches=mode==='classic'?3:4;
+    const run=mode==='classic'?'trace':mode+'-'+seed,patches=patchCount(mode);
     // Include the first simultaneous entrance and both unloading routes.
-    const minutes=mode==='interior'?45:30;
+    const minutes=mode==='interior'||wild(mode)?45:30;
     const colonies=startRun(run,seed,mode,['--minutes',String(minutes),'--trips']);
     const raw=csv('trips',run);
     const trips=raw.filter(row=>row[2]!=='Home');
@@ -135,16 +143,19 @@ try {
       id:+id, side:side==='West'?0:1, patch:routes.indexOf(route)-1, start:+start,
       cut:(Number(start)+Number(end))/2, section:Math.floor(start*42/60)%4,
     })).sort((a,b)=>a.cut-b.cut||a.start-b.start);
-    const range=mode==='range'||mode==='interior';
+    const range=mode==='range'||mode==='interior'||wild(mode);
     const checkStock=range?trackRange(raw,plants,harvests):null;
-    const indoor=mode==='interior'?trackInterior(trips,csv('transit',run),routes):null;
+    const indoor=mode==='interior'||wild(mode)?trackInterior(trips,csv('transit',run),routes):null;
+    const expedition=wild(mode)?trackWilds(csv('sites',run),trips,csv('events',run),indoor.deposits):null;
     if(checkStock)checkRangeStock(colonies,plants);
     const lastCut=Array.from({length:2*patches},()=>Array(4).fill(-Infinity));
     let nextCut=0;
     function checkCanopy(frame,t){
       assert.equal(frame[RANGE],Number(range));
       assert.equal(frame[INTERIOR],Number(!!indoor));
+      assert.equal(frame[WILDS],Number(wild(mode)));
       indoor?.step(frame);
+      expedition?.step(frame);
       checkStock?.(frame);
       while(nextCut<harvests.length && harvests[nextCut].cut<=t){
         const {patch,side,section,cut}=harvests[nextCut++];
@@ -170,7 +181,7 @@ try {
           // Stock excludes both nests' reservations while the pieces stay
           // attached to the plant until the workers reach them.
           const outbound=harvests.filter(h=>h.patch===p && h.start<=t && t<h.cut).length;
-          const fullness=Math.min(1000,Math.floor(1000*(+stock+outbound)/capacity));
+          const fullness=+capacity?Math.min(1000,Math.floor(1000*(+stock+outbound)/capacity)):0;
           const at=STOCK+p*STOCK_STRIDE;
           assert.deepEqual([...frame.subarray(at,at+STOCK_STRIDE)],[+stock,+stock+outbound,+capacity]);
           assert.equal(frame[offset],fullness,`${name} fullness at ${t}s`);
@@ -203,14 +214,14 @@ try {
       if(t%60===0) for(let side=0;side<2;side++){
         const row=colonies[t/60*2+side];
         checkColony(frame,row,side,patches);
-        if(patches===4)assert.equal(partial[side],+row[51]);
+        if(patches>=4)assert.equal(partial[side],+row[51]);
         const heliconia=mode==='close-soil' && frame[ROOT+side*ROOT_STRIDE+2] ? 112 : 104;
         for(let p=1;p<=patches;p++){
           const i=REPORTS+side*REPORT+6+(p-1)*PATCH_REPORT;
           const hauling=trips.filter(([s,,route,scout,start,end])=>s===row[1]&&route===routes[p]&&
             scout==='0'&&start<=t&&end>t).length;
           assert.equal(frame[i+2],hauling);
-          assert.equal(frame[i+4],(side?[80,62,46,heliconia]:[46,62,80,heliconia])[p-1]);
+          if(p<=4)assert.equal(frame[i+4],(side?[80,62,46,heliconia]:[46,62,80,heliconia])[p-1]);
         }
       }
       if(t%29===0 || t===1066) for(const side of [0,1]){
@@ -236,6 +247,7 @@ try {
     }
     assert.equal(cursor,trips.length);
     indoor?.finish();
+    expedition?.replay(sim,advance,seed,mode==='lush');
     console.log('Native and Wasm match for '+run+' across '+(60*minutes)+' seconds and '+cursor+' shared trips.');
     return harvests;
   }
@@ -359,7 +371,7 @@ try {
     if(patch!==3)return;
     // Sample the long straight spur, then the creek, then the delivery.
     // Follow on a phone and ensure the loaded ant stays on camera.
-    const delivered=REPORTS+REPORT*(side+1)-2;
+    const delivered=REPORTS+REPORT*side+HELICONIA+3;
     for(const [dt,minZ,maxZ] of [[10,32,37],[26,-2,2],[11,-16,-9],[1,0,0]]){
       const frame=advance(dt);
       const models=client.render(0,.75,393/852);
@@ -709,26 +721,49 @@ try {
     const cuts=checkTrace(seed,'interior');
     checkInterior(load,loadRig,sim,advance,seed,cuts);
   }
+  for(const mode of ['wilds','lush']){
+    checkTrace(2027,mode);
+    const lush=mode==='lush';
+    await send({wasm:asset('ant_worker.wasm'),version:client.version(),seed:2027,start:0,
+      frontier:true,range:true,interior:true,wilds:true,lush});
+    sim['begin_'+mode](2027,0);
+    for(let i=0;i<30;i++){
+      await send({seconds:60});
+      assert.deepEqual(frames.at(-1),advance(60));
+    }
+  }
+  checkTrace(2,'wilds');
+  checkWildViews(load,loadRig,sim,advance);
+  assert.notDeepEqual(csv('sites','wilds-2027'),csv('sites','wilds-2'));
   const detours=checkTrace(2027,'close-soil');
   checkRoot(load,loadRig,sim,advance,detours,checkPickup);
   checkAnnex(load,loadRig,sim,advance);
 
   // Keep the full day cheap by omitting the trip log and advancing by the
   // browser's maximum batch. Compare both colonies at every minute boundary.
-  for(const mode of ['classic','frontier','no-dig','store-first','garden-first','no-annex','close-soil','range','interior']){
+  for(const mode of ['classic','frontier','no-dig','store-first','garden-first','no-annex','close-soil','range','interior','wilds']){
     const run=mode+'-day',frontier=mode!=='classic',noDig=mode==='no-dig';
     const day=startRun(run,2027,mode,['--hours','24']);
     assert.equal(day.length,2*(1440+1));
-    if(mode==='range'||mode==='interior')checkRangeStock(day,csv('plants',run));
+    if(mode==='range'||mode==='interior'||wild(mode))checkRangeStock(day,csv('plants',run));
+    if(wild(mode))assert.deepEqual(csv('sites',run),csv('sites','wilds-2027'));
     for(let minute=0;minute<=1440;minute++){
       const frame=advance(minute?60:0);
       assert.equal(frame[1],minute*60);
-      for(const side of [0,1])checkColony(frame,day[minute*2+side],side,frontier?4:3);
+      for(const side of [0,1])checkColony(frame,day[minute*2+side],side,patchCount(mode));
     }
     // Parity alone would also hold if both simulations stopped foraging.
     if(frontier)for(const side of [0,1]){
       const noon=day[720*2+side],end=day[1440*2+side];
       assert(+end[31]>+noon[31],end[1]+' stopped delivering Heliconia in the second half of the day');
+      if(wild(mode)){
+        assert(+end[18]>+noon[18],'The colony stopped foraging at Cecropia');
+        assert(+end[26]>+noon[26] && +end[50]>+noon[50]);
+        assert.equal(+end[32],13);
+        assert.equal(+end[57],270);
+        for(const index of [16,21,22,27,29])assert.equal(+end[index],0);
+        continue;
+      }
       if(mode==='range'||mode==='interior'){
         // Long trips can ease pressure on the nursery before it fills.
         assert(+end[32]>=9 && +end[32]<=10);

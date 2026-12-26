@@ -21,8 +21,11 @@ pub(super) struct Face {
     site: Site,
 }
 
+const CRADLE: V = V(3.53, 0.14, -1.71);
+
 enum Site {
     Nursery,
+    Wing,
     Store,
     Garden,
 }
@@ -31,6 +34,7 @@ impl Face {
     fn project(work: u32, active: u32, site: Site) -> Self {
         let limit = match site {
             Site::Nursery => WORK,
+            Site::Wing => ant_protocol::WING_WORK,
             Site::Store => STORE_WORK,
             Site::Garden => ant_protocol::GARDEN_WORK,
         };
@@ -48,7 +52,7 @@ impl Face {
     // hold the other station there between shifts to avoid flicker. The
     // priority flag only breaks ties when both sites are waiting for work.
     pub fn projects(data: &[u32], side: u32, available: u32) -> [Self; 2] {
-        if data[REPORTS + REPORT - 1] == 0 {
+        if data[REPORTS + REPORT_SUMMARY + 4 * PATCH_REPORT - 1] == 0 {
             return [
                 Self::project(WORK, 0, Site::Nursery),
                 Self::project(0, 0, Site::Store),
@@ -56,8 +60,13 @@ impl Face {
         }
         let n = DIG + side as usize * DIG_STRIDE;
         let s = STORE + side as usize * STORE_STRIDE;
+        let a = WING_WORK_AT + side as usize * WING_STRIDE;
         let mut sites = [
-            Self::project(data[n + 2], data[n + 1], Site::Nursery),
+            if data[a] > 0 {
+                Self::project(data[a], data[a + 1], Site::Wing)
+            } else {
+                Self::project(data[n + 2], data[n + 1], Site::Nursery)
+            },
             Self::project(data[s + 2], data[s + 1], Site::Store),
         ];
         let priority = usize::from(data[s + 3] != 0);
@@ -76,6 +85,29 @@ impl Face {
             sites[1 - priority].crew = spare;
         }
         sites
+    }
+
+    fn wing_depth(&self) -> f32 {
+        0.19 + 1.38 * (1. - self.bank)
+    }
+
+    pub fn nursery(&self, groups: &mut [Vec<Matrix>; MESHES], mask: u32) {
+        if !matches!(self.site, Site::Wing) {
+            groups[CHAMBER][0][2][3] = self.bank;
+            return;
+        }
+        // The main room is already clear. The negative part of the same
+        // channel displaces five wall rows behind the new bore.
+        groups[CHAMBER][0][2][3] = self.bank - 1.;
+        let depth = self.wing_depth();
+        groups[WING].push(model(CRADLE, Z, Y, V(1., 1., depth), 0., 1.));
+        for i in 0..ant_protocol::WING_BEDS {
+            if mask & (1 << i) != 0 {
+                let center = CRADLE + V(0.425 * (i as f32 - 1.), 0.119, -0.38 * depth);
+                let facing = swivel(Z, 0.64 * (i as f32 - 1.));
+                groups[EGG].push(model(center, facing, Y, ONE * 1.86, 0., 1.));
+            }
+        }
     }
 
     fn depth(&self) -> f32 {
@@ -122,6 +154,11 @@ impl Face {
                 V(0.55, 0., -2.06 + 1.98 * self.bank),
                 V(0.55 + sign * 1.08, 0., 0.33),
                 0.98,
+            ),
+            Site::Wing => (
+                CRADLE - Z * self.wing_depth(),
+                CRADLE + V(sign * 0.68, -0.11, 0.18),
+                0.5,
             ),
             Site::Store => (
                 SILL - Z * self.depth(),
@@ -228,7 +265,7 @@ mod tests {
 
     fn site(work: u32, active: u32) -> Face {
         let mut data = [0; HEADER];
-        data[REPORTS + REPORT - 1] = 104;
+        data[REPORTS + REPORT_SUMMARY + 4 * PATCH_REPORT - 1] = 104;
         data[DIG + 1] = active;
         data[DIG + 2] = work;
         let [nursery, _] = Face::projects(&data, 0, 2);

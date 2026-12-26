@@ -287,7 +287,7 @@ fn excavation(v: Vertex) -> GardenForm {
         let radius = vec2f(0.84, 0.63);
         let q = (d + 0.078 * vec2f(d.y, -d.x)) / radius;
         let t = clamp((dot(q * q, q * q) - 0.31) / 0.69, 0.0, 1.0);
-        let depth = 0.96 * v.forward.w;
+        let depth = 0.96 * max(0.0, v.forward.w);
         let g = q * q * q / radius;
         let grad = (g + 0.078 * vec2f(-g.y, g.x)) / 0.69;
         let xy = n.xy + 24.0 * depth * n.z * t * (1.0 - t) * grad;
@@ -364,6 +364,9 @@ fn sceneVertex(v: Vertex) -> Surface {
     } else if (v.joint == -101.0 && v.uv.x < 0.0) {
         // Negative U is the distance from this part of the vault to the sealed face.
         p.z -= v.uv.x * v.origin.w;
+    } else if (v.joint == -101.0 && v.uv.x == 2.0 && v.forward.w < 0.0) {
+        // The primary nursery uses the positive half of forward.w.
+        p.z -= 0.31 - 1.55 * v.forward.w;
     } else if (v.joint == -101.0 && v.uv.x == 1.0 && v.origin.w > 0.0) {
         // Clear the five bank rows behind the storage alcove.
         p.z -= 0.28 + 1.42 * v.origin.w;

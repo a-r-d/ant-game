@@ -218,7 +218,7 @@ impl Scene {
         let mut subject = [0; 3];
         if let Some(tour) = &self.tour {
             self.fit_chamber = None;
-            tour.compose(&mut self.camera, None);
+            tour.compose(&mut self.camera, None, None);
         } else if let Some(bed) = self.fit_chamber {
             self.camera = self.bed_camera(bed);
         }

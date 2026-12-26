@@ -70,7 +70,7 @@ fn a_surface_arrival_still_has_to_descend_and_unload() {
 struct Ledger {
     claims: BTreeMap<(AntId, Seconds), Trip>,
     slots: VecDeque<u32>,
-    deposits: [u64; 5],
+    deposits: [u64; 1 + Patch::ALL.len()],
     processed: u64,
     root: u64,
     shelf: u64,

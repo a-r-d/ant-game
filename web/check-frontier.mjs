@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { REPORTS, REPORT, PATCH_REPORT, CANOPY, PROCESSED, EXPLORATION, NURSERY_WORK,
-  DIG, DIG_STRIDE, STORE, STORE_STRIDE, GARDEN, GARDEN_STRIDE, PORT, PORT_STRIDE, HEADER,
+import { REPORTS, REPORT, PATCHES, PATCH_REPORT, HELICONIA, CANOPY, PROCESSED, EXPLORATION, NURSERY_WORK,
+  DIG, DIG_STRIDE, STORE, STORE_STRIDE, GARDEN, GARDEN_STRIDE, PORT, PORT_STRIDE, WILDS, WING, WING_STRIDE, HEADER,
   glade, clod, annex, storeLeaf, sprites, meshCount } from './check-bundle.mjs';
 
 const dig=(frame,side)=>frame.subarray(DIG+DIG_STRIDE*side,DIG+DIG_STRIDE*(side+1));
@@ -10,13 +10,38 @@ const store=(frame,side)=>frame.subarray(STORE+STORE_STRIDE*side,STORE+STORE_STR
 // when a second worker can switch projects after the first finishes a bed.
 export function trackExpansion(mode){
   const work=[0,0],storage=[0,0],crowded=[0,0],demand=[0,0];
+  const wings=[0,1].map(()=>({full:0,work:0,adults:0,brood:[]}));
   return frame=>{
     for(const side of [0,1]){
       const [beds,bedCrew,excavated,allowed]=dig(frame,side);
       const [capacity,storeCrew,done,first]=store(frame,side);
       const [built,gardenCrew,gardenFirst,needed]=frame.subarray(GARDEN+side*GARDEN_STRIDE);
       const n=3+side*10,report=REPORTS+REPORT*side,queue=frame[report+2];
-      const oldBeds=6+Math.floor(work[side]/90);
+      const [wingWork,extra,mask]=frame.subarray(WING+WING_STRIDE*side);
+      const wing=wings[side],oldBeds=6+Math.floor(work[side]/90)+(wing.work===270?3:0);
+      if(frame[WILDS]){
+        const t=frame[1],brood=frame[n+9],adults=frame[NURSERY_WORK+side];
+        // Follow individual eggs from laying through emergence. New eggs
+        // take the first empty bed in the less crowded room.
+        assert(adults>=wing.adults);
+        for(const egg of wing.brood.splice(0,adults-wing.adults))assert(t-egg.laid>=78);
+        wing.adults=adults;
+        if(brood>wing.brood.length){
+          assert.equal(t%6,0);
+          const used=wing.brood.filter(egg=>egg.slot>=10).length;
+          let slot=oldBeds===13 && used/3<(wing.brood.length-used)/10?10:0;
+          while(wing.brood.some(egg=>egg.slot===slot))slot++;
+          assert(slot<oldBeds);
+          wing.brood.push({slot,laid:t});
+        }
+        assert.equal(wing.brood.length,brood);
+        assert.equal(mask,wing.brood.reduce((bits,e)=>bits|(1<<e.slot),0)>>>10);
+        if(wing.full<6)wing.full=oldBeds===10 && brood===10?wing.full+1:0;
+        if(extra)assert.equal(wing.full,6,'New nursery started without six full seconds');
+        wing.work+=extra;
+        assert.equal(wingWork,wing.work);
+        assert(wingWork<=270);
+      }else assert.deepEqual([wingWork,extra,mask],[0,0,0]);
       assert.equal(allowed,Number(mode!=='no-dig'));
       assert.equal(first,Number(mode==='store-first'));
       assert(frame[n+9]<=oldBeds,'A bed was used before it was ready');
@@ -24,7 +49,7 @@ export function trackExpansion(mode){
       crowded[side]=frame[n+9]+1>=oldBeds?crowded[side]+1:0;
       // All haulers, including the ones at home, have committed a leaf.
       if(demand[side]<6)demand[side]=queue+frame[n+2]+frame[PORT+side*PORT_STRIDE+3]>=20?demand[side]+1:0;
-      const crew=bedCrew+storeCrew+gardenCrew;
+      const crew=bedCrew+storeCrew+gardenCrew+extra;
       if(crew){
         const reserve=60*(frame[n]+frame[report+1]);
         assert(allowed && crew<=2 && crew<=Math.ceil((frame[n+4]-reserve)/300));
@@ -42,7 +67,7 @@ export function trackExpansion(mode){
       assert.equal(excavated,work[side]);
       assert.equal(done,storage[side]);
       assert(excavated<=360 && done<=180);
-      assert.equal(beds,6+Math.floor(excavated/90));
+      assert.equal(beds,6+Math.floor(excavated/90)+(wingWork===270?3:0));
       assert.equal(capacity,done===180?36:20);
       if(beds!==oldBeds)assert.equal(excavated%90,0);
     }
@@ -55,7 +80,10 @@ export function checkFrontier(load,loadRig,sim,advance){
   const scene=load('client');
   loadRig(scene);
   const UNKNOWN=0xffffffff,seconds=1800;
-  const route=(frame,i)=>frame.subarray(EXPLORATION+6*i,EXPLORATION+6*i+6);
+  const route=(frame,i)=>{
+    const at=EXPLORATION+6*(PATCHES*Math.floor(i/4)+i%4);
+    return frame.subarray(at,at+6);
+  };
   function render(aspect){
     const ptr=scene.render(0,0,aspect),mem=scene.memory.buffer;
     const counts=new Uint32Array(mem,scene.counts(),meshCount);
@@ -101,7 +129,7 @@ export function checkFrontier(load,loadRig,sim,advance){
     const emergences=[0,0];
     const wear=new Array(8).fill(0);
     const use=Array.from({length:8},()=>new Uint8Array(seconds+105));
-    assert.equal(begin(seed,0),11);
+    assert.equal(begin(seed,0),12);
     for(let t=0;t<=seconds;t++){
       const frame=advance(t?1:0,scene);
       for(let i=HEADER;i<frame.length;i+=6){
@@ -211,8 +239,8 @@ export function checkFrontier(load,loadRig,sim,advance){
       const waiting=advance(0,scene);
       assert.equal(waiting[n],60);
       assert.equal(waiting[11+10*side],1);
-      assert.equal(waiting[n+REPORT-PATCH_REPORT],UNKNOWN);
-      assert.notEqual(advance(1,scene)[n+REPORT-PATCH_REPORT],UNKNOWN);
+      assert.equal(waiting[n+HELICONIA],UNKNOWN);
+      assert.notEqual(advance(1,scene)[n+HELICONIA],UNKNOWN);
       sim.prefer(side,4,60);
       assert.equal(advance(0,scene)[11+10*side],4);
       assert.equal(advance(60,scene)[11+10*side],0);
@@ -420,7 +448,7 @@ export function checkFrontier(load,loadRig,sim,advance){
     assert(frame[PROCESSED]>200 && frame[PROCESSED+1]>200);
     for(const side of [0,1]){
       for(let p=0;p<3;p++)assert(route(frame,4*side+p)[2]>0);
-      assert.equal(frame[REPORTS+REPORT*(side+1)-1],0);
+      assert.equal(frame[REPORTS+REPORT*side+HELICONIA+4],0);
       assert(route(frame,4*side+3).every(word=>!word));
     }
     inspect(frame,false);

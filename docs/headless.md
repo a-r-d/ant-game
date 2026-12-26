@@ -4,6 +4,15 @@
 
 Two nests can now forage, feed their fungus gardens, raise workers and soldiers, send out winged offspring and recover from lean stretches on their own. They live in the same forest. If West reserves the last piece of Guava, East has to wait for another or look elsewhere.
 
+## Reproduce the default game
+
+```sh
+cargo run --locked --release -p simulator -- --wilds --scout-detours --seed 2027 --hours 24 --trips --out runs/wilds
+cargo run --locked --release -p simulator -- --wilds --scout-detours --seed 2027 --hours 24 --trips --growth 500 --out runs/lush
+```
+
+Compare [the two expeditions](living-world.md#two-expeditions-past-heliconia) with the same seed and five times the regrowth. In each run, `sites.csv` records the key, coordinates, stock capacity and round-trip seconds for each generated stand. The lush run produces only a header. In `colonies.csv`, `piper` and `inga` count cumulative underground deposits. `wing_work` counts worker-seconds spent opening the nursery branch, `wing_diggers` counts current assignments and the low three bits of `wing_mask` identify occupied beds. Use `--no-dig` to keep the original rooms.
+
 ## Forage beyond depleted plants
 
 ```sh
@@ -44,7 +53,7 @@ The terminal summary samples the queue every simulated second. It prints the mea
 
 In every expanded run the `heliconia` column in `colonies.csv` is followed by `nursery_capacity`, `diggers`, `excavated`, `digging_allowed`, `store_capacity`, `store_diggers`, `store_work` and `store_first`. The next six columns are `root_departed`, `root_sighted`, `root_reported`, `root_recruited`, `root_delivered` and `soil_closed`. The first four give the first event in seconds or zero if pending. The delivery count is already included in `heliconia`. To identify the path in `trips.csv`, check the Heliconia trip duration. Root trips take 56 seconds for a scout or 112 for a hauler. Soil trips take 52 or 104. [See the two paths](living-world.md#two-paths-to-one-plant).
 
-The last six fields are `garden_work`, `garden_diggers`, `garden_first`, `garden_needed`, `annex_processed` and `garden_progress`. The first four track digging and the decision to build. The fifth counts leaves processed in the second bed, already included in `processed`. The last is partial labor on the next leaf, from zero to seven worker-seconds. The three digger counts sample separate assignments at the minute boundary. Their sum cannot exceed two. `excavated`, `store_work` and `garden_work` accumulate in worker-seconds. [Compare outcomes](living-world.md#one-crew-two-jobs).
+The next six fields are `garden_work`, `garden_diggers`, `garden_first`, `garden_needed`, `annex_processed` and `garden_progress`. The first four track digging and the decision to build. The fifth counts leaves processed in the second bed, already included in `processed`. The last is partial labor on the next leaf, from zero to seven worker-seconds. The three digger counts sample separate assignments at the minute boundary. Their sum cannot exceed two. `excavated`, `store_work` and `garden_work` accumulate in worker-seconds. [Compare outcomes](living-world.md#one-crew-two-jobs).
 
 ## Reproduce the three-plant experiments
 
@@ -99,7 +108,7 @@ Time arguments are whole game hours or minutes, up to 30 days in one invocation.
 | Output | Meaning |
 | --- | --- |
 | `settings.txt` | Parameters and timed orders in seconds. Keep the source revision with results. |
-| `colonies.csv` | Minute-zero state and one row per nest per minute. Roles, food, queue, brood, winged ants, target and preference are snapshots. Delivery and processing totals are cumulative. With indoor transport the last three fields count active indoor carriers, those still carrying and the occupied storage slots as a decimal bitmask. |
+| `colonies.csv` | Minute-zero state and one row per nest per minute. Roles, food, queue, brood, winged ants, target and preference are snapshots. Delivery and processing totals are cumulative. With indoor transport fields 53 to 55 count active indoor carriers, those still carrying and the occupied storage slots as a decimal bitmask. |
 | `plants.csv` | Whole leaves available, capacity, regrowth per 100 minutes, closure state and cumulative claims and disputes. A dispute counts one awarded cut requested by both colonies. |
 | `events.csv` | Second-level discoveries, switches, orders, flights, missed upkeep and resumption of feeding. |
 | `trips.csv` | Optional departure log. Key by side, worker ID and departure second. Arrival is the scheduled return, which may lie past the run or be interrupted by death. Scouts have no cargo. See the [sound cue planner](../assets/audio/README.md). |

@@ -326,7 +326,9 @@ pub(super) fn draw(
     let offset = 3 + side as usize * NEST;
     let nest = &data[offset..offset + NEST];
     let queue = data[REPORTS + side as usize * REPORT + 2];
-    let brood = nest[9].min(10);
+    let wing = WING_WORK_AT + side as usize * WING_STRIDE;
+    let occupied = data[wing + 2];
+    let brood = nest[9].saturating_sub(occupied.count_ones()).min(10);
     // The fungal comb persists through a shortage. Reserves are in
     // worker-seconds (300 per food unit), with room for sixty units.
     let food = (nest[4] as f32 / 18_000.).min(1.);
@@ -346,7 +348,7 @@ pub(super) fn draw(
         .saturating_sub(data[port(side)]);
     let mut assigned = u32::from(delivery.is_some());
     let [dig, store] = excavation::Face::projects(data, side, indoors.saturating_sub(assigned));
-    let bank = dig.bank;
+    let bank = if data[wing] > 0 { 0. } else { dig.bank };
     let nursery = if brood > 0 {
         (0.45 + 0.55 * (brood as f32 / 10.).sqrt()) * (1. - 0.32 * bank)
     } else {
@@ -360,7 +362,7 @@ pub(super) fn draw(
     let processed = data[PROCESSED + side as usize].min(200) as f32;
     let remaining = 1. - processed / 200.;
     batches[CHAMBER][0][1][3] = remaining;
-    batches[CHAMBER][0][2][3] = bank;
+    dig.nursery(batches, occupied);
     batches[GARDEN][0][1][3] = remaining;
     if data[RANGE] == 0 {
         bed(&mut batches[CACHE], LEAVES, cache);
@@ -604,7 +606,7 @@ mod tests {
     fn raw_pile_tracks_each_leaf_including_empty_after_processing() {
         let mut data = [0; HEADER];
         data[RANGE] = 1;
-        data[REPORTS + REPORT - 1] = 104;
+        data[REPORTS + REPORT_SUMMARY + 4 * PATCH_REPORT - 1] = 104;
         data[8] = 99;
         data[PROCESSED] = 99;
         data[STORE] = ant_protocol::STORE_LIMIT;
@@ -670,7 +672,7 @@ mod tests {
         data[3 + NEST..3 + 2 * NEST].copy_from_slice(&[30, 24, 0, 0, 0, 0, 0, 0, 0, 10]);
         let classic = capture(&data, 0, 20.);
         assert_eq!(classic[BROOD][0][0][0], 1.);
-        data[REPORTS + REPORT - 1] = 104;
+        data[REPORTS + REPORT_SUMMARY + 4 * PATCH_REPORT - 1] = 104;
         data[DIG + DIG_STRIDE + 2] = excavation::WORK;
         for count in [0, 25, excavation::WORK, u32::MAX] {
             data[DIG + 2] = count;
@@ -694,7 +696,7 @@ mod tests {
     #[test]
     fn excavators_replace_the_right_shuttle_and_attendant_within_the_indoor_budget() {
         let mut data = [0; HEADER];
-        data[REPORTS + REPORT - 1] = 104;
+        data[REPORTS + REPORT_SUMMARY + 4 * PATCH_REPORT - 1] = 104;
         data[DIG..DIG + DIG_STRIDE].copy_from_slice(&[6, 2, 76, 1]);
         data[8] = 33;
         data[12] = 6;
@@ -728,7 +730,7 @@ mod tests {
         let classic = capture(&data, 0, 0.);
         assert!(classic[ANNEX].is_empty() && classic[STORE_LEAF].is_empty());
         assert_eq!(classic[CHAMBER][0][3][3], 0.);
-        data[REPORTS + REPORT - 1] = 104;
+        data[REPORTS + REPORT_SUMMARY + 4 * PATCH_REPORT - 1] = 104;
         for work in [0, 1, 75, STORE_WORK - 1, STORE_WORK, u32::MAX] {
             data[STORE + 2] = work;
             for queue in 0..=STORE_LIMIT + 1 {
@@ -764,7 +766,7 @@ mod tests {
         data[8] = 227;
         data[12] = 9;
         data[REPORTS + 2] = 1;
-        data[REPORTS + REPORT - 1] = 104;
+        data[REPORTS + REPORT_SUMMARY + 4 * PATCH_REPORT - 1] = 104;
         for (nursery, annex, priority, left) in [
             (2, 0, 1, 0),
             (1, 1, 0, 1),

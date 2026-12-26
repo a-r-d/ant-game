@@ -145,6 +145,8 @@ def hollow(mesh, rng):
         # Only these five wall rows are behind the optional leaf pantry.
         # Its growth must leave the shelf road and the foot of the ramp fixed.
         door = int(-4.5 < p[0] < -2.6 and 30 <= row < 35)
+        if 2.6 < p[0] < 4.5 and 30 <= row < 35:
+            door = 2  # The right-hand bore links the two nurseries.
         mesh.vertex(p, n, mul(tints[i], 1 / (1 + 1.25 * cavity)), -101, (door, 0))
 
 
@@ -174,6 +176,8 @@ def clods(mesh, rng):
         h = size * rng.uniform(0.53, 1.13)
         phase = rng.random() * tau
         facets = 5
+        # Inclusions on the nursery face must recede with their host clay.
+        door = 2 if v[9] == 2 else 0
         for j in range(facets):
             t = phase + j * tau / facets
             out = shift(mul(u, cos(t)), w, sin(t))
@@ -182,8 +186,8 @@ def clods(mesh, rng):
                 q = shift(shift(p, out, k * d), n, h * rise)
                 g = normal(*shift(out, n, rise))
                 c = mul(tint, 0.14 if rise < 0 else rng.uniform(0.53, 1.36))
-                mesh.vertex(q, g, c, -101, (0, 1))
-        top = mesh.vertex(shift(p, n, h), n, mul(tint, 1.34), -101, (0, 1))
+                mesh.vertex(q, g, c, -101, (door, 1))
+        top = mesh.vertex(shift(p, n, h), n, mul(tint, 1.34), -101, (door, 1))
         for j in range(facets):
             a = top - 2 * facets + 2 * j
             b = top - 2 * facets + 2 * ((j + 1) % facets)

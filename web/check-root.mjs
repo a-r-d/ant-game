@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { ROOT, ROOT_STRIDE, HEADER, REPORTS, REPORT, CANOPY, glade, meshCount } from './check-bundle.mjs';
+import { ROOT, ROOT_STRIDE, HEADER, REPORTS, REPORT, HELICONIA, CANOPY, glade, meshCount } from './check-bundle.mjs';
 
 const branch=(frame,side)=>frame.subarray(ROOT+ROOT_STRIDE*side,ROOT+ROOT_STRIDE*(side+1));
-const deliveries=(frame,side)=>frame[REPORTS+(side+1)*REPORT-2];
+const deliveries=(frame,side)=>frame[REPORTS+side*REPORT+HELICONIA+3];
 
 // Native trips identify the path by duration. The two routes still share
 // a single plant and a single cumulative delivery counter per colony.
@@ -39,7 +39,7 @@ export function trackRoot(trips,closed,deposits){
       assert.deepEqual([...branch(frame,side)],[...seen,h.count,Number(closed)]);
       if(closed){
         assert.equal(deliveries(frame,side),h.count);
-        assert.equal(frame[REPORTS+(side+1)*REPORT-1],seen[2]?112:104);
+        assert.equal(frame[REPORTS+side*REPORT+HELICONIA+4],seen[2]?112:104);
       }
     }
   };
@@ -163,15 +163,15 @@ function checkReopening(scene,sim,advance){
       arrivals[Number(over)].push(end);
     }
     const [soil,root]=arrivals.map(times=>times.filter(end=>end<=t).length);
-    assert.equal(frame[REPORTS+REPORT-1],soilReport && t>=soilReport ? 104 : 112);
+    assert.equal(frame[REPORTS+HELICONIA+4],soilReport && t>=soilReport ? 104 : 112);
     assert.equal(branch(frame,0)[4],root);
     assert.equal(deliveries(frame,0),root+soil);
   }
   assert(arrivals[1][0]-112<soilReport && arrivals[0][0]<=300);
   sim.close_soil(0,1);
-  assert.equal(advance(0,scene)[REPORTS+REPORT-1],112);
+  assert.equal(advance(0,scene)[REPORTS+HELICONIA+4],112);
   sim.close_soil(0,0);
-  assert.equal(advance(0,scene)[REPORTS+REPORT-1],104);
+  assert.equal(advance(0,scene)[REPORTS+HELICONIA+4],104);
 }
 
 export function checkRoot(load,loadRig,sim,advance,harvests,checkPickup){

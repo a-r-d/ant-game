@@ -75,7 +75,7 @@ void excavation(inout vec3 p,inout vec3 n){
         vec2 radius=vec2(.84,.63);
         vec2 q=(d+.078*vec2(d.y,-d.x))/radius;
         float t=clamp((dot(q*q,q*q)-.31)/.69,0.,1.);
-        float depth=.96*model[2].w;
+        float depth=.96*max(0.,model[2].w);
         vec2 g=q*q*q/radius;
         n.xy+=24.*depth*n.z*t*(1.-t)*(g+.078*vec2(-g.y,g.x))/.69;
         p.z+=depth*(1.-t*t*(3.-2.*t));
@@ -221,6 +221,8 @@ void main(){
     }else if(joint==-101.&&aUv.x<0.){
         // Negative U is the distance from this part of the vault to the sealed face.
         position.z-=aUv.x*model[3].w;
+    }else if(joint==-101.&&aUv.x==2.&&model[2].w<0.){
+        position.z-=.31-1.55*model[2].w;
     }else if(joint==-101.&&aUv.x==1.&&model[3].w>0.){
         // Clear the five rows behind the storage alcove without moving
         // the arch above it, the tunnel floor or either delivery lane.

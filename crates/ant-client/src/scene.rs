@@ -27,7 +27,9 @@ mod retinue;
 mod rider;
 #[path = "rider_view.rs"]
 mod rider_view;
-pub const MESHES: usize = 32;
+#[path = "wilds.rs"]
+mod wilds;
+pub const MESHES: usize = 38;
 const TWIG: usize = 0;
 const BANKS: usize = 1;
 const LEAF: usize = 2;
@@ -56,7 +58,8 @@ const ANNEX: usize = 27;
 const STORE_LEAF: usize = 28;
 const VAULT: usize = 29;
 const MYCELIUM: usize = 30;
-const SPRITES: usize = 31;
+pub const WING: usize = 36;
+const SPRITES: usize = 37;
 
 #[derive(Clone, Copy)]
 enum RideView {
@@ -79,6 +82,7 @@ enum Room {
 struct Walker {
     id: u32,
     patch: u32,
+    site: Option<wilds::Site>,
     depart: u32,
     arrive: u32,
     until_cut: f32,
@@ -156,6 +160,8 @@ pub struct Scene {
     pub models: Vec<Matrix>,
     pub counts: [u32; MESHES],
     walkers: Vec<Walker>,
+    trails: [Option<wilds::Trail>; 2],
+    evergreen: usize,
     batches: [Vec<Matrix>; MESHES],
     pub side: u32,
     pub selected: u32,
@@ -189,6 +195,8 @@ impl Default for Scene {
             models: Vec::with_capacity(900),
             counts: [0; MESHES],
             walkers: Vec::with_capacity(MAX_TRIPS),
+            trails: [None, None],
+            evergreen: 0,
             batches: std::array::from_fn(|_| Vec::new()),
             side: 0,
             selected: 0,
@@ -219,6 +227,10 @@ fn path(lanes: &[f32], lane: usize, z: f32) -> V {
 // Both banks use the same local coordinates. All shared routes
 // cross the same trunk and continue different distances past the fork.
 fn walker(lanes: &[f32], r: &[u32], now: f32) -> Walker {
+    travel(lanes, r, now, None)
+}
+
+fn travel(lanes: &[f32], r: &[u32], now: f32, trail: Option<&wilds::Trail>) -> Walker {
     let id = r[1];
     let scout = r[3] != 0;
     let duration = (r[5] - r[4]) as f32;
@@ -235,7 +247,7 @@ fn walker(lanes: &[f32], r: &[u32], now: f32) -> Walker {
         2 => 40.,
         3 => 52.,
         _ if via_root => 72.,
-        _ => 68.,
+        _ => trail.map_or(68., |t| t.length),
     };
     let dist = length * (1. - (2. * progress - 1.).abs());
     // A worker varies her pace a little between the two fixed endpoints.
@@ -262,10 +274,13 @@ fn walker(lanes: &[f32], r: &[u32], now: f32) -> Walker {
     // At pickup the two lanes meet with the same heading.
     // The fourth route shares Vine's diagonal, then rounds the spur
     // between Z=25 and 29 and continues along the level shelf at X=9.6.
-    let glade = r[2] == 4;
+    let glade = r[2] >= 4;
     let branch = (r[2].min(3) as f32 - 2.) * 0.64;
     let left = length - dist;
-    if via_root && (38.0..=49.).contains(&z) {
+    if let Some((p, heading)) = trail.and_then(|t| t.point(dist, pos.0)) {
+        pos = p;
+        forward = if homeward { heading * -1. } else { heading };
+    } else if via_root && (38.0..=49.).contains(&z) {
         let (p, heading, normal) = root::path(z, pos.0);
         pos = p;
         up = normal;
@@ -289,7 +304,7 @@ fn walker(lanes: &[f32], r: &[u32], now: f32) -> Walker {
         forward.0 += branch * entry * exit * (4. - 3. * exit) * forward.2;
         forward = forward.unit();
     }
-    if left < 0.95 {
+    if left < 0.95 && trail.is_none() {
         let a = (if homeward {
             1. + left / 0.95
         } else {
@@ -331,6 +346,7 @@ fn walker(lanes: &[f32], r: &[u32], now: f32) -> Walker {
     Walker {
         id,
         patch: r[2],
+        site: trail.map(|t| t.site),
         depart: r[4],
         arrive: r[5],
         section: ant_protocol::cut_section(u64::from(r[4])),
@@ -349,7 +365,12 @@ fn walker(lanes: &[f32], r: &[u32], now: f32) -> Walker {
 
 // Choose subjects once per shot. Stable IDs are local to a colony. Matching
 // the departure as well prevents a new trip from pulling the lens back.
-fn frame_tour(tour: &mut Tour, walkers: &[Walker], camera: &mut Camera) -> u32 {
+fn frame_tour(
+    tour: &mut Tour,
+    walkers: &[Walker],
+    camera: &mut Camera,
+    trails: &[Option<wilds::Trail>; 2],
+) -> u32 {
     let mut subject = None;
     let mut selected = 0;
     let next = match tour.shot {
@@ -404,7 +425,12 @@ fn frame_tour(tour: &mut Tour, walkers: &[Walker], camera: &mut Camera) -> u32 {
     if let Some(shot) = next {
         tour.transition(shot, *camera);
     }
-    tour.compose(camera, subject);
+    let plant = if let Shot::Plant(id) = tour.shot {
+        wilds::camera(trails, id, camera.aspect)
+    } else {
+        None
+    };
+    tour.compose(camera, subject, plant);
     selected
 }
 
@@ -484,6 +510,20 @@ impl Scene {
                 );
                 test(id, crown, V(2.19, 2.4, 2.24), Z);
             }
+            for (i, trail) in self.trails.iter().enumerate() {
+                let Some(trail) = trail else {
+                    continue;
+                };
+                let report =
+                    REPORTS + self.side as usize * REPORT + REPORT_SUMMARY + (4 + i) * PATCH_REPORT;
+                if self.input[report] == u32::MAX || self.input[report + 4] == 0 {
+                    continue;
+                }
+                let site = trail.site;
+                let id = i as u32 + 7;
+                test(id, site.pos + Y * 0.128 - Z * 3.06, V(1.31, 0.29, 3.12), Z);
+                test(id, site.crown(), V(1.99, 1.93, 1.74), Z);
+            }
         }
         hit
     }
@@ -494,12 +534,13 @@ impl Scene {
             return false;
         }
         self.len = len;
+        self.trails = [5, 6].map(|id| wilds::Trail::read(&self.input, id));
         self.flights.observe(&self.input[..len]);
         true
     }
     fn frontier(&self) -> bool {
-        // In a classic scenario the last report row has no travel time.
-        self.input[REPORTS + REPORT - 1] > 0
+        // In a classic scenario the Heliconia row has no travel time.
+        self.input[REPORTS + REPORT_SUMMARY + 4 * PATCH_REPORT - 1] > 0
     }
     fn bed_camera(&self, bed: u32) -> Camera {
         let aspect = self.camera.aspect;
@@ -653,7 +694,9 @@ impl Scene {
         // Fit both the fork and the flower spike after the first viewport
         // arrives. A manual orbit or pan takes ownership of the camera.
         if let Some(site) = self.far_lens {
-            self.camera = if site == 7 {
+            self.camera = if site >= 8 {
+                wilds::camera(&self.trails, site - 3, self.camera.aspect).unwrap_or(self.camera)
+            } else if site == 7 {
                 Camera::fork(self.camera.aspect)
             } else {
                 Camera::glade(self.camera.aspect)
@@ -676,15 +719,19 @@ impl Scene {
         self.room = Room::Main;
         for r in self.input[HEADER..self.len].as_chunks::<TRIP>().0.iter() {
             if r[0] == self.side {
-                let mut w = walker(&self.lanes, r, now);
+                let trail = r[2]
+                    .checked_sub(5)
+                    .and_then(|i| self.trails.get(i as usize))
+                    .and_then(Option::as_ref);
+                let mut w = travel(&self.lanes, r, now, trail);
                 harvest::assign(&mut w, &self.input);
-                harvest::visit(&mut w, &self.cuts, &self.lanes, r);
+                harvest::visit(&mut w, &self.cuts, &self.lanes, r, trail);
                 self.walkers.push(w);
             }
         }
         locomotion::weave(&mut self.walkers, &self.lanes);
         if let Some(tour) = &mut self.tour {
-            self.selected = frame_tour(tour, &self.walkers, &mut self.camera);
+            self.selected = frame_tour(tour, &self.walkers, &mut self.camera, &self.trails);
         } else {
             if matches!(self.ride, RideView::Searching)
                 && let Some(w) = self
@@ -782,7 +829,9 @@ impl Scene {
         }
         if self.batches[TWIG].is_empty() {
             self.decoration();
+            self.evergreen = self.batches[LEAF].len();
         }
+        self.batches[LEAF].truncate(self.evergreen);
         if live {
             let start = EXPLORATION + self.side as usize * PATCHES * ROUTE;
             let wear = [0, 1, 2, 3].map(|i| self.input[start + i * ROUTE + 5].min(255));
@@ -803,6 +852,7 @@ impl Scene {
                 let root = ROOT + self.side as usize * ROOT_STRIDE;
                 glade[3][3] = self.input[root + 4].min(50) as f32 / 50.;
                 self.batches[GLADE].push(glade);
+                wilds::draw(&mut self.batches, &self.trails, glade, &self.input, lens);
             }
             harvest::decorate(
                 &mut self.batches,
@@ -937,7 +987,7 @@ impl Scene {
         if !x.is_finite() || !y.is_finite() {
             return;
         }
-        self.far_lens = (action == 11 && matches!(x as u32, 6 | 7)).then_some(x as u32);
+        self.far_lens = (action == 11 && matches!(x as u32, 6..=9)).then_some(x as u32);
         self.auto = false;
         self.seek_cut = false;
         if let RideView::Following(lens) = self.ride {
@@ -1025,11 +1075,12 @@ impl Scene {
                 let right = V::from(&self.view[1]);
                 let amount = self.camera.distance * 2. / 2.65;
                 let v = self.camera.center + right * (-x * amount) + Y.cross(right) * (y * amount);
-                self.camera.center = V(
-                    v.0.clamp(-15., 20.),
-                    0.48,
-                    v.2.clamp(-20., if self.frontier() { 56. } else { 38. }),
-                );
+                let far = self.trails.iter().flatten().next_back();
+                let x_max = far.map_or(20., |t| 20f32.max(t.site.pos.0 + 4.));
+                let z_max = far.map_or(if self.frontier() { 56. } else { 38. }, |t| {
+                    t.site.pos.2 + 2.
+                });
+                self.camera.center = V(v.0.clamp(-15., x_max), 0.48, v.2.clamp(-20., z_max));
             }
             4 => {
                 let mut best = 0.16;
@@ -1093,7 +1144,12 @@ impl Scene {
             }
             11 => {
                 self.selected = 0;
-                self.camera = Camera::destination(x as u32);
+                self.camera = if x >= 8. {
+                    wilds::camera(&self.trails, (x as u32) - 3, self.camera.aspect)
+                        .unwrap_or(self.camera)
+                } else {
+                    Camera::destination(x as u32)
+                };
             }
             12 => {
                 self.selected = 0;
@@ -1183,7 +1239,7 @@ mod tests {
         let mut s = crossing();
         let n = HEADER + TRIP;
         s.input[..3].copy_from_slice(&[VERSION, 78, n as u32]);
-        s.input[REPORTS + REPORT - 1] = 104;
+        s.input[REPORTS + REPORT_SUMMARY + 4 * PATCH_REPORT - 1] = 104;
         s.input[HEADER..n].copy_from_slice(&[0, 19, 4, 1, 78, 130]);
         s.control(9, 19., 0.);
         // Alternate a frame waiting on the worker and the two-second

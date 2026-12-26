@@ -371,3 +371,19 @@ body.testing canvas{object-fit:contain;cursor:default}
  #branchFlow svg{display:none}
  #soilToggle{padding:7px}
 }
+
+/* Keep six destinations and the order buttons together as the map grows. */
+#routes:has(#plant5:not([hidden])) {
+  padding:14px 16px;
+  z-index:2;
+}
+#routes:has(#plant5:not([hidden])) #plants{gap:3px}
+#routes:has(#plant5:not([hidden])) .pick{padding-block:4px}
+#routes:has(#plant5:not([hidden])) #census{padding:6px 0}
+#routes:has(#plant5:not([hidden])) .spots{margin-bottom:6px;padding:0}
+#routes:has(#plant5:not([hidden])) #policy,
+#routes:has(#plant5:not([hidden])) #report{margin:7px 0 0}
+#routes:has(#plant5:not([hidden])) #orders{margin-top:7px}
+@media(min-width:761px){
+  #routes:has(#plant5:not([hidden])){max-height:calc(100dvh - 2 * var(--space) - 109px)}
+}

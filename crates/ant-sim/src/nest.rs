@@ -69,6 +69,10 @@ pub struct Census {
     pub nursery_capacity: u32,
     /// Worker-seconds actually spent enlarging the nursery.
     pub excavated: u32,
+    pub wing_work: u32,
+    pub wing_diggers: u32,
+    /// Bit n identifies the actual occupant of the nth bed in the new room.
+    pub wing_mask: u32,
     pub digging_allowed: bool,
     pub store_capacity: u32,
     pub store_diggers: u32,
@@ -131,6 +135,7 @@ impl Kind {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Brood {
     kind: Kind,
+    slot: u32,
     remaining: u32,
 }
 
@@ -139,11 +144,13 @@ struct Nursery {
     initial: u32,
     work: u32,
     crowded: u64,
+    full: u64,
+    wing: u32,
 }
 
 impl Nursery {
     fn capacity(&self) -> u32 {
-        self.initial + self.work / BED_WORK
+        self.initial + self.work / BED_WORK + u32::from(self.wing == WING_WORK) * WING_BEDS
     }
 }
 
@@ -179,6 +186,7 @@ pub(crate) struct Nest {
     seed: u64,
     settings: Settings,
     scout_detours: bool,
+    pub(super) wilds: bool,
     unopposed_returns: u32,
     pub workers: Workers,
     guards: Vec<Seconds>,
@@ -226,8 +234,8 @@ impl Nest {
             .map(|j| 2400 + u64::from(draw(seed, u64::from(j) + 55, 1500)))
             .collect();
         let travel = match bank {
-            Side::West => [46, 62, 80, 104],
-            Side::East => [80, 62, 46, 104],
+            Side::West => [46, 62, 80, 104, 0, 0],
+            Side::East => [80, 62, 46, 104, 0, 0],
         };
         let next_scout = std::array::from_fn(|i| 2 + u64::from(draw(seed, i as u64 + 10, 22)));
         Self {
@@ -235,6 +243,7 @@ impl Nest {
             seed,
             settings,
             scout_detours: false,
+            wilds: false,
             unopposed_returns: 0,
             workers,
             guards,
@@ -266,6 +275,8 @@ impl Nest {
                 initial: NURSERY_LIMIT,
                 work: 0,
                 crowded: 0,
+                full: 0,
+                wing: 0,
             },
             store: Store::default(),
             annex: GardenAnnex::default(),
@@ -296,6 +307,9 @@ impl Nest {
             diggers: 0,
             nursery_capacity: self.nursery.capacity(),
             excavated: self.nursery.work,
+            wing_work: self.nursery.wing,
+            wing_diggers: 0,
+            wing_mask: self.brood_mask() >> NURSERY_LIMIT,
             digging_allowed: self.digging_allowed,
             store_capacity: self.store.capacity(),
             store_work: self.store.work,
@@ -330,6 +344,7 @@ impl Nest {
                 Task::TendGarden => c.gardeners += 1,
                 Task::Nurse => c.nurses += 1,
                 Task::Excavate => c.diggers += 1,
+                Task::ExcavateWing => c.wing_diggers += 1,
                 Task::ExcavateStore => c.store_diggers += 1,
                 Task::ExcavateGarden => c.garden_diggers += 1,
                 Task::Travel(t) if t.scout => c.scouts += 1,
@@ -414,7 +429,10 @@ impl Nest {
             for task in &mut self.workers.task {
                 if matches!(
                     task,
-                    Task::Excavate | Task::ExcavateStore | Task::ExcavateGarden
+                    Task::Excavate
+                        | Task::ExcavateWing
+                        | Task::ExcavateStore
+                        | Task::ExcavateGarden
                 ) {
                     *task = Task::Rest;
                 }
@@ -642,7 +660,9 @@ impl Nest {
         // and relief. Without a private shrub we need no extra home crew.
         let longest = Patch::ALL
             .into_iter()
-            .filter(|p| self.seen[p.index()].is_some())
+            .filter(|p| {
+                self.seen[p.index()].is_some() && (!self.wilds || !self.stripped[p.index()])
+            })
             .map(|p| self.distance(p) as u32)
             .max()
             .unwrap_or(30);
@@ -664,11 +684,33 @@ impl Nest {
         if self.food.saturating_sub(kind.cost()) >= reserve && self.food >= kind.cost() {
             self.food -= kind.cost();
             self.totals.spent += u64::from(kind.cost());
+            // Retain the same bed throughout development. A vacated bed
+            // may be used by the next egg, without shifting the rest.
+            let occupied = self.brood_mask();
+            let side = occupied >> NURSERY_LIMIT;
+            let primary = occupied.count_ones() - side.count_ones();
+            // Pick the less crowded room. No existing brood is moved.
+            let slot = if self.nursery.wing == WING_WORK
+                && side.count_ones() * NURSERY_LIMIT < primary * WING_BEDS
+            {
+                NURSERY_LIMIT + side.trailing_ones()
+            } else {
+                occupied.trailing_ones()
+            };
             self.brood.push(Brood {
                 kind,
-                remaining: 60,
+                slot,
+                // In the expanding forest a full cohort spans 13 laying
+                // intervals. The original ten places constrain its size.
+                remaining: if self.wilds { 78 } else { 60 },
             });
         }
+    }
+
+    fn brood_mask(&self) -> u32 {
+        self.brood
+            .iter()
+            .fold(0, |bits, egg| bits | (1 << egg.slot))
     }
 
     fn reserve(&self) -> u32 {
@@ -686,7 +728,12 @@ impl Nest {
         // This only defers laying. No cutting becomes food early.
         const LAG: Seconds = DESCENT + UNLOAD + 1;
         let lag = if self.interior.is_some() { LAG } else { 0 };
-        let mut incoming = [0; (ROOT_TRAVEL + LAG + 1) as usize];
+        let horizon = if self.wilds {
+            wilds::LONGEST
+        } else {
+            ROOT_TRAVEL
+        };
+        let mut incoming = [0; (wilds::LONGEST + LAG + 1) as usize];
         for tr in self.workers.trips().filter(|tr| !tr.scout) {
             incoming[(tr.arrive - now + lag) as usize] += FOOD;
         }
@@ -700,7 +747,7 @@ impl Nest {
         // Keep half a minute of upkeep in hand against those delays.
         let margin = if self.interior.is_some() { 30 } else { 16 };
         let mut available = self.queue * FOOD;
-        for (dt, &leaves) in incoming[..=(ROOT_TRAVEL + lag) as usize]
+        for (dt, &leaves) in incoming[..=(horizon + lag) as usize]
             .iter()
             .enumerate()
             .skip(1)
@@ -716,7 +763,8 @@ impl Nest {
     // to the next second's arrivals and brood, never retroactively.
     pub fn excavate(&mut self) {
         let beds = self.nursery.capacity();
-        if beds == NURSERY_LIMIT
+        if beds >= NURSERY_LIMIT
+            && (!self.wilds || self.nursery.wing == WING_WORK)
             && self.store.work == STORE_WORK
             && (!self.annex.allowed || self.annex.work == GARDEN_WORK)
         {
@@ -745,6 +793,15 @@ impl Nest {
             self.nursery.crowded = 0;
         } else {
             self.nursery.crowded = (self.nursery.crowded + 1).min(LAY_INTERVAL);
+        }
+        // A short rush of eggs cannot start a new tunnel. Once requested,
+        // the crew can resume after a pause, even if a bed empties.
+        if self.wilds && self.nursery.full < LAY_INTERVAL {
+            if beds == NURSERY_LIMIT && self.brood.len() as u32 == beds {
+                self.nursery.full += 1;
+            } else {
+                self.nursery.full = 0;
+            }
         }
         // A full room's worth of cuttings queued or committed for six
         // consecutive seconds calls for an annex. Complete the entire
@@ -778,11 +835,21 @@ impl Nest {
         } else {
             0
         };
+        let wing_needed = if self.nursery.full == LAY_INTERVAL {
+            WING_WORK - self.nursery.wing
+        } else {
+            0
+        };
         let mut projects = [
             (Task::Excavate, &mut self.nursery.work, bed_needed),
             (Task::ExcavateStore, &mut self.store.work, store_needed),
             (Task::ExcavateGarden, &mut self.annex.work, garden_needed),
         ];
+        // The two nursery jobs are mutually exclusive and share the
+        // same priority relative to the pantry and the garden.
+        if wing_needed > 0 {
+            projects[0] = (Task::ExcavateWing, &mut self.nursery.wing, wing_needed);
+        }
         if self.store.first {
             projects.swap(0, 1);
         }
@@ -825,6 +892,7 @@ impl Nest {
         plants: &[Plant; Patch::ALL.len()],
         patches: &[Patch],
         events: &mut Vec<Event>,
+        sites: &mut [Option<Site>; Patch::ALL.len()],
     ) -> Option<Patch> {
         self.home.grow();
         for route in &mut self.exploration {
@@ -845,7 +913,7 @@ impl Nest {
         }
         self.feed(t, events);
         self.mature(t, events);
-        self.plan(t, plants, patches, events, reports)
+        self.plan(t, plants, patches, events, reports, sites)
     }
 
     pub fn missed_cut(&mut self, t: Seconds) {
@@ -894,6 +962,11 @@ impl Nest {
         let patience = self.patience();
         let crowded = patience != 0 && self.rejections >= patience;
         let productive = old.is_some_and(|p| plants[p.index()].leaves() > 0);
+        // It is costly to establish a distant trail. Once workers have
+        // reached a finite grove, finish the stand before moving back.
+        if productive && old.is_some_and(|p| Patch::GENERATED.contains(&p)) {
+            return old;
+        }
         let incumbent = old.filter(|_| productive && !crowded);
         if incumbent.is_some() && !self.reported(Patch::Heliconia) {
             return old;
@@ -918,6 +991,13 @@ impl Nest {
                 // Use the scout's sample, never the other plant's live stock.
                 if !productive || (!self.scout_detours && crowded) {
                     return true;
+                }
+                // Once a colony holds a productive trail, let the other
+                // colony use a recovering stand without switching both
+                // streams back and forth on every scout report. Yield on
+                // congestion or a fresh, richer finite discovery.
+                if self.wilds && !crowded && !Patch::GENERATED.contains(p) {
+                    return false;
                 }
                 let i = p.index();
                 let load = (CUTS_PER_MINUTE * self.distance(*p) as u32).div_ceil(60);
@@ -968,7 +1048,7 @@ impl Nest {
                 .any(|p| self.exploration[p.index()].delivered > 0)
     }
     fn finite(&self, p: Patch) -> bool {
-        self.near.is_some() && matches!(p, Patch::Guava | Patch::Vine)
+        self.near.is_some() && matches!(p, Patch::Guava | Patch::Vine | Patch::Piper | Patch::Inga)
     }
     fn usable_sample(&mut self, p: Patch, sample: u32) -> bool {
         if self.finite(p) && sample == 0 {
@@ -986,6 +1066,31 @@ impl Nest {
         }
         if p == near || self.reported(p) {
             return true;
+        }
+        if Patch::GENERATED.contains(&p) {
+            // Beyond the last known stand, use only samples actually
+            // returned by scouts. Search when the two stands together
+            // offer at most one round trip's worth of cuts per route.
+            let stock = |q: Patch| {
+                if plants[q.index()].blocked {
+                    Some(0)
+                } else {
+                    self.seen[q.index()]
+                }
+            };
+            let (Some(cecropia), Some(heliconia)) =
+                (stock(Patch::Cecropia), stock(Patch::Heliconia))
+            else {
+                return false;
+            };
+            let trips = self.distance(Patch::Cecropia) + self.distance(Patch::Heliconia);
+            let available = cecropia + heliconia;
+            return self.reported(Patch::Heliconia)
+                && self.needs_leaves()
+                && available * 60 <= CUTS_PER_MINUTE * trips as u32
+                && (p == Patch::Piper
+                    || (self.exploration[Patch::Piper.index()].delivered != 0
+                        && self.stripped[Patch::Piper.index()]));
         }
         // Count our own committed cuts, never the other nest's stock or
         // traffic. A known closure or observed exhaustion also opens a search.
@@ -1025,6 +1130,7 @@ impl Nest {
         patches: &[Patch],
         events: &mut Vec<Event>,
         reports: [bool; Patch::ALL.len()],
+        sites: &mut [Option<Site>; Patch::ALL.len()],
     ) -> Option<Patch> {
         for &p in patches {
             let i = p.index();
@@ -1041,7 +1147,16 @@ impl Nest {
                         || (self.root.reported == 0
                             && (self.totals.delivered[i + 1] >= ROOT_SEARCH
                                 || self.soil_blocks == SOIL_BLOCKS)));
-                let distance = if root { ROOT_TRAVEL } else { self.travel[i] };
+                // A second scout on the same tick shares the same terrain.
+                // Publish a destination only once a worker actually sets out.
+                let opening = (self.travel[i] == 0).then(|| {
+                    sites[i].unwrap_or_else(|| Site::extend(self.settings.seed, p, sites[i - 1]))
+                });
+                let distance = if root {
+                    ROOT_TRAVEL
+                } else {
+                    opening.map_or(self.travel[i], |site| site.travel)
+                };
                 let arrive = t + distance / 2;
                 if self.workers.dispatch(Trip {
                     ant: 0,
@@ -1050,6 +1165,10 @@ impl Nest {
                     arrive,
                     scout: true,
                 }) {
+                    if let Some(site) = opening {
+                        sites[i] = Some(site);
+                        self.travel[i] = site.travel;
+                    }
                     if self.exploration[i].departed == 0 {
                         self.exploration[i].departed = t;
                     }
@@ -1143,6 +1262,10 @@ impl Nest {
                         .map(|b| u64::from(b.kind.cost()))
                         .sum::<u64>()
             && self.brood.len() as u32 <= self.nursery.capacity()
+            && self.brood_mask().count_ones() == self.brood.len() as u32
+            && self.brood_mask() >> self.nursery.capacity() == 0
+            && self.nursery.wing <= WING_WORK
+            && (self.nursery.wing == 0 || (self.wilds && self.nursery.full == LAY_INTERVAL))
             && self.nursery.work <= (NURSERY_LIMIT - self.nursery.initial) * BED_WORK
             && self.food <= CAPACITY
             && self.store.work <= STORE_WORK
@@ -1271,9 +1394,11 @@ mod tests {
         let mut plants = Patch::ALL.map(|_| Plant::new(100, 0, Side::West));
         let old = Some(Patch::Cecropia);
         let new = Some(Patch::Vine);
-        let scout = [false, false, true, false];
+        let mut scout = [false; Patch::ALL.len()];
+        scout[Patch::Vine.index()] = true;
         nest.target = old;
-        nest.seen = [None, Some(40), Some(56), None];
+        nest.seen[Patch::Cecropia.index()] = Some(40);
+        nest.seen[Patch::Vine.index()] = Some(56);
         nest.rejections = 41;
         assert_eq!(nest.choose(&plants, scout), old);
 

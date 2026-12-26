@@ -180,10 +180,10 @@ Simulation can expose a dead end or a trail that flickers between targets. Only 
 
 ## A living world
 
-[The first expedition beyond Vine](living-world.md) connects three parts of an ordinary run. A player can interrupt the opening with an order, then hand the colony back and watch the consequences.
+In [ordinary free play](living-world.md), scarcity sends scouts beyond Heliconia. Their routes lead to two finite stands whose placement and size depend on the seed. The nursery can grow a connected second room. The free game and the reference scenarios share the same simulation clock.
 
-1. **Scouting and decisions.** A scout brings the first usable report home and workers recruit to the new plant. Next, let her choose a search area, fail and try elsewhere.
-2. **Terrain and trails.** Scouts can extend the original three branches into a Heliconia grove. The route on the map follows their journey past Vine. After a scout reports the [root path](living-world.md#two-paths-to-one-plant), new workers can bypass a crowded or closed soil trail. Next, let seasonal water levels change which paths a scout can cross.
-3. **Nest growth.** The garden expands visually with processed leaves. The nursery, leaf store and [second fungus garden](living-world.md#a-second-fungus-garden) share two diggers. Next, let the colony weigh faster processing against the risk of delaying brood care. Refuse and ventilation passages follow once workers can build and service them.
+1. **Scouting and decisions.** Each colony waits for its own scout to return. Piper and Inga appear in that order if conditions warrant a search. Next, give scouts a choice of directions, including searches that find nothing.
+2. **Terrain and trails.** The renderer extends a common trunk into seeded terrain as scouts set out. Next, replace the two fixed destinations with a growing network. Keep older routes stable while new ones open. Test a seasonal obstruction that forces a detour without losing workers already traveling.
+3. **Nest growth.** The nursery, pantry and [second garden](living-world.md#a-second-fungus-garden) compete for the same two diggers. A full nursery can now justify a side passage with three assigned beds. Next, give nurses individual journeys to those beds and connect their trips to the care each larva actually gets. Add refuse and ventilation branches as congestion warrants.
 
 Keep the first crossing, its camera links and the three races reproducible as the surrounding world grows. Confirm each step under autonomous play before adding tours of it.

@@ -16,6 +16,10 @@ fn run(options: Options, mut report: Option<Report<'_>>) -> Result<(), Box<dyn s
         world = world.with_interior();
         println!("Haulers deliver to the leaf store after descending into the nest");
     }
+    if options.wilds {
+        world = world.with_wilds();
+        println!("When food runs low, scouts can explore two new stands beyond Heliconia");
+    }
     if options.frontier {
         world = world.with_frontier();
         println!("Scouts can search beyond the crossing for Heliconia");
@@ -105,7 +109,7 @@ fn run(options: Options, mut report: Option<Report<'_>>) -> Result<(), Box<dyn s
         }
     }
     if let Some(r) = report {
-        r.finish()?;
+        r.finish(&world)?;
     }
     for side in Side::ALL {
         let c = world.census(side);

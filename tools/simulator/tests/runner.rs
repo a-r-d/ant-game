@@ -26,6 +26,9 @@ fn malformed_interventions_are_errors() -> io::Result<()> {
         "--frontier --prefer west:heliconia:1:1",
         "--range --prefer west:guava:0:1",
         "--range --prefer east:cecropia:1:1",
+        "--interior --block piper:0:1",
+        "--frontier --prefer west:inga:3:1",
+        "--wilds --prefer west:piper:2:1",
         "--reserve 601",
     ] {
         let output = simulator().args(args.split_whitespace()).output()?;
@@ -271,5 +274,37 @@ fn report_is_reproducible_and_cannot_overwrite_an_earlier_run() -> io::Result<()
         assert!(log.contains("75,West,3,Guava,26,72,1,-1"));
         assert!(log.contains("299,West,23,Cecropia,232,294,3,20"));
     }
+    let wilds = root.join("wilds");
+    assert!(
+        simulator()
+            .args([
+                "--wilds",
+                "--scout-detours",
+                "--minutes",
+                "25",
+                "--trips",
+                "--out"
+            ])
+            .arg(&wilds)
+            .output()?
+            .status
+            .success()
+    );
+    let read = |file: &str| fs::read_to_string(wilds.join(file));
+    assert!(
+        read("colonies.csv")?
+            .lines()
+            .all(|line| line.split(',').count() == 60)
+    );
+    let plants = read("plants.csv")?;
+    assert_eq!(plants.lines().count(), 1 + 26 * 6);
+    assert!(plants.contains("0,Piper,0,0,0,false,0,0,0"));
+    assert!(plants.contains("25,Inga,0,137,0,false,72,65,"));
+    assert_eq!(
+        read("sites.csv")?,
+        "patch,key,x,z,capacity,travel\nPiper,650687855,13,68,116,120\nInga,681469278,23,83,137,140\n"
+    );
+    assert!(read("transit.csv")?.contains("974,West,24,Inga,829,969,3,0"));
+    assert!(!root.join("--interior/sites.csv").exists());
     fs::remove_dir_all(root)
 }
