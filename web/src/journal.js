@@ -1,7 +1,7 @@
 // Keep the same four buttons in tab order as progress changes. Updating
 // their labels in place also keeps focus and scroll on a live entry.
-function colonyJournal({enabled,jump,switchSide,diggers,toggleDig,prioritize}){
-  if(!enabled)return {open(){},update(){}};
+function colonyJournal({enabled,jump,switchSide,initial,toggleDig,prioritize,order}){
+  if(!enabled)return {open(){},update(){},alert(){}};
   const panel=$('journal'),toggle=$('journalToggle'),swap=$('journalSwitch');
   toggle.hidden=$('journalHelp').hidden=$('journalKey').hidden=false;
   const entries={};
@@ -16,18 +16,22 @@ function colonyJournal({enabled,jump,switchSide,diggers,toggleDig,prioritize}){
     button.onfocus=()=>button.scrollIntoView({block:'nearest'});
     entries[id]={button,title,detail,link};
   }
-  const list=$('journalEntries'),sites=$('journalSites');
+  const sites=$('journalSites'),showFood=foodPage({jump,order});
+  const pages={milestones:$('journalEntries'),diggers:sites,food:$('journalSupply')};
+  let current;
   function page(value){
-    diggers=value;
-    list.hidden=value;
-    sites.hidden=!value;
-    $('journalDiggers').setAttribute('aria-pressed',String(value));
-    $('journalMilestones').setAttribute('aria-pressed',String(!value));
-    (value?sites:list).scrollTop=0;
+    current=value;
+    for(const [name,section] of Object.entries(pages)){
+      section.hidden=name!==current;
+      panel.querySelector('[aria-controls="'+section.id+'"]').setAttribute('aria-pressed',String(!section.hidden));
+    }
+    pages[current].scrollTop=0;
+    if(current==='food')$('foodDetails').scrollTop=0;
   }
-  $('journalMilestones').onclick=()=>page(false);
-  $('journalDiggers').onclick=()=>page(true);
-  page(diggers);
+  $('journalMilestones').onclick=()=>page('milestones');
+  $('journalDiggers').onclick=()=>page('diggers');
+  $('journalFood').onclick=()=>page('food');
+  page(initial==='food'||initial==='diggers'?initial:'milestones');
   $('journalDigPause').onclick=toggleDig;
   const projects=Array.from(sites.querySelectorAll('[data-project]'),(el,i)=>{
     el.append($('digRow').content.cloneNode(true));
@@ -78,7 +82,7 @@ function colonyJournal({enabled,jump,switchSide,diggers,toggleDig,prioritize}){
     panel.hidden=!visible;
     toggle.setAttribute('aria-expanded',String(visible));
     if(visible){
-      page(diggers);
+      page(current);
       $('journalTitle').focus({preventScroll:true});
     }else if(returnFocus){
       toggle.focus({preventScroll:true});
@@ -91,6 +95,16 @@ function colonyJournal({enabled,jump,switchSide,diggers,toggleDig,prioritize}){
     if(e.key===' '&&e.target.tagName==='BUTTON')e.stopPropagation();
   };
   const text=(node,value)=>{if(node.textContent!==value)node.textContent=value};
+  function alert({gap,reserve}){
+    const warning=gap||!reserve;
+    if(toggle.classList.contains('foodAlert')===warning)return;
+    const name=warning?'Colony journal · Check food reserve':'Colony journal';
+    toggle.classList.toggle('foodAlert',warning);
+    toggle.title=name+' (E)';
+    toggle.setAttribute('aria-label',name);
+    $('journalFood').classList.toggle('foodAlert',warning);
+    $('journalFood').setAttribute('aria-label',warning?'Food · Check reserve':'Food');
+  }
   let previous;
   function update(model){
     if(!model||previous===model)return;
@@ -112,7 +126,8 @@ function colonyJournal({enabled,jump,switchSide,diggers,toggleDig,prioritize}){
       if(button.getAttribute('aria-label')!==name)button.setAttribute('aria-label',name);
     }
     showDiggers(model.digging);
+    showFood(model.food,model.now);
     previous=model;
   }
-  return {open,update};
+  return {open,update,alert};
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { HEADER, PORT, PORT_STRIDE, TRANSIT, GARDEN, GARDEN_STRIDE, DIG, DIG_STRIDE,
   STORE, STORE_STRIDE, WING, WING_STRIDE, bay, SITES, SITE_STRIDE, cacao, meshCount,
-  credit, gardeners, gardenWork } from './check-bundle.mjs';
+  REPORTS, REPORT, STOCK, STOCK_STRIDE, credit, gardeners, gardenWork } from './check-bundle.mjs';
 
 function frame(sim,seconds){
   const n=sim.advance(seconds);
@@ -183,7 +183,7 @@ export async function checkJournal(journalData,plantCamera,load,loadRig,source,w
         const h=history[side],trips=observe(f,side,h);
         const model=journalData(f,side);
         assert.equal(model.side,side);
-        verify(f,side,model.rows,h,trips);
+        verify(f,side,model,h,trips);
         verifyDiggers(f,side,model.digging);
         if(seed===2027 && t===(side?1567:1557)){
           assert.deepEqual(model.rows[0].target,{kind:'plant',id:7});
@@ -206,7 +206,7 @@ export async function checkJournal(journalData,plantCamera,load,loadRig,source,w
   console.log('Journal matched reports, deposits, food, diggers and priority changes on both banks.');
 }
 
-function verify(f,side,rows,h,{outside,inside,jobs}){
+function verify(f,side,{rows,food},h,{outside,inside,jobs}){
   const t=f[1],g=GARDEN+side*GARDEN_STRIDE;
   let latest=0;
   h.first.forEach(at=>{if(at<=t)latest=Math.max(latest,at)});
@@ -215,6 +215,23 @@ function verify(f,side,rows,h,{outside,inside,jobs}){
   const hauling=inside.some(w=>w.phase<3);
   const digging=!!(f[DIG+side*DIG_STRIDE+3] && f[g+1]);
   const secondBed=h.open ? jobs.some(job=>job[3]) : digging;
+  // Count the actual slots and lifted cuttings independently. At pickup
+  // the cutting still occupies its slot, and at credit it becomes food.
+  assert.equal(food.outbound+food.loaded,haulers.length);
+  assert.equal(food.loaded,carrying.length);
+  assert.equal(food.tunnel,inside.filter(w=>w.phase<3).length);
+  assert.equal(food.stored,gardenWork(f,side).subarray(0,36).filter(Boolean).length);
+  assert.equal(food.lifted,jobs.filter(([,,,bed,start])=>start<t && t<start+credit(bed)).length);
+  assert.equal(food.delivered,food.processed+food.stored+food.lifted);
+  assert.equal(food.mouths,f[3+10*side]+f[REPORTS+REPORT*side+1]);
+  for(const route of food.routes){
+    assert(h.first[route.id]<=t);
+    assert.equal(route.available,f[STOCK+(route.id-1)*STOCK_STRIDE]);
+    if(route.id===food.option){
+      assert(!route.closed && route.available>0 && route.reported>=30);
+      assert(route.duration<food.routes.find(r=>r.id===food.target).duration);
+    }
+  }
   assert.deepEqual(rows.map(row=>row.id),['report','delivery','processed','annex']);
   const [report,delivery,processed,annex]=rows;
   assert.doesNotMatch(processed.detail+' '+annex.detail,/\d+:\d+/,'Invented time for an undated event');

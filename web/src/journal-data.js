@@ -81,7 +81,7 @@ function journalData(frame,side){
     open?(annexJob?'Open · first cutting on its way':'Open · awaiting first cutting'):
     progress+' · '+work+' / '+gardenWork;
   entry('annex','Second garden',detail,used,open?annexJob:digging,room(6),'Visit annex');
-  return {side,rows,digging:diggingData(frame,side)};
+  return {side,now:frame[1],rows,digging:diggingData(frame,side),food:foodData(frame,side)};
 }
 
 // A priority is an instruction for the next assignment. The crew and work

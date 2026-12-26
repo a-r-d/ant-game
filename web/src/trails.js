@@ -83,7 +83,7 @@ function trailBook({race,order,visit,switchSide}){
     choices[side]=chosen;
     set('nestName',name()+' colony');
     $('visitRoot').hidden=!known(4);
-    set('food',(frame[n+4]/300).toFixed(1));
+    set('food',foodAmount(frame[n+4]));
     set('brood',frame[n+9]);
     set('winged',frame[b+1]+'/16');
     set('flights',frame[n+6]);

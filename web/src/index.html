@@ -41,6 +41,7 @@
   <div class="journalPages" role="group" aria-label="Journal page">
     <button type="button" id="journalMilestones" aria-controls="journalEntries" aria-pressed="true">Milestones</button>
     <button type="button" id="journalDiggers" aria-controls="journalSites" aria-pressed="false">Diggers</button>
+    <button type="button" id="journalFood" aria-controls="journalSupply" aria-pressed="false">Food</button>
   </div>
   <div id="journalEntries">
     <button type="button" data-entry="report" disabled>
@@ -123,6 +124,42 @@
       </svg>
     </div>
     <p>Orders apply next second. Each digger adds one unit of work to a site that needs it.</p>
+  </section>
+  <section id="journalSupply" aria-label="Food supply" hidden>
+    <div id="foodDetails">
+      <div class="flex spread">
+        <div>
+          <h3 id="foodState"></h3>
+          <span id="foodStock"></span>
+        </div>
+        <button type="button" id="foodStep" hidden aria-label="Advance both colonies by one second" title="Advance both colonies by one second">+1 s</button>
+      </div>
+      <div class="foodTimes">
+        <div class="flex spread">At current upkeep <b id="foodTime"></b></div>
+        <div class="timeRail" aria-hidden="true"><div id="upkeepBar"></div></div>
+        <div class="flex spread">Earliest food from current work <b id="foodWait"></b></div>
+        <div class="timeRail" aria-hidden="true"><div id="waitBar"></div></div>
+      </div>
+      <button id="foodFollow" type="button">
+        <svg viewBox="0 0 40 40" aria-hidden="true">
+          <path fill="#71994d" stroke="#b5da80" d="M8 32C-1 15 19 4 34 5Q35 34 8 32Z"/>
+          <path stroke="#dfefad" d="M4 37L29 10M12 28l-1-9m6 4 10-2m-5-3-1-7"/>
+        </svg>
+        <strong id="foodSource"></strong><span id="foodStage"></span>
+      </button>
+      <div class="supplyCounts">
+        <span title="Haulers heading out to cut"><b id="foodOut"></b>Outbound</span>
+        <span title="Loaded workers returning above ground"><b id="foodBack"></b>Loaded</span>
+        <span title="Cuttings inside the nest awaiting deposit"><b id="foodTunnel"></b>Tunnel</span>
+        <span title="Raw cuttings still on a shelf or the floor"><b id="foodStored"></b>Stored</span>
+        <span title="Lifted from the store, awaiting food credit"><b id="foodLifted"></b>To comb</span>
+      </div>
+      <div id="foodTotals"></div>
+      <div class="flex spread"><span class="label">Foraging</span><button type="button" id="foodTrails">All trails ›</button></div>
+      <div id="foodRoutes"></div>
+    </div>
+    <button type="button" id="foodOrder" hidden></button>
+    <button type="button" id="foodAuto" hidden>Return to automatic</button>
   </section>
   <template id="digRow">
     <button type="button" class="visitSite"><strong></strong><span></span></button>

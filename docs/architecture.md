@@ -101,6 +101,12 @@ The Diggers page reads the current assignments separately from the order for the
 
 Journal and room buttons share the same commands. Choosing the nursery or store sets the store preference and clears garden priority in one worker message. Choosing the garden preserves the relative order of the other two sites. A paused single step sends the usual one-second advance to both colonies. It leaves the display fraction, speed and pause state intact. A save records the same sequence of controls as before.
 
+The [Food page](../web/src/provisions.js) reads the reserve in rations. Each adult and winged ant needs one per second. A completed press yields 300. The store count includes the pickup second. The count on the way to the comb starts on the next tick and ends at credit. The model checks unfinished jobs first and considers the oldest unassigned stored cutting separately. It skips scouts and empty returners.
+
+For work already assigned, the page shows the earliest possible feeding at either bed. A gardener’s recorded start fixes the press at age five or seven. A stored cutting can get a new assignment next second at the earliest, followed by at least five seconds to the press. For an inbound carrier add the remaining descent, wait for a slot and unload. A surface trip therefore needs at least eleven seconds after reaching the entrance. Congestion can lengthen that estimate. A newly assigned shorter trip can arrive sooner.
+
+The warning compares whole seconds of upkeep with the ticks **before** that earliest press, since the garden adds food before upkeep on the same tick. It ignores future changes in demand and discretionary spending. With no known work it shows no arrival estimate. Zero reserve is observable even if every ant ate. Only the simulation records an unpaid second. The journal makes no changes to the colony’s own forecast, the worker packet or the save format. The shortcut to a shorter reported trail sends the same timed preference as Trails.
+
 ### Moving data to the screen
 
 The [version 19 protocol](../crates/ant-protocol/src/lib.rs) uses little-endian 32-bit words. A 2,570-word header carries the clock, both nests' summaries and reports, the race result, the canopy state and the homeward path choices. Up to 256 shared trips follow. Each takes six words for side, worker ID within the nest, plant, scout flag, departure and arrival seconds. The [worker](../crates/ant-worker/src/lib.rs) sends whole-second snapshots. The client samples each journey between updates.

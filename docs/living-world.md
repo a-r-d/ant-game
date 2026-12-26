@@ -63,6 +63,32 @@ On seed 2 the longer approach wins because the ground costs less to cross. East 
 
 Cacao is the outer limit of this forest. After depletion the food forecast still covers haulers on the way home. Once they return, the long trail stops inflating the reserve. In a day with no orders, seed 2027 delivers 44,787 cuttings to West and 44,874 to East, with 15 flights each and no hunger or overflow. The [same seed with five times the local growth](https://a-r-d.github.io/ant-game/?canopy=lush&seed=2027&start=3600&map) opens no new stands in 24 hours. The longer trip can cost lives. On seed 15 East spends 36 seconds hungry and loses three adults to hunger. The earlier two-stand run on that seed has no hunger deaths.
 
+### The gap between two trails
+
+On seed 15, Cacao is already bare when trouble starts. Pause [at 50:59](https://a-r-d.github.io/ant-game/?journal=food&side=east&seed=15&start=3059). All 22 pieces still attached to Cecropia are spoken for. Advance one second. East turns to Heliconia while 43 haulers finish their earlier trips. Cecropia starts growing back. The scout returning at 52:05 sees only 24 free pieces. At 53:05 the next report counts 52.
+
+[At 53:45](https://a-r-d.github.io/ant-game/?journal=food&side=east&seed=15&start=3225) East has just processed cutting 1,182. All five haulers on the surface are outbound. There is nothing in the tunnel, store or gardeners’ jaws. The reserve holds 9,149 rations for 110 adults and six winged ants. They can eat for 78 full seconds at that rate.
+
+Play through once without orders. Reload the same link, favor Cecropia for 60 seconds and press **+1 s**. The two runs give cutting 1,183 to different workers.
+
+| First new feeding | Automatic | Favor Cecropia |
+| --- | --- | --- |
+| Carrier | 91 via the Heliconia root | 93 from Cecropia |
+| Leaves the nest | 53:33 | 53:46 |
+| Cuts the leaf | 54:29 | 54:17 |
+| Reaches the entrance | 55:25 | 54:48 |
+| Deposits in the store | 55:30 | 54:53 |
+| Gardener takes the job | 88 at 55:31 | 1 at 54:54 |
+| Feeds the comb | 55:36 | 54:59 |
+| Hungry seconds in the first hour | 36 | 0 |
+| Deaths from hunger in the first hour | 3 | 0 |
+
+Without orders, [13 workers are carrying cuttings at 55:05](https://a-r-d.github.io/ant-game/?journal=food&side=east&seed=15&start=3305) when East first falls short. The first feeding ends a run of 31 hungry seconds. Five more isolated seconds follow. With the order, worker 91 still reaches the entrance at 55:25. Her cutting is now number 1,209 and goes to the second garden.
+
+At the end of a simulated day, deliveries to East rise from 45,012 to 45,198 with the order. West receives 45,116 instead of 45,236 and launches 16 flights instead of 17. East launches 17 in both runs. Both colonies compete for the same leaves. A timely order can help one bank at the other’s expense.
+
+The [native comparison](../crates/ant-sim/tests/provisions.rs) and [packaged worker replay](../web/check-provisions.mjs) check the first hour. Seed 2027 at ordinary growth and seed 15 with five times the regrowth already have workers carrying leaves at 53:45 and need no intervention in that window.
+
 ### Traffic at the Cacao blade
 
 [East workers 53 and 59](https://a-r-d.github.io/ant-game/?view=delivery&bay&side=east&seed=2027&ant=53&start=1675) head for the same cutting position five seconds apart. At **27:56.35**, 53 is leaving and 59 is still empty. The left frame shows their old crossing. In the right frame 59 has gone around the outside. Both are Firefox captures at the same time with the same camera controls.

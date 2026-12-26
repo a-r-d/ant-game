@@ -35,6 +35,16 @@ On the crossing, zoom in until you can see the claws. Watch the downhill feet re
 
 The cutting reaches the store at [01:16](https://a-r-d.github.io/ant-game/?journal&seed=2027&start=76). Select **First garden feeding** to see worker 19 take it to the comb. Later, [watch two diggers finish a second garden](https://a-r-d.github.io/ant-game/?journal&seed=2027&start=433). The room opens at 07:15 but waits until 08:06 for its first feeding. Press **C** to see how East is doing. [Read the journal](docs/browser.md#colony-journal)
 
+## Can the next leaf arrive in time?
+
+[Open East’s food journal at 53:45](https://a-r-d.github.io/ant-game/?journal=food&side=east&seed=15&start=3225). The colony has enough food for 78 seconds. Worker 91 has already left for Heliconia. Even with an empty tunnel and a gardener ready to work, her cutting is 111 seconds from feeding the colony.
+
+Select **Favor Cecropia for 60 s**, then **+1 s**. Worker 93 heads out on the shorter trail. Tap her name to follow her or press Play and watch the journal. Her cutting feeds East at 54:59, just before the reserve would have run out.
+
+[![Thirteen East workers are carrying cuttings at 55:05, but the food reserve is empty. Firefox capture from the run without orders.](assets/scene/food.jpg)](https://a-r-d.github.io/ant-game/?journal=food&side=east&seed=15&start=3305)
+
+[Watch the same minute without orders](https://a-r-d.github.io/ant-game/?journal=food&side=east&seed=15&start=3225). At 55:05, thirteen workers are carrying leaves and the colony has missed its first meal. [Compare both colonies after a day](docs/living-world.md#the-gap-between-two-trails).
+
 ## Where should they dig next?
 
 [Pause at 02:54 in the West nursery](https://a-r-d.github.io/ant-game/?journal=diggers&seed=2027&start=174). Five of the six beds are full. The leaf store needs a new shelf after a rush of deliveries. Both rooms need the same two diggers.
@@ -285,6 +295,7 @@ Replay it and use **? → Foraging preference** to favor Cecropia before she ret
 | Inspect supplies | Tap the pile, fungus garden or a reported plant. **I** opens the store count |
 | Follow a worker | Click an ant or her leaf, or press **A** to find a carrier |
 | Open the colony journal in free play | **E** or the book beside Trails |
+| Check reserves, follow the next cutting or favor a shorter trail | **Journal → Food** |
 | Choose which room gets the next available diggers | **Journal → Diggers → Dig first** |
 | Save or resume a free game | **S** or the bookmark beside the clock |
 | Explore the twig | Drag to pan, right-drag to orbit, scroll or pinch to zoom |

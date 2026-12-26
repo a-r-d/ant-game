@@ -275,6 +275,11 @@ async function boot(){
       if(params.get('journal')==='diggers'){
         setPaused(true);
         control(13,3);
+      }else if(params.get('journal')==='food'){
+        setPaused(true);
+        const next=foodData(frame,side).next;
+        if(next?.kind==='trip')control(9,next.id);
+        else control(13,next?1:2);
       }
       toggleJournal();
     }
@@ -547,7 +552,7 @@ async function boot(){
     }else{
       const stored=frame[reportAt(side)+2],slots=frame[storeAt(side)];
       const raw=stored+' / '+slots+' raw cuttings';
-      const food=(frame[n+4]/300).toFixed(1)+' fungus food';
+      const food=foodAmount(frame[n+4])+' fungus food';
       set('stockKind',bank+' · '+(id===PATCHES+1?'Leaf store':'Fungus garden'));
       set('stockNow',id===PATCHES+1?raw:food);
       const entry=portAt(side),incoming=frame[entry+3];
@@ -617,14 +622,22 @@ async function boot(){
     if(frame){book.update(frame,side);refreshJournal()}
   };
   const switchSide=()=>changeSide(1-side);
-  const book=trailBook({race,visit,switchSide,order:(patch,seconds)=>{
+  function forage(patch,seconds){
     worker.postMessage({order:[side,patch,seconds]});
     if(planning)setPaused(false);
-  }});
+  }
+  const book=trailBook({race,visit,switchSide,order:forage});
   const journal=colonyJournal({enabled:freePlay,jump:jumpFromJournal,switchSide,
-    diggers:params.get('journal')==='diggers',toggleDig,prioritize:chooseDigOrder});
+    initial:params.get('journal'),toggleDig,prioritize:chooseDigOrder,
+    order:patch=>{
+      const food=foodData(frame,side);
+      if(patch?food.option===patch:food.preference)forage(patch,patch?60:0);
+    }});
   function refreshJournal(){
-    if(!$('journal').hidden)journal.update(journalData(frame,side));
+    if(!freePlay)return;
+    const model=$('journal').hidden?null:journalData(frame,side);
+    journal.alert(model?.food??foodData(frame,side));
+    if(model)journal.update(model);
   }
   function toggleJournal(){
     if(!frame||!freePlay)return;
@@ -633,13 +646,16 @@ async function boot(){
     journal.open(true);
     refreshJournal();
   }
-  function jumpFromJournal(entry){
+  function jumpFromJournal(entry,patch){
     // Resolve against the live bank, including at 8x when the worker on
     // a previous packet may already be unloading underground.
     const model=journalData(frame,side);
-    const target=entry==='shelf'?model.digging.shelf:
-      typeof entry==='number'?model.digging.sites[entry]?.target:
-      model.rows.find(row=>row.id===entry)?.target;
+    let target;
+    if(entry==='trail'&&model.food.routes.some(route=>route.id===patch))target={kind:'plant',id:patch};
+    else if(entry==='food')target=foodTarget(model.food.next);
+    else if(entry==='shelf')target=model.digging.shelf;
+    else if(typeof entry==='number')target=model.digging.sites[entry]?.target;
+    else target=model.rows.find(row=>row.id===entry)?.target;
     if(!target)return;
     journal.open(false);
     map.close();
@@ -830,7 +846,7 @@ async function boot(){
         set('heapCount',(frame[at+1]-frame[at+2])+'/'+(frame[bayAt(side)+2]||8));
       }
       set('arrivals',frame[reportAt(side)+2]+'/'+frame[storeAt(side)]);
-      set('reserve',(frame[n+4]/300).toFixed(1)+' food');
+      set('reserve',foodAmount(frame[n+4])+' food');
       set('young',frame[n+9]+(frontier?'/'+frame[digAt(side)]:'')+' brood');
       set('loads',Math.max(0,frame[n+1]-frame[n+2]-frame[n+3])+' indoors');
       set('route',frame[INTERIOR]?frame[portAt(side)+3]+' in transit':frame[reportAt(side)+2]+' queued');
@@ -863,7 +879,7 @@ async function boot(){
     if(!$('debug').hidden)$('debug').textContent=backend+'   '+rate+' fps   '+canvas.width+' × '+canvas.height+
       '\nseed '+seed+'   second '+sec+'   '+(inside?'underground':status[4]+' on shared trails')+
       '\n'+(counts[3]+counts[4])+' drawn   '+counts[3]+' detailed   '+counts[4]+' low'+
-      '\n'+frame[n+5]+' delivered   '+(frame[n+4]/300).toFixed(1)+' food   '+frame[n+6]+' flights';
+      '\n'+frame[n+5]+' delivered   '+foodAmount(frame[n+4])+' food   '+frame[n+6]+' flights';
   }
   const guide=$('guide');
   const help=()=>{
@@ -893,7 +909,7 @@ async function boot(){
     // flight. Freeze at the displayed fraction of the committed tick.
     // Both an immediate continuation and a reload must start there.
     if(value&&freePlay)elapsed=Math.min(elapsed,1-Number.EPSILON);
-    $('journalStep').hidden=!value;
+    $('journalStep').hidden=$('foodStep').hidden=!value;
     dirty=true;paused=value;$('pause').setAttribute('aria-label',paused?'Resume':'Pause');
     if(planning&&!paused){
       planning=false;
@@ -903,7 +919,7 @@ async function boot(){
     $('symbol').setAttribute('d',paused?'M7 5L18 12L7 19Z':'M8 5V19M16 5V19');
   }
   $('pause').onclick=()=>setPaused(!paused);
-  $('journalStep').onclick=()=>{
+  $('foodStep').onclick=$('journalStep').onclick=()=>{
     // The normal worker queue preserves the order of a decision, a step
     // and a save. Keep the paused fraction and the selected speed.
     if(!freePlay||!frame||!paused||request)return;

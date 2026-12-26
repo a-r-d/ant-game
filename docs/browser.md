@@ -56,6 +56,7 @@ The single HTML file embeds both Wasm modules, a dedicated worker, meshes, anima
 | Action | Control |
 | --- | --- |
 | Open or close the colony journal in free play | E or the book beside Trails |
+| Check food reserves and follow the next delivery | **Journal → Food** |
 | Prioritize an excavation or visit its work site | **Journal → Diggers** |
 | Save or resume both colonies in free play | S or the bookmark beside the clock |
 | Watch both return paths over the creek | P in free play, then A to follow the highlighted carrier |
@@ -102,6 +103,28 @@ Try these moments on seed 2027 with no orders.
 | [25:57](https://a-r-d.github.io/ant-game/?journal&seed=2027&start=1557) | The newest stand reported to West is Cacao. East still shows Inga until its scout returns ten seconds later. |
 
 The two times in the journal are the first report of the newest stand and the colony’s first deposit. Totals reflect the current clock. Garden feeding and excavation use actual counts and live jobs. The journal keeps no extra event log. Opening it after fast-forward or loading a game shows the state at that instant. Gallery replays, races and comparison scenarios keep their original controls.
+
+### Food
+
+An amber dot on the book or the **Food** tab means the selected colony’s reserve is empty or may run out before the next feeding. Press **E** and choose **Food**. Compare the two bars on the same scale. The first shows how long the reserve can feed today’s adults and winged ants. The second shows the earliest a cutting already assigned or stored could become food. A queue can delay it. New trips can beat it. An empty balance alone cannot tell you whether every ant ate this second.
+
+[Pause at 53:45 on seed 15](https://a-r-d.github.io/ant-game/?journal=food&side=east&seed=15&start=3225). East has five workers heading out and nothing coming back yet. Its 1,182 deposits have all been processed. On a small screen, scroll inside the journal to see the trail cards.
+
+1. Choose **Favor Cecropia for 60 s**. The order changes the preference while the clock stays still. Select **+1 s**. Worker 93 takes the shorter trip and the estimate falls to 73 seconds. Worker 91 keeps her original assignment.
+2. Select **Worker #93** to follow her. Tap the book to return. Resume the clock. The preference expires at 54:45. She reaches the entrance at 54:48, unloads at 54:53 and supplies the first garden feeding since the gap at 54:59.
+3. Reload the link and let the clock run without orders. [At 55:05](https://a-r-d.github.io/ant-game/?journal=food&side=east&seed=15&start=3305) the reserve runs out. Select the worker to follow her, then visit the store during descent. [At 55:30](https://a-r-d.github.io/ant-game/?journal=food&side=east&seed=15&start=3330) select **Cutting #1183** to see gardener 88 take it to the comb.
+
+| Counter | What counts |
+| --- | --- |
+| Outbound | Haulers on their way to cut. Scouts travel separately. |
+| Loaded | Workers returning above ground with a cutting. |
+| Tunnel | Loaded workers descending, waiting for a slot or unloading. |
+| Stored | Raw cuttings resting in the store, including one being picked up. |
+| To comb | Cuttings lifted from the store and still awaiting processing. |
+
+Only unloading increments **delivered**. Only a completed garden press increments **processed** and adds food. At every step, delivered equals processed plus stored plus the cuttings on the way to the comb.
+
+Tap a plant to visit it. **Free** counts unclaimed pieces now. Workers on a former trail can still be bringing cuttings home. **All trails** opens the full list with scout reports. A shorter route with available pieces and a sufficiently large report can be favored for a minute. **Return to automatic** clears an order early, including a standing order from Trails. These orders use the ordinary free-play save. [Compare the outcomes](living-world.md#the-gap-between-two-trails).
 
 ### Diggers
 
@@ -276,6 +299,7 @@ The two views reuse the same stretch of forest. Guava is closer for West, Vine f
 - The [hitchhiker checks](../web/check-rider.mjs) measure the distance from each planted claw to the animated blade and check the step onto bark and the subsequent delivery replay.
 - The same command runs the [footing check](../web/check-footing.mjs). It reconstructs the detailed rig on the CPU, compares claw and ankle heights with the original bark triangles and measures horizontal slip over 1/60 second while the same feet remain planted. It reports loaded and empty workers separately. The close-pair count measures crowding and cannot detect individual leg intersections.
 - [Journal checks](../web/check-journal.mjs) compare both banks against individual trips, deposits, garden jobs and digging crews on three seeds. They exercise room visits, the upper shelf camera, eight-second advances and an interrupted dig across a saved checkpoint. The [native test](../crates/ant-sim/tests/priorities.rs) and packaged worker compare the same two priorities, starting at 02:54.
+- [Supply checks](../web/check-provisions.mjs) follow two workers from assignment to processing, replay a save one second before the order expires and compare the packed worker with direct Wasm on ordinary and lush maps. The [native tests](../crates/ant-sim/tests/provisions.rs) check missed meals, deaths and a tick when the last ration feeds the last ant.
 - [Save checks](../web/check-save.mjs) run two copies of the packaged worker and a third uninterrupted Wasm simulation. They compare whole packets across the Cacao deposit, timed expiry, excavation and later worker assignments. Tests also cover a second save after loading, invalid replays, storage errors and stale writes.
 - For an optional WebGPU smoke test with Deno and FFmpeg, see [check-gpu.mjs](../web/check-gpu.mjs). It uses offscreen targets and replaces the browser's image upload with decoded RGBA. It exercises shader compilation, the two Wasm modules, a resize, a Vine pickup, two crowd views and a winning flight with translucent wings. It can also save 1280 × 800 frames of the carrier close-up, the lift at Vine, the rider and dismount, young and mature nests, both excavation sites in portrait and landscape, the stocked bay, the completed nursery, the fern, the grove and the fork in portrait and landscape and six stages of the tour. The Cacao checks hide the trunk layer, litter, worker and cutting in separate renders to measure how much each contributes to the image at 1280 × 800 and 384 × 832. Validate browser presentation separately.
 - To measure a change to the WebGL renderer, [compare two builds](benchmark.md#compare-two-builds-at-the-same-camera-position) from the same camera in Firefox.
