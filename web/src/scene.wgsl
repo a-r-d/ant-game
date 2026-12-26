@@ -287,7 +287,9 @@ fn flutter(v: Vertex) -> vec3f {
     let gust = bend(v.origin.xyz + 0.46 * v.position);
     if (v.uv.y >= 14.0) { return vec3f(4.0,17.0,4.0) * gust * v.uv.x * v.uv.x; }
     let edge = abs(2.0 * v.uv.y - 1.0);
-    return vec3f(0.0,7.0,0.0) * (gust + 0.0018) * v.uv.x * edge;
+    // Paler, drier blades curl toward the sun. Keep the rib on the soil.
+    let curl = smoothstep(0.75, 1.27, v.right.w) * edge * edge;
+    return vec3f(0.0, 7.0*(gust+0.0018)*v.uv.x*edge + 0.087*curl, 0.0);
 }
 
 fn wing(v: Vertex) -> vec3f {
@@ -513,6 +515,13 @@ fn sceneVertex(v: Vertex) -> Surface {
         out.normal = normalize(basis(v) * n);
     }
     out.tint = v.color * v.right.w;
+    // Instance tone runs from dark humus through copper to straw.
+    // Limit the shift to the leaf, leaving the twig and grains alone.
+    if (v.joint == -2.0 && v.origin.w == 42.0 && v.uv.y > 0.0 && v.uv.y < 1.0) {
+        let dry = smoothstep(0.73, 1.27, v.right.w);
+        let pigment = mix(vec3f(0.74,0.85,0.86), vec3f(2.42,1.19,0.57), smoothstep(0.55,0.96,v.right.w));
+        out.tint *= mix(pigment, vec3f(2.96,4.35,1.36), dry*dry);
+    }
     if (v.joint == -101.0 && v.right.w < 0.0) { out.tint = v.color; }
     if (v.joint == -109.0 && v.right.w < 0.0) {
         out.tint = v.color * mix(0.015, 1.0, smoothstep(-0.83, -0.05, v.position.z));
@@ -707,7 +716,7 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
     let pinna = s.material == -2 && abs(s.uv.y - 46.5) < 0.51;
     let foliage = prayer || (s.material == -2 && (pinna || abs(s.uv.y - 44.5) < 0.51)
         && s.uv.x >= -0.001 && s.uv.x <= 1.001);
-    var transmission = 0.0;
+    var transmission = 1.0;
     let greens = select(0.0, smoothstep(0.025, 0.17, (c.g - c.r) / (0.1 + c.g)), s.material == -2);
     let face = n;
     let grainScale = max(footprint.x, max(footprint.y, footprint.z));
@@ -751,6 +760,10 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
         let clarity = 1.0 - smoothstep(0.045, 0.18, footprintUV / max(0.25, span));
         let strength = (0.73 + 0.43 * tinting.x) * clarity * min(s.tint.r, 1.0);
         c += vec3f(0.19, 0.19, 0.04) * (vein + 0.38 * border) * strength * resolve;
+        // The central rib and side veins block the softer light that
+        // passes through the tissue. Fade to a uniform sheet at distance.
+        let core = 1.0 - smoothstep(0.025, 0.095, abs(x));
+        transmission = 1.0 - resolve * clarity * min(0.86, 0.72 * core + 0.58 * vein + 0.32 * fleck);
         wet = clamp((0.55 + 0.72 * tinting.y - 0.53 * age - 0.34 * vein) * resolve, 0.0, 1.0);
     }
     if (leaf && grainScale < 0.038) {
@@ -1371,6 +1384,16 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
     let key = vec3f(1.61, 1.33, 0.85);
     let back = max(0.0, dot(-n, light)) * select(greens * 0.79, 1.0, leaf);
     var result = c * (ambient + direct * (key * ndl + back * vec3f(1.58, 1.55, 0.69))) + direct * sunlight;
+    let crown = s.material == -2 && s.uv.y > 1.0 && s.uv.y < 8.5 && greens > 0.7;
+    if (!inside && (leaf || foliage || crown)) {
+        // The folded blade gathers light even at grazing angles. Use its
+        // broad normal so small ridges do not break up the glow.
+        let wrap = smoothstep(-0.38, 0.78, dot(-face, light));
+        let scatter = max(0.0, dot(-view, light));
+        let backlight = direct * wrap * (0.76 + 0.82 * scatter * scatter);
+        let filtered = vec3f(0.39 * c.g + 0.26 * c.r, 0.47 * c.g, 0.08 * c.b);
+        result += filtered * transmission * backlight;
+    }
     if (!inside && shell) {
         // Diffuse light bounced off the wet twig reaches the shell
         // even in the shade beneath a leaf.
@@ -1625,12 +1648,15 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
         let gap = max(0.0, dot(n, normalize(view + vec3f(0.28, 0.85, -0.33))));
         result += vec3f(0.11, 0.14, 0.15) * wet * pow(gap, 28.0) * (0.34 + canopy);
         result += c * vec3f(0.19, 0.29, 0.12);
-        if (s.material == 27) { result += c * vec3f(0.46, 0.61, 0.14); }
+        if (s.material == 27) {
+            // Keep carriers readable in shade without flattening sunlit folds.
+            let fill = select(0.78 + 0.22 * direct, 1.0, inside);
+            result += c * vec3f(0.46, 0.61, 0.14) * fill;
+        }
     }
     result += direct * pow(ndh, gloss.x) * gloss.y * vec3f(1.0, 0.9, 0.75);
     result += rim * sky * gloss.z * vec3f(0.82, 1.0, 0.84);
     // More dew remains on the shoulders of the log than on the trail.
-    let crown = s.material == -2 && s.uv.y > 1.0 && s.uv.y < 8.5 && greens > 0.7;
     if ((bark || leaf || crown || foliage) && grainScale < 0.033) {
         var coords = s.rest.xz;
         var ux = restDx.xz;

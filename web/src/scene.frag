@@ -126,7 +126,7 @@ void main(){
     bool pinna = kind == -2 && abs(uv.y - 46.5) < 0.51;
     bool foliage = prayer || (kind == -2 && (pinna || abs(uv.y - 44.5) < 0.51)
         && uv.x >= -0.001 && uv.x <= 1.001);
-    float transmission=0.;
+    float transmission=1.;
     float greens=kind==-2?smoothstep(.025,.17,(c.g-c.r)/(.1+c.g)):0.;
     vec3 face=n;
     float grainScale=max(footprint.x,max(footprint.y,footprint.z));
@@ -170,6 +170,10 @@ void main(){
         float clarity = 1.0 - smoothstep(0.045, 0.18, footprintUV / max(0.25, span));
         float strength = (0.73 + 0.43 * tinting.x) * clarity * min(tint.r, 1.0);
         c += vec3(0.19, 0.19, 0.04) * (vein + 0.38 * border) * strength * resolve;
+        // The central rib and side veins block the softer light that
+        // passes through the tissue. Fade to a uniform sheet at distance.
+        float core = 1.0 - smoothstep(0.025, 0.095, abs(x));
+        transmission = 1.0 - resolve * clarity * min(0.86, 0.72 * core + 0.58 * vein + 0.32 * fleck);
         wet = clamp((0.55 + 0.72 * tinting.y - 0.53 * age - 0.34 * vein) * resolve, 0.0, 1.0);
     }
     if(leaf && grainScale<.038){
@@ -780,6 +784,16 @@ void main(){
     vec3 key=vec3(1.61,1.33,.85);
     float back=max(0.,dot(-n,light))*(leaf?1.:greens*.79);
     vec3 result=c*(ambient+direct*(key*diffuseLight+back*vec3(1.58,1.55,.69)))+direct*sunlight;
+    bool crown=kind==-2&&uv.y>1.&&uv.y<8.5&&greens>.7;
+    if (!inside && (leaf || foliage || crown)) {
+        // The folded blade gathers light even at grazing angles. Use its
+        // broad normal so small ridges do not break up the glow.
+        float wrap = smoothstep(-0.38, 0.78, dot(-face, light));
+        float scatter = max(0.0, dot(-v, light));
+        float backlight = direct * wrap * (0.76 + 0.82 * scatter * scatter);
+        vec3 filtered = vec3(0.39 * c.g + 0.26 * c.r, 0.47 * c.g, 0.08 * c.b);
+        result += filtered * transmission * backlight;
+    }
     if(!inside && shell){
         float bounce=(1.-smoothstep(.05,.85,direct))*(.64+.36*abs(n.x));
         result+=c*bounce*vec3(.24,.166,.093);
@@ -1029,12 +1043,15 @@ void main(){
         float gap=max(0.,dot(n,normalize(v+vec3(.28,.85,-.33))));
         result+=vec3(.11,.14,.15)*wet*pow(gap,28.)*(.34+canopy);
         result+=c*vec3(.19,.29,.12);
-        if(kind==27)result+=c*vec3(.46,.61,.14);
+        if (kind == 27) {
+            // Keep carriers readable in shade without flattening sunlit folds.
+            float fill = inside ? 1.0 : 0.78 + 0.22 * direct;
+            result += c * vec3(0.46, 0.61, 0.14) * fill;
+        }
     }
     result+=direct*pow(ndh,gloss.x)*gloss.y*vec3(1.,.9,.75);
     result+=rim*sky*gloss.z*vec3(.82,1.,.84);
     // More dew remains on the shoulders of the log than on the trail.
-    bool crown=kind==-2&&uv.y>1.&&uv.y<8.5&&greens>.7;
     if((bark||leaf||crown||foliage)&&grainScale<.033){
         vec2 coords=rest.xz,ux=restDx.xz,uy=restDy.xz;
         float frequency=3.9;

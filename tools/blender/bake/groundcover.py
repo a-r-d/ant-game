@@ -4,6 +4,7 @@ from math import cos, sin
 
 from banks import Banks
 from harvest import cross, stem
+from litter import seedling
 from terrain import UP, angle, color, mix, mul, normal, shift
 
 
@@ -53,7 +54,7 @@ def blade(mesh, azimuth, stalk, height, length, width, rise, bow, curl, pigment,
     # A rounded shoulder and tapered drip tip, with a shallow longitudinal fold.
     for u, span in (
         (0, 0.06), (0.072, 0.54), (0.19, 0.84), (0.39, 1),
-        (0.57, 0.94), (0.72, 0.75), (0.865, 0.39), (0.935, 0.13), (1, 0.012),
+        (0.57, 0.94), (0.72, 0.75), (0.865, 0.35), (1, 0.012),
     ):
         slope = rise + 4 * bow * (1 - 2 * u)
         up = normal(*shift(mul(UP, length), along, -slope))
@@ -110,4 +111,5 @@ def groundcover():
     blade(mesh, 3.75, 0.24, 0.69, 0.84, 0.312, 0.63, 0.27, -0.51, "559541")
     blade(mesh, 5.14, 0.29, 0.58, 1.02, 0.328, 0.35, 0.26, 0.73, "3b8040")
     scroll(mesh)
+    seedling(mesh, (-0.31, 0, -0.91), 2.76, 1.11)
     return mesh.vertices, mesh.indices

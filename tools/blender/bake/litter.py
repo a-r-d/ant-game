@@ -89,6 +89,37 @@ def grain(mesh, r, p, radius, tint):
         mesh.triangle(top, top + 1 + (j + 1) % 5, top + 1 + j)
 
 
+def seedling(mesh, root, heading, size):
+    """Opposite cotyledons and a taller, still folded first true leaf."""
+    axis = angle(heading)
+    base = shift(root, UP, -0.08)
+    node = shift(root, axis, 0.06 * size, 0.24 * size)
+    stem(mesh, base, node, 0.013 * size, color("89933d"), 4)
+    for turn, length, rise, green in (
+        (0, 0.39, 0.09, "739c32"),
+        (3.04, 0.32, 0.16, "478231"),
+        (1.71, 0.14, 0.37, "babc40"),
+    ):
+        along = angle(heading + turn)
+        across = (along[2], 0, -along[0])
+        # Broad rounded tips on the old pair. The new one is pointed.
+        young = rise > length
+        spans = (0.005, 0.06, 0.052, 0.002) if young else (0.008, 0.082, 0.115, 0.018)
+        for i, width in enumerate(spans):
+            u = i / 3
+            slope = rise + 0.22 * (1 - 2 * u)
+            center = shift(node, along, length * size * u, size * u * (rise + 0.22 * (1 - u)))
+            row = len(mesh.vertices)
+            for v in (-1, 0, 1):
+                fold = v * (0.83 if young else 0.26)
+                p = shift(center, across, size * width * v, size * width * v * fold)
+                n = normal(*shift(shift(UP, along, -slope / length), across, -fold))
+                tint = mix(color(green), color("dce56a"), 0.26 if not v else 0)
+                mesh.vertex(p, n, mul(tint, 0.38 + 0.74 * u))
+            if i:
+                mesh.surface(row - 3, 3)
+
+
 def nursery(mesh, r, x, z, size, caps):
     """A bed of little lances, peppered with saffron bonnets."""
     for j in range(caps):
@@ -155,6 +186,15 @@ def dress(mesh):
         (19.06, 35.66, 0.62, 2),
     ):
         nursery(mesh, r, *args)
+    # New growth in the lee of the banks, away from the clear lanes.
+    for x, z, heading, size in (
+        (-2.03, -14.36, 1.72, 1.03),
+        (-2.26, -14.01, 0.42, 0.61),
+        (1.93, -16.33, 1.04, 0.86),
+        (-2.11, 18.15, 2.41, 1.18),
+        (2.39, 18.32, 1.58, 0.78),
+    ):
+        seedling(mesh, mesh.soil.at(x, z), heading, size)
     # Spoil becomes finer and sparser away from the nest mouth.
     for _ in range(576):
         a = r.uniform(2.29, 7.09)

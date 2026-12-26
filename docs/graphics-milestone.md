@@ -2,6 +2,8 @@
 
 [Colony experiments](simulation.md) · [Architecture and targets](architecture.md) · [Rust engineering guide](rust.md) · [Project goals](design.md)
 
+**New growth and leaf light.** [Compare the forest at ant height](forest-light.md). Look under the prayer plants for seedlings, then follow a cutting from sunlight into shade.
+
 **Forest floor and foliage.** [Compare five scenes at desktop and phone widths](forest-detail.md). Orbit slowly at the nest entrance and follow a single pale chip on the ground. It should stay fixed to the soil while the highlights move. In the clearing, compare the curved ribs of the prayer plants to the narrow leaflets above the roots. Pull back to Grove and check that the veins fade without sparkling. On the twig, the fine grain should run along the wood and leave the tips of the feet easy to see.
 
 **Current build.** The [browser crossing](browser.md) follows live workers between the nest and up to seven plants in free play. The [camera tour](browser.md#watch-the-forest) follows a carrier to the entrance, replays her delivery on the ramp to the cuttings pile, visits the fungus garden and returns to the trail. [Watch a worker cut and lift a fragment](https://a-r-d.github.io/ant-game/?view=harvest), [watch two gardeners prepare a cutting](https://a-r-d.github.io/ant-game/?view=garden), [visit the queen beside the nursery](https://a-r-d.github.io/ant-game/?view=queen), [follow a scrap into the waste heap](https://a-r-d.github.io/ant-game/?view=scrap) or [run the thousand-worker benchmark](benchmark.md). The benchmark uses miniature workers and scripted trips. Measuring the frame budget on physical GPUs and observing a long unattended run on target hardware remain open.

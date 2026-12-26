@@ -56,7 +56,9 @@ vec3 flutter(){
     float gust=bend(model[3].xz+.46*aPos.xz);
     if(aUv.y>=14.)return vec3(4.,17.,4.)*gust*aUv.x*aUv.x;
     float edge=abs(2.*aUv.y-1.);
-    return vec3(0.,7.,0.)*(gust+.0018)*aUv.x*edge;
+    // Paler, drier blades curl toward the sun. Keep the rib on the soil.
+    float curl = smoothstep(.75, 1.27, model[0].w) * edge * edge;
+    return vec3(0., 7.*(gust+.0018)*aUv.x*edge + .087*curl, 0.);
 }
 // Outdoor support from gait.rs. Keep the hip and knee fixed, reach
 // along the local travel arc in stance and fan out on the return stroke.
@@ -382,6 +384,13 @@ void main(){
         N=normalize(mat3(cross(y,z),cross(z,x),cross(x,y))*normal);
     }else N=normalize(mat3(model)*normal);
     tint=joint<=-8.&&joint>-13.?vec3(1.):aColor*model[0].w;
+    // Instance tone runs from dark humus through copper to straw.
+    // Limit the shift to the leaf, leaving the twig and grains alone.
+    if (joint == -2. && model[3].w == 42. && aUv.y > 0. && aUv.y < 1.) {
+        float dry = smoothstep(.73, 1.27, model[0].w);
+        vec3 pigment = mix(vec3(.74,.85,.86), vec3(2.42,1.19,.57), smoothstep(.55,.96,model[0].w));
+        tint *= mix(pigment, vec3(2.96,4.35,1.36), dry*dry);
+    }
     if(joint==-101.&&model[0].w<0.)tint=aColor;
     if(joint==-109.&&model[0].w<0.)
         tint=aColor*mix(.015,1.,smoothstep(-.83,-.05,aPos.z));
