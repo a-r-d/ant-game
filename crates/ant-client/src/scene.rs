@@ -324,14 +324,6 @@ fn travel(lanes: &[f32], r: &[u32], now: f32, trail: Option<&wilds::Trail>) -> W
         pos.2 = (if via_root { 68. } else { length }) - 15.4 - 0.95 + 0.62 * sin;
         forward = V(-sin, 0., cos);
     }
-    if dist < 1.8 {
-        let t = dist / 1.8;
-        forward.0 += pos.0 * t * (1. - t) * (6. / 1.8) * forward.2;
-        forward = forward.unit();
-        pos.0 *= locomotion::ease(t);
-        pos.1 = -0.32 * (1.5 - dist).max(0.);
-        up = V(0., 1., -0.32 * locomotion::ease((1.8 - dist) / 0.6)).unit();
-    }
     let dx = (noise(id + 321) - 0.5) * 0.115;
     pos = pos + up.cross(forward).unit() * dx;
     let size = (0.92 + noise(id) * 0.14) * if scout { 0.81 } else { 1. };
@@ -705,6 +697,8 @@ impl Scene {
         if let Some(site) = self.far_lens {
             self.camera = if site >= 8 {
                 wilds::camera(&self.trails, site - 3, self.camera.aspect).unwrap_or(self.camera)
+            } else if site == 0 {
+                Camera::entrance(self.camera.aspect)
             } else if site == 7 {
                 Camera::fork(self.camera.aspect)
             } else {
@@ -996,7 +990,7 @@ impl Scene {
         if !x.is_finite() || !y.is_finite() {
             return;
         }
-        self.far_lens = (action == 11 && matches!(x as u32, 6..=9)).then_some(x as u32);
+        self.far_lens = (action == 11 && matches!(x as u32, 0 | 6..=9)).then_some(x as u32);
         self.auto = false;
         self.seek_cut = false;
         if let RideView::Following(lens) = self.ride {

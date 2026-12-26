@@ -8,7 +8,7 @@ import struct
 import subprocess
 import sys
 
-from footing import crossing
+from footing import crossing, entrance
 
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "web/src"
@@ -62,7 +62,8 @@ def package():
     files["lanes.bin"] = enc(
         b"".join(struct.pack("<6f", *row["p"], *row["n"]) for row in points)
         + b"".join(struct.pack("<f", row["s"]) for row in points)
-        + crossing((ART / "twig.bin").read_bytes(), info["twig"]))
+        + crossing((ART / "twig.bin").read_bytes(), info["twig"])
+        + entrance((ART / "banks.bin").read_bytes(), info["banks"]))
     target = ROOT / os.environ.get("CARGO_TARGET_DIR", "target") / TARGET / "release"
     for name in ("ant_client.wasm", "ant_worker.wasm"):
         files[name] = enc((target / name).read_bytes())

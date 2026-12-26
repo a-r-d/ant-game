@@ -146,14 +146,15 @@ async function boot(){
   // new colony always use the larger territory, including during a tour.
   const crossing=!params.has('view')&&!params.has('tour');
   const deliveryView=params.get('view')==='delivery';
-  const wilds=!challenge&&!fork&&(params.has('wilds')||wingView||wildCamera>=0||
+  const entranceView=!challenge&&!fork&&params.get('view')==='entrance';
+  const wilds=!challenge&&!fork&&(params.has('wilds')||entranceView||wingView||wildCamera>=0||
     (crossing&&!params.has('frontier')&&!params.has('range')));
   const lush=wilds&&params.get('wilds')==='lush';
   const range=!challenge&&!fork&&(wilds||params.has('range')||deliveryView||params.get('view')==='range');
   const interior=range && params.get('range')!=='surface';
   const frontier=!challenge&&!fork&&(range||glade||rootView||annexView||digging||storeView||crossing||params.has('frontier'));
   $('secondGarden').hidden=!frontier;
-  const opening=deliveryView?67:broodView?1824:wingView?1850:wildCamera===0?449:wildCamera===1?915:range?85:annexView?3554:rootView?3385:storeView?440:digging?103:bed>=0?1100:rider?1068:glade?710:crossing?812:1066;
+  const opening=entranceView?3439:deliveryView?67:broodView?1824:wingView?1850:wildCamera===0?449:wildCamera===1?915:range?85:annexView?3554:rootView?3385:storeView?440:digging?103:bed>=0?1100:rider?1068:glade?710:crossing?812:1066;
   const start=challenge?challenge.start:fork?1922:Math.max(0,Math.min(annexView||wilds?7200:3600,Number(params.get('start')??opening)))|0;
   const map=territory({
     visit:id=>visit(id),track:id=>control(9,id),nest:()=>control(13),
@@ -173,6 +174,11 @@ async function boot(){
       if(fork)control(9,64);
       else if(challenge)book.open(innerWidth>760);
       else if(params.has('tour')){control(10,1);document.body.classList.add('bare')}
+      else if(entranceView){
+        if(params.get('side')!=='west')changeSide(1);
+        if(params.has('ant'))control(9,Number(params.get('ant'))>>>0);
+        else visit(0);
+      }
       else if(deliveryView)control(9,Number(params.get('ant')??2)>>>0);
       else if(wildCamera>=0){
         const patch=wildCamera+5;
@@ -230,12 +236,17 @@ async function boot(){
   // the camera. A report in Trails can be older than this direct observation.
   const card=$('stockCard');
   let inspected=0;
+  // A carrier can be waiting even with an empty store. A reserved
+  // unloading position counts as busy, never as a deposited cutting.
+  function waitReason(){
+    return frame[reportAt(side)+2]>=frame[storeAt(side)]?'Store full':'Waiting for a free bay';
+  }
   function transferLabel(ant) {
     if(!frame[INTERIOR])return 'Delivery replay';
     const p=portAt(side);
     for(let i=0;i<frame[p];i++){
       const row=p+4+7*i;
-      if(frame[row]===ant)return ['Descending','Waiting for a slot',frame[row+6]>=20?'Upper bay':'Unloading','Returning to work'][frame[row+4]];
+      if(frame[row]===ant)return ['Descending',waitReason(),frame[row+6]>=20?'Upper bay':'Unloading','Returning to work'][frame[row+4]];
     }
     return '';
   }
@@ -296,7 +307,8 @@ async function boot(){
       if(frame[INTERIOR]){
         const stages=[0,0,0,0];
         for(let i=0;i<frame[entry];i++)stages[frame[entry+8+i*7]]++;
-        set('stockFlow',stages[0]+' descending · '+stages[1]+' waiting · '+stages[2]+' unloading');
+        const pressure=stages[1]?'\n'+waitReason():'';
+        set('stockFlow',stages[0]+' descending · '+stages[1]+' waiting · '+stages[2]+' unloading'+pressure);
       }
       set('stockDetail',(id===PATCHES+1?food:raw)+(frame[INTERIOR]?' · '+incoming+' in transit':' in reserve'));
       set('stockTotal',frame[n+5]+' delivered · '+frame[PROCESSED+side]+' processed in all');
@@ -466,7 +478,8 @@ async function boot(){
     // manual takeover in sync with the frame that Rust actually submitted.
     if(inside!==!!(status[6]&2)){
       room(!!(status[6]&2));
-      inventory(0);
+      // Keep the live store count open across a tracked carrier's descent.
+      if(!selected || inspected!==PATCHES+1)inventory(0);
       set('place',inside?'BELIZE  /  INSIDE THE NEST':'BELIZE  /  CAMERA TOUR');
     }
     if(shade!==status[7] || shade){

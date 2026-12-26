@@ -3,6 +3,7 @@
 import { trackWilds, checkWildViews } from './check-wilds.mjs';
 import { trackBrood, checkNurses } from './check-brood.mjs';
 import { checkInterior, trackInterior, checkPort } from './check-interior.mjs';
+import { checkEntrance } from './check-entrance.mjs';
 import { checkRange, checkRangeStock, trackRange } from './check-range.mjs';
 import { checkFrontier, trackExpansion } from './check-frontier.mjs';
 import { checkAnnex, trackGarden } from './check-annex.mjs';
@@ -793,9 +794,8 @@ try {
     }
     console.log('24 hours matched for '+run+' across '+day.length+' colony snapshots.');
   }
+  const {surface,stance}=await import('./check-footing.mjs');
+  checkEntrance(load,loadRig,sim,advance,surface,stance);
 } finally {
   rmSync(dir,{recursive:true,force:true});
 }
-
-// Keep the planted-foot and crowding thresholds on the same CI entry point.
-await import('./check-footing.mjs');

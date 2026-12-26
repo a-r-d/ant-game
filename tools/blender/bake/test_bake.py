@@ -246,9 +246,16 @@ class TestBake(unittest.TestCase):
             i = int((z + 18) * 12) * stride + 1 + int((x + 8) * 12) * 3
             return rows[i : i + 3]
 
-        self.assertEqual(sample(0, -15.4), bytes([255] * 3))
+        # Two worn approaches continue into the opening. The center
+        # between them gets less wear even at the bottom of the ramp.
+        middle = sample(0, -15.4)
+        self.assertTrue(0 < middle[0] < 245 and len(set(middle)) == 1)
         self.assertEqual(sample(4.8, 25.2), bytes(3))
         routes = json.loads((bake.ROOT / "assets/crossing/approaches.route.json").read_text())
+        for path, side in zip(routes["nest"], (1, -1), strict=True):
+            self.assertTrue(all(x * side > 0.2 for x, z in path))
+            for point in path:
+                self.assertGreaterEqual(min(sample(*point)), 250)
         for channel, (plant, edge, tip) in enumerate((
             ("Guava", (-4.65, 15), (-2.77, 12.3)),
             ("Cecropia", (2, 22.75), (0, 20.6)),

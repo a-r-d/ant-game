@@ -48,6 +48,14 @@ After the last Piper cutting is claimed, [follow the second search](https://a-r-
 
 Compare [ordinary growth](https://a-r-d.github.io/ant-game/?seed=2027&start=1190&map) with [five times as much new foliage](https://a-r-d.github.io/ant-game/?wilds=lush&seed=2027&start=1190&map). The same colonies stay closer to home when they have enough. The current forest can add two shared stands. A different seed changes the ground, distances and amount to cut.
 
+## Meet the rush at the nest
+
+[Watch six East carriers come home in pairs](https://a-r-d.github.io/ant-game/?view=entrance&seed=2027&start=3439). Look for the worker on the outside climbing the raised edge of the entrance. Empty workers squeeze past on their way back to the twig. Press **0** to visit the entrance during play.
+
+[![Loaded leafcutters passing outbound workers on the sloping rim of the East nest in Firefox](assets/scene/entrance.jpg)](https://a-r-d.github.io/ant-game/?view=entrance&seed=2027&start=3439)
+
+[Follow worker 90 from Heliconia](https://a-r-d.github.io/ant-game/?view=entrance&ant=90&seed=2027&start=3436) and press **I**. She and [worker 47 from Cecropia](https://a-r-d.github.io/ant-game/?view=entrance&ant=47&seed=2027&start=3436) enter together at **57:20**. They wait a second for the bays to clear, then put their leaves down on different shelves at **57:26**. Watch the delivery count go up by two.
+
 ## Follow one cutting into the store
 
 [Ride home with West worker 2](https://a-r-d.github.io/ant-game/?view=delivery&seed=2027). She reaches the entrance at **01:11**. Watch the **Cuttings** count stay at zero as she descends the ramp. At **01:16** she puts the leaf down, freeing the unloading spot for the next worker. She can take another job at **01:21**.

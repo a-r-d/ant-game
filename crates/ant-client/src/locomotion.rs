@@ -1,15 +1,26 @@
-//! Presentation-only gait, shared-trail passing and contact with the twig.
+//! Presentation-only gait, passing and contact with bark and soil.
 //! The simulation owns departure, pickup and return times.
 use super::*;
 
 // web/build.py packs the two paths, both arc-length tables, then the
-// heightfield from web/footing.py spanning X = ±1.8 and Z = ±13.
+// crossing and mound heightfields from web/footing.py.
 const ARC: usize = 2 * SAMPLES * 6;
 const FIELD: usize = ARC + 2 * SAMPLES;
 const WIDTH: usize = 37;
-pub(super) const WORDS: usize = FIELD + 209 * WIDTH;
+const MOUND: usize = FIELD + 209 * WIDTH;
+const BANK: usize = 65;
+pub(super) const WORDS: usize = MOUND + BANK * BANK;
 
 pub(super) fn height(lanes: &[f32], x: f32, z: f32) -> f32 {
+    if z < -13. {
+        let u = (x * 16. + 32.).clamp(0., 64.);
+        let v = (z * 16. + 272.).clamp(0., 64.);
+        let i = (u as usize).min(BANK - 2);
+        let j = (v as usize).min(BANK - 2);
+        let k = MOUND + j * BANK + i;
+        let row = |k: usize| lanes[k] + (lanes[k + 1] - lanes[k]) * (u - i as f32);
+        return row(k) + (row(k + BANK) - row(k)) * (v - j as f32);
+    }
     let u = (x * 10. + 18.).clamp(0., 36.);
     let v = (z * 8. + 104.).clamp(0., 208.);
     let i = (u as usize).min(WIDTH - 2);
@@ -57,11 +68,82 @@ fn rank(w: &Walker) -> (bool, u32, u32, u32) {
     (w.scout, w.depart % 2, w.depart, w.id)
 }
 
+// The earth widens where the trail leaves the twig. Compare longitudinal
+// gaps before moving a single worker. The same two ants use the same sides
+// throughout an overtake, including the tick they enter the tunnel together.
+fn shoulder(w: &Walker, traffic: &[Walker], lanes: &[f32]) -> (f32, f32) {
+    let sign = w.until_cut.signum();
+    let z = w.pos.2;
+    let mut inner = 0.0_f32;
+    let mut outer = 0.0_f32;
+    let mut facing = 0.0_f32;
+    for b in traffic {
+        let gap = (b.pos.2 - z).abs();
+        if b.id == w.id || gap >= 1.9 {
+            continue;
+        }
+        let same = sign == b.until_cut.signum();
+        let paired = same
+            && if sign > 0. {
+                w.depart == b.depart
+            } else {
+                w.arrive == b.arrive
+            };
+        // A neighbour that just came out of the arch (or disappears
+        // into it) must never kick the walker sideways in a single tick.
+        let visible = if paired {
+            1.
+        } else {
+            ease((b.pos.2 + 15.4) / 0.96)
+        };
+        if !same {
+            let give = if b.loaded { 0.18 } else { 0.085 };
+            facing = facing.max(give * visible * ease((1.9 - gap) / 1.65));
+        } else {
+            let pressure = visible * ease((1.58 - gap) / 0.89);
+            if rank(w) < rank(b) {
+                outer = outer.max(pressure);
+            } else {
+                inner = inner.max(pressure);
+            }
+        }
+    }
+    let d = z + 15.4;
+    let choice = (noise(w.id.wrapping_add(w.depart)) - 0.5) * 0.26;
+    let bend = choice + 0.052 * (1.47 * d + w.id as f32).sin();
+    let room = inner.max(outer);
+    // If a scout catches two carriers, a more distant neighbour on
+    // the other side should not squeeze them together. The stronger
+    // demand gets priority, staying within one span even at full pressure.
+    let bias = (outer - inner) * (1. + outer.min(inner));
+    let offset = |d: f32| {
+        // Unopposed carriers prefer a low route. Spare workers climb
+        // farther up the lip. When two arrive abreast the outside one
+        // takes the shoulder and the inside one stays in the groove.
+        let shoulder = ease(d / 2.42);
+        let span = 0.316 + 0.069 * shoulder;
+        let middle = 0.566 + 0.115 * shoulder;
+        let free = 0.405 + 0.229 * shoulder + bend + facing;
+        let x = free * (1. - room) + middle * room + span * bias;
+        // Prefer the easier of two adjacent footholds. Preserve room
+        // on both sides of a worker when she is actually passing.
+        let rise = height(lanes, x * sign, d - 15.4) - height(lanes, (x - 0.18) * sign, d - 15.4);
+        sign * (x - (1. - room) * rise.clamp(-0.04, 0.08))
+    };
+    let chosen = offset(d);
+    let dx = (offset(d + 0.28) - offset(d - 0.28)) / 0.56;
+    (chosen, dx)
+}
+
 // Compare original positions before moving anybody. The snapshot caps
 // this live set at 256. No persistent steering state or frame history.
 pub(super) fn weave(walkers: &mut [Walker], lanes: &[f32]) {
     let mut shifts = [(0., 0.); MAX_TRIPS];
+    let mut rim = [(0., 0.); MAX_TRIPS];
     for (i, w) in walkers.iter().enumerate() {
+        if w.pos.2 < -10.6 {
+            rim[i] = shoulder(w, walkers, lanes);
+        }
         let reach = ease((13.4 - w.pos.2.abs()) / 1.5)
             * ease(w.until_cut.abs() - if w.scout { 0.9 } else { 1.8 });
         if reach == 0. {
@@ -99,9 +181,11 @@ pub(super) fn weave(walkers: &mut [Walker], lanes: &[f32]) {
         }
         shifts[i] = (reach * (outside - inside), reach * yaw.clamp(-0.24, 0.24));
     }
-    for (w, (shift, yaw)) in walkers.iter_mut().zip(shifts) {
-        if w.pos.2.abs() < 13.4 {
-            let x = w.pos.0 + shift * w.until_cut.signum();
+    for ((w, (shift, yaw)), (target, slope)) in walkers.iter_mut().zip(shifts).zip(rim) {
+        if w.pos.2 < 13.4 {
+            let blend = ease((-10.6 - w.pos.2) / 1.4);
+            let base = w.pos.0 + shift * w.until_cut.signum();
+            let x = base + (target - base) * blend;
             (w.pos, w.up) = surface(lanes, x, w.pos.2, w.size);
             w.forward.0 += yaw;
             // Sight along the span of the feet. A short, bumpy tangent
@@ -118,6 +202,11 @@ pub(super) fn weave(walkers: &mut [Walker], lanes: &[f32]) {
                     w.up.lerp(Y, bark * if w.loaded { 0.18 } else { 0.05 })
                         .unit();
                 w.forward = w.forward.lerp(axis - Y * (axis.dot(w.up) / w.up.1), bark);
+            }
+            if blend > 0. {
+                let axis = V(slope, 0., 1.) * w.until_cut.signum();
+                let tangent = (axis - Y * (axis.dot(w.up) / w.up.1)).unit();
+                w.forward = w.forward.lerp(tangent, blend);
             }
             w.forward = w.forward.unit();
         }
@@ -145,7 +234,7 @@ pub(super) fn plant_feet(mut m: Matrix, w: &Walker, lanes: &[f32]) -> Matrix {
     let on_root = w.patch == 4
         && (40.0..47.0).contains(&w.pos.2)
         && ant_protocol::root_trip(w.scout, u64::from(w.arrive - w.depart));
-    if w.pos.2.abs() > 13.6 && !on_root {
+    if w.pos.2 > 13.6 && !on_root {
         return m;
     }
     let x = V::from(&m[0]);
@@ -192,6 +281,50 @@ pub(super) fn plant_feet(mut m: Matrix, w: &Walker, lanes: &[f32]) -> Matrix {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn paired_carriers_hold_separate_lines_on_the_slope_against_traffic() {
+        let mut lanes = [0.; WORDS];
+        for (k, value) in lanes[MOUND..].iter_mut().enumerate() {
+            *value = (k % BANK) as f32 * 0.005 + (k / BANK) as f32 * 0.012;
+        }
+        let left = walker(&lanes, &[1, 90, 4, 0, 3328, 3440], 3439.9);
+        let right = walker(&lanes, &[1, 47, 2, 0, 3378, 3440], 3439.9);
+        let out = walker(&lanes, &[1, 26, 2, 0, 3439, 3501], 3439.9);
+        for z in [-14.1, -14.9, -15.39, -15.4] {
+            let mut group = [left, right, out];
+            for w in &mut group {
+                w.pos.2 = z;
+            }
+            let mut reversed = group;
+            reversed.reverse();
+            weave(&mut group, &lanes);
+            weave(&mut reversed, &lanes);
+            assert!((group[0].pos.0 - group[1].pos.0).abs() > 0.6);
+            for (w, other) in group.into_iter().zip(reversed.into_iter().rev()) {
+                assert_eq!(w.pos.0, other.pos.0);
+                assert_eq!(w.pos.2, z);
+                assert_eq!(w.loaded, w.id != 26);
+                assert_eq!(w.loaded, w.pos.0 < 0.);
+                assert!(w.up.0 < -0.07 && w.up.2 < -0.18);
+                assert!(w.forward.dot(w.up).abs() < 1e-5);
+                assert!(w.forward.2 * w.until_cut.signum() > 0.9);
+            }
+        }
+    }
+
+    #[test]
+    fn an_arrival_does_not_snap_a_passing_worker_sideways() {
+        let lanes = [0.; WORDS];
+        let mut carrier = walker(&lanes, &[1, 47, 2, 0, 3378, 3440], 3439.999);
+        let mut out = walker(&lanes, &[1, 26, 2, 0, 3439, 3501], 3439.999);
+        out.pos.2 = -14.7;
+        carrier.pos.2 = -15.399;
+        let mut pair = [carrier, out];
+        weave(&mut pair, &lanes);
+        weave(std::slice::from_mut(&mut out), &lanes);
+        assert!((pair[1].pos.0 - out.pos.0).abs() < 1e-5);
+    }
 
     #[test]
     fn scout_passes_on_the_inside_without_swapping_places_or_loads() {

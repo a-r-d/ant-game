@@ -164,7 +164,13 @@ def dress(mesh):
             continue
         size = r.triangular(0.013, 0.084, 0.029) * min(1, 1.57 / radius)
         tint = mix(color("662a11"), color("f4a461"), r.random())
+        # Sweep the wider shoulders clear after sampling the whole clod.
+        # Keep the random stream for the other banks and moss unchanged.
+        start, first = len(mesh.vertices), len(mesh.indices)
         grain(mesh, r, mesh.soil.at(x, z), size, tint)
+        if abs(x) <= 1.36 and z > -16.15:
+            del mesh.vertices[start:]
+            del mesh.indices[first:]
     for ox, oz in (
         (-2.67, -13.61), (2.05, -14.42), (-5.72, 16.06), (-2.06, 16.98),
         (2.35, 26.17), (-2.75, 26.32), (18.88, 34.99), (12.0, 36.72),

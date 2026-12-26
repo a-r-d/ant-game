@@ -44,6 +44,19 @@ impl Camera {
         }
     }
 
+    pub fn entrance(aspect: f32) -> Self {
+        // An oblique view separates consecutive leaf blades. On phones look
+        // up the approach so the mouth and twig both fit within the frame.
+        let tall = ease((1.23 - aspect) / 0.75);
+        Self {
+            center: V(-0.12, 0.51, -13.98 + 0.43 * tall),
+            yaw: 0.71 + 0.76 * tall,
+            pitch: 0.67 + 0.33 * tall,
+            distance: 7.25 + 3.16 * tall,
+            aspect,
+        }
+    }
+
     pub fn fork(aspect: f32) -> Self {
         // Across both paths in landscape, along the root in portrait.
         let tall = ease((1.23 - aspect) / 0.7);

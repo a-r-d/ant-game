@@ -2,24 +2,25 @@
 //! foot of the ramp. All poses are reconstructed from the current packet.
 use super::*;
 
-const GAP: f32 = 0.89;
-const FORK: V = V(-5.29, 0., -1.27);
+const FORK: V = V(-5.29, 0., -1.32);
 const LOWER: f32 = 1.38;
+// Keep the same order around the elbow and through the bore. A loaded
+// ant walks the outer radius. The empty lane folds inside it on the way up.
 const DOWN: [V; 6] = [
-    V(-4.03, 1.61, -3.53),
-    V(-4.03, 1.61, -1.99),
-    V(-4.36, 1.61, -1.99),
-    V(-5.46, 0., -1.77),
+    V(-3.64, 1.61, -3.53),
+    V(-3.64, 1.61, -1.99),
+    V(-4.36, 1.61, -2.02),
+    V(-5.46, 0., -1.96),
     V(-5.45, 0., -1.49),
     FORK,
 ];
 const UP: [V; 6] = [
-    V(-5.85, 0.24, -1.53),
-    V(-5.46, 0., -2.47),
-    V(-4.36, 1.61, -2.52),
-    V(-3.65, 1.61, -2.43),
-    V(-3.61, 1.61, -2.94),
-    V(-3.59, 1.61, -3.88),
+    V(-6.00, 0.425, -1.94),
+    V(-5.46, 0., -2.59),
+    V(-4.36, 1.61, -2.56),
+    V(-4.16, 1.61, -2.61),
+    V(-4.19, 1.61, -3.17),
+    V(-4.18, 1.61, -3.88),
 ];
 
 // Arrival order breaks ties by worker ID. Express spacing in seconds of
@@ -39,22 +40,34 @@ pub(in crate::scene) fn ahead(rows: &[[u32; 7]], i: usize, now: f32) -> f32 {
             STORE_DROP => -elapsed,
             _ => continue,
         };
-        blocked = (remaining + GAP).max(blocked + GAP);
+        // Slightly different headways without reordering the queue. Two
+        // spaces must fit within a two-second paired unload.
+        let gap = 0.93 + 0.06 * noise(row[0]);
+        blocked = remaining.max(blocked) + gap;
     }
     blocked.max(0.)
 }
 
 // Average the change in height across a stance just as in the delivery
 // close-up. The return lane hugs the rear of the same sloping shelf.
-fn gallery_pose(w: &mut Walker, points: &[V; 6], t: f32) {
-    let (p, _, length) = path(points, t);
-    let span = 0.51 * w.size / length;
-    let rear = path(points, t - span).0;
-    let front = path(points, t + span).0;
+fn gallery_pose(w: &mut Walker, t: f32) {
+    let mut lane = if w.loaded { DOWN } else { UP };
+    if w.loaded {
+        let offset = (noise(w.id.wrapping_add(w.depart)) - 0.5) * 0.115;
+        lane[0].0 += offset;
+        lane[1].0 += offset * 0.72;
+        lane[2].2 += offset;
+    }
+    let (p, _, length) = path(&lane, t);
+    let span = 0.42 * w.size / length;
+    let rear = path(&lane, t - span).0;
+    let front = path(&lane, t + span).0;
     let d = front - rear;
     let rise = d.1 / (2. * span * length);
     w.forward = V(d.0, 0., d.2).unit() * (1. - rise * rise).sqrt() + Y * rise;
-    w.pos = V(p.0, p.1.max((rear.1 + front.1) * 0.5), p.2);
+    // Four feet stay closer to the thorax than either end of the stance.
+    let raised = (rear.1 + front.1 - 2. * p.1).max(0.);
+    w.pos = p + Y * (0.33 * raised);
     if w.loaded && t > 0.90 {
         // Settle the rear feet off the slope before turning into a bay.
         let settle = ease((t - 0.90) * 10.);
@@ -87,12 +100,20 @@ fn branch(w: &mut Walker, slot: u32, elapsed: f32) {
     let high = slot >= ant_protocol::STORE_INITIAL;
     // Bend toward the selected stack before turning to face the slot.
     let t = (elapsed / LOWER).min(1.);
-    let move_by = t * (1. + t * (1. - t));
-    let arc = if high { 0.04 } else { -0.19 };
+    let move_by = if high {
+        t * (1. + t * (1. - t))
+    } else {
+        t * (2. - t)
+    };
+    let arc = if high {
+        V(0., 0., -0.04)
+    } else {
+        V(-0.13, 0., 0.14)
+    };
     let delta = stop - FORK;
     let start = (FORK - DOWN[4]).unit();
-    w.pos = FORK.lerp(stop, move_by) + V(arc, 0., 0.) * (PI * move_by).sin();
-    let tangent = V(delta.0 + arc * PI * (PI * move_by).cos(), 0., delta.2).unit();
+    w.pos = FORK.lerp(stop, move_by) + arc * (PI * move_by).sin();
+    let tangent = (V(delta.0, 0., delta.2) + arc * (PI * (PI * move_by).cos())).unit();
     let heading = start.lerp(tangent, ease(t * 3.)).unit();
     w.forward = turn(heading, face, ease((t - 0.52) / 0.48));
     let cycles = (delta.dot(delta).sqrt() / (0.165 * w.size)).round();
@@ -104,7 +125,7 @@ fn branch(w: &mut Walker, slot: u32, elapsed: f32) {
 fn returning(w: &mut Walker, slot: u32, elapsed: f32) -> V {
     let high = slot >= ant_protocol::STORE_INITIAL;
     if !high && elapsed >= 2. {
-        gallery_pose(w, &UP, (elapsed - 2.) / 3.);
+        gallery_pose(w, (elapsed - 2.) / 3.);
         return Y;
     }
     let (stop, face) = station(slot);
@@ -112,7 +133,7 @@ fn returning(w: &mut Walker, slot: u32, elapsed: f32) -> V {
         (
             [
                 stop,
-                V(-2.53, 0., -1.26),
+                stop + V(0.32, 0., -0.44),
                 V(-2.50, 0., -1.64),
                 V(-2.53, 1.24, -1.64),
                 V(-3.01, 1.61, -2.04),
@@ -127,13 +148,20 @@ fn returning(w: &mut Walker, slot: u32, elapsed: f32) -> V {
                 V(-4.39, 0., 0.30),
                 V(-4.84, 0., 0.51),
                 V(-5.41, 0., 0.24),
-                V(-5.70, 0.07, -0.61),
+                V(-5.81, 0.18, -0.67),
                 UP[0],
             ],
             2.,
         )
     };
     let t = ((elapsed - 0.20) / (duration - 0.20)).max(0.);
+    // Clear the lip before the next carrier reaches her slot. Keep the
+    // same total return time, spending longer on the vertical climb.
+    let t = if high {
+        t * (1. + 2. * (1. - t).powi(5))
+    } else {
+        t
+    };
     let (pos, tangent, length) = path(&steps, t);
     w.pos = pos;
     w.forward = if elapsed < 0.42 {
@@ -144,14 +172,14 @@ fn returning(w: &mut Walker, slot: u32, elapsed: f32) -> V {
     w.phase = 24. * ((length / (0.22 * w.size)).round() * t).fract();
     if high {
         // On the vertical part of the arch, local up points out of the wall.
-        let cling = ease((-pos.2 - 1.31) / 0.28) * (1. - ease((pos.1 - 1.18) / 0.35));
+        let cling = ease((pos.0 + 2.87) / 0.32) * (1. - ease((pos.1 - 1.18) / 0.35));
         Y.lerp(Z, cling)
     } else {
         // Round the turn onto the back lane before climbing. Match the
         // gallery's stance-averaged slope at the join.
         if elapsed > 1.62 {
             let mut start = *w;
-            gallery_pose(&mut start, &UP, 0.);
+            gallery_pose(&mut start, 0.);
             w.forward = tangent
                 .lerp(start.forward, ease((elapsed - 1.62) / 0.38))
                 .unit();
@@ -175,10 +203,11 @@ pub(in crate::scene) fn pose(
             // When both bays open together the second carrier is still
             // one place back. Pick up the pace *before* reaching the fork
             // so she needn't sprint the length of the upper shelf.
-            let lag = ahead.min(GAP);
-            let clearance = 0.82 * lag;
+            const STEP: f32 = 0.84;
+            let lag = ahead.min(1.);
+            let clearance = STEP * lag;
             if seconds < clearance {
-                gallery_pose(&mut source, &DOWN, 1. - (lag - seconds / 0.82) / 3.);
+                gallery_pose(&mut source, 1. - (lag - seconds / STEP) / 3.);
             } else {
                 branch(
                     &mut source,
@@ -189,7 +218,15 @@ pub(in crate::scene) fn pose(
         }
         _ => {
             let distance = if phase == DESCEND { 3. - seconds } else { 0. };
-            gallery_pose(&mut source, &DOWN, 1. - distance.max(ahead) / 3.);
+            gallery_pose(&mut source, 1. - distance.max(ahead) / 3.);
+            if phase == WAIT && ahead < 0.18 {
+                // The leader tests the opening while a berth is busy. Keep
+                // the loaded stance and return to neutral at each possible
+                // handoff, including one reached by seeking directly.
+                let probe = (PI * seconds.fract()).sin().powi(2) * ease(1. - ahead / 0.18);
+                let yaw = 0.13 * probe * (seconds * 2.4 + noise(source.id) * 2. * PI).sin();
+                source.forward = swivel(source.forward, yaw).unit();
+            }
         }
     }
     source.up = source.forward.cross(guide).cross(source.forward).unit();
@@ -289,6 +326,44 @@ mod tests {
         };
         let source = walker(&[0.; LANES], &[0, 2, 1, 0, 25, 71], 71.);
         pose(source, phase, t - term, 0., slot)
+    }
+
+    #[test]
+    fn descending_and_returning_bodies_can_pass_even_at_the_arch() {
+        // Compare the head, thorax and gaster at every relative timing.
+        // The two lanes used to cross before the bend into the bore.
+        let body =
+            |w: Walker| [-0.31, 0., 0.32].map(|z| w.pos + (w.up * 0.15 + w.forward * z) * w.size);
+        let empty: Vec<_> = (0..=120)
+            .map(|i| body(transit(6. + i as f32 / 30., 0)))
+            .collect();
+        for i in 0..=90 {
+            let loaded = body(transit(i as f32 / 30., 0));
+            for &p in &loaded {
+                for &q in empty.iter().flatten() {
+                    let d = p - q;
+                    assert!(d.dot(d) > 0.25f32.powi(2), "{p:?} {q:?}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn waiting_carrier_keeps_her_load_and_stance_until_released() {
+        let source = walker(&[0.; LANES], &[0, 5, 1, 0, 29, 75], 75.);
+        let start = pose(source, WAIT, 0., 0., u32::MAX);
+        let mut probed = false;
+        for frame in 0..120 {
+            let w = pose(source, WAIT, frame as f32 / 60., 0., u32::MAX);
+            let delta = w.pos - FORK;
+            assert!(w.loaded && w.id == 5 && w.phase == start.phase);
+            assert!(delta.dot(delta) < 1e-8);
+            probed |= w.forward.dot(start.forward) < 0.998;
+        }
+        assert!(probed);
+        let end = pose(source, WAIT, 2., 0., u32::MAX);
+        let released = pose(source, STORE_DROP, 0., 0., 1);
+        assert!(end.forward.dot(released.forward) > 0.99999);
     }
 
     #[test]

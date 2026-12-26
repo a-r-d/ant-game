@@ -136,7 +136,14 @@ class Banks:
         rings = [boundary]
         count = len(boundary)
         wobble = [r.uniform(0.94, 1.05) for _ in boundary]
-        # The approach descends 0.48 lengths over its last 1.5 (ant-client::walker).
+        # The central groove falls into the tunnel. Each shoulder slopes
+        # toward it gradually so a worker can clamber past a loaded sister.
+        def trough(x, z):
+            d = z + 15.4
+            ramp = max(-0.62, -0.32 * max(0, 1.5 - d))
+            lip = min(0.99, 0.63 * max(0, abs(x) - 0.12) ** 2)
+            return ramp + (lip + 0.12 * clamp((abs(x) - 1) * 4)) * clamp(1.0 - max(0, d) / 1.62)
+
         # The excavation rises behind the opening and subsides on the path.
         for radius, height, tint, slope in (
             (1.62, 0.20, "80442b", -0.4),
@@ -156,6 +163,15 @@ class Banks:
                 h = height * (0.84 + 0.26 * r.random())
                 y = bank * h + (1 - bank) * ramp
                 face = normal(-slope * d[0] * bank, 1, -slope * d[2] * bank - 0.32 * (1 - bank))
+                blend = clamp((v[2] + 16.66) / 0.30) * clamp((1.83 - abs(v[0])) / 0.36)
+                if blend:
+                    # Blend into the rough back of the mound outside the
+                    # walking surface. Keep the depression under the arch.
+                    x, _, z = v
+                    y += (trough(x, z) - y) * blend
+                    plane = normal(trough(x - 0.05, z) - trough(x + 0.05, z), 0.10,
+                                   trough(x, z - 0.05) - trough(x, z + 0.05))
+                    face = normal(*mix(face, plane, blend))
                 c = mix(mul(color("633019"), clamp((v[2] + 15.45) * 0.73)), color(tint), bank)
                 ring.append(self.vertex((v[0], y, v[2]), face, mul(c, r.uniform(0.67, 1.21)), uv=(0, 4)))
             rings.append(ring)
@@ -180,7 +196,7 @@ class Banks:
                 return mix(self.vertices[row[j - 1]][:3], self.vertices[row[j]][:3], u)
 
             p = mix(edge(a), edge(b), r.random())
-            if abs(p[0]) < 1.07 and p[2] > -15.6:
+            if abs(p[0]) < 1.41 and p[2] > -16.22:
                 continue
             size = r.uniform(0.037, 0.195)
             c = mix(color("592a16"), color("d68144"), r.random())

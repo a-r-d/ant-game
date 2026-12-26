@@ -18,6 +18,12 @@ The first expedition to each stand fixes its location, route length and finite y
 
 Compare [the ordinary map](https://a-r-d.github.io/ant-game/?seed=2027&start=1190&map) and [the same map with five times the regrowth](https://a-r-d.github.io/ant-game/?wilds=lush&seed=2027&start=1190&map). With plentiful foliage neither nest sends a scout beyond Heliconia in 24 hours. With ordinary growth West deposits 45,355 cuttings and East 45,556. Both launch 18 flights without hunger or overflow. The current map supports two new stands in fixed directions. The colonies keep working the renewable stands after Inga runs out.
 
+## A crowd at the entrance
+
+[Follow the arrivals at 57:19](https://a-r-d.github.io/ant-game/?view=entrance&seed=2027&start=3439). East has six loaded workers within sight of the entrance and none waiting for an unloading bay. At 57:20 workers 47 and 90 cross the rim. They descend for three seconds and wait for one. Both start unloading at 57:24. The lifetime delivery count stays at 1,468 until it reaches 1,470 at 57:26. The gardeners can take leaves from the pile while others are still on the ramp.
+
+[At 58:05](https://a-r-d.github.io/ant-game/?view=entrance&seed=2027&start=3485) press **I**. Ten workers wait, two unload and only one cutting is in the store. Over 24 hours West and East spend 9,440 and 9,638 worker-seconds waiting respectively. Neither holds more than two raw cuttings at once in this run. Three loaded workers per colony are still underground at the end. This is the default six-stand game. The four-stand comparison below has different trip times and food supplies.
+
 ## A branch off the nursery
 
 In the default game each brood item needs 78 seconds of care. Six consecutive seconds with all ten beds occupied create demand for another room. The same two diggers who can enlarge the store and garden must spend 270 worker-seconds cutting a passage and chamber. [Watch them dig](https://a-r-d.github.io/ant-game/?view=wing&seed=2027&start=1850). Pause digging to hold the face in place. West normally opens the room at 32:11 and can use all three new beds. Each occupied bed keeps its place until emergence. [See eleven young in West](https://a-r-d.github.io/ant-game/?view=wing&seed=2027&start=5700). The [middle bed in the branch](https://a-r-d.github.io/ant-game/?view=brood&seed=2027&start=5700&bed=12) holds a larva. You can inspect each of the eleven young individually.

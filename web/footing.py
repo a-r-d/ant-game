@@ -39,3 +39,32 @@ def crossing(twig, info):
                 if min(s, t, 1 - s - t) >= -1e-6:
                     row[i + 18] = max(row[i + 18], y + s * (v - y) + t * (q - y))
     return b"".join(struct.pack("<37f", *row) for row in rows)
+
+
+def entrance(banks, info):
+    """Sample just the continuous earth at the lip. Exclude clods and foliage."""
+    width = 65
+    split = info["vertices"] * 48
+    vertices = list(struct.iter_unpack("<3f28x2f", banks[:split]))
+    rows = [[None] * width for _ in range(width)]
+    for a, b, c in struct.iter_unpack("<3I", banks[split:]):
+        x, y, z, band, material = vertices[a]
+        if band != 4 or material != -2:
+            continue
+        u, v, w, *_ = vertices[b]
+        p, q, r, *_ = vertices[c]
+        if min(z, w, r) > -13 or max(z, w, r) < -17:
+            continue
+        det = (u - x) * (r - z) - (w - z) * (p - x)
+        if abs(det) < 1e-10:
+            continue
+        left, right = ceil(min(x, u, p) * 16), floor(max(x, u, p) * 16)
+        for j in range(max(-272, ceil(min(z, w, r) * 16)), min(-208, floor(max(z, w, r) * 16)) + 1):
+            for i in range(max(-32, left), min(32, right) + 1):
+                dx, dz = i / 16 - x, j / 16 - z
+                s = (dx * (r - z) - dz * (p - x)) / det
+                t = (dz * (u - x) - dx * (w - z)) / det
+                if min(s, t, 1 - s - t) >= -1e-6:
+                    rows[j + 272][i + 32] = y + s * (v - y) + t * (q - y)
+    assert all(None not in row for row in rows), "Hole in the nest entrance"
+    return b"".join(struct.pack("<65f", *row) for row in rows)

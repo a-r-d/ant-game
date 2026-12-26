@@ -229,7 +229,7 @@ body.testing canvas{object-fit:contain;cursor:default}
 #stockClose{font-size:22px;width:36px;height:36px;margin-right:-8px}
 #stockCard .label{margin:0}
 #stockNow{display:block;font:24px/1.15 Georgia,serif;letter-spacing:-.025em;margin:0 0 9px}
-#stockFlow{font-size:12px;margin-top:3px}
+#stockFlow{font-size:12px;margin-top:3px;white-space:pre-line}
 #stockTotal{color:var(--leaf);margin-top:3px}
 .trailOpen #stockCard,body:has(#stockCard:not([hidden])) :is(#range,#earthworks,#forkPanel){display:none}
 @media(max-width:750px),(max-height:640px){
@@ -293,8 +293,8 @@ body.testing canvas{object-fit:contain;cursor:default}
 #priority button{border-radius:16px;padding:6px 4px;background:#fff1c614;color:#ffedc5;font:inherit}
 #priority button:hover{background:#fff1c62a}
 #priority [aria-pressed=true]{background:#d3e69230;color:var(--leaf);box-shadow:inset 0 0 0 1px #d3e69277}
-#deliveryStart,#bayStart,#digStart,#storeStart,#stockStart{display:block;color:var(--leaf);font-weight:600;margin-top:16px;text-decoration:none}
-#deliveryStart:hover,#bayStart:hover,#digStart:hover,#storeStart:hover,#stockStart:hover{text-decoration:underline}
+#deliveryStart,#entranceStart,#bayStart,#digStart,#storeStart,#stockStart{display:block;color:var(--leaf);font-weight:600;margin-top:16px;text-decoration:none}
+#deliveryStart:hover,#entranceStart:hover,#bayStart:hover,#digStart:hover,#storeStart:hover,#stockStart:hover{text-decoration:underline}
 @media(max-width:640px){
  #earthworks{top:calc(var(--space) + 46px);font-size:11px;padding:9px 13px}
 }

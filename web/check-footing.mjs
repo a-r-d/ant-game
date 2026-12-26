@@ -17,7 +17,7 @@ const worker = floats(bytes('worker.bin'));
 
 // Independent of the sampled heightfield. Index the original terrain faces
 // by their projected bounds, then cast a vertical ray at each foot.
-function surface(name, include) {
+export function surface(name, include) {
   const mesh = bytes(name + '.bin');
   const vertices = floats(mesh);
   const indices = new Uint32Array(mesh.buffer, mesh.byteOffset + 48 * info[name].vertices, info[name].indices);
@@ -26,7 +26,7 @@ function surface(name, include) {
   const key = (i, j) => j * 4096 + i;
   for (let k = 0; k < indices.length; k += 3) {
     const a = 12 * indices[k], b = 12 * indices[k + 1], c = 12 * indices[k + 2];
-    if (!include(vertices[a + 11], vertices[a + 10])) continue;
+    if (!include(vertices[a + 11], vertices[a + 10], vertices[a], vertices[a + 2])) continue;
     const [x, y, z] = vertices.subarray(a, a + 3);
     const u = vertices[b] - x, v = vertices[b + 1] - y, w = vertices[b + 2] - z;
     const p = vertices[c] - x, q = vertices[c + 1] - y, r = vertices[c + 2] - z;
@@ -70,7 +70,7 @@ const toes = Array.from({length: 6}, (_, leg) => {
   return {joint, heel, tip: [center(0), 0, center(2)]};
 });
 
-function stance(m, checkAnkles = false) {
+export function stance(m, checkAnkles = false) {
   const phase = m[15], first = Math.floor(phase), fraction = phase - first;
   const next = (first >= 24 ? 24 : 0) + (first + 1) % 24;
   const feet = [];
