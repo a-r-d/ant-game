@@ -21,9 +21,9 @@ export function checkNurses(frame,row,side){
 // Keep an independent queue in laying order. In the old scenario, each
 // nurse serves up to three occupants, starting with the oldest. Visits
 // instead assign one worker to a bed until she leaves and walks home.
-export function trackBrood(colonies,log,events,seed){
+export function trackBrood(colonies,log,events,seed,cultivation){
   const nests=[0,1].map(()=>({young:[],births:[0,0,0],delayed:false,replaced:false}));
-  const routes=log?trackVisits(log,events,seed):null;
+  const routes=log?trackVisits(log,events,seed,cultivation):null;
   function step(frame){
     const t=frame[1];
     for(const [side,nest] of nests.entries()){

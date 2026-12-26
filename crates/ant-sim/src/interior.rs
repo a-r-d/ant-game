@@ -64,6 +64,9 @@ pub(crate) struct Interior {
     next_bay: bool,
 }
 impl Interior {
+    pub fn slots(&self) -> impl Iterator<Item = u32> + '_ {
+        self.slots.iter().copied()
+    }
     pub fn stored(&self) -> u64 {
         self.slots.iter().fold(0, |mask, slot| mask | (1 << slot))
     }

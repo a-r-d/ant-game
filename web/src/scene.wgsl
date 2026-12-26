@@ -364,6 +364,13 @@ fn sceneVertex(v: Vertex) -> Surface {
     } else if (v.joint == -101.0 && v.uv.x < 0.0) {
         // Negative U is the distance from this part of the vault to the sealed face.
         p.z -= v.uv.x * v.origin.w;
+    } else if (v.joint == -109.0 && v.up.w == 1.0 && v.position.x > 0.74) {
+        // Trim only the pantry apron adjacent to the new bore.
+        p.x = 0.74 + 0.235 * (v.position.x - 0.74);
+        n.x /= 0.235;
+    } else if (v.joint == -101.0 && v.uv.x == 3.0 && v.right.w < 0.0) {
+        // A second passage opens behind the comb on the last dig.
+        p.z -= 1.79;
     } else if (v.joint == -101.0 && v.uv.x == 2.0 && v.forward.w < 0.0) {
         // The primary nursery uses the positive half of forward.w.
         p.z -= 0.31 - 1.55 * v.forward.w;
@@ -413,6 +420,10 @@ fn sceneVertex(v: Vertex) -> Surface {
         out.normal = normalize(basis(v) * n);
     }
     out.tint = v.color * v.right.w;
+    if (v.joint == -101.0 && v.right.w < 0.0) { out.tint = v.color; }
+    if (v.joint == -109.0 && v.right.w < 0.0) {
+        out.tint = v.color * mix(0.015, 1.0, smoothstep(-0.83, -0.05, v.position.z));
+    }
     out.uv = v.uv;
     if (v.joint == -101.0 && v.uv.x < 0.0) { out.uv.y = 1.0 - v.origin.w; }
     if (v.joint == -2.0 && v.uv.y == 9.0) { out.uv.y += 0.32 * v.origin.w; }
@@ -766,8 +777,8 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
         } else if (s.material == -109) {
             let gritShade = clamp(0.87 + dot(relief, vec2f(0.57, 0.67)) + 0.35 * clump.y, 0.22, 1.47);
             c *= gritShade;
-            if (s.world.x > 2.0 && grainScale < 0.014) {
-                // Clay freshly cut across the nursery sill. A second
+            if (grainScale < 0.014) {
+                // Clay freshly cut across a gallery sill. A second
                 // projection breaks up the stretched grit on steep faces.
                 let bank = s.rest.xy - vec2f(0.72, 0.47) * s.rest.z;
                 let fine = 1.0 - smoothstep(0.0025, 0.014, grainScale);
@@ -776,7 +787,7 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
                 let seam = sin(47.0 * s.rest.y + 4.0 * clump.x + 8.3 * s.rest.x);
                 relief += sand * 0.63;
                 c *= 1.0 + 0.64 * sand.x + 0.12 * seam * fine;
-                c += vec3f(0.23, 0.15, 0.073) * fleck;
+                c += vec3f(0.23, 0.15, 0.073) * fleck * smoothstep(0.0, 0.12, s.tint.r);
             }
         } else if (s.material == -110) {
             // Secondary veins fork toward the fresh rim, following each cut.
@@ -785,7 +796,15 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
             let rib = 1.0 - smoothstep(0.004, 0.042, across);
             let vein = 1.0 - smoothstep(0.006, 0.08, abs(fract(phase) - 0.5));
             let fade = 1.0 - smoothstep(0.011, 0.054, length(du) + length(dv));
-            c *= 0.89 + 0.36 * grit.y + 0.23 * pore.x;
+            // Fine branches curl toward the cut margin. Use the same
+            // surface coordinates while stored, lifted and pressed.
+            let closeVeins = 1.0 - smoothstep(0.004, 0.026, length(du) + length(dv));
+            let edge = smoothstep(0.24, 0.48, across);
+            let branch = abs(fract(3.0 * phase - 4.1 * across + 0.12 * sin(32.0 * s.uv.x)) - 0.5);
+            let network = closeVeins * (1.0 - smoothstep(0.018, 0.13, branch)) * smoothstep(0.035, 0.11, across);
+            c *= 0.79 + 0.36 * grit.y + 0.23 * pore.x + 0.14 * clump.x + 0.24 * network;
+            c *= 1.0 - edge * smoothstep(0.02, 0.43, grit.x + 0.51 * pore.y) * 0.36;
+            relief += vec2f(0.53, -0.26) * (network + rib);
             c += vec3f(0.21, 0.31, 0.04) * (rib + 0.37 * vein * fade);
         } else if (s.material == -108) {
             // Dark wet fines cling to the lighter inclusions in a pellet.

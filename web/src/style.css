@@ -293,8 +293,8 @@ body.testing canvas{object-fit:contain;cursor:default}
 #priority button{border-radius:16px;padding:6px 4px;background:#fff1c614;color:#ffedc5;font:inherit}
 #priority button:hover{background:#fff1c62a}
 #priority [aria-pressed=true]{background:#d3e69230;color:var(--leaf);box-shadow:inset 0 0 0 1px #d3e69277}
-#deliveryStart,#entranceStart,#bayStart,#digStart,#storeStart,#stockStart{display:block;color:var(--leaf);font-weight:600;margin-top:16px;text-decoration:none}
-#deliveryStart:hover,#entranceStart:hover,#bayStart:hover,#digStart:hover,#storeStart:hover,#stockStart:hover{text-decoration:underline}
+#cuttingStart,#deliveryStart,#entranceStart,#bayStart,#digStart,#storeStart,#stockStart{display:block;color:var(--leaf);font-weight:600;margin-top:16px;text-decoration:none}
+#cuttingStart:hover,#deliveryStart:hover,#entranceStart:hover,#bayStart:hover,#digStart:hover,#storeStart:hover,#stockStart:hover{text-decoration:underline}
 @media(max-width:640px){
  #earthworks{top:calc(var(--space) + 46px);font-size:11px;padding:9px 13px}
 }
@@ -389,12 +389,13 @@ body.testing canvas{object-fit:contain;cursor:default}
 }
 
 #inspectYoung:not([hidden]),#bedNav:not([hidden]){display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
-#inspectYoung{grid-column:1/-1;width:100%;padding:8px 0 2px;font:inherit;border-top:1px solid #ffedc532;color:var(--cream)}
+#traceStore,#inspectYoung{grid-column:1/-1;width:100%;padding:8px 0 2px;font:inherit;border-top:1px solid #ffedc532;color:var(--cream)}
+#traceStore{color:var(--leaf);font-weight:600;margin-top:6px}
 #inspectYoung b{color:var(--leaf);font-weight:600}
 #inspectYoung:hover b{text-decoration:underline}
 #bedNav button{flex:1;padding:7px;background:#efffc815;border:1px solid #efffc831;border-radius:16px;color:var(--leaf);font-size:12px}
 #bedNav button:disabled{opacity:.48}
 #bedNav button:enabled:hover{background:#efffc829}
-#watchNurse{width:100%;margin-top:9px;padding:7px 12px;border-radius:16px;background:var(--leaf);color:#142310;font-size:12px;font-weight:600}
+#watchCutting,#watchNurse{width:100%;margin-top:9px;padding:7px 12px;border-radius:16px;background:var(--leaf);color:#142310;font-size:12px;font-weight:600}
 #watchNurse[aria-pressed=true]{background:#d3e69222;box-shadow:inset 0 0 0 1px #d3e69266;color:var(--leaf)}
 @media(max-height:510px){#inspectYoung:not([hidden]){margin-top:3px;padding-top:4px}}

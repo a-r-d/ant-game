@@ -16,6 +16,7 @@ pub struct Report<'a> {
     trips: Option<Writer>,
     transit: Option<Writer>,
     visits: Option<Writer>,
+    cultivation: Option<Writer>,
     html: &'a mut Writer,
     previous: [Totals; 2],
 }
@@ -83,6 +84,9 @@ impl<'a> Report<'a> {
             opt.minutes, opt.settings, opt.commands
         )?;
         writeln!(settings, "scout_detours = {}", opt.scout_detours)?;
+        if opt.cultivation {
+            writeln!(settings, "cultivation = true")?;
+        }
         if opt.visits {
             writeln!(settings, "visits = true")?;
         }
@@ -145,6 +149,12 @@ impl<'a> Report<'a> {
             transit = Some(file);
         }
         let mut visits = None;
+        let mut cultivation = None;
+        if opt.cultivation && opt.trips {
+            let mut file = open("cultivation.csv")?;
+            writeln!(file, "second,side,ant,cutting,slot,bed,since")?;
+            cultivation = Some(file);
+        }
         if opt.visits && opt.trips {
             let mut file = open("visits.csv")?;
             writeln!(file, "second,side,slot,kind,care,ant,phase,since,credited")?;
@@ -169,6 +179,9 @@ impl<'a> Report<'a> {
             }
             if opt.visits {
                 details.push_str(" · Individual nurse visits");
+            }
+            if opt.cultivation {
+                details.push_str(" · Garden transport");
             }
             if opt.close_soil {
                 details.push_str(" · Soil path closed");
@@ -219,6 +232,7 @@ impl<'a> Report<'a> {
             trips,
             transit,
             visits,
+            cultivation,
             html,
             previous: [Totals::default(); 2],
         })
@@ -241,6 +255,20 @@ impl<'a> Report<'a> {
             return Ok(());
         };
         for s in Side::ALL {
+            if let Some(file) = &mut self.cultivation {
+                for job in world.cultivation(s) {
+                    writeln!(
+                        file,
+                        "{},{s},{},{},{},{},{}",
+                        world.seconds(),
+                        job.ant,
+                        job.cutting,
+                        job.slot,
+                        job.bed,
+                        job.since
+                    )?;
+                }
+            }
             if let Some(file) = &mut self.visits {
                 let c = world.census(s);
                 for (slot, (bed, visit)) in c.beds.into_iter().zip(c.visits).enumerate() {
@@ -461,6 +489,9 @@ impl<'a> Report<'a> {
         }
         if let Some(mut visits) = self.visits {
             visits.flush()?;
+        }
+        if let Some(mut cultivation) = self.cultivation {
+            cultivation.flush()?;
         }
         self.minutes.flush()?;
         self.plants.flush()?;

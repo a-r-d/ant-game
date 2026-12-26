@@ -301,8 +301,8 @@ void main(){
         } else if (kind == -109) {
             float gritShade = clamp(0.87 + dot(relief, vec2(0.57, 0.67)) + 0.35 * clump.y, 0.22, 1.47);
             c *= gritShade;
-            if (P.x > 2.0 && grainScale < 0.014) {
-                // Clay freshly cut across the nursery sill. A second
+            if (grainScale < 0.014) {
+                // Clay freshly cut across a gallery sill. A second
                 // projection breaks up the stretched grit on steep faces.
                 vec2 bank = rest.xy - vec2(0.72, 0.47) * rest.z;
                 float fine = 1.0 - smoothstep(0.0025, 0.014, grainScale);
@@ -311,7 +311,7 @@ void main(){
                 float seam = sin(47.0 * rest.y + 4.0 * clump.x + 8.3 * rest.x);
                 relief += sand * 0.63;
                 c *= 1.0 + 0.64 * sand.x + 0.12 * seam * fine;
-                c += vec3(0.23, 0.15, 0.073) * fleck;
+                c += vec3(0.23, 0.15, 0.073) * fleck * smoothstep(0.0, 0.12, tint.r);
             }
         } else if (kind == -110) {
             // Secondary veins fork toward the fresh rim, following each cut.
@@ -320,7 +320,15 @@ void main(){
             float rib = 1.0 - smoothstep(0.004, 0.042, across);
             float vein = 1.0 - smoothstep(0.006, 0.08, abs(fract(phase) - 0.5));
             float fade = 1.0 - smoothstep(0.011, 0.054, length(du) + length(dv));
-            c *= 0.89 + 0.36 * grit.y + 0.23 * pore.x;
+            // Fine branches curl toward the cut margin. Use the same
+            // surface coordinates while stored, lifted and pressed.
+            float closeVeins = 1.0 - smoothstep(0.004, 0.026, length(du) + length(dv));
+            float edge = smoothstep(0.24, 0.48, across);
+            float branch = abs(fract(3.0 * phase - 4.1 * across + 0.12 * sin(32.0 * uv.x)) - 0.5);
+            float network = closeVeins * (1.0 - smoothstep(0.018, 0.13, branch)) * smoothstep(0.035, 0.11, across);
+            c *= 0.79 + 0.36 * grit.y + 0.23 * pore.x + 0.14 * clump.x + 0.24 * network;
+            c *= 1.0 - edge * smoothstep(0.02, 0.43, grit.x + 0.51 * pore.y) * 0.36;
+            relief += vec2(0.53, -0.26) * (network + rib);
             c += vec3(0.21, 0.31, 0.04) * (rib + 0.37 * vein * fade);
         } else if (kind == -108) {
             // Dark wet fines cling to the lighter inclusions in a pellet.

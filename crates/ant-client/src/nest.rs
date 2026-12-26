@@ -5,6 +5,8 @@ use locomotion::ease;
 
 #[path = "annex.rs"]
 pub(super) mod annex;
+#[path = "cultivation.rs"]
+pub(super) mod cultivation;
 #[path = "excavation.rs"]
 mod excavation;
 #[path = "feeding.rs"]
@@ -329,6 +331,7 @@ pub(super) fn draw(
     let nest = &data[offset..offset + NEST];
     let queue = data[REPORTS + side as usize * REPORT + 2];
     let wilds = data[WILDS] != 0;
+    let tending = data[CULTIVATION] != 0;
     let brood = nest[9].min(10);
     let nurses = if wilds { young::crew(data, side) } else { &[] };
     let attending = visits(data, side);
@@ -349,6 +352,7 @@ pub(super) fn draw(
     let digging = data[SECOND_BED + side as usize * SECOND_BED_STRIDE + 1];
     let indoors = indoor_workers(nest)
         .saturating_sub(digging)
+        .saturating_sub(cultivation(data, side).len() as u32)
         .saturating_sub(data[port(side)]);
     let mut assigned = u32::from(delivery.is_some());
     let [dig, store] =
@@ -378,6 +382,13 @@ pub(super) fn draw(
         } else {
             (1u64 << queue.min(ant_protocol::STORE_LIMIT)) - 1
         };
+        // The slot stays reserved during pickup. Its only visible copy
+        // is the cutting that the worker has begun to lift.
+        for &[_id, _cut, slot, _bed, since] in cultivation(data, side) {
+            if since == data[SECONDS] {
+                slots &= !(1u64 << slot);
+            }
+        }
         while slots != 0 {
             batches[STORE_LEAF].push(stored_leaf(slots.trailing_zeros()));
             slots &= slots - 1;
@@ -389,6 +400,12 @@ pub(super) fn draw(
         bed(&mut batches[BROOD], NURSERY, nursery);
     }
     store.stock(batches, if data[RANGE] != 0 { 0 } else { queue });
+    if tending {
+        if data[SECOND_BED + side as usize * SECOND_BED_STRIDE] == ant_protocol::GARDEN_WORK {
+            cultivation::portal(batches);
+        }
+        cultivation::draw(batches, data, side, now, false, garden);
+    }
 
     if let Some((w, elapsed)) = delivery {
         let (ant, leaf) = unload(w, elapsed, now, grip, cache);
@@ -422,7 +439,7 @@ pub(super) fn draw(
         let depth = d.dot(V::from(&view[3]));
         depth > 0. && d.dot(V::from(&view[1])).abs() <= 0.92 + depth * view[1][3] / view[0][3]
     });
-    let feed = cache > 0. && indoors >= assigned + dig.crew + store.crew + nursing + 2;
+    let feed = !tending && cache > 0. && indoors >= assigned + dig.crew + store.crew + nursing + 2;
     let pair = feed.then(|| feeding::draw(batches, clock, garden));
     let mut show = |id: u32, mut ant: Matrix, scrap: f32| {
         if assigned >= indoors {
@@ -493,6 +510,10 @@ pub(super) fn draw(
         if let Some(ant) = ant {
             show(13 + i as u32, ant, 0.);
         }
+    }
+    // Individual gardeners already represent this room's feeding work.
+    if tending {
+        return;
     }
     if let Some([courier, gardener]) = pair {
         show(1, courier, 0.);

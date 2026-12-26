@@ -54,8 +54,10 @@ fn report_is_reproducible_and_cannot_overwrite_an_earlier_run() -> io::Result<()
             .arg(root.join(sub))
             .output()
     };
-    assert!(run("first")?.status.success());
-    assert!(run("second")?.status.success());
+    for sub in ["first", "second"] {
+        let result = run(sub)?;
+        assert!(result.status.success(), "{sub} report failed: {result:?}");
+    }
     assert!(!run("first")?.status.success());
     for name in [
         "settings.txt",
@@ -330,5 +332,27 @@ fn report_is_reproducible_and_cannot_overwrite_an_earlier_run() -> io::Result<()
     assert!(log.contains("9,West,0,1,1,2,2,9,1\n"));
     assert!(log.contains("86,West,0,0,0,2,3,86,1\n"));
     assert!(log.contains("87,West,0,0,0,2,3,86,0\n"));
+    assert!(!visits.join("cultivation.csv").exists());
+    let garden = root.join("cultivation");
+    assert!(
+        simulator()
+            .args([
+                "--cultivation",
+                "--scout-detours",
+                "--minutes",
+                "9",
+                "--trips",
+                "--out"
+            ])
+            .arg(&garden)
+            .output()?
+            .status
+            .success()
+    );
+    assert!(garden.join("visits.csv").exists());
+    let log = fs::read_to_string(garden.join("cultivation.csv"))?;
+    assert!(log.starts_with("second,side,ant,cutting,slot,bed,since\n77,West,19,1,0,0,77\n"));
+    assert_eq!(log.matches(",West,19,1,0,0,77\n").count(), 8);
+    assert_eq!(log.matches(",West,6,104,20,1,476\n").count(), 12);
     fs::remove_dir_all(root)
 }

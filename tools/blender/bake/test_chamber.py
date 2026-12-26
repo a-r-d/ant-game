@@ -63,6 +63,20 @@ class TestChamber(unittest.TestCase):
                     y = max(heights(floor, x, -1.71 - t * depth))
                     self.assertLess(y, 0.14, (x, t, progress))
 
+    def test_open_garden_passage_clears_the_lower_wall(self):
+        # The gardener carries a leaf through the passage. Check both the
+        # ledge overhead and the ground behind the lip of the tunnel.
+        bank = [(v[0], v[1], v[2] - (1.79 if v[9] == 3 else 0)) for v in self.vertices]
+        tris = []
+        for i in range(0, len(self.indices), 3):
+            triangle = [bank[j] for j in self.indices[i:i + 3]]
+            if min(v[2] for v in triangle) < -1.7 and min(v[1] for v in triangle) < 1.1:
+                tris.append(triangle)
+        for x in (-2.32, -2.13, -2.05, -1.86, -1.74):
+            for z in (-1.74, -2.12, -2.43, -2.74, -2.98):
+                for y in heights(tris, x, z):
+                    self.assertFalse(0.05 < y < 0.89, (x, y, z))
+
     def test_leaf_store_does_not_displace_the_delivery_road(self):
         # The shader can only recess these five rows beneath the gallery.
         moving = [v for v in self.vertices if v[9] == 1]

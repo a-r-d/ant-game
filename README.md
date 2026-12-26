@@ -5,6 +5,7 @@
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?seed=2027&amp;start=0">Start a colony</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=inga">Explore the forest</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=harvest">Watch a cut</a>
+  &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=cutting">Follow a cutting</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=nurse">Follow a nurse</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=dig">Watch the nursery grow</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=annex">Dig a second garden</a>
@@ -37,7 +38,21 @@ Press **L**, then tap the pile or press **I**. The inventory keeps raw cuttings 
 
 Press **B** for the colony map. Select a plant to visit it, or select the caption to follow a worker. **T** opens the scout reports and lets you favor a plant. The other colony keeps making its own decisions. [Replay the opening and see what comes next](docs/living-world.md).
 
+## From a cutting to food
+
+[Watch West receive its first cutting](https://a-r-d.github.io/ant-game/?view=cutting&seed=2027&start=76&cutting=1). Worker 3 deposits it at **01:16**. Worker 19 picks it up a second later. Watch the empty slot fill again while she is still carrying her leaf. The garden gets its first food at **01:22** when she finishes pressing the cutting into the comb.
+
+Press **L** or **I**, then **Follow a cutting**. If the gardeners have caught up, the camera waits for the next delivery. A backlog prompts the colony to dig a second fungus garden.
+
+[![A worker carrying cutting 104 through the passage to the new garden in Firefox](assets/scene/garden-passage.jpg)](https://a-r-d.github.io/ant-game/?view=cutting&seed=2027&cutting=104&start=476)
+
+[Stay with worker 6](https://a-r-d.github.io/ant-game/?view=cutting&seed=2027&cutting=104&start=476) as she takes the first leaf from the upper shelf to the new chamber. She completes the longer trip at **08:03** and returns with empty jaws. Press **X** to see how much work the second garden has done. [Compare the same seed with one garden and two](docs/living-world.md#one-cutting-two-gardens).
+
+[![The gardener approaching the starter comb in the new chamber in Firefox](assets/scene/gardener.jpg)](https://a-r-d.github.io/ant-game/?view=cutting&seed=2027&cutting=104&start=481)
+
 ## Inside the nursery
+
+The following nurse links preserve the earlier forest timing. Free play now includes both individual nurse visits and garden trips.
 
 [Walk with West nurse 30](https://a-r-d.github.io/ant-game/?view=nurse&seed=2027&start=2155&bed=11). Follow her past the main nursery and up the clay sill into a room the workers dug. A soldier egg is waiting in bed 11. The counter stays at zero until her first contact at **36:00**. At **36:17** the larva hatches.
 
@@ -141,7 +156,7 @@ The nursery, leaf store and second garden share **two diggers**. [Start at 01:43
 
 [![A courier holding a fresh cutting at the second fungus garden in Firefox](assets/scene/annex.jpg)](https://a-r-d.github.io/ant-game/?view=annex&start=3905)
 
-[Visit the working garden](https://a-r-d.github.io/ant-game/?view=annex&start=3905) or press **X** in free play. With enough gardeners, the colony can now process two leaves per second. What happens if you [dig this room before the nursery](docs/living-world.md#a-second-fungus-garden)?
+[Visit the working garden](https://a-r-d.github.io/ant-game/?view=annex&start=3905) in the earlier forest. In that scenario two full crews can process two leaves per second. In free play, press **X** to see the individual workers going to the new garden. What happens if you [dig this room before the nursery](docs/living-world.md#a-second-fungus-garden)?
 
 ### Around the nest
 
@@ -231,7 +246,7 @@ A Web Worker runs the simulation. A second Rust module builds the scene and cont
 The same simulation runs natively without a browser or GPU. Run a full day, then record six shorter experiments in a fresh directory.
 
 ```sh
-cargo run --release -p simulator -- --hours 24 --scout-detours --visits
+cargo run --release -p simulator -- --hours 24 --scout-detours --cultivation
 cargo run --release -p simulator -- --tour runs/first-look
 ```
 

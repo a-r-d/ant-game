@@ -43,6 +43,7 @@
   <div id="stockDetail"></div>
   <div id="stockFlow" hidden></div>
   <div id="stockTotal"></div>
+  <button id="watchCutting" hidden>Follow a cutting</button>
   <button id="watchNurse" hidden aria-pressed="false">Follow nurse</button>
   <div id="bedNav" hidden>
     <button id="priorYoung" title="Previous occupied bed (←)">‹ Previous</button>
@@ -128,6 +129,7 @@
     <span id="digLabel">Dig first</span><button id="nurseryFirst">Nursery</button><button id="storeFirst">Leaf store</button>
     <button id="gardenFirst" hidden title="Give the next available diggers to the second fungus garden">Annex</button>
   </div>
+  <button id="traceStore" hidden>Follow a cutting ›</button>
   <button id="inspectYoung" hidden><span id="ageGroups"></span><b>Inspect ›</b></button>
 </aside>
 <footer class="hud">
@@ -163,6 +165,7 @@
     <p>In free play, each carrier walks down the ramp, waits for a free spot and unloads before the nest counts her cutting. Press I to check the queue.</p>
     <p>The store holds 20 cuttings. When waiting and incoming loads fill it for six seconds, workers start a second bay. It takes 180 worker-seconds to open room for 16 more. Watch the new bay fill when the garden falls behind.</p>
     <p>Up to two diggers share both jobs. Choose which gets first call on them, or pause both. Press U for the nursery or C to compare colonies.</p>
+    <p>Choose <b>Follow a cutting</b> to stay with a deposited leaf until a gardener works it into the comb.</p>
     <a id="bayStart" href="?view=delivery&amp;ant=23&amp;start=291">Follow the first worker into the upper bay ↗</a>
     <a id="stockStart" href="?view=store&amp;seed=273&amp;start=1594">Restart with 31 cuttings waiting ↗</a>
   </div>
@@ -173,7 +176,9 @@
   </div>
   <div id="annexGuide" hidden>
     <h2>Room for a second garden</h2>
-    <p>After the colony processes 2,500 cuttings, watch the queue. Two or more waiting for six consecutive seconds can start a new garden. Choose <b>Dig early</b> to skip the 2,500 threshold and give the annex first call on the two diggers shared with the nursery and store.</p>
+    <p>In free play, two or more backed-up loads for six seconds trigger a second garden. The new passage opens after 240 worker-seconds. Choose <b>Annex first</b> to give this room priority over the pantry and nursery. Its first 48 cuttings grow a new comb.</p>
+    <a href="?view=cutting&amp;cutting=104&amp;start=476">Walk through the new passage ↗</a>
+    <p>In the earlier replays below, after the colony processes 2,500 cuttings, watch the queue. Two or more waiting for six consecutive seconds can start a new garden. Choose <b>Dig early</b> to skip the 2,500 threshold and give the annex first call on the two diggers shared with the nursery and store.</p>
     <p>After 240 worker-seconds of digging, a second team can process a cutting alongside the first. Each leaf still takes eight worker-seconds. The new comb grows with its first 48 cuttings. The pair at the front illustrates a handoff. The gardener count covers both rooms in the current second.</p>
     <a href="?view=annex&amp;start=0">Try digging the annex first ↗</a>
     <a href="?view=annex&amp;start=3478">Watch the first diggers arrive ↗</a>
@@ -181,7 +186,8 @@
   </div>
   <div id="gardenGuide" hidden>
     <h2>Feeding the garden</h2>
-    <p>Follow a cutting from the pile on the left. A gardener clips off pieces and presses them into the comb. The workers illustrate the process. The food and queue readouts come from the colony.</p>
+    <p>Press I, then choose <b>Follow a cutting</b> in free play. A worker takes the oldest leaf to a free bed. Watch her press it into the comb and head home empty. A cutting only counts as processed after that last press.</p>
+    <p>The older garden replay shows two workers sharing a cutting in a repeating animation.</p>
   </div>
   <div id="nurseryGuide" hidden>
     <h2>Making room for brood</h2>
@@ -227,6 +233,7 @@
   <a id="digStart" href="?view=dig">Restart at the first expansion ↗</a>
   <small>Watch West workers open a seventh place for brood. Pause digging to see how a smaller nursery affects the colony.</small>
   <a id="deliveryStart" href="?view=delivery">Follow the first delivery underground ↗</a>
+  <a id="cuttingStart" href="?view=cutting">Trace the first cutting to the fungus ↗</a>
   <a id="entranceStart" href="?view=entrance">Watch six carriers reach the entrance together ↗</a>
   <small>Tap a leaf to follow its carrier inside. Press I to see how many workers are waiting for an unloading bay.</small>
   <a id="storeStart" href="?view=store&amp;range&amp;start=135">Watch the second unloading bay take shape ↗</a>

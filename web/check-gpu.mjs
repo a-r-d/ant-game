@@ -4,11 +4,11 @@
 // Add --allow-write=frame.png before the script and frame.png after it to save a still.
 // A second positional argument selects the starting game second, default 1066.
 // To save the URL views and tour stills, pass --allow-write=shots and use the arguments
-// shots/run views. This creates run-{carrier,harvest,rider,rider-portrait,rider-dismount,guava-full,guava-half,guava-bare,descent,deposited,upper,upper-portrait,entrance,entrance-portrait,piper,piper-portrait,inga,inga-portrait,wing-dig,wing-dig-portrait,wing,wing-portrait,nurse,nurse-portrait,nurse-wing,nurse-wing-portrait,heliconia,heliconia-portrait,root,root-portrait,nursery,dig,dig-portrait,expanded,store,store-portrait,stocked,annex-empty,annex-dig,annex-dig-portrait,annex-starter,annex,annex-portrait,young,nest,garden,garden-portrait,queen,waste,waste-portrait,fern,tour-carrier,tour-ramp,tour-drop,tour-garden,tour-bite,tour-press}.png.
+// shots/run views. This creates run-{carrier,harvest,rider,rider-portrait,rider-dismount,guava-full,guava-half,guava-bare,descent,deposited,upper,upper-portrait,entrance,entrance-portrait,piper,piper-portrait,inga,inga-portrait,wing-dig,wing-dig-portrait,wing,wing-portrait,nurse,nurse-portrait,nurse-wing,nurse-wing-portrait,cutting,cutting-portrait,cutting-pickup,cutting-pickup-portrait,cutting-press,cutting-press-portrait,cutting-fed,cutting-fed-portrait,heliconia,heliconia-portrait,root,root-portrait,nursery,dig,dig-portrait,expanded,store,store-portrait,stocked,annex-empty,annex-dig,annex-dig-portrait,annex-starter,annex,annex-portrait,young,nest,garden,garden-portrait,queen,waste,waste-portrait,fern,tour-carrier,tour-ramp,tour-drop,tour-garden,tour-bite,tour-press}.png.
 
 import { adapters, vault, mycelium, sprites, GARDEN, RANGE, STOCK, PORT, STORE, INTERIOR, REPORTS, WING, SITES, SITE_STRIDE,
   HEADER, VISITS, wing, piper, reach, tuft, storeLeaf, beds, stage, egg, larva, pupa, lining,
-  nurse, matchesNurse, bedInstance } from './check-bundle.mjs';
+  nurse, matchesNurse, bedInstance, CULTIVATION, gardenScene } from './check-bundle.mjs';
 async function convert(bytes, input, output) {
   const process = new Deno.Command('ffmpeg', {
     args:['-loglevel','error',...input,'-i','pipe:0','-frames:v','1',...output,'pipe:1'],
@@ -99,6 +99,10 @@ const views = {
   wing: {start:2100, action:13, arg:3, wilds:true},
   nurse: {start:45, action:16, arg:0, wilds:true, visits:true, id:2},
   'nurse-wing': {start:2191, action:16, arg:10, wilds:true, visits:true, id:30},
+  cutting: {start:79, action:17, arg:1, wilds:true, cultivation:true, id:19},
+  'cutting-pickup': {start:476, fraction:.6, action:17, arg:104, wilds:true, cultivation:true, id:6},
+  'cutting-press': {start:482, fraction:.35, action:17, arg:104, wilds:true, cultivation:true, id:6, annex:true},
+  'cutting-fed': {start:483, action:17, arg:104, wilds:true, cultivation:true, id:6, annex:true, fed:true},
   heliconia: {start:710, action:11, arg:6, frontier:true},
   root: {start:3385, action:11, arg:7, frontier:true},
   nursery: {start:90, action:13, arg:3, frontier:true},
@@ -120,7 +124,7 @@ const views = {
 function prepareView(scene, view, aspect) {
   const shot = views[view];
   loadRig(scene);
-  (shot.visits?sim.begin_visits:shot.wilds?sim.begin_wilds:shot.interior?sim.begin_interior:
+  (shot.cultivation?sim.begin_cultivation:shot.visits?sim.begin_visits:shot.wilds?sim.begin_wilds:shot.interior?sim.begin_interior:
     shot.range?sim.begin_range:shot.frontier?sim.begin_frontier:sim.begin)(2027,shot.start);
   sample(0,scene);
   if(shot.side)scene.control(7,shot.side,0);
@@ -147,7 +151,7 @@ function prepareView(scene, view, aspect) {
     ptr = scene.render(0.254,0.124,aspect);
   }
   const memory = scene.memory.buffer;
-  const status = new Uint32Array(memory,scene.status(),7);
+  const status = new Uint32Array(memory,scene.status(),8);
   const counts = new Uint32Array(memory,scene.counts(),meshes.length);
   const camera = new Float32Array(memory,scene.camera(),16);
   if (!camera.every(Number.isFinite) || (!counts[3] && view!=='annex-empty' && view!=='guava-bare')) throw Error('Invalid camera or missing detailed workers');
@@ -173,6 +177,13 @@ function prepareView(scene, view, aspect) {
     if(!state[0] || !counts[reach] || !counts[tuft] || counts[piper+index]!==1 ||
        counts[9]!==5+index || Math.abs(camera[2]+camera[14]*camera[15]-state[2])>=6)
       throw Error('Missing generated landscape for '+view);
+  } else if(shot.cultivation){
+    const state=new Uint32Array(memory,scene.input(),HEADER);
+    if(!state[CULTIVATION] || status[0] || status[3]!==shot.arg || status[6]!==2 || status[7] ||
+        camera[7]>=0 || !!counts[vault]!==!!shot.annex)
+      throw Error('Lost the gardener or changed rooms at '+view);
+    if(shot.annex && state[GARDEN+4]!==Number(!!shot.fed))
+      throw Error('The annex credited a leaf at the wrong time');
   } else if(shot.visits){
     const state=new Uint32Array(memory,scene.input(),HEADER);
     const [id,phase]=nurse(state,0,shot.arg);
@@ -271,6 +282,7 @@ function prepareView(scene, view, aspect) {
     throw Error('Wrong worker or camera for '+view);
   }
   const url=view==='entrance'?'?view=entrance&side=east&start=3439':
+    shot.cultivation?'?view=cutting&cutting='+shot.arg+'&start='+shot.start:
     shot.visits?'?view=nurse&bed='+(shot.arg+1)+'&start='+shot.start:
     shot.wilds?'?view='+(shot.action===13?'wing':view)+'&start='+shot.start:
     shot.interior?(view==='upper'?'?range&view=store&start=299':'?view=delivery'):
@@ -343,6 +355,23 @@ async function render(width, height, {cut=false, benchmark=null, view=null}={}) 
     if(index<0)throw Error('Missing detailed nurse #'+id);
     await requireVisible(3,index,1,.03);
     await requireVisible(...bedInstance(records,arg),1,.008);
+  }
+  if(views[view]?.cultivation){
+    // The shelf can fill again before credit. Hide the exact cutting
+    // and gardener in turn, independent of any later user of that slot.
+    const shot=views[view],mem=scene.memory.buffer;
+    const frame=new Uint32Array(mem,scene.input(),HEADER);
+    const {workers,leaves}=gardenScene(frame,0,!!shot.annex);
+    const counts=new Uint32Array(mem,scene.counts(),meshes.length);
+    const first=counts.slice(0,3).reduce((a,b)=>a+b,0);
+    const index=workers.findIndex(([id,cut])=>id===shot.id && cut===shot.arg);
+    const blade=leaves.indexOf(shot.arg);
+    if(index<0 || index>=counts[3] || !matchesNurse(new Float32Array(mem,ptr+64*(first+index),16),shot.id,0))
+      throw Error('Missing detailed gardener at '+view);
+    if(counts[storeLeaf]!==leaves.length || (blade<0)!==!!shot.fed)
+      throw Error('Missing or duplicate stored blade at '+view);
+    await requireVisible(3,index,1,.005);
+    if(blade>=0)await requireVisible(storeLeaf,blade,1,.001);
   }
   return bytes;
 }
@@ -492,7 +521,8 @@ try {
   if(saveViews)await save(Deno.args[0]+'-upper-portrait.png',upper,384,832);
   const annex = await render(384,832,{view:'store'});
   if (saveViews) await save(Deno.args[0]+'-store-portrait.png',annex,384,832);
-  for (const view of ['entrance','piper','inga','wing-dig','wing','nurse','nurse-wing','annex-dig','annex']) {
+  for (const view of ['entrance','piper','inga','wing-dig','wing','nurse','nurse-wing',
+    'cutting','cutting-pickup','cutting-press','cutting-fed','annex-dig','annex']) {
     const shot=await render(384,832,{view});
     if (saveViews) await save(Deno.args[0]+'-'+view+'-portrait.png',shot,384,832);
   }

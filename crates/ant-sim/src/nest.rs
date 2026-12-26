@@ -1,4 +1,6 @@
 use crate::{workers::Workers, *};
+mod cultivation;
+pub use cultivation::Cultivation;
 mod visits;
 pub use visits::{Visit, VisitPhase};
 
@@ -96,8 +98,7 @@ pub struct Census {
     pub garden_first: bool,
     /// A sustained backlog has justified building the second station.
     pub garden_needed: bool,
-    /// Leaves finished in addition to the first in a single second.
-    /// Already included in totals.processed.
+    /// Leaves finished in the second garden, included in totals.processed.
     pub annex_processed: u64,
     /// Gardener-seconds invested in the next queued leaf.
     pub garden_progress: u32,
@@ -207,6 +208,9 @@ pub(crate) struct Nest {
     scout_detours: bool,
     pub(super) wilds: bool,
     pub(super) visits_enabled: bool,
+    pub(super) cultivation_enabled: bool,
+    /// Lifted from storage, still awaiting food credit.
+    cultivating: u32,
     care_mask: u32,
     unopposed_returns: u32,
     pub workers: Workers,
@@ -266,6 +270,8 @@ impl Nest {
             scout_detours: false,
             wilds: false,
             visits_enabled: false,
+            cultivation_enabled: false,
+            cultivating: 0,
             care_mask: 0,
             unopposed_returns: 0,
             workers,
@@ -374,7 +380,7 @@ impl Nest {
         for (&id, job) in self.workers.ids.iter().zip(&self.workers.task) {
             match job {
                 Task::Rest => c.resting += 1,
-                Task::TendGarden => c.gardeners += 1,
+                Task::TendGarden | Task::Cultivate(_) => c.gardeners += 1,
                 Task::Nurse | Task::Visit(_) => {
                     if let Task::Visit(visit) = *job {
                         c.visits[visit.slot as usize] = Some(visit);
@@ -494,6 +500,11 @@ impl Nest {
     ) -> [bool; Patch::ALL.len()] {
         let mut reports = [false; Patch::ALL.len()];
         for i in (0..self.workers.task.len()).rev() {
+            if let Task::Cultivate(job) = self.workers.task[i]
+                && t < job.home()
+            {
+                continue;
+            }
             if let Task::Visit(visit) = self.workers.task[i]
                 && !visit.finished(t)
             {
@@ -641,7 +652,7 @@ impl Nest {
             // Never leave a scheduled cut with no worker to make it.
             let candidate = jobs.iter().position(|job| *job == Task::Rest).or_else(|| {
                 jobs.iter().position(|job| {
-                    !matches!(job, Task::Transit(_))
+                    !matches!(job, Task::Transit(_) | Task::Cultivate(_))
                         && !matches!(job, Task::Travel(tr)
                         if !tr.scout && tr.patch.is_some_and(|p| self.finite(p))
                             && !tr.carrying(now * HZ))
@@ -780,19 +791,25 @@ impl Nest {
         // on the current manifest, plus a small margin for processing.
         // This only defers laying. No cutting becomes food early.
         const LAG: Seconds = DESCENT + UNLOAD + 1;
-        let lag = if self.interior.is_some() { LAG } else { 0 };
+        const GARDEN: Seconds = return_age(0) as Seconds;
+        let garden = if self.cultivation_enabled { GARDEN } else { 0 };
+        let lag = if self.interior.is_some() {
+            LAG + garden
+        } else {
+            0
+        };
         let horizon = if self.wilds {
             wilds::LONGEST
         } else {
             ROOT_TRAVEL
         };
-        let mut incoming = [0; (wilds::LONGEST + LAG + 1) as usize];
+        let mut incoming = [0; (wilds::LONGEST + LAG + GARDEN + 1) as usize];
         for tr in self.workers.trips().filter(|tr| !tr.scout) {
             incoming[(tr.arrive - now + lag) as usize] += FOOD;
         }
         if self.interior.is_some() {
             for due in self.workers.transit().filter_map(|tr| tr.earliest(now)) {
-                incoming[(due - now) as usize] += FOOD;
+                incoming[(due - now + garden) as usize] += FOOD;
             }
         }
         let mouths = self.adults() + self.winged;
@@ -800,6 +817,18 @@ impl Nest {
         // Keep half a minute of upkeep in hand against those delays.
         let margin = if self.interior.is_some() { 30 } else { 16 };
         let mut available = self.queue * FOOD;
+        if self.cultivation_enabled {
+            // A pickup still occupies its slot. Forecast its exact credit
+            // only once, along with the leaves already heading to a bed.
+            for job in self.workers.cultivation().filter(|job| job.credit() > now) {
+                incoming[(job.credit() - now) as usize] += FOOD;
+                if job.since == now {
+                    available -= FOOD;
+                }
+            }
+            incoming[(garden + 1) as usize] += available;
+            available = 0;
+        }
         for (dt, &leaves) in incoming[..=(horizon + lag) as usize]
             .iter()
             .enumerate()
@@ -823,11 +852,15 @@ impl Nest {
         {
             return;
         }
-        // Workers already waiting to unload also signal pressure, but
-        // their leaves are unavailable to gardeners until after deposit.
+        // Individual trips place a hard limit of one cutting every two
+        // seconds on the first garden. A sustained backlog justifies a
+        // second bed even in a young colony. Waiting haulers also signal
+        // pressure but cannot supply a gardener before deposit.
         if self.annex.demand < LAY_INTERVAL {
             if self.annex.allowed
-                && (self.annex.first || self.totals.processed >= MATURE_GARDEN)
+                && (self.cultivation_enabled
+                    || self.annex.first
+                    || self.totals.processed >= MATURE_GARDEN)
                 && self.queue
                     + self
                         .workers
@@ -952,7 +985,11 @@ impl Nest {
             route.wear = route.wear.saturating_sub(1);
         }
         let reports = self.returns(t, plants, events);
-        self.tend_garden();
+        if self.cultivation_enabled {
+            self.cultivate(t);
+        } else {
+            self.tend_garden();
+        }
         // Gardeners can use a newly stored leaf on the next tick. First
         // finish any older cutting, freeing its place for another hauler.
         if let Some(indoor) = &mut self.interior {
@@ -1100,7 +1137,8 @@ impl Nest {
     }
     fn needs_leaves(&self) -> bool {
         // Leave one queue slot for arrivals before the next processing step.
-        self.food + self.committed() * FOOD < CAPACITY + (self.store.capacity() - 1) * FOOD
+        self.food + (self.committed() + self.cultivating) * FOOD
+            < CAPACITY + (self.store.capacity() - 1) * FOOD
     }
     // The far search needs a chart of the nearby plants and evidence
     // that a worker can carry a load all the way back across the creek.
@@ -1308,11 +1346,13 @@ impl Nest {
             .sum::<u64>();
         self.home.valid()
             && (!self.visits_enabled || self.visits_valid(now))
+            && (!self.cultivation_enabled || self.cultivation_valid(now))
             && self.interior.as_ref().is_none_or(|i| {
                 i.valid(&self.workers, self.queue, self.store.capacity()) && total.overflow == 0
             })
             && claims == deliveries + total.lost + in_flight
-            && deliveries == total.processed + total.overflow + u64::from(self.queue)
+            && deliveries
+                == total.processed + total.overflow + u64::from(self.queue + self.cultivating)
             && u64::from(self.food) + total.spent + total.eaten
                 == (24 + total.processed) * u64::from(FOOD)
             && u64::from(FOUNDING_WORKERS)

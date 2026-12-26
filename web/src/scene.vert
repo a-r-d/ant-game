@@ -221,6 +221,14 @@ void main(){
     }else if(joint==-101.&&aUv.x<0.){
         // Negative U is the distance from this part of the vault to the sealed face.
         position.z-=aUv.x*model[3].w;
+    }else if(joint==-109.&&model[1].w==1.&&aPos.x>.74){
+        // Trim the pantry's apron beside the garden passage. Preserve
+        // the shelf under the leaves and transform the sloping normals.
+        position.x=.74+.235*(aPos.x-.74);
+        normal.x/=.235;
+    }else if(joint==-101.&&aUv.x==3.&&model[0].w<0.){
+        // A second passage opens behind the comb on the last dig.
+        position.z-=1.79;
     }else if(joint==-101.&&aUv.x==2.&&model[2].w<0.){
         position.z-=.31-1.55*model[2].w;
     }else if(joint==-101.&&aUv.x==1.&&model[3].w>0.){
@@ -297,6 +305,9 @@ void main(){
         N=normalize(mat3(cross(y,z),cross(z,x),cross(x,y))*normal);
     }else N=normalize(mat3(model)*normal);
     tint=joint<=-8.&&joint>-13.?vec3(1.):aColor*model[0].w;
+    if(joint==-101.&&model[0].w<0.)tint=aColor;
+    if(joint==-109.&&model[0].w<0.)
+        tint=aColor*mix(.015,1.,smoothstep(-.83,-.05,aPos.z));
     if(scar>0.)tint=mix(tint,vec3(2.08,.66,.31),scar);
     if(material==27){rest=cargoRest(aUv+vec2(0.,crop));tint=vec3((model[0].w<0.?1.:model[0].w)*(1.-.62*contact));}
     uv=aUv+vec2(0.,crop);

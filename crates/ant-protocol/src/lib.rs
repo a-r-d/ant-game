@@ -27,6 +27,17 @@ pub const STORE_LIMIT: u32 = 36;
 pub const STORE_WORK: u32 = 180;
 /// Worker-seconds to dig the second fungus chamber.
 pub const GARDEN_WORK: u32 = 240;
+/// Age of an individual cutting assignment, measured from pickup.
+/// The second garden is two seconds farther along the gallery.
+pub const fn press_age(bed: u32) -> u32 {
+    if bed == 0 { 4 } else { 6 }
+}
+pub const fn return_age(bed: u32) -> u32 {
+    press_age(bed) + 1
+}
+pub const fn home_age(bed: u32) -> u32 {
+    press_age(bed) * 2
+}
 /// The longer path to Heliconia. Its distinct round trip encodes the
 /// path on a live trip, including after the other path closes or reopens.
 pub const ROOT_TRAVEL: Seconds = 112;
@@ -177,7 +188,7 @@ mod tests {
 /// Browser snapshots are explicitly laid out little-endian u32 words.
 /// A trip carries its timing, so the client interpolates without per-frame IPC.
 pub mod snapshot {
-    pub const VERSION: u32 = 14;
+    pub const VERSION: u32 = 15;
     pub const PATCHES: usize = super::Patch::ALL.len();
     pub const NEST: usize = 10;
     pub const REPORTS: usize = 3 + 2 * NEST;
@@ -256,7 +267,14 @@ pub mod snapshot {
     pub const VISIT_AT: usize = VISITS + 1;
     pub const VISIT_WORDS: usize = 3;
     pub const VISIT_STRIDE: usize = 1 + BROOD_BEDS * VISIT_WORDS;
-    pub const HEADER: usize = VISIT_AT + 2 * VISIT_STRIDE;
+    pub const CULTIVATION: usize = VISIT_AT + 2 * VISIT_STRIDE;
+    pub const CULTIVATE_AT: usize = CULTIVATION + 1;
+    pub const SLOT_COUNT: usize = super::STORE_LIMIT as usize;
+    pub const CULTIVATE_WORDS: usize = 5;
+    // Each bed accepts one assignment every two seconds.
+    pub const MAX_CULTIVATE: usize = (super::home_age(0) + super::home_age(1)) as usize / 2;
+    pub const CULTIVATE_STRIDE: usize = SLOT_COUNT + 1 + MAX_CULTIVATE * CULTIVATE_WORDS;
+    pub const HEADER: usize = CULTIVATE_AT + 2 * CULTIVATE_STRIDE;
     pub const WALK_TO_BED: u32 = 1;
     pub const TEND: u32 = 2;
     pub const WALK_BACK: u32 = 3;
@@ -276,6 +294,21 @@ pub mod snapshot {
 
     pub fn port(side: u32) -> usize {
         PORT + side as usize * PORT_STRIDE
+    }
+
+    /// Each occupied slot carries a colony-local, one-based deposit number.
+    pub fn stored_ids(data: &[u32], side: u32) -> &[u32] {
+        let at = CULTIVATE_AT + side as usize * CULTIVATE_STRIDE;
+        &data[at..at + SLOT_COUNT]
+    }
+
+    /// Gardener, deposit number, original slot, destination bed, pickup second.
+    pub fn cultivation(data: &[u32], side: u32) -> &[[u32; CULTIVATE_WORDS]] {
+        let at = CULTIVATE_AT + side as usize * CULTIVATE_STRIDE + SLOT_COUNT;
+        let count = data[at] as usize;
+        data[at + 1..at + 1 + count * CULTIVATE_WORDS]
+            .as_chunks::<CULTIVATE_WORDS>()
+            .0
     }
 
     pub fn passengers(data: &[u32], side: u32) -> &[[u32; TRANSIT]] {
@@ -406,6 +439,80 @@ pub mod snapshot {
                 .any(|r| r[0] == side && active.contains(&r[1]))
     }
 
+    fn valid_cultivation(data: &[u32], side: u32) -> bool {
+        let i = side as usize;
+        let at = CULTIVATE_AT + i * CULTIVATE_STRIDE;
+        let record = &data[at..at + CULTIVATE_STRIDE];
+        if data[CULTIVATION] == 0 {
+            return record.iter().all(|&v| v == 0);
+        }
+        let count = record[SLOT_COUNT] as usize;
+        let annex = SECOND_BED + i * SECOND_BED_STRIDE;
+        let capacity = data[STORE + i * STORE_STRIDE];
+        let delivered = data[3 + i * NEST + 5];
+        if count > MAX_CULTIVATE
+            || data[annex + 5] as usize != count
+            || capacity > super::STORE_LIMIT
+            || record[SLOT_COUNT + 1 + count * CULTIVATE_WORDS..]
+                .iter()
+                .any(|&v| v != 0)
+        {
+            return false;
+        }
+        let slots = stored_ids(data, side);
+        let mut mask = 0u64;
+        for (slot, &cut) in slots.iter().enumerate().filter(|&(_, &v)| v != 0) {
+            if slot >= capacity as usize || cut > delivered || slots[..slot].contains(&cut) {
+                return false;
+            }
+            mask |= 1 << slot;
+        }
+        let p = port(side);
+        if mask != u64::from(data[p + 1]) | (u64::from(data[p + 2]) << 32)
+            || mask.count_ones() != data[REPORTS + i * REPORT + 2]
+        {
+            return false;
+        }
+        let rows = cultivation(data, side);
+        let max_id = super::FOUNDING_WORKERS.saturating_add(data[NURSERY_WORK + i]);
+        let mut carried = 0;
+        for (j, &[ant, cut, slot, bed, since]) in rows.iter().enumerate() {
+            let Some(age) = data[SECONDS].checked_sub(since) else {
+                return false;
+            };
+            if ant == 0
+                || ant > max_id
+                || cut == 0
+                || cut > delivered
+                || slot >= capacity
+                || bed > 1
+                || (bed == 1 && data[annex] != super::GARDEN_WORK)
+                || age >= super::home_age(bed)
+                || (age == 0 && slots[slot as usize] != cut)
+                || (age > 0 && slots.contains(&cut))
+                || rows[..j].iter().any(|r| {
+                    r[0] == ant
+                        || r[1] == cut
+                        || r[4] == since
+                        || (r[3] == bed && r[4].abs_diff(since) < 2)
+                })
+                || visits(data, side).iter().any(|r| r[0] == ant)
+                || passengers(data, side).iter().any(|r| r[0] == ant)
+                || data[HEADER..]
+                    .as_chunks::<TRIP>()
+                    .0
+                    .iter()
+                    .any(|r| r[0] == side && r[1] == ant)
+            {
+                return false;
+            }
+            if (1..super::return_age(bed)).contains(&age) {
+                carried += 1;
+            }
+        }
+        data[PROCESSED + i].checked_add(mask.count_ones() + carried) == Some(delivered)
+    }
+
     pub fn valid(data: &[u32]) -> bool {
         if data.len() < HEADER
             || data[VERSION_INDEX] != VERSION
@@ -413,6 +520,7 @@ pub mod snapshot {
             || data[INTERIOR] > data[RANGE]
             || data[WILDS] > data[INTERIOR]
             || data[VISITS] > data[WILDS]
+            || data[CULTIVATION] > data[VISITS]
             || data[RACE_WINNER] > 3
             || data[LENGTH] as usize != data.len()
             || data.len() > CAPACITY
@@ -446,6 +554,7 @@ pub mod snapshot {
                 || data[p + 3] > data[p]
                 || (data[INTERIOR] == 0 && data[p] != 0)
                 || !valid_nursery(data, side)
+                || !valid_cultivation(data, side)
             {
                 return false;
             }

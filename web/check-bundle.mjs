@@ -1,4 +1,4 @@
-// Independent word offsets and batch slots for the v14 Wasm contract.
+// Independent word offsets and batch slots for the v15 Wasm contract.
 // All scenarios use six rows per nest. Heliconia remains the fourth row.
 export const PATCHES=6, REPORTS=23, REPORT=36, PATCH_REPORT=5, HELICONIA=21, WINNER=95, CANOPY=96;
 export const PROCESSED=114, EXPLORATION=116, NURSERY_WORK=188;
@@ -7,13 +7,29 @@ export const ROOT=206, ROOT_STRIDE=6, GARDEN=218, GARDEN_STRIDE=6;
 export const RANGE=230, STOCK=231, STOCK_STRIDE=3, CUTS=255;
 export const INTERIOR=335, PORT=336, PORT_STRIDE=900, TRANSIT=7;
 export const WILDS=2136, SITES=2137, SITE_STRIDE=4, WING=2145, WING_STRIDE=3;
-export const BROOD_AT=2151, BROOD_STRIDE=18, VISITS=2187, VISIT_AT=2188, VISIT_STRIDE=40, HEADER=2268;
+export const BROOD_AT=2151, BROOD_STRIDE=18, VISITS=2187, VISIT_AT=2188, VISIT_STRIDE=40;
+export const CULTIVATION=2268, CULTIVATE_AT=2269, CULTIVATE_STRIDE=87, HEADER=2443;
 export const glade=25, clod=26, annex=27, storeLeaf=28, vault=29, mycelium=30;
 export const reach=31, piper=32, inga=33, tuft=34, backdrop=35, wing=36;
 export const egg=17, larva=37, pupa=38, lining=39, sprites=40, meshCount=sprites+1;
 export const beds=(frame,side)=>frame.subarray(BROOD_AT+side*BROOD_STRIDE,BROOD_AT+side*BROOD_STRIDE+13);
 export const visits=(frame,side)=>frame.subarray(VISIT_AT+side*VISIT_STRIDE,VISIT_AT+(side+1)*VISIT_STRIDE);
 export const nurse=(frame,side,slot)=>visits(frame,side).subarray(1+slot*3,4+slot*3);
+export const gardenWork=(frame,side)=>frame.subarray(CULTIVATE_AT+side*CULTIVATE_STRIDE,CULTIVATE_AT+(side+1)*CULTIVATE_STRIDE);
+export function gardeners(frame,side){
+  const data=gardenWork(frame,side);
+  return Array.from({length:data[36]},(_,i)=>data.subarray(37+5*i,42+5*i));
+}
+export const credit=bed=>bed?7:5;
+export const home=bed=>bed?12:8;
+export function gardenScene(frame,side,annex){
+  const t=frame[1];
+  const workers=gardeners(frame,side).filter(([,,,bed,start])=>
+    (bed===1 && t-start>=3 && t-start<10)===annex);
+  const moving=workers.filter(([,,,bed,start])=>t-start<credit(bed)).map(job=>job[1]);
+  const stationary=annex?[]:[...gardenWork(frame,side).subarray(0,36)].filter(id=>id && !moving.includes(id));
+  return {workers,leaves:[...stationary,...moving]};
+}
 export const stage=word=>(word&255)<18?egg:(word&255)<54?larva:pupa;
 
 // The shell tint identifies each worker, with a falloff deeper indoors.

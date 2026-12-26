@@ -1,6 +1,6 @@
 //! A side chamber below the first garden. Digging follows actual assignments.
-//! As in the main chamber, the close-up handoff illustrates several seconds
-//! of collective work and never changes the simulation's leaf accounts.
+//! Individual gardeners enter through the left tunnel. Older scenarios
+//! retain the illustrative handoff at the foot of the comb.
 use super::*;
 use ant_protocol::GARDEN_WORK;
 
@@ -36,7 +36,9 @@ pub(in crate::scene) fn draw(
     now: f32,
 ) {
     let base = 3 + side as usize * NEST;
-    let indoor = indoor_workers(&data[base..]).saturating_sub(data[port(side)]);
+    let indoor = indoor_workers(&data[base..])
+        .saturating_sub(data[port(side)])
+        .saturating_sub(cultivation(data, side).len() as u32);
     let at = SECOND_BED + side as usize * SECOND_BED_STRIDE;
     let work = data[at].min(GARDEN_WORK);
     let face = excavation::Face::garden(work, data[at + 1].min(indoor));
@@ -57,6 +59,10 @@ pub(in crate::scene) fn draw(
     let scale = (0.093 + 0.907 * fed as f32 / 48.).cbrt();
     let center = V(0.55, 0., 0.18 - 0.94 * scale);
     bed(&mut batches[MYCELIUM], center, scale);
+    if data[CULTIVATION] != 0 {
+        cultivation::draw(batches, data, side, now, true, scale);
+        return;
+    }
     let clock = now + side as f32 * 3.7;
     if fed > 0 && indoor >= 2 {
         for ant in feeding::transfer(batches, clock, &TUNNEL, 0.66) {

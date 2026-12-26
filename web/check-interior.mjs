@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { REPORTS, REPORT, PROCESSED, STORE, STORE_STRIDE, INTERIOR, PORT, PORT_STRIDE,
-  TRANSIT, HEADER, meshCount, storeLeaf, sprites } from './check-bundle.mjs';
+  TRANSIT, CULTIVATION, gardeners, HEADER, meshCount, storeLeaf, sprites } from './check-bundle.mjs';
 
 const port=side=>PORT+PORT_STRIDE*side;
 const queue=(frame,side)=>frame[REPORTS+side*REPORT+2];
@@ -57,7 +57,9 @@ export function trackInterior(trips,log,routes){
     for(const [side,n] of nests.entries()){
       const rows=carriers(frame,side),limit=n.limit;
       n.limit=capacity(frame,side);
-      const used=frame[PROCESSED+side]-n.processed;
+      // A physical gardener frees her slot at lift, before food credit.
+      const used=frame[CULTIVATION]?gardeners(frame,side).filter(job=>job[4]===t-1).length:
+        frame[PROCESSED+side]-n.processed;
       assert(used>=0 && used<=Math.min(n.stored.length,2));
       n.stored.splice(0,used);
       n.processed+=used;

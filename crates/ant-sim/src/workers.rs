@@ -1,9 +1,10 @@
-use crate::{AntId, Seconds, Transit, Trip, Visit, draw};
+use crate::{AntId, Cultivation, Seconds, Transit, Trip, Visit, draw};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Task {
     Rest,
     TendGarden,
+    Cultivate(Cultivation),
     Nurse,
     Visit(Visit),
     Excavate,
@@ -69,6 +70,12 @@ impl Workers {
     pub fn transit(&self) -> impl Iterator<Item = Transit> + '_ {
         self.task.iter().filter_map(|job| match job {
             Task::Transit(tr) => Some(*tr),
+            _ => None,
+        })
+    }
+    pub fn cultivation(&self) -> impl Iterator<Item = Cultivation> + '_ {
+        self.task.iter().filter_map(|job| match job {
+            Task::Cultivate(c) => Some(*c),
             _ => None,
         })
     }

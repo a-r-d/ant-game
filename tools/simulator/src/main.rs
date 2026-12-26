@@ -24,6 +24,10 @@ fn run(options: Options, mut report: Option<Report<'_>>) -> Result<(), Box<dyn s
         world = world.with_visits();
         println!("Each nurse walks to one brood bed and returns after emergence");
     }
+    if options.cultivation {
+        world = world.with_cultivation();
+        println!("Gardeners carry stored cuttings to the fungus beds before they yield food");
+    }
     if options.frontier {
         world = world.with_frontier();
         println!("Scouts can search beyond the crossing for Heliconia");

@@ -157,6 +157,8 @@ pub struct Scene {
     surface: Option<Camera>,
     fit_chamber: Option<u32>,
     follow_visit: bool,
+    // Deposit numbers are local to one nest, independent of slot reuse.
+    follow_cutting: Option<u32>,
     far_lens: Option<u32>,
     room: Room,
     approach: Option<passage::Approach>,
@@ -193,6 +195,7 @@ impl Default for Scene {
             surface: None,
             fit_chamber: None,
             follow_visit: false,
+            follow_cutting: None,
             far_lens: None,
             room: Room::Main,
             approach: None,
@@ -1005,6 +1008,17 @@ impl Scene {
         {
             return;
         }
+        // A queued cutting or the next deposit can be selected before
+        // pickup. A completed trip never attaches to a later use of the slot.
+        if action == 17
+            && (self.input[CULTIVATION] == 0
+                || x.fract() != 0.
+                || x < 1.
+                || x as u32 > self.input[3 + self.side as usize * NEST + 5].saturating_add(1))
+        {
+            return;
+        }
+        self.follow_cutting = (action == 17).then_some(x as u32);
         self.far_lens = (action == 11 && matches!(x as u32, 0 | 6..=9)).then_some(x as u32);
         self.auto = false;
         self.seek_cut = false;
@@ -1019,11 +1033,15 @@ impl Scene {
         }
         // 13 opens a room or a bed in the main chamber. 14 returns to the
         // previous outdoor camera. Surface shortcuts work from either view.
-        if action == 13 || action == 16 {
+        if matches!(action, 13 | 16 | 17) {
             self.surface.get_or_insert(self.camera);
             self.selected = 0;
             self.follow_visit = action == 16;
-            let bed = x as u32 + if self.follow_visit { 7 } else { 0 };
+            let bed = match action {
+                16 => x as u32 + 7,
+                17 => 1,
+                _ => x as u32,
+            };
             self.room = match bed {
                 4 => Room::Queen,
                 5 => Room::Refuse,
@@ -1067,6 +1085,9 @@ impl Scene {
                 7 => {
                     self.delivery = None;
                     self.side = u32::from(x > 0.);
+                    if self.fit_chamber == Some(1) {
+                        self.room = Room::Main;
+                    }
                     if self.fit_chamber.is_some_and(|bed| bed >= 7) {
                         self.fit_chamber = Some(3);
                     }

@@ -17,7 +17,7 @@ function lifespan(seed,side,id){
 
 // Replay nurse journeys and their work from the laying queue.
 // Neither the native log nor the browser roster drives the assignments.
-export function trackVisits(log,events,seed){
+export function trackVisits(log,events,seed,cultivation){
   let cursor=0,credits=0,deep=0,reuse=0;
   const nests=['West','East'].map((name,side)=>({
     name,roster:new Map(),hungry:false,
@@ -69,6 +69,7 @@ export function trackVisits(log,events,seed){
     for(let i=0;i<frame[port];i++)busy.add(frame[port+4+i*TRANSIT]);
     for(let i=HEADER;i<frame.length;i+=6)
       if(frame[i]===side && frame[i+4]<t)busy.add(frame[i+1]);
+    cultivation?.retain(side,t,busy);
     const workers=nest.workers;
     for(let i=workers.length-1;i>=0;i--){
       if(workers[i].retire>t || busy.has(workers[i].id))continue;
@@ -76,7 +77,8 @@ export function trackVisits(log,events,seed){
       workers.pop();
     }
     assert.equal(workers.length+newWorkers,frame[4+side*10],'Worker list diverged at '+t);
-    const gardeners=frame[GARDEN+side*GARDEN_STRIDE+5];
+    cultivation?.assign(frame,side,workers,busy);
+    const gardeners=cultivation?0:frame[GARDEN+side*GARDEN_STRIDE+5];
     const free=workers.filter(w=>!busy.has(w.id)).slice(gardeners);
     const available=nest.hungry?0:Math.max(0,free.length-1);
     const waiting=young.filter(egg=>!roster.has(egg.slot));

@@ -1,8 +1,37 @@
 # Beyond the Vine trail
 
+## One cutting, two gardens
+
+Free play uses `--cultivation --scout-detours`. Each deposit gets a number within its colony. The number stays with the cutting even when another leaf takes its place on the shelf. [Start with West cutting 1](https://a-r-d.github.io/ant-game/?view=cutting&seed=2027&start=76&cutting=1).
+
+| Clock on seed 2027 | West |
+| --- | --- |
+| 01:16 | Worker 3 deposits cutting 1 in the first floor slot. |
+| 01:17 | Worker 19 takes the assignment. The leaf still occupies its slot. |
+| 01:18 | The jaws lift the cutting clear. The slot is available again. |
+| 01:21 | Worker 19 starts pressing the cutting into the comb. |
+| 01:22 | The completed press earns one food. Worker 19 turns back. |
+| 01:25 | Worker 19 is available for another job. |
+
+An occupied pickup station accepts no second cutting. Each bed needs two seconds between starts. Gardeners reserve the food space their work will need. The colony can spend existing food while they walk. Pressing takes one second and yields one food, enough for 300 adult-seconds. The first bed can start a new job every other second. The second bed can use the intervening seconds. At full speed four workers can serve the main garden and another six can serve the annex, including the walks back.
+
+Two or more cuttings in storage, waiting to unload or being unloaded for six consecutive seconds trigger excavation. The annex costs 240 worker-seconds and shares the two diggers with the nursery and the leaf store. The earlier 2,500-cutting threshold delayed the second room while the slower physical trips filled the store. In free play the backlog alone signals demand. [Watch West open the new passage](https://a-r-d.github.io/ant-game/?cultivation&view=annex&seed=2027&start=422) at **07:07**. [Follow cutting 104](https://a-r-d.github.io/ant-game/?view=cutting&seed=2027&cutting=104&start=476) from the upper shelf at **07:56**. Its slot already holds cutting 106 by **08:01**. At **08:03** both beds finish a cutting. Only one goes on the annex counter.
+
+| Seed 2027 after 24 hours | West, one bed | West, both beds | East, one bed | East, both beds |
+| --- | ---: | ---: | ---: | ---: |
+| Cuttings processed | 42,218 | 44,955 | 42,293 | 45,224 |
+| Processed in annex | 0 | 15,518 | 0 | 15,809 |
+| Flights | 0 | 16 | 0 | 18 |
+| Hungry seconds | 0 | 0 | 0 | 0 |
+| Overflow | 0 | 0 | 0 | 0 |
+
+Run the [headless comparison](headless.md#reproduce-the-default-game) with and without `--no-annex`. Both colonies survive on one bed here, but only with two beds do they raise enough winged ants to launch. With both beds open West ends at 106 adults and East at 103. West has received 44,957 cuttings and East 45,227. At the last tick the two remaining West and three remaining East cuttings are either in storage or on their way to a bed. Six more seeds (1, 2, 15, 77, 331 and 12345) also ran a day with both gardens and no hunger or overflow. Other policies can change the outcome.
+
+The worker, deposit ID, slot, destination, travel time and food credit come from the simulation. The walk begins at the shelf. The approach to that shelf before a pickup, the individual jaw movements and the route through the two cutaways are artistic choices. A short fade joins the passages. The same job continues on the far side.
+
 ## One nurse per bed
 
-Free play uses `--visits --scout-detours`. [Follow the first nurse](https://a-r-d.github.io/ant-game/?view=nurse&seed=2027&start=7&bed=1) on a two-second walk. She tends one youngster until emergence. Walking back costs another two seconds. A bed in the branch costs five seconds each way. The colony tries to keep three workers besides the nurses indoors for other jobs. This leaves less labor for the surface rush.
+The nurse replay uses `--visits --scout-detours`. [Follow the first nurse](https://a-r-d.github.io/ant-game/?view=nurse&seed=2027&start=7&bed=1) on a two-second walk. She tends one youngster until emergence. Walking back costs another two seconds. A bed in the branch costs five seconds each way. The colony tries to keep three workers besides the nurses indoors for other jobs. This leaves less labor for the surface rush.
 
 West breaks through the rear wall at **33:55** in seed 2027. [Watch the first visit](https://a-r-d.github.io/ant-game/?view=nurse&start=2155&bed=11). Nurse 30 starts walking at 35:55. Her first second of care counts at 36:00. Hatching takes 18 seconds of care, pupation 54 and emergence 78. She starts walking back at 37:17. The walk through the opening and the contact animation use the simulated assignment and its clock. Individual foot placements, the worker's route within the aisle and the gestures at the egg are drawn by the client. The queen's egg courier and an adult leaving a bed are still outside this model.
 
@@ -41,7 +70,7 @@ Compare [the ordinary map](https://a-r-d.github.io/ant-game/?wilds&seed=2027&sta
 
 [Follow the arrivals at 57:19](https://a-r-d.github.io/ant-game/?view=entrance&seed=2027&start=3439). East has six loaded workers within sight of the entrance and none waiting for an unloading bay. At 57:20 workers 47 and 90 cross the rim. They descend for three seconds and wait for one. Both start unloading at 57:24. The lifetime delivery count stays at 1,468 until it reaches 1,470 at 57:26. The gardeners can take leaves from the pile while others are still on the ramp.
 
-[At 58:05](https://a-r-d.github.io/ant-game/?view=entrance&seed=2027&start=3485) press **I**. Ten workers wait, two unload and only one cutting is in the store. Over 24 hours West and East spend 9,440 and 9,638 worker-seconds waiting respectively. Neither holds more than two raw cuttings at once in this run. Three loaded workers per colony are still underground at the end. This is the default six-stand game. The four-stand comparison below has different trip times and food supplies.
+[At 58:05](https://a-r-d.github.io/ant-game/?view=entrance&seed=2027&start=3485) press **I**. Ten workers wait, two unload and only one cutting is in the store. Over 24 hours West and East spend 9,440 and 9,638 worker-seconds waiting respectively. Neither holds more than two raw cuttings at once in this run. Three loaded workers per colony are still underground at the end. This is the earlier six-stand forest with shared care. The four-stand comparison below has different trip times and food supplies.
 
 ## A branch off the nursery
 
@@ -51,7 +80,7 @@ In both forest models each brood item needs 78 seconds of care. Six consecutive 
 
 [Watch bed 4 at 30:24](https://a-r-d.github.io/ant-game/?view=brood&seed=2027&start=1824&bed=4). This egg will become a worker. The card follows the bed, so it can show a vacancy or the next occupant when that worker emerges. The model changes at 18 and 54 seconds of care. Emergence takes 78 seconds of care. These are game timings.
 
-The workers listed on the card are the nursing team for the entire colony. Each can advance the care of three young by one second per tick. The oldest get priority and hunger can interrupt the whole shift. The animation places nurses by the beds. Use [individual visits](#one-nurse-per-bed) for the current free game.
+The workers listed on the card are the nursing team for the entire colony. Each can advance the care of three young by one second per tick. The oldest get priority and hunger can interrupt the whole shift. The animation places nurses by the beds. Use [individual visits](#one-nurse-per-bed) for the later nursing model.
 
 ## What happens when Guava runs out?
 
@@ -210,7 +239,7 @@ The larger queue lets the colony send more workers out when nearly stocked. That
 
 ### Hold the nursery constant
 
-To isolate the store over a full day, run both nests with the second garden disabled using `--no-annex`. The first hour before the second garden opens can also be watched in free play. [Pause at 07:52](https://a-r-d.github.io/ant-game/?view=store&start=472) and stop digging in West only. It has all ten nursery places and 179 of 180 worker-seconds in the store. Let the other run finish the last second of work. The [regression test](../crates/ant-sim/tests/excavation.rs) forks this state in free play and checks the dispatch and queue differences during the first hour.
+To isolate the store over a full day, run both nests with the second garden disabled using `--no-annex`. The first hour before the second garden opens can also be watched in the earlier forest. [Pause at 07:52](https://a-r-d.github.io/ant-game/?view=store&start=472) and stop digging in West only. It has all ten nursery places and 179 of 180 worker-seconds in the store. Let the other run finish the last second of work. The [regression test](../crates/ant-sim/tests/excavation.rs) forks this state in free play and checks the dispatch and queue differences during the first hour.
 
 Over 24 hours, West with the bay processed 65,000 of 65,003 deliveries and launched 124 flights. Three cuttings were still waiting at midnight. West with the smaller store processed 61,600 of 61,607 deliveries and launched 99 flights. It discarded seven cuttings. The main difference was how many loads the nest could send workers to collect.
 

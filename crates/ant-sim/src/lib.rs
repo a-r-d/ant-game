@@ -7,7 +7,9 @@ mod workers;
 pub use ant_protocol::*;
 pub use interior::{DESCENT, RETURN, Transit, TransitPhase, UNLOAD};
 use nest::Nest;
-pub use nest::{Census, Exploration, Kind as BroodKind, Occupant, Root, Totals, Visit, VisitPhase};
+pub use nest::{
+    Census, Cultivation, Exploration, Kind as BroodKind, Occupant, Root, Totals, Visit, VisitPhase,
+};
 pub use wilds::Site;
 pub use workers::Task;
 
@@ -275,6 +277,34 @@ impl World {
     }
     pub fn visits_enabled(&self) -> bool {
         self.nests[0].visits_enabled
+    }
+    /// Carry individual stored cuttings into the fungus gardens. Includes
+    /// individual brood visits, the forest and underground transport.
+    ///
+    /// # Panics
+    /// Select the garden model before advancing the world.
+    #[must_use]
+    pub fn with_cultivation(mut self) -> Self {
+        if !self.cultivation_enabled() {
+            assert_eq!(self.tick, 0, "choose garden transport before advancing");
+            self = self.with_visits();
+            for nest in &mut self.nests {
+                nest.cultivation_enabled = true;
+            }
+        }
+        self
+    }
+    pub fn cultivation_enabled(&self) -> bool {
+        self.nests[0].cultivation_enabled
+    }
+    /// Garden workers from pickup through the empty walk back.
+    pub fn cultivation(&self, side: Side) -> impl Iterator<Item = Cultivation> + '_ {
+        self.nests[side.index()].workers.cultivation()
+    }
+    /// Local deposit number by occupied slot. Zero for an empty slot or
+    /// a scenario without individual garden assignments.
+    pub fn stored_ids(&self, side: Side) -> [u64; STORE_LIMIT as usize] {
+        self.nests[side.index()].stored_ids()
     }
     /// An outbound search creates a shared physical destination. A nest
     /// can recruit to it only after receiving its own scout's report.

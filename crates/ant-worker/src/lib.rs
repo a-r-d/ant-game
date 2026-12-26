@@ -10,6 +10,7 @@ enum Scenario {
     Interior,
     Wilds,
     Visits,
+    Cultivation,
     Lush,
 }
 
@@ -49,6 +50,7 @@ impl Driver {
             Scenario::Frontier => (world.with_frontier(), 7200),
             Scenario::Range => (world.with_range(), 7200),
             Scenario::Interior => (world.with_interior(), 7200),
+            Scenario::Cultivation => (world.with_cultivation(), 7200),
             Scenario::Visits => (world.with_visits(), 7200),
             Scenario::Wilds | Scenario::Lush => (world.with_wilds(), 7200),
         };
@@ -128,6 +130,7 @@ impl Driver {
         words[RANGE] = u32::from(w.in_range());
         words[INTERIOR] = u32::from(w.in_interior());
         words[WILDS] = u32::from(w.wilds());
+        words[CULTIVATION] = u32::from(w.cultivation_enabled());
         words[VISITS] = u32::from(w.visits_enabled());
         for (i, patch) in Patch::GENERATED.into_iter().enumerate() {
             let at = SITES + i * SITE_STRIDE;
@@ -194,6 +197,28 @@ impl Driver {
                     for (dst, id) in nurses.iter_mut().zip(c.nurse_ids) {
                         *dst = id as u32;
                     }
+                }
+            }
+            if w.cultivation_enabled() {
+                let at = CULTIVATE_AT + side.index() * CULTIVATE_STRIDE;
+                let record = &mut words[at..at + CULTIVATE_STRIDE];
+                record[..SLOT_COUNT].copy_from_slice(&w.stored_ids(side).map(|v| v as u32));
+                record[SLOT_COUNT] = c.gardeners;
+                let rows = record[SLOT_COUNT + 1..]
+                    .as_chunks_mut::<CULTIVATE_WORDS>()
+                    .0;
+                rows.fill([0; CULTIVATE_WORDS]);
+                if c.gardeners as usize > rows.len() {
+                    return 0;
+                }
+                for (row, job) in rows.iter_mut().zip(w.cultivation(side)) {
+                    *row = [
+                        job.ant as u32,
+                        job.cutting as u32,
+                        job.slot,
+                        job.bed,
+                        job.since as u32,
+                    ];
                 }
             }
             let store = STORE + side.index() * STORE_STRIDE;
@@ -392,6 +417,11 @@ pub extern "C" fn begin_wilds(seed: u32, start: u32) -> u32 {
     VERSION
 }
 #[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
+pub extern "C" fn begin_cultivation(seed: u32, start: u32) -> u32 {
+    DRIVER.with_borrow_mut(|d| *d = Driver::start(seed, start, Scenario::Cultivation));
+    VERSION
+}
+#[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
 pub extern "C" fn begin_visits(seed: u32, start: u32) -> u32 {
     DRIVER.with_borrow_mut(|d| *d = Driver::start(seed, start, Scenario::Visits));
     VERSION
@@ -497,9 +527,72 @@ mod tests {
     use super::*;
 
     #[test]
+    fn following_a_cutting_survives_slot_reuse_and_only_pays_at_the_comb() {
+        assert_eq!((CULTIVATION, CULTIVATE_STRIDE, HEADER), (2268, 87, 2443));
+        let mut driver = Driver::start(2027, 75, Scenario::Cultivation);
+        let mut reused = false;
+        for t in 76..=85 {
+            driver.advance(1);
+            let n = driver.snapshot();
+            let frame = &driver.words[..n];
+            assert!(valid(frame), "bad packet at {t}");
+            let job = cultivation(frame, 0).iter().find(|r| r[1] == 1);
+            assert_eq!(
+                job.copied(),
+                (77..85).contains(&t).then_some([19, 1, 0, 0, 77])
+            );
+            assert_eq!(stored_ids(frame, 0)[0] == 1, t < 78);
+            reused |= job.is_some() && stored_ids(frame, 0)[0] > 1;
+            assert_eq!(frame[PROCESSED], u32::from(t >= 82) + u32::from(t >= 84));
+        }
+        assert!(reused);
+    }
+
+    #[test]
+    fn cultivation_rejects_phantom_pickups_and_conflicting_workers() {
+        let mut driver = Driver::start(2027, 77, Scenario::Cultivation);
+        let n = driver.snapshot();
+        let data = &driver.words[..n];
+        assert!(valid(data));
+        let count = CULTIVATE_AT + SLOT_COUNT;
+        let job = count + 1;
+        let Some(&[visit, ..]) = visits(data, 0).iter().find(|r| r[0] != 0) else {
+            panic!("missing nurse")
+        };
+        let transit = passengers(data, 0)[0][0];
+        let Some(&[_, forager, ..]) = data[HEADER..]
+            .as_chunks::<TRIP>()
+            .0
+            .iter()
+            .find(|r| r[0] == 0)
+        else {
+            panic!("missing forager")
+        };
+        for (at, invalid) in [
+            (CULTIVATION, 0),
+            (VISITS, 0),
+            (count, u32::MAX),
+            (CULTIVATE_AT, 0),
+            (job, visit),
+            (job, transit),
+            (job, forager),
+            (job + 1, 2),
+            (job + 2, 1),
+            (job + 3, 1),
+            (job + 4, 78),
+            (job + 5, 1),
+            (PROCESSED, 1),
+        ] {
+            let mut broken = data.to_vec();
+            broken[at] = invalid;
+            assert!(!valid(&broken), "accepted {invalid} at {at}");
+        }
+    }
+
+    #[test]
     fn beds_and_real_nurse_ids_track_each_second_through_emergence() {
         assert_eq!(
-            (BROOD_AT, BROOD_STRIDE, VISITS, HEADER),
+            (BROOD_AT, BROOD_STRIDE, VISITS, CULTIVATION),
             (2151, 18, 2187, 2268)
         );
         let mut driver = Driver::start(2027, 0, Scenario::Wilds);

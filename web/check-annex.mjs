@@ -17,23 +17,28 @@ export function trackGarden(mode){
       const [work,crew,first,needed,extra,tending]=garden(frame,side);
       const n=3+10*side,dig=DIG+side*DIG_STRIDE,store=STORE+side*STORE_STRIDE;
       const arrived=frame[n+5],queue=frame[REPORTS+REPORT*side+2];
-      // Physical deposits enter the queue after the gardeners finish.
-      // Reference scenarios still credit the load at the entrance.
-      const loaded=arrived-nest.arrived;
-      const after=frame[INTERIOR]?loaded:0;
-      const waiting=Math.min(nest.capacity,nest.queue+loaded-after);
-      const stations=nest.built===240?2:1;
-      const limit=Math.min(waiting,stations,Math.floor((18000-nest.food)/300));
-      const labor=partial[side]+tending;
-      assert(tending<=Math.max(0,8*limit-partial[side]),'Tended more leaves than available');
-      const leaves=Math.floor(labor/8);
-      partial[side]=labor%8;
-      assert(!partial[side] || queue,'Partial work on a missing leaf');
-      assert.equal(queue,waiting-leaves+after);
-      nest.served+=leaves;
-      nest.extra+=Number(leaves===2);
-      assert.equal(frame[PROCESSED+side],nest.served);
-      assert.equal(extra,nest.extra);
+      if(mode==='cultivation'){
+        // check-cultivation predicts each asynchronous completion.
+        nest.served=frame[PROCESSED+side];
+      }else{
+        // Physical deposits enter the queue after the gardeners finish.
+        // Reference scenarios still credit the load at the entrance.
+        const loaded=arrived-nest.arrived;
+        const after=frame[INTERIOR]?loaded:0;
+        const waiting=Math.min(nest.capacity,nest.queue+loaded-after);
+        const stations=nest.built===240?2:1;
+        const limit=Math.min(waiting,stations,Math.floor((18000-nest.food)/300));
+        const labor=partial[side]+tending;
+        assert(tending<=Math.max(0,8*limit-partial[side]),'Tended more leaves than available');
+        const leaves=Math.floor(labor/8);
+        partial[side]=labor%8;
+        assert(!partial[side] || queue,'Partial work on a missing leaf');
+        assert.equal(queue,waiting-leaves+after);
+        nest.served+=leaves;
+        nest.extra+=Number(leaves===2);
+        assert.equal(frame[PROCESSED+side],nest.served);
+        assert.equal(extra,nest.extra);
+      }
 
       const diggers=crew+frame[dig+1]+frame[store+1]+frame[WING+WING_STRIDE*side+1];
       assert(diggers<=2 && diggers+tending<=frame[n+1]-frame[n+2]-frame[n+3]-frame[PORT+side*PORT_STRIDE]);
@@ -45,7 +50,7 @@ export function trackGarden(mode){
           const phase=frame[port+4+i*TRANSIT+4];
           if(phase===1 || phase===2)pressure++;
         }
-        const ready=allowed && pressure>=2 && (first || nest.served>=2500);
+        const ready=allowed && pressure>=2 && (mode==='cultivation' || first || nest.served>=2500);
         nest.demand=ready?nest.demand+1:0;
       }
       assert.equal(needed,Number(nest.demand===6));

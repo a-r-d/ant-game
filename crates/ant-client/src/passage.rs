@@ -213,12 +213,35 @@ impl Scene {
         [w.id, w.patch, u32::from(stage != RETURN)]
     }
 
+    // Once the worker lifts a cutting, a new leaf can occupy its old
+    // slot immediately. Keep following the assignment by deposit number.
+    fn follow_crop(&mut self, id: u32, now: f32, shade: &mut u32) {
+        if let Some(&row) = cultivation(&self.input, self.side)
+            .iter()
+            .find(|r| r[1] == id)
+        {
+            let (camera, annex, fade) = nest::cultivation::follow(row, now, self.camera.aspect);
+            self.camera = camera;
+            self.room = if annex { Room::Annex } else { Room::Main };
+            *shade = fade;
+        } else {
+            self.room = Room::Main;
+            self.camera = self.bed_camera(1);
+            let deposits = self.input[3 + self.side as usize * NEST + 5];
+            if id <= deposits && !stored_ids(&self.input, self.side).contains(&id) {
+                self.follow_cutting = None;
+            }
+        }
+    }
+
     pub(super) fn underground(&mut self, now: f32, dt: f32) {
         let mut shade = self.tour.as_ref().map_or(0, Tour::shade);
         let mut subject = [0; 3];
         if let Some(tour) = &self.tour {
             self.fit_chamber = None;
             tour.compose(&mut self.camera, None, None);
+        } else if let Some(id) = self.follow_cutting {
+            self.follow_crop(id, now, &mut shade);
         } else if let Some(bed) = self.fit_chamber {
             self.camera = if self.follow_visit && bed >= 7 && self.input[VISITS] != 0 {
                 nest::young::visit_camera(
@@ -292,7 +315,7 @@ impl Scene {
             subject[0],
             subject[1],
             subject[2],
-            0,
+            self.follow_cutting.unwrap_or_default(),
             0,
             0,
             2 | u32::from(self.tour.is_some()),
