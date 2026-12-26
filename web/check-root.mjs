@@ -183,7 +183,7 @@ export function checkRoot(load,loadRig,sim,advance,harvests,checkPickup){
     const first=harvests.find(h=>h.patch===3 && h.side===side);
     assert(first && first.cut-first.start===56);
     // Use the worker's actual packed tone from the jaw and leaf-grip test.
-    const tone=checkPickup(2027,first,true);
+    const tone=checkPickup(2027,first,'close-soil');
     const {id,cut,section}=first;
     const normal=[];
     for(const speed of [1,8]){

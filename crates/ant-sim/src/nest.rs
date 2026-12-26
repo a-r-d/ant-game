@@ -193,7 +193,9 @@ pub(crate) struct Nest {
     rejections: u32,
     last_rejection: Seconds,
     pub preference: Option<Patch>,
-    home: Plant,
+    pub(super) home: Plant,
+    near: Option<Patch>,
+    stripped: [bool; Patch::ALL.len()],
     food: u32,
     queue: u32,
     garden_progress: u32,
@@ -247,6 +249,8 @@ impl Nest {
             last_rejection: 0,
             preference: None,
             home: Plant::new(60, 1000, side),
+            near: None,
+            stripped: [false; Patch::ALL.len()],
             food: 24 * FOOD,
             queue: 0,
             garden_progress: 0,
@@ -366,6 +370,17 @@ impl Nest {
         self.digging_allowed = true;
         self.annex.allowed = true;
     }
+    pub fn start_range(&mut self) {
+        self.home = Plant::new(0, 0, self.side);
+        self.near = if self.travel[Patch::Guava.index()] == 46 {
+            Some(Patch::Guava)
+        } else {
+            Some(Patch::Vine)
+        };
+    }
+    pub fn growth_percent(&self) -> u32 {
+        self.settings.regrowth_percent.min(500)
+    }
     pub fn favor_store(&mut self, value: bool) {
         self.store.first = value;
     }
@@ -397,9 +412,6 @@ impl Nest {
     }
     pub fn enable_scout_detours(&mut self) {
         self.scout_detours = true;
-        if self.settings.yield_after == 0 {
-            self.settings.yield_after = CUTS_PER_MINUTE;
-        }
     }
 
     fn returns(
@@ -415,6 +427,7 @@ impl Nest {
                     && let Some(p) = trip.patch
                 {
                     let j = p.index();
+                    let finite = self.finite(p);
                     let route = &mut self.exploration[j];
                     if trip.scout {
                         // An unexplored branch is only a search direction.
@@ -428,7 +441,11 @@ impl Nest {
                         } else {
                             self.seen[j].is_some()
                         };
-                        if !plants[j].blocked && (stock > 0 || charted) {
+                        if !plants[j].blocked && stock == 0 && finite {
+                            // Return with evidence of a bare plant. An
+                            // unsuccessful first search must not unlock it.
+                            self.workers.sample[i] = Some(0);
+                        } else if !plants[j].blocked && (stock > 0 || charted) {
                             self.workers.sample[i] = Some(stock);
                             if trip.via_root() && self.root.sighted == 0 {
                                 self.root.sighted = t;
@@ -446,7 +463,9 @@ impl Nest {
                     continue;
                 }
                 if trip.scout {
-                    if let (Some(p), Some(sample)) = (trip.patch, self.workers.sample[i]) {
+                    if let (Some(p), Some(sample)) = (trip.patch, self.workers.sample[i])
+                        && self.usable_sample(p, sample)
+                    {
                         if trip.via_root() {
                             if self.root.reported == 0 {
                                 self.root.reported = t;
@@ -504,7 +523,7 @@ impl Nest {
         reports
     }
 
-    fn feed(&mut self, events: &mut Vec<Event>) {
+    fn feed(&mut self, now: Seconds, events: &mut Vec<Event>) {
         let due = self.adults() + self.winged;
         let paid = self.food.min(due);
         self.food -= paid;
@@ -527,12 +546,20 @@ impl Nest {
             if self.workers.len() == 0 {
                 return;
             }
-            let i = self
-                .workers
-                .task
-                .iter()
-                .position(|job| *job == Task::Rest)
-                .unwrap_or(0);
+            let jobs = &self.workers.task;
+            // A finite reservation is physically attached until pickup.
+            // Never leave a scheduled cut with no worker to make it.
+            let candidate = jobs.iter().position(|job| *job == Task::Rest).or_else(|| {
+                jobs.iter().position(|job| {
+                    !matches!(job, Task::Travel(tr)
+                        if !tr.scout && tr.patch.is_some_and(|p| self.finite(p))
+                            && !tr.carrying(now * HZ))
+                })
+            });
+            let Some(i) = candidate else {
+                self.missed = 9;
+                return;
+            };
             if let Task::Travel(trip) = self.workers.remove(i)
                 && !trip.scout
             {
@@ -586,15 +613,16 @@ impl Nest {
         if !t.is_multiple_of(LAY_INTERVAL) || self.brood.len() as u32 >= self.nursery.capacity() {
             return;
         }
-        // Plan for the longest *known* trip, 42 trips/minute plus indoor
-        // work, home foraging and relief. Count pending workers as well.
+        // Plan for the longest *known* trip, plus indoor workers, scouts
+        // and relief. Without a private shrub we need no extra home crew.
         let longest = Patch::ALL
             .into_iter()
             .filter(|p| self.seen[p.index()].is_some())
             .map(|p| self.distance(p) as u32)
             .max()
             .unwrap_or(30);
-        let target = 28 + (CUTS_PER_MINUTE * longest).div_ceil(60);
+        let support = if self.near.is_some() { 19 } else { 28 };
+        let target = support + (CUTS_PER_MINUTE * longest).div_ceil(60);
         let pending = |k| self.brood.iter().filter(|b| b.kind == k).count() as u32;
         let kind = if self.workers.len() + pending(Kind::Worker) < target {
             if (self.guards.len() as u32 + pending(Kind::Soldier)) * 4 < self.workers.len()
@@ -607,7 +635,7 @@ impl Nest {
         } else {
             Kind::Winged
         };
-        let reserve = self.reserve();
+        let reserve = self.brood_reserve(t);
         if self.food.saturating_sub(kind.cost()) >= reserve && self.food >= kind.cost() {
             self.food -= kind.cost();
             self.totals.spent += u64::from(kind.cost());
@@ -620,6 +648,29 @@ impl Nest {
 
     fn reserve(&self) -> u32 {
         (self.adults() + self.winged).saturating_mul(self.settings.reserve_seconds)
+    }
+
+    fn brood_reserve(&self, now: Seconds) -> u32 {
+        let mut reserve = self.reserve();
+        if self.near.is_none() {
+            return reserve;
+        }
+        // Without a short home route, switching stands can leave a long
+        // gap between deliveries. Keep enough food through the worst gap
+        // on the current manifest, plus a small margin for processing.
+        // This only defers laying. No cutting becomes food early.
+        let mut incoming = [0; ROOT_TRAVEL as usize + 1];
+        for tr in self.workers.trips().filter(|tr| !tr.scout) {
+            incoming[(tr.arrive - now) as usize] += FOOD;
+        }
+        let mouths = self.adults() + self.winged;
+        let mut available = self.queue * FOOD;
+        for (dt, leaves) in incoming.into_iter().enumerate().skip(1) {
+            available += leaves;
+            let due = dt as u32 * mouths;
+            reserve = reserve.max(due.saturating_sub(available) + 16 * mouths);
+        }
+        reserve
     }
 
     // Construction follows every other assignment. New space is available
@@ -734,7 +785,7 @@ impl Nest {
         }
         let reports = self.returns(t, plants, events);
         self.tend_garden();
-        self.feed(events);
+        self.feed(t, events);
         self.mature(t, events);
         self.plan(t, plants, patches, events, reports)
     }
@@ -745,9 +796,21 @@ impl Nest {
     }
 
     fn patience(&self) -> u32 {
-        self.settings
-            .yield_after
-            .saturating_add(self.unopposed_returns)
+        // A nest without a private shrub cannot wait a whole minute of
+        // missed cuttings while both colonies compete on the same trail.
+        if self.near.is_some() {
+            return if self.settings.yield_after == 0 {
+                10
+            } else {
+                self.settings.yield_after
+            };
+        }
+        let base = if self.scout_detours && self.settings.yield_after == 0 {
+            CUTS_PER_MINUTE
+        } else {
+            self.settings.yield_after
+        };
+        base.saturating_add(self.unopposed_returns)
     }
     fn choose(
         &self,
@@ -830,6 +893,41 @@ impl Nest {
                 .iter()
                 .any(|p| self.exploration[p.index()].delivered > 0)
     }
+    fn finite(&self, p: Patch) -> bool {
+        self.near.is_some() && matches!(p, Patch::Guava | Patch::Vine)
+    }
+    fn usable_sample(&mut self, p: Patch, sample: u32) -> bool {
+        if self.finite(p) && sample == 0 {
+            self.stripped[p.index()] = true;
+        }
+        // A stale positive sample cannot revive a permanently stripped stand.
+        !self.stripped[p.index()] || (sample == 0 && self.reported(p))
+    }
+    fn search_open(&self, p: Patch, plants: &[Plant; Patch::ALL.len()]) -> bool {
+        let Some(near) = self.near else {
+            return p != Patch::Heliconia || self.crossing_established();
+        };
+        if self.stripped[p.index()] {
+            return false;
+        }
+        if p == near || self.reported(p) {
+            return true;
+        }
+        // Count our own committed cuts, never the other nest's stock or
+        // traffic. A known closure or observed exhaustion also opens a search.
+        let stand = &plants[near.index()];
+        let committed = stand.claims[self.side.index()];
+        let blocked = stand.blocked || self.stripped[near.index()];
+        let delivered = self.totals.delivered[near.index() + 1];
+        if p == Patch::Heliconia {
+            return (blocked || committed >= u64::from(FINITE_CUTS - 4))
+                && (self.reported(Patch::Cecropia) || plants[Patch::Cecropia.index()].blocked)
+                && (delivered > 0
+                    || self.totals.delivered[Patch::Cecropia.index() + 1] > 0
+                    || stand.blocked);
+        }
+        blocked || (committed >= u64::from(FINITE_CUTS / 2) && delivered > 0)
+    }
     fn scout_due(&self, p: Patch, t: Seconds) -> bool {
         if t >= self.next_scout[p.index()] {
             return true;
@@ -857,7 +955,7 @@ impl Nest {
         for &p in patches {
             let i = p.index();
             if self.scout_due(p, t)
-                && (p != Patch::Heliconia || self.crossing_established())
+                && self.search_open(p, plants)
                 && !plants[i].blocked
                 && self.workers.len() >= 10
                 && self.can_leave()
@@ -891,6 +989,7 @@ impl Nest {
             if plants[i].leaves() == 0 && self.target == Some(p) {
                 self.seen[i] = Some(0);
                 self.reported_at[i] = t;
+                self.stripped[i] = self.finite(p);
             }
         }
         if t - self.last_rejection > 10 {
@@ -983,6 +1082,49 @@ impl Nest {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn starving_last_cutter_makes_one_cut_before_losing_the_load() {
+        let mut w = World::new(Settings::default())
+            .with_range()
+            .with_scout_detours();
+        let side = Side::West;
+        let patch = Patch::Guava;
+        while w.cut_schedule(patch).is_empty() {
+            w.advance_second();
+            assert!(w.seconds() < 60);
+        }
+        let (depart, arrive) = w.cut_schedule(patch)[0];
+        let cut = (depart + arrive) / 2;
+        // Isolate the outstanding claim in a nest with nobody else left
+        // to feed. Keep retirement and food conservation exact.
+        let nest = &mut w.nests[side.index()];
+        nest.totals.age_deaths += u64::from(nest.adults() - 1);
+        nest.guards.clear();
+        for i in (0..nest.workers.task.len()).rev() {
+            if !matches!(nest.workers.task[i], Task::Travel(tr) if !tr.scout) {
+                nest.workers.remove(i);
+            }
+        }
+        nest.totals.eaten += u64::from(nest.food);
+        nest.food = 0;
+        assert!(w.balanced());
+        while w.seconds() <= arrive {
+            let carriers = w.trips(side).filter(|tr| !tr.scout).count();
+            let picked = usize::from(w.seconds() >= cut);
+            let c = w.census(side);
+            assert_eq!(carriers + picked, 1);
+            assert_eq!(c.totals.lost, picked as u64);
+            assert_eq!(c.totals.arrivals(), 0);
+            assert_eq!(w.cut_schedule(patch), &[(depart, arrive)]);
+            assert_eq!(
+                w.plant(patch).leaves() + carriers as u32,
+                FINITE_CUTS - picked as u32
+            );
+            w.advance_second();
+            assert!(w.balanced());
+        }
+    }
 
     #[test]
     fn regrowth_after_a_failed_search_needs_another_scout() {

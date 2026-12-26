@@ -11,6 +11,8 @@ pub use workers::Task;
 pub const FOOD: u32 = 300;
 pub const FLIGHT_SIZE: u32 = 16;
 pub const HOME_TRIP: u64 = 30;
+/// Total number of removable fragments on each small plant in range play.
+pub const FINITE_CUTS: u32 = 40;
 
 /// The two policies receive identical rules. Mirroring exchanges their starting
 /// conditions, including the order in which they win the first disputed claim.
@@ -125,6 +127,8 @@ pub struct World {
 
     plants: [Plant; Patch::ALL.len()],
     frontier: bool,
+    // Only Guava and Vine need a permanent record of their last cuts.
+    finite: Option<[Vec<(Seconds, Seconds)>; 2]>,
     // Shared future Heliconia pickup times by blade section. A soil
     // forager can arrive before a worker already out on the longer path.
     root_cuts: [Seconds; 4],
@@ -153,6 +157,7 @@ impl World {
             tick: 0,
             plants,
             frontier: false,
+            finite: None,
             root_cuts: [0; 4],
             nests,
             events: Vec::with_capacity(16),
@@ -171,6 +176,60 @@ impl World {
         }
         self.frontier = true;
         self
+    }
+    /// Start on two small, finite foraging grounds. The larger stands
+    /// beyond them flush new leaves at a bounded rate.
+    ///
+    /// # Panics
+    /// Choosing the finite opening after the clock starts would destroy
+    /// existing reservations, so select it before advancing the world.
+    #[must_use]
+    pub fn with_range(mut self) -> Self {
+        if !self.in_range() {
+            assert_eq!(self.tick, 0, "choose the plant supply before advancing");
+            self = self.with_frontier();
+            self.finite = Some(std::array::from_fn(|_| {
+                Vec::with_capacity(FINITE_CUTS as usize)
+            }));
+            for nest in &mut self.nests {
+                nest.start_range();
+            }
+            for p in Patch::ALL {
+                let plant = &mut self.plants[p.index()];
+                let (capacity, rate) = match p {
+                    Patch::Guava | Patch::Vine => (FINITE_CUTS, 0),
+                    Patch::Cecropia => (200, 41),
+                    Patch::Heliconia => (340, 41),
+                };
+                let growth = rate * self.nests[0].growth_percent();
+                plant.capacity = capacity;
+                plant.stock = capacity * LEAF;
+                plant.growth_per_100_minutes = growth;
+            }
+        }
+        self
+    }
+    pub fn in_range(&self) -> bool {
+        self.finite.is_some()
+    }
+    fn finite_slot(patch: Patch) -> Option<usize> {
+        match patch {
+            Patch::Guava => Some(0),
+            Patch::Vine => Some(1),
+            _ => None,
+        }
+    }
+    /// Departure and return of every reservation in physical cutting order,
+    /// including future pickups. Other plants and scenarios have no schedule.
+    pub fn cut_schedule(&self, patch: Patch) -> &[(Seconds, Seconds)] {
+        match (&self.finite, Self::finite_slot(patch)) {
+            (Some(slots), Some(i)) => &slots[i],
+            _ => &[],
+        }
+    }
+    /// Private shrub stock excludes reserved cuttings, just like a shared stand.
+    pub fn home(&self, side: Side) -> &Plant {
+        &self.nests[side.index()].home
     }
     /// Pause or resume all excavation, retaining work and open space.
     pub fn allow_digging(&mut self, side: Side, allowed: bool) {
@@ -247,15 +306,16 @@ impl World {
     pub fn trip_seconds(&self, s: Side, p: Patch) -> u64 {
         self.nests[s.index()].distance(p)
     }
+    /// Uncharted plants cannot preempt a valid standing or timed order.
+    pub fn can_prefer(&self, side: Side, patch: Patch) -> bool {
+        (!self.in_range() && patch != Patch::Heliconia) || self.nests[side.index()].reported(patch)
+    }
     /// Takes effect at the next planning step. Does not mutate issued claims.
-    /// Heliconia orders are ignored before the colony has discovered it.
     pub fn order(&mut self, order: Order) {
         match order {
             Order::Block(Patch::Heliconia, _) if !self.frontier => {}
-            // The far stand cannot be targeted speculatively. In particular,
-            // do not replace a valid order while a scout is still returning.
-            Order::Prefer(s, Some(Patch::Heliconia))
-                if !self.frontier || !self.nests[s.index()].reported(Patch::Heliconia) => {}
+            // Do not replace a valid order while a scout is still returning.
+            Order::Prefer(s, Some(p)) if !self.can_prefer(s, p) => {}
             Order::Block(p, b) => self.plants[p.index()].blocked = b,
             Order::Prefer(s, p) => self.nests[s.index()].preference = p,
         }
@@ -315,6 +375,14 @@ impl World {
             }
             if let Some(side) = self.plants[p.index()].grant(wants.map(|w| w == Some(p))) {
                 let root = via_root[side.index()];
+                if let (Some(slots), Some(i)) = (&mut self.finite, Self::finite_slot(p)) {
+                    let arrive = t + self.nests[side.index()].travel[p.index()];
+                    let slot = &mut slots[i];
+                    // The opposite bank can take longer to reach this plant.
+                    // No new reservation changes the order of past pickups.
+                    let index = slot.partition_point(|&(a, b)| (a + b, a) < (t + arrive, t));
+                    slot.insert(index, (t, arrive));
+                }
                 if root {
                     self.root_cuts[cut_section(t)] = t + ROOT_TRAVEL / 2;
                 }
@@ -335,7 +403,14 @@ impl World {
     }
     /// Check stock, food, nursery, adult and in-flight cargo identities.
     pub fn balanced(&self) -> bool {
-        self.plants.iter().all(Plant::valid) && self.nests.iter().all(|n| n.balanced(&self.plants))
+        self.plants.iter().all(Plant::valid)
+            && self.nests.iter().all(|n| n.balanced(&self.plants))
+            && (!self.in_range()
+                || [Patch::Guava, Patch::Vine].into_iter().all(|p| {
+                    let cuts = self.cut_schedule(p);
+                    cuts.len() as u64 == self.plant(p).claims.iter().sum::<u64>()
+                        && cuts.len() <= FINITE_CUTS as usize
+                }))
     }
 }
 

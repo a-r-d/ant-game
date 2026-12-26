@@ -37,6 +37,12 @@
   <div id="startRace"><button class="textAction" id="plan">Choose a trail</button><button class="textAction" id="auto">Start on auto ▸</button></div>
   <div id="replay" hidden><a id="again">Replay</a><a id="next">Next race ↗</a><a href="?">Free play</a></div>
 </section>
+<aside id="stockCard" class="hud" aria-label="Food inventory" hidden>
+  <div class="flex spread"><span id="stockKind" class="label"></span><button id="stockClose" aria-label="Close inventory">×</button></div>
+  <strong id="stockNow"></strong>
+  <div id="stockDetail"></div>
+  <div id="stockTotal"></div>
+</aside>
 <aside id="range" class="hud" aria-label="Colony map" hidden>
   <div class="flex spread"><strong id="mapName"></strong><span id="mapped"></span><button id="foldMap" aria-label="Hide map">×</button></div>
   <div class="mapPlot">
@@ -99,7 +105,7 @@
 <button id="show" title="Show controls (H)" aria-label="Show controls"><svg viewBox="0 0 24 24"><path d="M2 12Q12-2 22 12Q12 26 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>
 <section id="beds" class="hud" aria-label="Nest cameras" hidden>
   <button data-bed="0" aria-label="Whole chamber" title="Whole chamber"><svg viewBox="0 0 24 24"><path d="M3 9V4h5m8 0h5v5m0 6v5h-5M8 20H3v-5"/></svg></button>
-  <button data-bed="1" title="Leaf store (L)">Cuttings<small><span id="arrivals"></span><span class="detail"> delivered</span></small></button>
+  <button data-bed="1" title="Leaf store (L)">Cuttings<small><span id="arrivals"></span><span class="detail"> stored</span></small></button>
   <button data-bed="2" title="Fungus garden (G)"><span><span class="detail">Fungus </span>garden</span><small id="reserve"></small></button>
   <button data-bed="3" title="Nursery (U)">Nursery<small id="young"></small></button>
   <button data-bed="4" title="Queen chamber (Q)">Queen<small class="detail">Chamber</small></button>
@@ -186,7 +192,8 @@
   <dl>
     <dt>Nest cutaway · Surface</dt><dd>N · Esc</dd>
     <dt>Cuttings · Garden · Nursery · Queen · Waste</dt><dd>L · G · U · Q · W</dd>
-    <dt>Follow a forager</dt><dd>Click an ant or leaf</dd>
+    <dt>Follow a forager</dt><dd>Click an ant or her load</dd>
+    <dt>Food inventory</dt><dd>I · Tap pile or plant</dd>
     <dt>Pan · Orbit</dt><dd>Drag · Right-drag</dd>
     <dt>Zoom</dt><dd>Scroll or pinch</dd>
     <dt>Release · Reset</dt><dd>Esc · Home</dd>
@@ -208,7 +215,7 @@
   <a id="storeStart" href="?view=store">Restart at the leaf store ↗</a>
   <small>Watch the diggers open a second bay for incoming cuttings.</small>
   <a id="fresh" href="?start=0">Start a new colony ↗</a>
-  <small>Follow a scout on the map. Once the first load comes home and all three plants have been reported, look for a scout pushing past the fork.</small>
+  <small>In free play, Guava and Vine each yield 40 pieces. Follow the scouts as they search farther afield. Tap a reported plant, the pile of cuttings or the fungus garden to check supplies. Press I to inspect the store.</small>
   <a id="story" href="?case=fork">Restart at the scout’s return <span>↗</span></a>
   <small id="storyline">Follow scout 64 home. At 32:11 her report gives West a reason to leave a crowded tree.</small>
 </dialog>

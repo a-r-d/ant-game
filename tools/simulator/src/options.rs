@@ -12,6 +12,7 @@ pub const USAGE: &str = "Run two autonomous leafcutter colonies in accelerated g
   --growth N                        Shared regrowth percent (0..500)
   --scout-detours                   Match the browser scout policy
   --frontier                        Allow scouts to push on to the Heliconia stand
+  --range                           Start with finite Guava and Vine, no home shrub (includes --frontier)
   --no-dig                          Suspend all excavation in both frontier colonies
   --store-first                     Give frontier storage priority over new brood beds
   --garden-first                    Start a second garden early and prioritize it
@@ -34,6 +35,7 @@ pub struct Options {
     pub trips: bool,
     pub scout_detours: bool,
     pub frontier: bool,
+    pub range: bool,
     pub no_dig: bool,
     pub store_first: bool,
     pub garden_first: bool,
@@ -72,6 +74,7 @@ impl Options {
         let mut commands = Vec::new();
         let mut scout_detours = false;
         let mut frontier = false;
+        let mut range = false;
         let mut no_dig = false;
         let mut store_first = false;
         let mut garden_first = false;
@@ -88,6 +91,11 @@ impl Options {
                     continue;
                 }
                 "--frontier" => {
+                    frontier = true;
+                    continue;
+                }
+                "--range" => {
+                    range = true;
                     frontier = true;
                     continue;
                 }
@@ -208,6 +216,7 @@ impl Options {
             trips,
             scout_detours,
             frontier,
+            range,
             no_dig,
             store_first,
             garden_first,

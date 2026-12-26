@@ -1,7 +1,7 @@
 """Convert the project's rigid glTF meshes and walk clips into GPU buffer images."""
 
 import json
-from math import fsum
+from math import fsum, sin
 from pathlib import Path
 import struct
 
@@ -266,6 +266,42 @@ def bake_mesh(name, glb, out):
     return vertices, indices
 
 
+def mobile_margins(rows):
+    """Keep the grip rows rigid, stripping adjacent tissue toward the midrib."""
+    center = rows[0][10]
+    ribs = {v[9]: v for v in rows if v[10] == center}
+    for v in rows:
+        u, side = v[9], v[10] > center
+        zones = ((0.232, 0.396), (0.520, 0.669)) if side else ((0.300, 0.439), (0.600, 0.744))
+        gap = min(max(a - u, u - b, 0) for a, b in zones)
+        # The unused side of each gap retreats in scallops. The rows at
+        # both insert seams stay exactly where the cargo meshes expect.
+        t = min(1, gap / 0.054)
+        tooth = 0.79 + 0.09 * sin(99 * u + 3 * side) + 0.035 * sin(157 * u)
+        yield (*v[:6], *ribs[u][:2], tooth * t * t * (3 - 2 * t), *v[9:11], -8)
+
+
+def peel_vectors(rows, section):
+    """Encode the direction across each insert in the jaw's local frame.
+
+    The two end rows are single vertices. All other rows have eight columns.
+    Preserve the original positions, UVs and normals for ordinary loads.
+    """
+    by_row = {}
+    for v in rows:
+        by_row.setdefault(v[9], []).append(v)
+    for row in by_row.values():
+        if len(row) not in (1, 8):
+            raise ValueError("Unexpected cutting topology")
+        x, y, z = (b - a for a, b in zip(row[0][:3], row[-1][:3]))
+        # Keep V fixed to the exposed tissue, to within half an atlas texel.
+        width = round(256 * (row[-1][10] - row[0][10]))
+        if abs(x) >= 0.5 or abs(y) >= 2 or abs(z) >= 1:
+            raise ValueError("Cutting exceeds grip-space packing range")
+        for column, v in enumerate(row):
+            yield (*v[:6], x + section, y + 4 * column, z + 2 * width, *v[9:])
+
+
 def harvest_blade(glb, vertices, out):
     """Give each removable insert the position of its seam in the color channel.
 
@@ -275,7 +311,6 @@ def harvest_blade(glb, vertices, out):
     """
     result = bytearray()
     cuts = bytearray()
-    anchors = {}
     start = 0
     for i, matrix in world_matrices(glb.doc).items():
         node = glb.doc["nodes"][i]
@@ -285,15 +320,18 @@ def harvest_blade(glb, vertices, out):
         rows = list(VERTEX.iter_unpack(vertices[start:end]))
         start = end
         name = node["name"]
-        if not name.startswith("Cut"):
+        if name == "Blade":
+            for v in mobile_margins(rows):
+                result.extend(VERTEX.pack(*v))
+            continue
+        if name == "Petiole":
             for v in rows:
-                result.extend(VERTEX.pack(*v[:11], -8))
+                result.extend(VERTEX.pack(*v[:6], *v[:2], -1, *v[9:11], -8))
             continue
         section = int(name[3:])
         if section != len(cuts) // MATRIX.size + 1:
             raise ValueError("Unexpected section order")
         cuts.extend(MATRIX.pack(*matrix))
-        anchors[f"cargo{section}"] = [v[:3] for v in rows]
         seams = {}
         for v in rows:
             u = v[9]
@@ -304,7 +342,7 @@ def harvest_blade(glb, vertices, out):
     if len(cuts) != MATRIX.size * 4 or len(result) != len(vertices):
         raise ValueError("Expected one blade and four removable cuts")
     (out / "cuts.bin").write_bytes(cuts)
-    return result, anchors
+    return result
 
 
 def save_mesh(out, name, vertices, indices):
@@ -317,7 +355,6 @@ def save_mesh(out, name, vertices, indices):
 def bake(out):
     out.mkdir(parents=True, exist_ok=True)
     index = {}
-    anchors = {}
     for name, source in SOURCES.items():
         glb = Glb(ROOT / "assets" / source)
         vertices, indices = bake_mesh(name, glb, out)
@@ -328,14 +365,10 @@ def bake(out):
             vertices = b"".join(VERTEX.pack(*v) for v in detail)
         runtime = vertices
         if name == "leaf":
-            runtime, anchors = harvest_blade(glb, vertices, out)
+            runtime = harvest_blade(glb, vertices, out)
         elif name.startswith("cargo"):
-            # Keep each dewdrop fixed on the blade across detachment.
-            # Cargo color is unused, so store its parent position there.
-            runtime = b"".join(
-                VERTEX.pack(*v[:6], *p, *v[9:])
-                for v, p in zip(VERTEX.iter_unpack(vertices), anchors[name], strict=True)
-            )
+            vectors = peel_vectors(VERTEX.iter_unpack(vertices), int(name[-1]) - 1)
+            runtime = b"".join(VERTEX.pack(*v) for v in vectors)
         index[name] = save_mesh(out, name, runtime, indices)
         if name == "worker":
             (out / "poses.bin").write_bytes(bake_poses(glb))

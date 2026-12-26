@@ -152,7 +152,7 @@ mod tests {
 /// Browser snapshots are explicitly laid out little-endian u32 words.
 /// A trip carries its timing, so the client interpolates without per-frame IPC.
 pub mod snapshot {
-    pub const VERSION: u32 = 9;
+    pub const VERSION: u32 = 10;
     pub const PATCHES: usize = super::Patch::ALL.len();
     pub const NEST: usize = 10;
     pub const REPORTS: usize = 3 + 2 * NEST;
@@ -193,7 +193,16 @@ pub mod snapshot {
     // leaves processed at the second bed and total gardeners this second.
     pub const SECOND_BED: usize = ROOT + 2 * ROOT_STRIDE;
     pub const SECOND_BED_STRIDE: usize = 6;
-    pub const HEADER: usize = SECOND_BED + 2 * SECOND_BED_STRIDE;
+    pub const RANGE: usize = SECOND_BED + 2 * SECOND_BED_STRIDE;
+    // Four shared stands, then each colony's private shrub. Available stock,
+    // attached fragments including outbound loads, and reservable capacity.
+    pub const STOCK: usize = RANGE + 1;
+    pub const STOCK_STRIDE: usize = 3;
+    // Finite Guava and Vine departures in order of physical removal. Each
+    // grant yields one of forty pieces, even if two trails share the plant.
+    pub const CUTS: usize = STOCK + (PATCHES + 2) * STOCK_STRIDE;
+    pub const PIECES: usize = 40;
+    pub const HEADER: usize = CUTS + 2 * PIECES;
     pub const TRIP: usize = 6;
     pub const MAX_TRIPS: usize = 256;
     pub const CAPACITY: usize = HEADER + TRIP * MAX_TRIPS;
@@ -204,6 +213,7 @@ pub mod snapshot {
     pub fn valid(data: &[u32]) -> bool {
         if data.len() < HEADER
             || data[VERSION_INDEX] != VERSION
+            || data[RANGE] > 1
             || data[RACE_WINNER] > 3
             || data[LENGTH] as usize != data.len()
             || data.len() > CAPACITY

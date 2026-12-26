@@ -4,7 +4,11 @@
 
 A plant that regrows as fast as it can be cut can trap two colonies. Neither sees it run out. Even two colonies that switch trees several times a minute can follow each other to the same next tree. To tell these situations apart, we measured both the time spent together and the time spent together at one plant.
 
-## How a trail starts
+## Finite stands
+
+In free play, the colony first explores the shortest route. After committing half the available cuts and receiving its first load, it explores the next band. A failed search at an exhausted finite stand can rule out another visit. A report of living foliage unlocks orders. [Compare the timing with the original map](living-world.md).
+
+## How a trail starts on the reference map
 
 [Watch the first expedition](living-world.md). Each colony sends real workers into the three search directions on its own seeded schedule. The scout reads available stock on the first whole tick at or beyond the turnaround. Her nest must wait for the return. An unexplored, empty plant yields no report. A scout can report zero stock on an established trail, and a working colony also notices when its active plant runs out. A preference cannot make an unknown plant usable.
 

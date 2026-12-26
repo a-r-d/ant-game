@@ -2,7 +2,21 @@
 //! Coordinates are in worker lengths. The worker sends cut ages even when
 //! the camera is miles away, so scrubbing or skipping frames needs no history.
 use super::*;
-use ant_protocol::cut_section;
+
+// Each near stand has ten nested pieces on each of four margins. Both
+// colonies use a common chronology, independent of which camera is active.
+// A shorter journey can displace a reservation in the order only while
+// both workers are at least 23 seconds away from the cutting margin.
+pub(super) fn assign(w: &mut Walker, data: &[u32]) {
+    if data[RANGE] == 0 || w.scout || !matches!(w.patch, 1 | 3) {
+        return;
+    }
+    let at = CUTS + (w.patch as usize / 2) * PIECES;
+    if let Some(rank) = data[at..at + PIECES].iter().position(|&d| d == w.depart) {
+        w.section = rank % 4;
+        w.layers = ((PIECES - rank).div_ceil(4)) as u8;
+    }
+}
 
 const LIFT: f32 = 0.43;
 const CUT: f32 = 0.52;
@@ -16,7 +30,7 @@ fn bite(socket: &Matrix, flat: f32) -> V {
 
 pub(super) fn focus(camera: &mut Camera, w: &Walker, cuts: &[Matrix; 4]) {
     let blade = blade(w.patch);
-    let cut = &cuts[cut_section(u64::from(w.depart))];
+    let cut = &cuts[w.section];
     // Look along the margin from just above the teeth. A steeper view
     // puts the near antenna directly across the bite during the lift.
     let direction = V::from(&blade[2]) + V::from(&blade[0]) * (0.22 * cut[3][0].signum());
@@ -29,7 +43,7 @@ pub(super) fn focus(camera: &mut Camera, w: &Walker, cuts: &[Matrix; 4]) {
 // A low blade on the nearest branch of each tree. Compress the bow of the
 // supported leaf so the margin rests at mandible height, then let the cargo
 // recover its original curvature when it clears the surrounding blade.
-fn blade(patch: u32) -> Matrix {
+pub(super) fn blade(patch: u32) -> Matrix {
     let (base, heading, width) = match patch {
         1 => (V(-3.32, 0.128, 18.45), V(0.18, 0., -1.), 0.63),
         2 => (V(0., 0.128, 27.28), V(0., 0., -1.), 0.73),
@@ -57,7 +71,7 @@ pub(super) fn decorate(
 ) {
     let mut next = [[f32::INFINITY; 4]; PATCHES];
     for w in walkers.iter().filter(|w| !w.scout && w.until_cut > 0.) {
-        let slot = &mut next[w.patch as usize - 1][cut_section(u64::from(w.depart))];
+        let slot = &mut next[w.patch as usize - 1][w.section];
         *slot = slot.min(w.until_cut);
     }
     for (i, arrivals) in next.iter().enumerate() {
@@ -70,6 +84,25 @@ pub(super) fn decorate(
         }
         let ages = data[p + 1 + side as usize].to_le_bytes();
         let mut leaf = blade(i as u32 + 1);
+        if data[RANGE] != 0 && matches!(i, 0 | 2) {
+            let held = data[STOCK + STOCK_STRIDE * i + 1].min(PIECES as u32) as usize;
+            // Pass attached layers, including reserved pieces, then let the
+            // support curl back only once the very last load has cleared it.
+            for j in 0..4 {
+                let layers = (held + j) / 4;
+                let support = if layers > 0 {
+                    1.
+                } else {
+                    1. - ease((f32::from(ages[j]) + fraction - LIFT) / 2.5)
+                };
+                leaf[j][3] = -(1. + 256. * layers as f32 + (255. * support).round());
+            }
+            batches[BLADE].push(leaf);
+            continue;
+        }
+        if data[RANGE] != 0 && i == 1 {
+            batches[BANKS][0][2][3] += 2.;
+        }
         // The close leaf represents a whole patch. As it thins, leave
         // missing sections open until a reserved load approaches. Even
         // the fastest repeat visit leaves the edge bare for two seconds.
@@ -113,7 +146,7 @@ pub(super) fn visit(w: &mut Walker, cuts: &[Matrix; 4], lanes: &[f32], trip: &[u
         return;
     }
     let blade = blade(w.patch);
-    let cut = &cuts[cut_section(u64::from(w.depart))];
+    let cut = &cuts[w.section];
     let corner = mount(&blade, cut);
     let along = V::from(&blade[2]).unit();
     let outward = V::from(&blade[0]).unit() * cut[3][0].signum();
@@ -297,7 +330,7 @@ pub(super) fn lift(w: &Walker, cut: &Matrix, grip: Matrix, socket: &Matrix, pitc
         column(0).col(1. + (w.tone - 1.) * t),
         // The corner folds between the teeth as the leaf peels free.
         column(1).col(t),
-        column(2).col(0.),
+        column(2).col(f32::from(w.layers)),
         corner.col(-1.),
     ]
 }

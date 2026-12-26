@@ -78,6 +78,9 @@ impl<'a> Report<'a> {
             opt.minutes, opt.settings, opt.commands
         )?;
         writeln!(settings, "scout_detours = {}", opt.scout_detours)?;
+        if opt.range {
+            writeln!(settings, "range = true")?;
+        }
         if opt.frontier {
             writeln!(settings, "frontier = true")?;
             writeln!(settings, "digging_allowed = {}", !opt.no_dig)?;
@@ -118,6 +121,9 @@ impl<'a> Report<'a> {
         }
         if opt.frontier {
             details.push_str(" · Heliconia frontier");
+            if opt.range {
+                details.push_str(" · Finite Guava and Vine · No private shrubs");
+            }
             if opt.close_soil {
                 details.push_str(" · Soil path closed");
             }

@@ -1,10 +1,35 @@
 # Beyond the Vine trail
 
-[Start at 00:00](https://a-r-d.github.io/ant-game/?seed=2027&start=0) · [Follow the scout](https://a-r-d.github.io/ant-game/?seed=2027&start=78) · [Visit Heliconia](https://a-r-d.github.io/ant-game/?view=heliconia) · [Controls](browser.md)
+## What happens when Guava runs out?
+
+[Start a new colony](https://a-r-d.github.io/ant-game/?seed=2027&start=0) or [watch the last minute at Guava](https://a-r-d.github.io/ant-game/?range&view=1&start=85). Tap a leaf to check its supply. At 01:25 West sees 23 pieces on Guava. Ten workers have already claimed a piece and 13 pieces remain available. Watch a worker lift a crescent and look at the gap she leaves.
+
+In this opening the private shrubs yield nothing. West and East share every stand. When a worker sets out, her claim reduces the available stock. That piece stays on the plant until she cuts it halfway through the trip. When all pieces are claimed, those workers finish their trips. The stripped stands stay bare.
+
+| Seed 2027, no orders | West | East |
+| --- | --- | --- |
+| Nearest stand | Guava | Vine |
+| First load at the entrance | 01:11 | 01:14 |
+| Last reservation there | 02:02 | 01:59 |
+| Last physical cut there | 02:25 | 02:22 |
+| First Cecropia load home | 03:05 | 03:08 |
+| First Heliconia load home | 04:30 | 04:26 |
+| Deliveries in 24 hours | 54,968 | 53,973 |
+| Flights in 24 hours | 77 | 70 |
+
+Use `--range --scout-detours` to reproduce the table. The search expands once the colony has brought a load home and reserved half the nearest stand. The next search reaches Heliconia near the last four reservations, after a Cecropia report. A blocked or depleted stand can prompt a search earlier. The 46-second round trip gives way to 62 seconds at Cecropia, then 104 seconds at Heliconia or 112 on the root. Each colony must receive its own scout report before assigning a worker to the plant.
+
+Cecropia and Heliconia are large renewable stands. Their available stocks cap at 200 and 340 fragments. Each grows up to 41 per minute at normal settings, just under the cutting rate. That sustains a long game after both short trails dry up. The scenery represents many leaves at those two stands. Only the two finite blades preserve individual wounds. The territory still has four plants.
+
+## Renewable reference map
+
+These earlier seed comparisons use `--frontier --scout-detours`. Use `?frontier` to play the same rules, including the private shrubs and recovering foliage. The named gallery links below keep their original scenarios.
+
+[Start at 00:00](https://a-r-d.github.io/ant-game/?frontier&seed=2027&start=0) · [Follow the scout](https://a-r-d.github.io/ant-game/?frontier&seed=2027&start=78) · [Visit Heliconia](https://a-r-d.github.io/ant-game/?view=heliconia) · [Controls](browser.md)
 
 West and East each begin with 24 workers, six soldiers, a private shrub and a blank map of the far bank. Leave both nests alone and watch the dots on the crossing. Amber means a scout, white an outbound forager and green a returning carrier. Press **C** to switch maps. Each nest learns about the same plants at its own pace.
 
-[![Scout 23 returning from beyond Vine as West carries leaves across the creek at 01:53](../assets/scene/discovery.jpg)](https://a-r-d.github.io/ant-game/?seed=2027&start=113)
+[![Scout 23 returning from beyond Vine as West carries leaves across the creek at 01:53](../assets/scene/discovery.jpg)](https://a-r-d.github.io/ant-game/?frontier&seed=2027&start=113)
 
 ## Follow the expedition
 
@@ -20,12 +45,12 @@ Times are minutes and seconds on the simulation clock. The first three times bel
 
 | Seed and nest | Scout | Leaves | Sights | Reports | Hauler | Leaves | Cuts | Delivers |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| [2027 West](https://a-r-d.github.io/ant-game/?seed=2027&start=78) | 23 | 01:18 | 01:44 | 02:10 | 73 | 10:26 | 11:18 | 12:10 |
+| [2027 West](https://a-r-d.github.io/ant-game/?frontier&seed=2027&start=78) | 23 | 01:18 | 01:44 | 02:10 | 73 | 10:26 | 11:18 | 12:10 |
 | 2027 East | 4 | 01:20 | 01:46 | 02:12 | 14 | 02:12 | 03:04 | 03:56 |
-| [2 West](https://a-r-d.github.io/ant-game/?seed=2&start=0) | 5 | 01:36 | 02:02 | 02:28 | 19 | 02:32 | 03:24 | 04:16 |
+| [2 West](https://a-r-d.github.io/ant-game/?frontier&seed=2&start=0) | 5 | 01:36 | 02:02 | 02:28 | 19 | 02:32 | 03:24 | 04:16 |
 | 2 East | 24 | 01:22 | 01:48 | 02:14 | 11 | 02:15 | 03:07 | 03:59 |
 
-**Try an earlier harvest.** [Open West at 02:10](https://a-r-d.github.io/ant-game/?seed=2027&start=130). Press **T**, select Heliconia and favor it for one minute. Press **4** to watch the cutting site. The 104-second round trip outlasts the order. Workers already on the way still carry their fragments home. Compare with the [unassisted first cut](https://a-r-d.github.io/ant-game/?view=heliconia&start=676).
+**Try an earlier harvest.** [Open West at 02:10](https://a-r-d.github.io/ant-game/?frontier&seed=2027&start=130). Press **T**, select Heliconia and favor it for one minute. Press **4** to watch the cutting site. The 104-second round trip outlasts the order. Workers already on the way still carry their fragments home. Compare with the [unassisted first cut](https://a-r-d.github.io/ant-game/?view=heliconia&start=676).
 
 The grove has its own stock, regrowth, competing claims, harvest marks and trail wear. Both nests share the supply. The two camera views show one nest's traffic at a time. Terrain, trail geometry and the location of the grove are authored. Availability and use of that trail depend on the colony. A scout that finds an uncharted plant empty or blocked has to try again. [How the colony weighs a longer trip](dynamics.md#the-longer-route).
 
@@ -72,7 +97,7 @@ Each 90 worker-seconds makes one more place available. The limit is ten. Here is
 | 9 | 05:16 | 05:18 |
 | 10 | 06:30 | [07:24](https://a-r-d.github.io/ant-game/?view=dig&start=444) |
 
-East opens its tenth place at 15:42. [Seed 30 West](https://a-r-d.github.io/ant-game/?seed=30&view=dig&start=1062) gets there at 17:50. A long pause can mean the workers have run out of time for digging or the colony needs to rebuild its food reserve.
+East opens its tenth place at 15:42. [Seed 30 West](https://a-r-d.github.io/ant-game/?frontier&seed=30&view=dig&start=1062) gets there at 17:50. A long pause can mean the workers have run out of time for digging or the colony needs to rebuild its food reserve.
 
 ## One crew, two jobs
 

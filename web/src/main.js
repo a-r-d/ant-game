@@ -14,7 +14,8 @@ const ROOT=STORE+2*STORE_STRIDE, ROOT_STRIDE=6;
 const rootAt=side=>ROOT+side*ROOT_STRIDE;
 const SECOND_BED=ROOT+2*ROOT_STRIDE, SECOND_BED_STRIDE=6;
 const secondAt=side=>SECOND_BED+side*SECOND_BED_STRIDE;
-const TRIPS=SECOND_BED+2*SECOND_BED_STRIDE;
+const RANGE=SECOND_BED+2*SECOND_BED_STRIDE, STOCK=RANGE+1, STOCK_STRIDE=3;
+const TRIPS=STOCK+(PATCHES+2)*STOCK_STRIDE+2*40;
 // Round trip uniquely identifies which path a Heliconia trip took.
 // A changed order must never move a worker already on her way.
 const viaRoot=(frame,k)=>frame[k+2]===4 && frame[k+5]-frame[k+4]===(frame[k+3]?56:112);
@@ -124,7 +125,7 @@ async function boot(){
   const fork=!challenge&&params.get('case')==='fork';
   if(fork){
     $('story').href='?';$('story').textContent='Restart the ordinary crossing';
-    $('storyline').textContent='The default view opens on both colonies after 13 minutes of foraging.';
+    $('storyline').textContent='Watch the colonies strip their first stands and range farther for food.';
   }
   const seed=challenge?challenge.seed:fork?15:Number(params.get('seed')??2027)>>>0;
   const rider=params.get('view')==='rider';
@@ -134,13 +135,14 @@ async function boot(){
   // Fixed gallery shots rely on particular worker IDs. A free game and
   // new colony always use the larger territory, including during a tour.
   const crossing=!params.has('view')&&!params.has('tour');
-  const frontier=!challenge&&!fork&&(glade||rootView||annexView||digging||storeView||crossing||params.has('frontier'));
+  const range=!challenge&&!fork&&(params.has('range')||params.get('view')==='range'||(crossing&&!params.has('frontier')));
+  const frontier=!challenge&&!fork&&(range||glade||rootView||annexView||digging||storeView||crossing||params.has('frontier'));
   $('secondGarden').hidden=!frontier;
-  const opening=annexView?3554:rootView?3385:storeView?440:digging?103:bed>=0?1100:rider?1068:glade?710:crossing?812:1066;
+  const opening=range?85:annexView?3554:rootView?3385:storeView?440:digging?103:bed>=0?1100:rider?1068:glade?710:crossing?812:1066;
   const start=challenge?challenge.start:fork?1922:Math.max(0,Math.min(annexView?7200:3600,Number(params.get('start')??opening)))|0;
   const map=territory({
     visit:id=>visit(id),track:id=>control(9,id),nest:()=>control(13),
-    enabled:frontier&&crossing&&start<200,
+    enabled:frontier&&(crossing||params.get('view')==='range')&&start<200,
   });
   for(const id of ['found','fresh'])$(id).href='?seed='+seed+'&start=0';
   const wasm=decode(files['ant_worker.wasm']);
@@ -174,7 +176,7 @@ async function boot(){
     }
     frame=data;pending=false;dirty=true;
   };
-  worker.postMessage({wasm:wasm.buffer,version:api.version(),seed,start,fork,frontier,race:!!challenge},[wasm.buffer]);
+  worker.postMessage({wasm:wasm.buffer,version:api.version(),seed,start,fork,frontier,range,race:!!challenge},[wasm.buffer]);
   const passage=$('passage');
   let shade=0,focusBed='',gardenVisible=false,ride=0;
   function room(value,bed=-1){
@@ -191,9 +193,39 @@ async function boot(){
     }
     if(inside)for(const b of $('beds').children)b.setAttribute('aria-pressed',String(+b.dataset.bed===bed));
   }
+  // Look at the simulated inventory without issuing an order or changing
+  // the camera. A report in Trails can be older than this direct observation.
+  const card=$('stockCard');
+  let inspected=0;
+  function inventory(id){
+    inspected=id;
+    card.hidden=!id;
+    if(!frame||!id)return;
+    const n=3+side*10, bank=side?'East':'West';
+    if(id<=PATCHES){
+      const at=STOCK+STOCK_STRIDE*(id-1);
+      const free=frame[at],attached=frame[at+1],capacity=frame[at+2];
+      const finite=frame[RANGE]&&(id===1||id===3);
+      set('stockKind',paths[id]+' · Both colonies');
+      set('stockNow',attached===0&&finite?'Stripped bare':attached+(attached===1?' piece':' pieces')+' on the plant');
+      set('stockDetail',free+' available · '+(attached-free)+' reserved');
+      set('stockTotal',finite?(capacity-attached)+' of '+capacity+' cut · No regrowth':
+        frame[RANGE]?'Regrowth · 41 pieces per minute':'New growth · Up to '+capacity+' available');
+    }else{
+      const stored=frame[reportAt(side)+2],slots=frame[storeAt(side)];
+      const raw=stored+' / '+slots+' raw cuttings';
+      const food=(frame[n+4]/300).toFixed(1)+' fungus food';
+      set('stockKind',bank+' · '+(id===5?'Leaf store':'Fungus garden'));
+      set('stockNow',id===5?raw:food);
+      set('stockDetail',(id===5?food:raw)+' in reserve');
+      set('stockTotal',frame[n+5]+' delivered · '+frame[PROCESSED+side]+' processed in all');
+    }
+  }
+  $('stockClose').onclick=()=>inventory(0);
   let atFork=false;
   const control=(action,x=0,y=0)=>{
     dirty=true;ride=0;
+    if(inspected && !(action===7&&inspected>PATCHES))inventory(0);
     if(action===7 && atFork){
       api.control(7,x,0);
       action=11;x=7;
@@ -333,11 +365,12 @@ async function boot(){
     set('clock',[Math.floor(sec/3600),Math.floor(sec/60)%60,sec%60].map(x=>String(x).padStart(2,'0')).slice(sec<3600?1:0).join(':'));
     set('colony',side?'East colony':'West colony');
     set('adults',frame[n]+' adults');
+    if(inspected)inventory(inspected);
     if(selected)atFork=false;
     forkPanel(frame,side,atFork);
     showExcavation(frame[n+9],frame[reportAt(side)+2]);
     if(inside){
-      set('arrivals',String(frame[n+5]));
+      set('arrivals',frame[reportAt(side)+2]+'/'+frame[storeAt(side)]);
       set('reserve',(frame[n+4]/300).toFixed(1)+' food');
       set('young',frame[n+9]+(frontier?'/'+frame[digAt(side)]:'')+' brood');
       set('loads',Math.max(0,frame[n+1]-frame[n+2]-frame[n+3])+' indoors');
@@ -416,6 +449,7 @@ async function boot(){
     if(paused)$('pause').click();
   });
   $('mapToggle').onclick=()=>{
+    inventory(0);
     const fromTrails=!$('routes').hidden;
     book.open(false);
     const returnToMap=!!(inside||selected||touring||ride);
@@ -437,6 +471,8 @@ async function boot(){
   addEventListener('keydown',e=>{
     if(guide.open||$('raceMenu').open||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
     if(e.key==='Escape'&&!$('routes').hidden){book.open(false);return}
+    if(e.key==='Escape'&&inspected){inventory(0);return}
+    if(e.key.toLowerCase()==='i'){book.open(false);inventory(inspected?0:5);return}
     if(e.key.toLowerCase()==='x' && frontier){book.open(false);control(13,6);return}
     if(e.key.toLowerCase()==='y' && frontier){book.open(false);visit(7);return}
     if(e.key==='4' && frontier && frame && trailKnown(frame,side,3)){book.open(false);visit(6);return}
@@ -453,7 +489,8 @@ async function boot(){
   canvas.onwheel=e=>{e.preventDefault();control(2,Math.exp(Math.max(-1,Math.min(1,e.deltaY*.0015))))};
   canvas.onpointerdown=e=>{
     canvas.setPointerCapture(e.pointerId);
-    pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,d:0,orbit:e.button===2||e.shiftKey});
+    pointers.set(e.pointerId,{x:e.clientX,y:e.clientY,d:0,orbit:e.button!==0||e.shiftKey});
+    if(pointers.size>1)for(const p of pointers.values())p.d=20;
   };
   canvas.onpointermove=e=>{
     const p=pointers.get(e.pointerId);if(!p)return;
@@ -471,7 +508,13 @@ async function boot(){
   };
   canvas.onpointerup=e=>{
     const p=pointers.get(e.pointerId);
-    if(p&&p.d<=4&&!p.orbit)control(4,e.clientX/innerWidth*2-1,1-e.clientY/innerHeight*2);
+    if(p&&p.d<=4&&!p.orbit&&frame){
+      const x=e.clientX/innerWidth*2-1,y=1-e.clientY/innerHeight*2;
+      const hit=api.stock_at(x,y);
+      if(hit)inventory(hit);
+      else if(inspected)inventory(0);
+      else control(4,x,y);
+    }
     pointers.delete(e.pointerId);
   };
   canvas.onpointercancel=e=>pointers.delete(e.pointerId);

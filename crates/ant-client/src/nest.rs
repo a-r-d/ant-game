@@ -10,8 +10,8 @@ mod excavation;
 #[path = "feeding.rs"]
 mod feeding;
 
-const FUNGUS: V = V(0., 0., -0.64);
-const LEAVES: V = V(-3.45, 0., -0.24);
+pub(super) const FUNGUS: V = V(0., 0., -0.64);
+pub(super) const LEAVES: V = V(-3.45, 0., -0.24);
 const NURSERY: V = V(3.47, 0., -0.22);
 
 // Only the worker being followed has an outdoor identity here. Play the
@@ -293,7 +293,7 @@ pub(super) fn draw(
     let food = (nest[4] as f32 / 18_000.).min(1.);
     let garden = (0.5 + 0.5 * food).cbrt();
     // A thin bed of trimmings remains once the first delivery is processed.
-    let cache = if nest[5] > 0 || queue > 0 {
+    let cache = if (data[RANGE] == 0 && nest[5] > 0) || queue > 0 {
         0.65 + 0.35
             * (queue.min(ant_protocol::STORE_INITIAL) as f32 / ant_protocol::STORE_INITIAL as f32)
                 .sqrt()
@@ -321,14 +321,37 @@ pub(super) fn draw(
     batches[CHAMBER][0][1][3] = remaining;
     batches[CHAMBER][0][2][3] = bank;
     batches[GARDEN][0][1][3] = remaining;
-    bed(&mut batches[CACHE], LEAVES, cache);
+    if data[RANGE] == 0 {
+        bed(&mut batches[CACHE], LEAVES, cache);
+    } else {
+        // Keep a single arrival legible. Fill four uneven stacks, one
+        // cupped cutting per waiting leaf. The excavated shelf takes the rest.
+        for i in 0..queue.min(ant_protocol::STORE_INITIAL) {
+            let tier = i / 4;
+            let x = if i % 2 == 0 { -0.35 } else { 0.35 };
+            let z = if i % 4 < 2 { -0.24 } else { 0.24 };
+            let pos = LEAVES
+                + V(x, 0.073 * tier as f32 + 0.018, z)
+                + V(noise(i + 19) - 0.5, 0., noise(i + 61) - 0.5) * 0.094;
+            let size = 1.15 + noise(i + 7) * 0.17;
+            let yaw = 0.89 * (noise(i + 12) - 0.5) + (i % 3) as f32 * PI;
+            batches[STORE_LEAF].push(model(
+                pos,
+                swivel(Z, yaw),
+                Y,
+                V(size, size, size),
+                0.,
+                0.79 + 0.36 * noise(i + 72),
+            ));
+        }
+    }
     bed(&mut batches[BROOD], NURSERY, nursery);
     store.stock(batches, queue);
 
     if let Some((w, elapsed)) = delivery {
         let (ant, leaf) = unload(w, elapsed, now, grip, cache);
         batches[WORKER].push(ant);
-        batches[CARGO + ant_protocol::cut_section(u64::from(w.depart))].push(leaf);
+        batches[CARGO + w.section].push(leaf);
         batches[SPRITES].push(model(
             w.pos + w.up * 0.014,
             w.forward,
@@ -357,7 +380,7 @@ pub(super) fn draw(
         let depth = d.dot(V::from(&view[3]));
         depth > 0. && d.dot(V::from(&view[1])).abs() <= 0.92 + depth * view[1][3] / view[0][3]
     });
-    let feed = nest[5] > 0 && indoors >= assigned + dig.crew + store.crew + 2;
+    let feed = cache > 0. && indoors >= assigned + dig.crew + store.crew + 2;
     let pair = feed.then(|| feeding::draw(batches, clock, garden));
     let mut show = |id: u32, mut ant: Matrix, scrap: f32| {
         if assigned >= indoors {
@@ -545,6 +568,22 @@ mod tests {
         batches
     }
 
+    #[test]
+    fn raw_pile_tracks_each_leaf_including_empty_after_processing() {
+        let mut data = [0; HEADER];
+        data[RANGE] = 1;
+        data[REPORTS + REPORT - 1] = 104;
+        data[8] = 99;
+        data[PROCESSED] = 99;
+        data[STORE] = ant_protocol::STORE_LIMIT;
+        data[STORE + 2] = ant_protocol::STORE_WORK;
+        for q in 0..=ant_protocol::STORE_LIMIT {
+            data[REPORTS + 2] = q;
+            let groups = capture(&data, 0, 400.);
+            assert!(groups[CACHE].is_empty());
+            assert_eq!(groups[STORE_LEAF].len(), q as usize);
+        }
+    }
     #[test]
     fn beds_and_attendants_come_from_the_selected_colony() {
         let mut data = [0; HEADER];

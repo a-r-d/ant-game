@@ -23,19 +23,25 @@ On the crossing, zoom in until you can see the claws. Watch the downhill feet re
 
 ## Watch the first trail form
 
-[Start at 00:00](https://a-r-d.github.io/ant-game/?seed=2027&start=0). At first, neither nest knows where to find food across the creek. Follow the amber dot out of West. When scout 2 returns at **00:25**, Guava gets a name on the map. At **01:18** the first Guava leaf reaches home. Stay on the crossing to watch the trail wear into the bark or press **N** to see the garden grow.
+[Start at 00:00](https://a-r-d.github.io/ant-game/?seed=2027&start=0). West has enough food to get started. Its first scout brings back news of Guava at **00:25**. There are just **40 pieces** there. East starts on Vine with another 40. Neither plant grows back.
 
-[![The first West foraging trail with scouts and returning leafcutters in Firefox](assets/scene/discovery.jpg)](https://a-r-d.github.io/ant-game/?seed=2027&start=0)
+[Watch West strip Guava](https://a-r-d.github.io/ant-game/?range&view=1&seed=2027&start=46). Tap the blade to see how much remains. The last ten pieces may already have a worker on the way. [Come back at 02:36](https://a-r-d.github.io/ant-game/?range&view=1&seed=2027&start=156) and look for the exposed midrib. By now West has sent scouts looking beyond the fork.
+
+[![Workers cutting the margins of the finite Guava blade in Firefox](assets/scene/guava.jpg)](https://a-r-d.github.io/ant-game/?range&view=1&seed=2027&start=90)
+
+Press **L**, then tap the pile or press **I**. The inventory keeps raw cuttings separate from food grown in the fungus garden. The number delivered counts every load since the colony began.
+
+[![The first West foraging trail with scouts and returning leafcutters in Firefox](assets/scene/discovery.jpg)](https://a-r-d.github.io/ant-game/?frontier&seed=2027&start=113)
 
 Press **B** for the colony map. Select a plant to visit it, or select the caption to follow a worker. **T** opens the scout reports and lets you favor a plant. The other colony keeps making its own decisions. [Replay the opening and see what comes next](docs/living-world.md).
 
 ## Beyond the fork
 
-[Follow the expedition at 01:18](https://a-r-d.github.io/ant-game/?seed=2027&start=78). Select **Scout 23** under the map. She follows the Vine trail, turns off into the wet undergrowth and finds a stand of Heliconia. At **02:10** she brings the news home. Press **4** to visit the grove or **T** to send workers there.
+The gallery links below replay the earlier, renewable forest. [Follow the expedition at 01:18](https://a-r-d.github.io/ant-game/?frontier&seed=2027&start=78). Select **Scout 23** under the map. She follows the Vine trail, turns off into the wet undergrowth and finds a stand of Heliconia. At **02:10** she brings the news home. Press **4** to visit the grove or **T** to send workers there.
 
 [![Leafcutters harvesting a low blade beneath red Heliconia flowers in Firefox](assets/scene/heliconia.jpg)](https://a-r-d.github.io/ant-game/?view=heliconia)
 
-Left alone, East starts cutting first. West stays at Guava for another eight minutes. [Jump to the first West cut](https://a-r-d.github.io/ant-game/?view=heliconia&start=676) and follow a carrier home. On [another seed](https://a-r-d.github.io/ant-game/?seed=2&start=0) West brings home its first Heliconia leaf by **04:16**.
+Left alone, East starts cutting first. West stays at Guava for another eight minutes. [Jump to the first West cut](https://a-r-d.github.io/ant-game/?view=heliconia&start=676) and follow a carrier home. On [another seed](https://a-r-d.github.io/ant-game/?frontier&seed=2&start=0) West brings home its first Heliconia leaf by **04:16**.
 
 ## Two ways to Heliconia
 
@@ -120,6 +126,7 @@ Replay it and use **? → Foraging preference** to favor Cecropia before she ret
 | At the crossing | Controls |
 | --- | --- |
 | Watch the next cut | **K** or **Watch the next cut** in the field guide |
+| Inspect supplies | Tap the pile, fungus garden or a reported plant. **I** opens the store count |
 | Follow a worker | Click an ant or her leaf, or press **A** to find a carrier |
 | Explore the twig | Drag to pan, right-drag to orbit, scroll or pinch to zoom |
 | Look down from above / reset the view | **O** / **Home** |

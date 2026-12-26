@@ -24,12 +24,18 @@ impl Driver {
     }
 
     fn start(seed: u32, start: u32, frontier: bool) -> Self {
+        Self::game(seed, start, frontier, false)
+    }
+
+    fn game(seed: u32, start: u32, frontier: bool, range: bool) -> Self {
         let mut world = World::new(Settings {
             seed: u64::from(seed),
             ..Settings::default()
         })
         .with_scout_detours();
-        if frontier {
+        if range {
+            world = world.with_range();
+        } else if frontier {
             world = world.with_frontier();
         }
         for _ in 0..start.min(if frontier { 7200 } else { 3600 }) {
@@ -63,9 +69,7 @@ impl Driver {
         }
         // An uncharted sector is not a valid target. A rejected command
         // must not shorten or cancel an existing order.
-        if patch == Some(Patch::Heliconia)
-            && self.world.census(side).known_stock[Patch::Heliconia.index()].is_none()
-        {
+        if patch.is_some_and(|p| !self.world.can_prefer(side, p)) {
             return;
         }
         self.world.order(Order::Prefer(side, patch));
@@ -107,6 +111,7 @@ impl Driver {
         let words = &mut self.words;
         words[VERSION_INDEX] = VERSION;
         words[SECONDS] = w.seconds() as u32;
+        words[RANGE] = u32::from(w.in_range());
         words[RACE_WINNER] = self.race.unwrap_or_default();
         let mut n = HEADER;
         // A reservation is still physically attached until the midpoint.
@@ -185,9 +190,21 @@ impl Driver {
                 c.patience,
             ]);
             let mut haulers = [0; PATCHES];
+            let shrub = w.home(side);
+            let home = STOCK + (PATCHES + side.index()) * STOCK_STRIDE;
+            words[home..home + STOCK_STRIDE].copy_from_slice(&[
+                shrub.leaves(),
+                shrub.leaves(),
+                shrub.capacity,
+            ]);
             // The private shrub is on the nest bank, off the crossing.
             for trip in w.trips(side) {
-                let Some(patch) = trip.patch else { continue };
+                let Some(patch) = trip.patch else {
+                    if !trip.scout && !trip.carrying(w.seconds() * HZ) {
+                        words[home + 1] += 1;
+                    }
+                    continue;
+                };
                 if !trip.scout {
                     haulers[patch.index()] += 1;
                     if !trip.carrying(w.seconds() * HZ) {
@@ -236,6 +253,25 @@ impl Driver {
             let i = patch.index();
             let capacity = w.plant(patch).capacity;
             words[CANOPY + i * PLANT] = attached[i].min(capacity) * 1000 / capacity;
+            let at = STOCK + i * STOCK_STRIDE;
+            words[at..at + STOCK_STRIDE].copy_from_slice(&[
+                w.plant(patch).leaves(),
+                attached[i],
+                capacity,
+            ]);
+            if w.in_range() && matches!(patch, Patch::Guava | Patch::Vine) {
+                let start = CUTS + i / 2 * PIECES;
+                let mut ages = [u8::MAX; 4];
+                for (rank, &(depart, arrive)) in w.cut_schedule(patch).iter().enumerate() {
+                    words[start + rank] = depart as u32;
+                    if let Some(age) = w.seconds().checked_sub((depart + arrive) / 2) {
+                        ages[rank % 4] = age.min(254) as u8;
+                    }
+                }
+                // Either bank sees exactly the same wounds.
+                words[CANOPY + i * PLANT + 1..CANOPY + i * PLANT + 3]
+                    .fill(u32::from_le_bytes(ages));
+            }
         }
         words[LENGTH] = n as u32;
         n
@@ -253,6 +289,11 @@ pub extern "C" fn begin(seed: u32, start: u32) -> u32 {
 #[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
 pub extern "C" fn begin_frontier(seed: u32, start: u32) -> u32 {
     DRIVER.with_borrow_mut(|d| *d = Driver::start(seed, start, true));
+    VERSION
+}
+#[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
+pub extern "C" fn begin_range(seed: u32, start: u32) -> u32 {
+    DRIVER.with_borrow_mut(|d| *d = Driver::game(seed, start, true, true));
     VERSION
 }
 #[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]

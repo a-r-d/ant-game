@@ -32,5 +32,6 @@ export! {
     fn camera()->*const f32{SCENE.with_borrow(|s|s.view.as_ptr().cast())}
     fn counts()->*const u32{SCENE.with_borrow(|s|s.counts.as_ptr())}
     fn status()->*const u32{SCENE.with_borrow(|s|s.status.as_ptr())}
+    fn stock_at(x:f32,y:f32)->u32{SCENE.with_borrow(|s|s.stock_at(x,y))}
     fn control(action:u32,x:f32,y:f32)->(){SCENE.with_borrow_mut(|s|s.control(action,x,y));}
 }

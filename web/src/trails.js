@@ -112,7 +112,8 @@ function trailBook({race,order,visit,switchSide}){
         if(frame[root+5]&&!frame[root+2])length='Closed';
         else if(soilReady(frame,side)&&frame[root+2])length='104/112s';
       }
-      set('summary'+i,length+' · '+frame[p+2]+' hauling · '+frame[p+3]+' delivered');
+      const spent=frame[RANGE]&&(i===1||i===3)&&!frame[STOCK+(i-1)*STOCK_STRIDE+1];
+      set('summary'+i,(spent?'Stripped':length)+' · '+frame[p+2]+' hauling · '+frame[p+3]+' delivered');
     }
     const p=b+6+5*(chosen-1);
     let description=frame[p]===0xffffffff?'Waiting for the first scout.':

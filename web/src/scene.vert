@@ -95,6 +95,53 @@ void excavation(inout vec3 p,inout vec3 n){
         p.yz-=shrink*extent;
     }
 }
+// Crop rectangles in the original 1280 x 640 atlas. Recover the blade
+// coordinates for dew even though each load has a tightly cropped texture.
+vec3 cargoRest(vec2 st){
+    int slot=int(round(aColor.x));
+    vec4 crop=slot==0?vec4(288,455,227,136):slot==1?vec4(376,42,194,167):
+        slot==2?vec4(657,390,208,190):vec4(760,66,201,144);
+    vec2 tc=(crop.xy+crop.zw*st)/vec2(1280,640);
+    return vec3(.15*sin(5.6*tc.x)+.12*tc.x+5.*(tc.y-.5),0.,8.5*tc.x);
+}
+// A row runs from seam to rim. The nth crescent occupies [(n-1)/10,n/10].
+// Keep both tips fixed, opening to the curled load as it turns upright.
+vec4 peel(){
+    if(model[3].w>=0.||model[2].w<1.)return vec4(0.);
+    vec3 code=round(aColor/vec3(1.,4.,2.));
+    vec3 span=aColor-code*vec3(1.,4.,2.);
+    float part=(.1*(model[2].w-1.)-.9*code.y/7.)*(1.-model[1].w);
+    return part*vec4(span,code.z/256.);
+}
+// XYZ is the attached sheet and W its exposed, drying cuticle.
+vec4 blade(){
+    vec4 growth=vec4(model[0].w,model[1].w,model[2].w,model[3].w);
+    if(growth.x>=0.){
+        if(joint==-8.)return vec4(aPos,0.);
+        return vec4(mix(aColor,aPos,growth[-int(joint)-9]),0.);
+    }
+    vec4 rows=-growth-1.;
+    vec4 count=floor(rows/256.);
+    if(joint!=-8.){
+        float ratio=count[-int(joint)-9]*.1;
+        float edge=smoothstep(.45,.86,abs(aPos.x-aColor.x));
+        return vec4(mix(aColor,aPos,ratio),edge*(1.-ratio));
+    }
+    if(aColor.z<0.)return vec4(aPos,0.);
+    // Match both seams exactly through the lift. Outside them, scallops
+    // advance toward the spine. Retain a narrow spent midrib at the end.
+    bool left=aPos.x<aColor.x;
+    float t=left?smoothstep(.439,.60,aUv.x):smoothstep(.396,.52,aUv.x);
+    vec2 sides=mix(count.xy,count.zw,t);
+    vec4 held=(rows-count*256.)/255.;
+    vec2 supports=mix(held.xy,held.zw,t);
+    float support=left?supports.y:supports.x;
+    float loss=1.-(left?sides.y:sides.x)*.1;
+    float nick=max(0.,sin(83.*aUv.x+(left?2.:0.))-.46);
+    float width=mix(.019+.15*nick*nick,1.-loss*aColor.z,support);
+    float scar=1.-width;
+    return vec4(mix(aColor.xy,aPos.xy,width),aPos.z,scar);
+}
 void main(){
     material=int(joint);
     rest=aPos;
@@ -102,8 +149,11 @@ void main(){
     if(joint==-108.)rest*=.086;
     vec3 position=aPos, normal=aN;
     // Pull a band of the lower edge between the cutting surfaces.
-    float contact=0.;
+    float contact=0.,scar=0.,crop=0.,crownEdge=0.;
     if(material==27){
+        vec4 strip=peel();
+        position+=strip.xyz;
+        crop=strip.w;
         float grip=model[3].w<0.?model[1].w:1.;
         float fold=grip*(1.-smoothstep(.095,.24,aPos.y));
         position-=vec3(aPos.x,.032,.026)*fold;
@@ -190,7 +240,16 @@ void main(){
         float threshold=fract(dot(base,vec3(13.41,17.7,4.8)));
         float stock=base.z>50.?model[1].w:model[tree].w;
         if(stock<0.)stock=floor(-stock/256.)*.001;
+        bool farTree=base.z>50.;
+        bool limited=(farTree?model[1].w:model[2].w)>=2.;
         float fullness=.12+.88*smoothstep(threshold-.31,threshold+.05,stock);
+        if(limited){
+            if(farTree||tree==2)stock-=2.;
+            float slots=farTree?8.:(tree==1?20.:(tree==2?35.:11.));
+            float rank=floor(aColor.r*.5);
+            fullness=smoothstep(max(0.,rank-1.),min(slots,rank+2.),slots*stock);
+            crownEdge=floor(aColor.b*.5)*(1.-fullness);
+        }
         position=mix(base,position,fullness);
         vec2 root=tree==1?vec2(-5.7,18.53):(tree==2?vec2(2.8,27.7):vec2(19.1,37.75));
         if(base.z>50.)root=vec2(12.4,55.7);
@@ -199,7 +258,13 @@ void main(){
         normal.y-=dot(slope,normal.xz);
         material=-2;
     }else if(joint<=-8.&&joint>-13.){
-        if(material<-8)position=mix(aColor,position,model[-material-9].w);
+        vec4 sheet=blade();
+        position=sheet.xyz;
+        scar=sheet.w;
+        if(model[0].w<0.){
+            rest=position;
+            crop=(position.x-aPos.x)*(128./549.);
+        }
         material=-1;
     }else if(material==-6){
         float angle=model[1].w*sign(aPos.x);
@@ -230,9 +295,9 @@ void main(){
         N=normalize(mat3(cross(y,z),cross(z,x),cross(x,y))*normal);
     }else N=normalize(mat3(model)*normal);
     tint=joint<=-8.&&joint>-13.?vec3(1.):aColor*model[0].w;
-    // Cargo carries the source leaf position for continuous dew.
-    if(material==27){rest=aColor;tint=vec3((model[0].w<0.?1.:model[0].w)*(1.-.62*contact));}
-    uv=aUv;
+    if(scar>0.)tint=mix(tint,vec3(2.08,.66,.31),scar);
+    if(material==27){rest=cargoRest(aUv+vec2(0.,crop));tint=vec3((model[0].w<0.?1.:model[0].w)*(1.-.62*contact));}
+    uv=aUv+vec2(0.,crop);
     if(joint==-101.&&aUv.x<0.)uv.y=1.-model[3].w;
     if(joint==-2.&&aUv.y==9.)uv.y+=.32*model[3].w;
     // Bare bark carries signed offsets from both lanes in place of color.
@@ -248,6 +313,10 @@ void main(){
         }else if(joint==-2.&&aUv.y==5.&&model[2].w>0.){
             uv=vec2(-1.,64.+round(model[2].w*255.));
         }
+    }
+    if(joint<=-13.&&joint>-100.){
+        tint.rb-=2.*floor(aColor.rb*.5);
+        tint=mix(tint,vec3(.45,.23,.035),.77*crownEdge);
     }
     vec3 q=P-camera[0].xyz;
     depth=dot(q,camera[3].xyz);

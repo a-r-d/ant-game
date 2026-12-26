@@ -39,7 +39,12 @@ def stem(mesh, p, q, radius, tint, sides=5):
                 mesh.triangle(y, y + sides, x + sides)
 
 
-def leaf(mesh, base, azimuth, length, width, rise, droop, tint, heart=False, cut=False):
+def crown_tint(c, rank, margin):
+    """Keep whole blades and their veins together, even on shared petioles."""
+    return (c[0] + 2 * rank, c[1], c[2] + 2 * margin)
+
+
+def leaf(mesh, base, azimuth, length, width, rise, droop, tint, heart=False, cut=False, rank=0):
     """A folded lamina, blade tip, raised midrib and paired oblique veins."""
     first = len(mesh.vertices)
     r = mesh.rng
@@ -95,7 +100,10 @@ def leaf(mesh, base, azimuth, length, width, rise, droop, tint, heart=False, cut
     if base[1] > 0.25:
         for i in range(first, len(mesh.vertices)):
             v = mesh.vertices[i]
-            mesh.vertices[i] = (*v[:9], base[0], base[2], -13 - base[1])
+            index = i - first
+            margin = index < 45 and index % 5 in (0, 4)
+            tint = crown_tint(v[6:9], rank, margin)
+            mesh.vertices[i] = (*v[:6], *tint, base[0], base[2], -13 - base[1])
 
 
 def guava(mesh):
@@ -114,7 +122,9 @@ def guava(mesh):
                 d = a + side * (1.25 - k * 0.48)
                 size = mesh.rng.uniform(1.06, 1.75)
                 c = mix(color("28741e"), color("9ed631"), mesh.rng.random())
-                leaf(mesh, base, d, size, size * 0.30, 1.16, 1.4, c, cut=(k == 1 and side < 0))
+                rank = (4 * j + 2 * k + (side == 1)) * 13 % 20
+                leaf(mesh, base, d, size, size * 0.30, 1.16, 1.4, c,
+                     cut=(k == 1 and side < 0), rank=rank)
         if j in (1, 3):
             bloom = shift(tip, UP, 0.17)
             stem(mesh, tip, bloom, 0.04, color("698d31"))
@@ -139,7 +149,9 @@ def cecropia(mesh):
             a = 3.33 + i * 2.4 + (j - 3) * 0.78
             size = (1.86 - 0.21 * abs(j - 3)) * mesh.rng.uniform(0.9, 1.06)
             tint = mix(color("227849"), color("81c855"), mesh.rng.random() * 0.71)
-            leaf(mesh, center, a, size, size * 0.23, size * 0.48, size * 0.73, tint, cut=j == 4)
+            rank = (7 * i + j) * 13 % 35
+            leaf(mesh, center, a, size, size * 0.23, size * 0.48, size * 0.73, tint,
+                 cut=j == 4, rank=rank)
         p = q
 
 
@@ -158,7 +170,8 @@ def vine(mesh):
             q = shift(p, angle(a), 0.54, 0.4)
             stem(mesh, p, q, 0.045, color("809429"))
             c = mix(color("06602f"), color("a2d02d"), mesh.rng.random() * 0.88)
-            leaf(mesh, q, a, 1.42, 0.78, 0.66, 1.01, c, heart=True, cut=i % 2 == 0)
+            leaf(mesh, q, a, 1.42, 0.78, 0.66, 1.01, c, heart=True, cut=i % 2 == 0,
+                 rank=i // 3 * 7 % 11)
         last = p
 
 

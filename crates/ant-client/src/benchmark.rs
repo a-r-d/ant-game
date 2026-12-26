@@ -73,6 +73,8 @@ fn traveler(lanes: &[f32], ring: u32, slot: u32, now: f32) -> Walker {
         id,
         patch: 2,
         depart: seed + slot,
+        section: (id % 4) as usize,
+        layers: 0,
         arrive: 0,
         until_cut: (2. * half - distance) / speed,
         loaded,

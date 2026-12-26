@@ -5,7 +5,7 @@ from math import cos, sin, tau
 from random import Random
 
 from banks import Banks
-from harvest import cross, stem
+from harvest import cross, crown_tint, stem
 from litter import fallen, grain, moss, nursery
 from terrain import UP, angle, clamp, color, mix, mul, normal, shift
 
@@ -124,7 +124,7 @@ def flower(mesh, root, base, size, heading, count, hanging=False):
         base = q
 
 
-def paddle(mesh, base, heading, length, lift, droop, tint, split):
+def paddle(mesh, base, heading, length, lift, droop, tint, split, rank):
     """Broad ribbed leaves with alternating flutes, wind tears and a drip tip."""
     d = angle(heading)
     across = (d[2], 0, -d[0])
@@ -149,7 +149,7 @@ def paddle(mesh, base, heading, length, lift, droop, tint, split):
             if torn:
                 c = mix(c, color("df9529"), 0.42)
             c = mul(c, (0.54 + 0.69 * t) * (0.87 if tip else 1 + 0.12 * u))
-            mesh.vertex(p, n, c, -13 - base[1], (base[0], base[2]))
+            mesh.vertex(p, n, crown_tint(c, rank, tip), -13 - base[1], (base[0], base[2]))
         if i:
             mesh.surface(row - 7, 7)
 
@@ -163,7 +163,7 @@ def heliconia(mesh):
     start = len(mesh.vertices)
     flower(mesh, root, (12.81, 1.04, 53.68), 1.5, 0.28, 7)
     flower(mesh, (5.21, -0.1, 55.7), (5.27, 3.18, 54.2), 1.04, 0.05, 6, True)
-    for p, a, size, lift, droop, green in (
+    for i, (p, a, size, lift, droop, green) in enumerate((
         ((12.4, 1.08, 55.3), -0.67, 4.2, 1.57, 1.1, "448c19"),
         ((13.36, 0.81, 55.1), -0.66, 3.7, 1.21, 1.19, "78af24"),
         ((12.3, 1.4, 56.1), 0.51, 4.07, 1.69, 1.18, "177938"),
@@ -172,9 +172,9 @@ def heliconia(mesh):
         ((6.3, 0.93, 55.7), 2.3, 4.1, 1.86, 1.25, "2b801e"),
         ((5.1, 0.66, 54.88), -2.27, 3.2, 1.63, 1.64, "70b62c"),
         ((5.8, 1.5, 56.6), 0.25, 3.61, 1.23, 0.98, "176338"),
-    ):
+    )):
         stem(mesh, root if p[0] > 8 else (5.21, -0.1, 55.7), p, 0.076, color("79952a"), 6)
-        paddle(mesh, p, a, size, lift, droop, color(green), p[1] < 1.25)
+        paddle(mesh, p, a, size, lift, droop, color(green), p[1] < 1.25, i * 5 % 8)
     for i in range(start, len(mesh.vertices)):
         v = mesh.vertices[i]
         if v[1] > 0.8 and v[10] == 0 and v[11] == -2:

@@ -258,10 +258,57 @@ class TestBake(unittest.TestCase):
             pose = bake.MATRIX.unpack_from((self.out / "cuts.bin").read_bytes(), (i - 1) * 64)
             for piece, insert in zip(cut, leaf[at : at + len(cut)]):
                 self.assertEqual(insert[11], -8 - i)
-                self.assertEqual(piece[6:9], insert[:3])
                 self.assertLess(math.dist(bake.transform(pose, piece[:3], 1), insert[:3]), 1e-5)
                 self.assertTrue(any(math.dist(insert[6:9], q[:3]) < 1e-5 for q in spine))
             at += len(cut)
+
+    def test_every_nested_crescent_matches_both_edges(self):
+        leaf = self.mesh("leaf")
+        crops = [(288, 455, 227, 136), (376, 42, 194, 167),
+                 (657, 390, 208, 190), (760, 66, 201, 144)]
+        for slot, (x, y, width, height) in enumerate(crops):
+            pose = bake.MATRIX.unpack_from((self.out / "cuts.bin").read_bytes(), slot * 64)
+            cut = self.mesh(f"cargo{slot + 1}")
+            insert = [v for v in leaf if v[11] == -9 - slot]
+            self.assertEqual(len(cut), len(insert))
+            self.assertEqual(len({v[9] for v in insert}), 21)
+            for i, (v, parent) in enumerate(zip(cut, insert)):
+                # Reconstruct dew coordinates from the individually cropped atlas.
+                u = (x + width * v[9]) / 1280
+                dx = (y + height * v[10] - 320) / 128
+                rib = 0.15 * math.sin(5.6 * u) + 0.12 * u
+                self.assertLess(math.dist((rib + dx, 8.5 * u), parent[:3:2]), 1e-5)
+                self.assertEqual(round(v[6]), slot)
+                column = round(v[7] / 4)
+                end = i in (0, len(cut)-1)
+                self.assertEqual(column, 0 if end else (i-1) % 8)
+                if not end and column not in (0, 7):
+                    continue
+                span = (v[6] - slot, v[7] - 4 * column, v[8] - 2 * round(v[8] / 2))
+                rim = insert[i if end else i + 7 - column]
+                # The carried inner edge must be the next exposed rim.
+                # Check both ends too, including the tip held in the jaws.
+                for n in range(1, 11):
+                    part = (n - 1) / 10 - 0.9 * column / 7
+                    load = tuple(p + d * part for p, d in zip(v[:3], span))
+                    ratio = (n - (column == 0)) / 10
+                    target = tuple(a + ratio * (b-a) for a, b in zip(rim[6:9], rim[:3]))
+                    self.assertLess(math.dist(bake.transform(pose, load, 1), target), 2e-5)
+                    exposed = dx + height / 128 * round(v[8] / 2) / 256 * part
+                    self.assertAlmostEqual(rib + exposed, target[0], delta=0.5 / 128)
+
+    def test_crown_blades_have_independent_removal_order(self):
+        counts = [20, 35, 11, 8]
+        leaves = [dict() for _ in counts]
+        for v in self.mesh("banks") + self.mesh("glade"):
+            if v[11] > -13:
+                continue
+            tree = sum(v[10] >= z for z in (22, 32, 50))
+            rank = int(v[6] / 2)
+            petiole = v[9:12]
+            self.assertEqual(leaves[tree].setdefault(rank, petiole), petiole)
+        for ranks, n in zip(leaves, counts):
+            self.assertEqual(set(ranks), set(range(n)))
 
     def test_crowd_worker_and_path(self):
         worker = set(self.mesh("worker"))

@@ -1,5 +1,6 @@
 // End-to-end protocol test without a browser or npm dependencies.
 // Uses a fresh native trace as the reference for the compiled Wasm worker.
+import { checkRange, checkRangeStock, trackRange } from './check-range.mjs';
 import { checkFrontier, trackExpansion } from './check-frontier.mjs';
 import { checkAnnex, trackGarden } from './check-annex.mjs';
 import { checkRoot, trackRoot } from './check-root.mjs';
@@ -8,7 +9,8 @@ import { checkFeeding } from './check-feeding.mjs';
 import { checkRefuse } from './check-refuse.mjs';
 import { checkQueen } from './check-queen.mjs';
 import { adapters, REPORTS, REPORT, PATCH_REPORT, WINNER, CANOPY, PROCESSED, NURSERY_WORK,
-  DIG, DIG_STRIDE, STORE, STORE_STRIDE, ROOT, ROOT_STRIDE, GARDEN, GARDEN_STRIDE, HEADER, meshCount, glade } from './check-bundle.mjs';
+  DIG, DIG_STRIDE, STORE, STORE_STRIDE, ROOT, ROOT_STRIDE, GARDEN, GARDEN_STRIDE, RANGE, STOCK, STOCK_STRIDE,
+  HEADER, meshCount, glade } from './check-bundle.mjs';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -28,7 +30,7 @@ function load(name) {
 }
 try {
   const sim=load('worker'),client=load('client');
-  assert.equal(client.version(),9);
+  assert.equal(client.version(),10);
   assert.equal(sim.begin(2027,0),client.version());
   const {loadRig}=adapters(bundle);
   const poses=loadRig(client);
@@ -101,11 +103,13 @@ try {
 
   function startRun(run,seed,mode,duration){
     const frontier=mode!=='classic';
-    const options=frontier&&mode!=='frontier'?['--'+mode]:[];
+    const options=frontier&&mode!=='range'?['--frontier']:[];
+    if(frontier&&mode!=='frontier')options.push('--'+mode);
     execFileSync('cargo',['run','--locked','--release','-p','simulator','--',
-      ...duration,'--seed',String(seed),'--scout-detours',...(frontier?['--frontier']:[]),
+      ...duration,'--seed',String(seed),'--scout-detours',
       ...options,'--out',join(dir,run)],{cwd:root,stdio:'inherit'});
-    assert.equal((frontier?sim.begin_frontier:sim.begin)(seed,0),client.version());
+    const begin=mode==='range'?sim.begin_range:frontier?sim.begin_frontier:sim.begin;
+    assert.equal(begin(seed,0),client.version());
     for(const side of [0,1]){
       if(mode==='no-dig')sim.dig(side,0);
       if(mode==='store-first')sim.favor_store(side,1);
@@ -118,7 +122,8 @@ try {
   function checkTrace(seed,mode){
     const run=mode==='classic'?'trace':mode+'-'+seed,patches=mode==='classic'?3:4;
     const colonies=startRun(run,seed,mode,['--minutes','30','--trips']);
-    const trips=csv('trips',run).filter(row=>row[2]!=='Home');
+    const raw=csv('trips',run);
+    const trips=raw.filter(row=>row[2]!=='Home');
     const plants=csv('plants',run);
     assert.equal(plants.length,31*patches);
     // Reconstruct each margin from native trip times, independent of Wasm's
@@ -126,20 +131,27 @@ try {
     const harvests=trips.filter(row=>row[3]==='0').map(([side,id,route,,start,end])=>({
       id:+id, side:side==='West'?0:1, patch:routes.indexOf(route)-1, start:+start,
       cut:(Number(start)+Number(end))/2, section:Math.floor(start*42/60)%4,
-    })).sort((a,b)=>a.cut-b.cut);
+    })).sort((a,b)=>a.cut-b.cut||a.start-b.start);
+    const checkStock=mode==='range'?trackRange(raw,plants,harvests):null;
+    if(checkStock)checkRangeStock(colonies,plants);
     const lastCut=Array.from({length:2*patches},()=>Array(4).fill(-Infinity));
     let nextCut=0;
     function checkCanopy(frame,t){
+      assert.equal(frame[RANGE],Number(mode==='range'));
+      checkStock?.(frame);
       while(nextCut<harvests.length && harvests[nextCut].cut<=t){
         const {patch,side,section,cut}=harvests[nextCut++];
         lastCut[2*patch+side][section]=cut;
+        if(checkStock && (patch===0||patch===2))lastCut[2*patch+1-side][section]=cut;
       }
       for(let p=0;p<patches;p++){
         const offset=CANOPY+3*p, name=routes[p+1];
         for(const side of [0,1]){
           const packed=frame[offset+1+side];
           for(let section=0;section<4;section++){
-            const age=Math.min(255,t-lastCut[2*p+side][section]);
+            const elapsed=t-lastCut[2*p+side][section];
+            const finite=checkStock && (p===0||p===2);
+            const age=Number.isFinite(elapsed)?Math.min(finite?254:255,elapsed):255;
             assert.equal((packed>>>(8*section))&255,age,
               `${name} ${side?'East':'West'} section ${section} at ${t}s`);
           }
@@ -152,6 +164,8 @@ try {
           // attached to the plant until the workers reach them.
           const outbound=harvests.filter(h=>h.patch===p && h.start<=t && t<h.cut).length;
           const fullness=Math.min(1000,Math.floor(1000*(+stock+outbound)/capacity));
+          const at=STOCK+p*STOCK_STRIDE;
+          assert.deepEqual([...frame.subarray(at,at+STOCK_STRIDE)],[+stock,+stock+outbound,+capacity]);
           assert.equal(frame[offset],fullness,`${name} fullness at ${t}s`);
         }
       }
@@ -290,14 +304,15 @@ try {
     }
     return tone;
   }
-  function checkPickup(seed,{id,side,patch,section,cut},closed=false){
+  function checkPickup(seed,{id,side,patch,section,cut},mode){
+    const closed=mode==='close-soil';
     client.control(7,side,0);
     if(closed){
       sim.begin_frontier(seed,0);
       for(const colony of [0,1])sim.close_soil(colony,1);
       for(let left=cut-1;left>0;left-=60)advance(Math.min(left,60));
     }else{
-      (patch===3?sim.begin_frontier:sim.begin)(seed,cut-1);
+      (mode==='range'?sim.begin_range:patch===3?sim.begin_frontier:sim.begin)(seed,cut-1);
       advance(0);
     }
     if(patch===3){
@@ -664,16 +679,28 @@ try {
     }
   }
 
+  await send({wasm:asset('ant_worker.wasm'),version:client.version(),seed:2027,start:0,frontier:true,range:true});
+  sim.begin_range(2027,0);
+  for(const seconds of [0,1,8,60,60,60]){
+    await send({seconds});
+    assert.deepEqual(frames.at(-1),advance(seconds));
+    assert.equal(frames.at(-1)[RANGE],1);
+  }
+  for(const seed of [2027,2]){
+    const cuts=checkTrace(seed,'range');
+    checkRange(load,loadRig,sim,advance,seed,cuts,checkPickup);
+  }
   const detours=checkTrace(2027,'close-soil');
   checkRoot(load,loadRig,sim,advance,detours,checkPickup);
   checkAnnex(load,loadRig,sim,advance);
 
   // Keep the full day cheap by omitting the trip log and advancing by the
   // browser's maximum batch. Compare both colonies at every minute boundary.
-  for(const mode of ['classic','frontier','no-dig','store-first','garden-first','no-annex','close-soil']){
+  for(const mode of ['classic','frontier','no-dig','store-first','garden-first','no-annex','close-soil','range']){
     const run=mode+'-day',frontier=mode!=='classic',noDig=mode==='no-dig';
     const day=startRun(run,2027,mode,['--hours','24']);
     assert.equal(day.length,2*(1440+1));
+    if(mode==='range')checkRangeStock(day,csv('plants',run));
     for(let minute=0;minute<=1440;minute++){
       const frame=advance(minute?60:0);
       assert.equal(frame[1],minute*60);
@@ -683,7 +710,16 @@ try {
     if(frontier)for(const side of [0,1]){
       const noon=day[720*2+side],end=day[1440*2+side];
       assert(+end[31]>+noon[31],end[1]+' stopped delivering Heliconia in the second half of the day');
-      assert.deepEqual(end.slice(32,36).map(Number),noDig?[6,0,0,0]:[10,0,360,1]);
+      if(mode==='range'){
+        // Long trips can ease pressure on the nursery before it fills.
+        assert(+end[32]>=9 && +end[32]<=10);
+        assert.equal(+end[32],6+Math.floor(+end[34]/90));
+        assert(+end[34]>=+noon[34]);
+        assert.equal(+end[35],1);
+        assert.equal(+end[17]+Number(end[19]),40);
+        assert(+end[18]>+noon[18] && +end[26]>+noon[26]);
+        for(const index of [16,21,22,27,29])assert.equal(+end[index],0);
+      }else assert.deepEqual(end.slice(32,36).map(Number),noDig?[6,0,0,0]:[10,0,360,1]);
       assert.deepEqual(end.slice(36,40).map(Number),noDig?[20,0,0,0]:[36,0,180,Number(mode==='store-first')]);
       const disabled=mode==='no-annex';
       assert.deepEqual(end.slice(46,50).map(Number),[

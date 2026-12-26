@@ -132,6 +132,9 @@ function territory({visit,track,nest,enabled}){
       const explored=open||frame[a+1]?1:reach[i];
       extent=Math.max(extent,explored/trunk[i]);
       heaviest=Math.max(heaviest,wear);
+      const stripped=frame[RANGE]&&(i===0||i===2)&&!frame[STOCK+STOCK_STRIDE*i+1];
+      plant.style.opacity=stripped?'.36':'1';
+      if(open)button.title=paths[i+1]+(stripped?' · Stripped':' · '+frame[STOCK+STOCK_STRIDE*i]+' available');
       plant.style.display=open?'':'none';
       button.hidden=!open;
       branch.setAttribute('stroke',i===3&&frame[root+5]?'#db8b68':open?'#cee695':'#ffc76c');
@@ -169,6 +172,9 @@ function territory({visit,track,nest,enabled}){
         caption=!frame[a+3]?site+' found · Scout '+focus:
           'Scout '+focus+(returning?' returning':' exploring');
       }
+    }
+    if(frame[RANGE]&&target>=0&&target%2===0&&carrier&&focus===carrier){
+      caption=site+' · '+frame[STOCK+STOCK_STRIDE*target+1]+' left on plant';
     }
     $('watchTrail').disabled=!focus;
     $('watchTrail').textContent=caption+(focus?'  ↗':'');

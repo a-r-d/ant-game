@@ -223,6 +223,18 @@ body.testing canvas{object-fit:contain;cursor:default}
 }
 
 /* The trace follows the colony's first reports and the live worker packet. */
+#stockCard{position:fixed;right:var(--space);top:calc(var(--space) + 65px);width:min(304px,100vw - 2 * var(--space));padding:9px 17px 15px;
+ background:linear-gradient(130deg,#203729f7,#0c1b14ed);border:1px solid #e6fcc136;border-radius:18px;
+ box-shadow:0 8px 32px #06190944;backdrop-filter:blur(14px);color:#f3edd8;font-size:13px;font-variant-numeric:tabular-nums}
+#stockClose{font-size:22px;width:36px;height:36px;margin-right:-8px}
+#stockCard .label{margin:0}
+#stockNow{display:block;font:24px/1.15 Georgia,serif;letter-spacing:-.025em;margin:0 0 9px}
+#stockTotal{color:var(--leaf);margin-top:3px}
+.trailOpen #stockCard,body:has(#stockCard:not([hidden])) :is(#range,#earthworks,#forkPanel){display:none}
+@media(max-width:750px),(max-height:640px){
+ #stockCard{top:calc(var(--space) + 46px);padding:4px 14px 11px;font-size:12px;width:min(262px,100vw - 2 * var(--space))}
+ #stockNow{font-size:21px;margin-bottom:6px}
+}
 #range{position:fixed;top:calc(var(--space) + 60px);right:var(--space);width:min(324px,100vw - 2 * var(--space));background:linear-gradient(120deg,#142b20f2,#0b1e18ee);backdrop-filter:blur(16px);border:1px solid #e6fcc132;border-radius:18px;box-shadow:0 8px 32px #06190944;overflow:hidden;font-size:12px}
 #range .flex{padding:0 13px;min-height:39px;gap:8px}
 #mapName{font:20px/1.2 Georgia,serif;letter-spacing:-.03em}

@@ -17,7 +17,7 @@ Output goes to `web/dist/art/`. Regenerate it after changing the [worker](../../
 | ---: | --- |
 | 0 | Position, XYZ in worker body lengths, Y up, Z forward |
 | 12 | Unit normal, XYZ |
-| 24 | Linear RGB tint, position on a leaf for a cut or its cargo, or signed lane offsets on bark |
+| 24 | Linear RGB tint, a seam or peel vector for harvesting, or signed lane offsets on bark |
 | 36 | Texture UV in glTF orientation, or worker surface data |
 | 44 | Joint or material marker |
 
@@ -38,9 +38,11 @@ The crowd worker uses vertices from the full mesh, with the same joints, normals
 
 ## From blade to jaws
 
-The full blade uses -8 for the permanent portion and -9 through -12 for the inserts. Each insert vertex stores its nearest seam point along the same transverse row in the RGB channel. Four weights in the blade instance matrix collapse the inserts onto their seams or unfold them again. The [Rust client](../../../crates/ant-client/src/harvest.rs) computes these weights from cut ages, plant fullness and approaching loads in the version 9 snapshot.
+The full blade uses -8 for the supporting sheet and -9 through -12 for the inserts. Each insert vertex stores its nearest seam point along the same transverse row in RGB. Four weights in the blade instance matrix collapse the inserts onto their seams. On renewable plants the [Rust client](../../../crates/ant-client/src/harvest.rs) computes these weights from cut ages, plant fullness and approaching loads.
 
-`cuts.bin` stores four column-major 4 × 4 transforms from cargo space to blade space. Bake the full leaf before the cargo meshes. Each cargo vertex needs the corresponding insert's original position in its RGB channel to keep dew in place through the cut. The tests check every position and all four seams.
+On finite Guava and Vine stands, ten nested crescents share each insert. Each column's W is −(1 + 256 × attached count + support byte). R and G of the sheet give the midrib position and B controls how deeply the margins recede around the four seams. After the last load clears a seam, the support byte falls to zero and only a narrow, ragged rib remains.
+
+`cuts.bin` stores four column-major 4 × 4 transforms from cargo space to blade space. Cargo RGB stores the vector across a transverse row in grip coordinates, plus the crop index, four times the column, and twice the signed UV width in 1/256 units. For the nth remaining piece, the shader takes the strip from (n − 1)/10 to n/10 across each row. The third column's W carries n during the lift. Both endpoints stay fixed. The [bake tests](test_bake.py) check both edges of every crescent and reconstruct the original coordinates for dew. Update the four crop rectangles in both shaders and the tests when changing the atlas.
 
 During pickup a negative cargo phase tells both vertex passes to use the client's world transform. The second column's W component controls the fold. It starts at zero to preserve the exact seam. At closure the flat corner sits 0.022 body lengths behind the socket along its forward axis. As the leaf rises, that offset eases out and the vertex fold takes over. At full fold, the bottom 0.095 body lengths flatten to the midplane and move 0.032 down and 0.026 back in cargo space. The crease tapers away by 0.24 body lengths. Once upright, the shaders maintain the fold, apply the load's tilt about the bite and then apply the animated grip.
 
@@ -58,7 +60,7 @@ Keep both meshes clear of the workers. A bromeliad rooted on the original bank c
 
 The offline bake reads [sampled approaches](../../../assets/crossing/approaches.route.json). After changing the walking paths, build the game and run `node tools/blender/bake/sample-trails.mjs > assets/crossing/approaches.route.json` from the repository root. Rebuild to include the new masks.
 
-[The food plants](harvest.py) store a crown leaf's attachment point as UV = (X, Z) and marker = -13 − Y. Its veins retract with the blade toward that point as the canopy thins. Flexible stems use marker -2 with the root (X, -Z) in their UVs. Sun and color passes use the same breeze.
+[The food plants](harvest.py) store a crown leaf's attachment point as UV = (X, Z) and marker = -13 − Y. Red includes twice the blade's rank in the cutting order. Blue includes 2 on the outer margin. Each blade and its veins retract together as the canopy thins, even when several share a petiole. Flexible stems use marker -2 with the root (X, -Z) in their UVs. Sun and color passes use the same breeze.
 
 [Leaf litter, moss, mushrooms and clods](litter.py) sample the soil triangles. Dry leaves use U along the midrib and V strictly between zero and one across the blade. This keeps the fine veins and decaying edges aligned with each curl. The [twig detail pass](epiphytes.py) rounds the larger lichen cups and folds the moss blades on the log without moving bark vertices. Neighboring tufts share patches of cool green. Pale flecks follow the rolled rims of the cups. These colors are baked into the existing vertices. The tests check the walking lanes, winding and triangle budgets of 50,000 for the banks and 80,000 for the twig.
 

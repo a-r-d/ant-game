@@ -4,9 +4,9 @@
 // Add --allow-write=frame.png before the script and frame.png after it to save a still.
 // A second positional argument selects the starting game second, default 1066.
 // To save the URL views and tour stills, pass --allow-write=shots and use the arguments
-// shots/run views. This creates run-{carrier,harvest,rider,rider-portrait,rider-dismount,heliconia,heliconia-portrait,root,root-portrait,nursery,dig,dig-portrait,expanded,store,store-portrait,stocked,annex-empty,annex-dig,annex-dig-portrait,annex-starter,annex,annex-portrait,young,nest,garden,garden-portrait,queen,waste,waste-portrait,fern,tour-carrier,tour-ramp,tour-drop,tour-garden,tour-bite,tour-press}.png.
+// shots/run views. This creates run-{carrier,harvest,rider,rider-portrait,rider-dismount,guava-full,guava-half,guava-bare,heliconia,heliconia-portrait,root,root-portrait,nursery,dig,dig-portrait,expanded,store,store-portrait,stocked,annex-empty,annex-dig,annex-dig-portrait,annex-starter,annex,annex-portrait,young,nest,garden,garden-portrait,queen,waste,waste-portrait,fern,tour-carrier,tour-ramp,tour-drop,tour-garden,tour-bite,tour-press}.png.
 
-import { adapters, vault, mycelium, sprites, GARDEN } from './check-bundle.mjs';
+import { adapters, vault, mycelium, sprites, GARDEN, RANGE, STOCK } from './check-bundle.mjs';
 async function convert(bytes, input, output) {
   const process = new Deno.Command('ffmpeg', {
     args:['-loglevel','error',...input,'-i','pipe:0','-frames:v','1',...output,'pipe:1'],
@@ -84,6 +84,9 @@ const views = {
   carrier: {start:1066, action:6, worker:30, distance:4.9072},
   harvest: {start:1066, action:12, worker:54, distance:3.7},
   rider: {start:1068, action:15, worker:32},
+  'guava-full': {start:47, action:11, arg:1, range:true, attached:40},
+  'guava-half': {start:96, action:11, arg:1, range:true, attached:20},
+  'guava-bare': {start:150, action:11, arg:1, range:true, attached:0},
   heliconia: {start:710, action:11, arg:6, frontier:true},
   root: {start:3385, action:11, arg:7, frontier:true},
   nursery: {start:90, action:13, arg:3, frontier:true},
@@ -105,7 +108,7 @@ const views = {
 function prepareView(scene, view, aspect) {
   const shot = views[view];
   loadRig(scene);
-  (shot.frontier?sim.begin_frontier:sim.begin)(2027,shot.start);
+  (shot.range?sim.begin_range:shot.frontier?sim.begin_frontier:sim.begin)(2027,shot.start);
   sample(0,scene);
   scene.control(shot.action,shot.arg ?? 0,0);
   let ptr = scene.render(0,0,aspect);
@@ -127,8 +130,18 @@ function prepareView(scene, view, aspect) {
   const status = new Uint32Array(memory,scene.status(),7);
   const counts = new Uint32Array(memory,scene.counts(),meshes.length);
   const camera = new Float32Array(memory,scene.camera(),16);
-  if (!camera.every(Number.isFinite) || (!counts[3] && view!=='annex-empty')) throw Error('Invalid camera or missing detailed workers');
-  if (view === 'root') {
+  if (!camera.every(Number.isFinite) || (!counts[3] && view!=='annex-empty' && view!=='guava-bare')) throw Error('Invalid camera or missing detailed workers');
+  if (shot.range) {
+    const input=new Uint32Array(memory,scene.input(),STOCK+3);
+    if(!input[RANGE] || input[STOCK+1]!==shot.attached || input[STOCK+2]!==40 || counts[9]<3)
+      throw Error('Unexpected finite Guava stock');
+    const first=counts.slice(0,9).reduce((a,b)=>a+b,0);
+    const blade=new Float32Array(memory,ptr+64*first,16);
+    for(const i of [3,7,11,15]){
+      const expected=shot.attached?-(1+shot.attached/4)*256:-1;
+      if(blade[i]!==expected)throw Error('Wrong number of attached layers in '+view);
+    }
+  } else if (view === 'root') {
     if (status[0] || camera[7]<0 || counts[25]!==1 || Math.abs(camera[14]*camera[15]+camera[2]-43.5)>.1)
       throw Error('Expected the two approaches to Heliconia');
     const first=counts.slice(0,3).reduce((a,b)=>a+b,0);
@@ -191,7 +204,8 @@ function prepareView(scene, view, aspect) {
              camera[7]<=0 || Math.abs(camera[15]-shot.distance)>0.001) {
     throw Error('Wrong worker or camera for '+view);
   }
-  const url=view.startsWith('annex')?'?view=annex&start='+shot.start:view==='young'?'?view=nest&start=90':'?view='+view;
+  const url=shot.range?'?range&view=1&start='+shot.start:
+    view.startsWith('annex')?'?view=annex&start='+shot.start:view==='young'?'?view=nest&start=90':'?view='+view;
   console.log(url, 'second', camera[11], 'worker', status[0], 'distance', camera[15]);
   return ptr;
 }

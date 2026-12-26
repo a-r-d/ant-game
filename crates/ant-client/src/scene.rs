@@ -82,6 +82,8 @@ struct Walker {
     depart: u32,
     arrive: u32,
     until_cut: f32,
+    section: usize,
+    layers: u8,
     loaded: bool,
     scout: bool,
     pos: V,
@@ -118,7 +120,7 @@ fn ride_time(w: &Walker) -> Option<f32> {
     if !w.loaded
         || w.scout
         || w.pos.2.abs() > 9.
-        || ant_protocol::cut_section(u64::from(w.depart)) != 2
+        || w.section != 2
         || noise(w.depart.wrapping_add(w.id.wrapping_mul(35))) >= 0.32
     {
         return None;
@@ -331,6 +333,8 @@ fn walker(lanes: &[f32], r: &[u32], now: f32) -> Walker {
         patch: r[2],
         depart: r[4],
         arrive: r[5],
+        section: ant_protocol::cut_section(u64::from(r[4])),
+        layers: 0,
         until_cut: r[4] as f32 + duration * 0.5 - now,
         scout,
         loaded,
@@ -405,6 +409,85 @@ fn frame_tour(tour: &mut Tour, walkers: &[Walker], camera: &mut Camera) -> u32 {
 }
 
 impl Scene {
+    /// Return the nearest intersected supply in the *displayed* camera.
+    /// This is a query only. A tap on a pile must not release a worker.
+    pub fn stock_at(&self, x: f32, y: f32) -> u32 {
+        if self.len == 0 || self.tour.is_some() {
+            return 0;
+        }
+        let eye = V::from(&self.view[0]);
+        let ray = V::from(&self.view[3]) * 2.65
+            + V::from(&self.view[1]) * (self.camera.aspect * x)
+            + V::from(&self.view[2]) * y;
+        let mut hit = 0;
+        let mut depth = f32::INFINITY;
+        let mut test = |id, p: V, radius: V, axis: V| {
+            let local = |d: V| {
+                V(
+                    d.dot(Y.cross(axis)) / radius.0,
+                    d.1 / radius.1,
+                    d.dot(axis) / radius.2,
+                )
+            };
+            let v = local(ray);
+            let d = local(p - eye);
+            let a = v.dot(v);
+            let b = d.dot(v);
+            let disc = b * b - a * (d.dot(d) - 1.);
+            if b > 0. && disc >= 0. {
+                let t = (b - disc.sqrt()) / a;
+                if t < depth {
+                    hit = id;
+                    depth = t;
+                }
+            }
+        };
+        if self.surface.is_some() {
+            if self.room == Room::Main {
+                test(5, nest::LEAVES + Y * 0.21, V(1., 0.58, 0.94), Z);
+                if self.input[STORE + self.side as usize * STORE_STRIDE]
+                    > ant_protocol::STORE_INITIAL
+                {
+                    test(5, V(-3.54, 0.47, -2.23), V(0.95, 0.54, 0.73), Z);
+                }
+                test(6, nest::FUNGUS + Y * 0.72, V(1.53, 1.52, 1.21), Z);
+            } else if self.room == Room::Annex
+                && self.input[SECOND_BED + self.side as usize * SECOND_BED_STRIDE]
+                    == ant_protocol::GARDEN_WORK
+            {
+                test(6, V(0., 0.68, 0.), V(1.45, 1.35, 1.2), Z);
+            }
+        } else {
+            // A patch can be inspected only after this colony reports it.
+            for (i, crown) in [
+                V(-5.7, 2., 18.53),
+                V(2.8, 2.3, 27.7),
+                V(19.1, 2., 37.75),
+                V(11., 2.1, 55.),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let report =
+                    REPORTS + self.side as usize * REPORT + REPORT_SUMMARY + i * PATCH_REPORT;
+                if self.input[report] == u32::MAX || self.input[report + 4] == 0 {
+                    continue;
+                }
+                let id = i as u32 + 1;
+                let m = harvest::blade(id);
+                let along = V::from(&m[2]);
+                test(
+                    id,
+                    V::from(&m[3]) + along * 4.2,
+                    V(1.31, 0.29, 3.12),
+                    along.unit(),
+                );
+                test(id, crown, V(2.19, 2.4, 2.24), Z);
+            }
+        }
+        hit
+    }
+
     pub fn accept(&mut self, len: usize) -> bool {
         if len > CAPACITY || !valid(&self.input[..len]) {
             self.len = 0;
@@ -586,6 +669,7 @@ impl Scene {
         for r in self.input[HEADER..self.len].as_chunks::<TRIP>().0.iter() {
             if r[0] == self.side {
                 let mut w = walker(&self.lanes, r, now);
+                harvest::assign(&mut w, &self.input);
                 harvest::visit(&mut w, &self.cuts, &self.lanes, r);
                 self.walkers.push(w);
             }
@@ -704,6 +788,9 @@ impl Scene {
             if self.frontier() && lens.center.2 + lens.distance.max(10.) > 24. {
                 let mut glade = model(V::default(), Z, Y, V(1., 1., 1.), 0., -2.);
                 glade[1][3] = self.input[CANOPY + 3 * PLANT].min(1000) as f32 * 0.001;
+                if self.input[RANGE] != 0 {
+                    glade[1][3] += 2.;
+                }
                 glade[2][3] = wear[3] as f32 / 255.;
                 let root = ROOT + self.side as usize * ROOT_STRIDE;
                 glade[3][3] = self.input[root + 4].min(50) as f32 / 50.;
@@ -749,11 +836,7 @@ impl Scene {
             // trails visible. Preserve articulated legs on the arch.
             let on_arch = self.far_lens == Some(7) && (w.pos.2 - 43.5).abs() < 3.;
             let low = depth > 14. * body && w.id != self.selected && !on_arch;
-            let section = if live {
-                ant_protocol::cut_section(u64::from(w.depart))
-            } else {
-                (w.id % 4) as usize
-            };
+            let section = if live { w.section } else { (w.id % 4) as usize };
             let cut = &self.cuts[section];
             let worker = if live {
                 harvest::brace(

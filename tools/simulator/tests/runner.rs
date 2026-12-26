@@ -24,6 +24,8 @@ fn malformed_interventions_are_errors() -> io::Result<()> {
         "--block creek:0:1",
         "--block heliconia:0:1",
         "--frontier --prefer west:heliconia:1:1",
+        "--range --prefer west:guava:0:1",
+        "--range --prefer east:cecropia:1:1",
         "--reserve 601",
     ] {
         let output = simulator().args(args.split_whitespace()).output()?;

@@ -53,6 +53,28 @@ fn basis(v: Vertex) -> mat3x3f {
     return mat3x3f(v.right.xyz, v.up.xyz, v.forward.xyz);
 }
 
+// Rectangles in the original 1280 x 640 atlas. Reconstruct the blade
+// coordinates for dew despite the four tightly cropped load textures.
+fn cargoRest(v: Vertex, st: vec2f) -> vec3f {
+    let slot = i32(round(v.color.x));
+    var crop = vec4f(288,455,227,136);
+    if (slot == 1) { crop = vec4f(376,42,194,167); }
+    if (slot == 2) { crop = vec4f(657,390,208,190); }
+    if (slot == 3) { crop = vec4f(760,66,201,144); }
+    let tc = (crop.xy + crop.zw * st) / vec2f(1280,640);
+    return vec3f(0.15*sin(5.6*tc.x) + 0.12*tc.x + 5.0*(tc.y-0.5), 0.0, 8.5*tc.x);
+}
+
+// The nth crescent occupies [(n-1)/10,n/10]. Hold both tips in place
+// and open toward the curled load as it rises from the parent blade.
+fn peel(v: Vertex) -> vec4f {
+    if (v.joint != 27.0 || v.origin.w >= 0.0 || v.forward.w < 1.0) { return vec4f(0.0); }
+    let code = round(v.color / vec3f(1,4,2));
+    let span = v.color - code * vec3f(1,4,2);
+    let part = (0.1 * (v.forward.w - 1.0) - 0.9 * code.y / 7.0) * (1.0 - v.up.w);
+    return part * vec4f(span, code.z/256.0);
+}
+
 // Pull a band of the lower edge between the cutting surfaces.
 fn crease(v: Vertex) -> f32 {
     let grip = select(1.0, v.up.w, v.origin.w < 0.0);
@@ -155,21 +177,53 @@ fn crownSlope(v: Vertex) -> vec2f {
     return vec2f(6.0, 2.5) * bend(mix(root, v.position, 0.18));
 }
 
-// The full leaf has one fixed blade (-8) and four removable inserts.
-// Each colored seam position is shared by all vertices on a transverse row.
-fn insertPosition(v: Vertex) -> vec3f {
-    if (v.joint == -8.0) { return v.position; }
+// The full leaf has one support (-8) and four removable sections.
+// XYZ is the attached sheet and W its exposed, drying cuticle.
+fn insertPosition(v: Vertex) -> vec4f {
     let growth = vec4f(v.right.w, v.up.w, v.forward.w, v.origin.w);
-    return mix(v.color, v.position, growth[i32(-v.joint) - 9]);
+    if (growth.x >= 0.0) {
+        if (v.joint == -8.0) { return vec4f(v.position, 0.0); }
+        return vec4f(mix(v.color, v.position, growth[i32(-v.joint) - 9]), 0.0);
+    }
+    let rows = -growth - 1.0;
+    let count = floor(rows / 256.0);
+    if (v.joint != -8.0) {
+        let ratio = count[i32(-v.joint) - 9] * 0.1;
+        let edge = smoothstep(0.45, 0.86, abs(v.position.x - v.color.x));
+        return vec4f(mix(v.color, v.position, ratio), edge * (1.0 - ratio));
+    }
+    if (v.color.z < 0.0) { return vec4f(v.position, 0.0); }
+    // Match both seams through the lift. The scallops around them advance
+    // to the spine, leaving a narrow spent midrib at the end.
+    let left = v.position.x < v.color.x;
+    let t = select(smoothstep(0.396, 0.52, v.uv.x), smoothstep(0.439, 0.60, v.uv.x), left);
+    let sides = mix(count.xy, count.zw, t);
+    let held = (rows - count * 256.0) / 255.0;
+    let supports = mix(held.xy, held.zw, t);
+    let support = select(supports.x, supports.y, left);
+    let loss = 1.0 - select(sides.x, sides.y, left) * 0.1;
+    let nick = max(0.0, sin(83.0*v.uv.x + select(0.0,2.0,left))-0.46);
+    let width = mix(0.019 + 0.15*nick*nick, 1.0 - loss * v.color.z, support);
+    return vec4f(mix(v.color.xy, v.position.xy, width), v.position.z, 1.0 - width);
 }
 
-fn canopy(v: Vertex) -> vec3f {
+fn canopy(v: Vertex) -> vec4f {
     let base = vec3f(v.uv.x, -v.joint - 13.0, v.uv.y);
     var stock = select(v.up.w, select(v.forward.w, v.origin.w, base.z >= 32.0), base.z >= 22.0 && base.z<=50.0);
     if (stock<0.0) { stock=floor(-stock/256.0)*0.001; }
+    let farTree = base.z > 50.0;
+    let limited = select(v.forward.w, v.up.w, farTree) >= 2.0;
+    if (limited) {
+        if (farTree || (base.z >= 22.0 && base.z < 32.0)) { stock -= 2.0; }
+        let slots = select(select(20.0, select(35.0, 11.0, base.z >= 32.0), base.z >= 22.0), 8.0, farTree);
+        let rank = floor(v.color.r * 0.5);
+        let fullness = smoothstep(max(0.0, rank-1.0), min(slots, rank+2.0), slots * stock);
+        let edge = floor(v.color.b * 0.5) * (1.0 - fullness);
+        return vec4f(mix(base, v.position, fullness), edge);
+    }
     let threshold = fract(dot(base, vec3f(13.41, 17.7, 4.8)));
     let fullness = 0.12 + 0.88 * smoothstep(threshold - 0.31, threshold + 0.05, stock);
-    return mix(base, v.position, fullness);
+    return vec4f(mix(base, v.position, fullness), 0.0);
 }
 
 fn canopyWind(p: vec3f, z: f32) -> vec2f {
@@ -255,7 +309,7 @@ fn excavation(v: Vertex) -> GardenForm {
 
 @vertex
 fn sunVertex(v: Vertex) -> @builtin(position) vec4f {
-    var p = pinched(v);
+    var p = pinched(v) + peel(v).xyz;
     if (v.joint >= 0.0 && v.origin.w >= 0.0) {
         if (v.joint == 27.0) { p = balance(v, p); }
         if (v.up.w < 0.0 && (v.joint == 3.0 || v.joint == 6.0)) {
@@ -267,11 +321,11 @@ fn sunVertex(v: Vertex) -> @builtin(position) vec4f {
     } else if (v.joint <= -120.0) {
         p = queenPose(v, p, 1.0);
     } else if (v.joint <= -13.0 && v.joint > -100.0) {
-        p = canopy(v);
+        p = canopy(v).xyz;
         let slope = canopyWind(p, v.uv.y);
         p += vec3f(slope.x, 0.0, slope.y) * max(p.y - 0.8, 0.0);
     } else if (v.joint <= -8.0 && v.joint > -13.0) {
-        p = insertPosition(v);
+        p = insertPosition(v).xyz;
     } else if (v.joint == -6.0) {
         p = wing(v);
     } else if (v.joint == -1.0) {
@@ -287,7 +341,10 @@ fn sunVertex(v: Vertex) -> @builtin(position) vec4f {
 
 @vertex
 fn sceneVertex(v: Vertex) -> Surface {
-    var p = pinched(v);
+    let strip = peel(v);
+    var p = pinched(v) + strip.xyz;
+    var scar = 0.0;
+    var crownEdge = 0.0;
     var n = v.normal;
     if (v.joint == 27.0) {
         n = mix(n, vec3f(sign(n.x), 0.0, 0.0), crease(v));
@@ -318,12 +375,16 @@ fn sceneVertex(v: Vertex) -> Surface {
         p = queenPose(v, p, 1.0);
         n = queenPose(v, n, 0.0);
     } else if (v.joint <= -13.0 && v.joint > -100.0) {
-        p = canopy(v);
+        let leaf = canopy(v);
+        p = leaf.xyz;
+        crownEdge = leaf.w;
         let slope = canopyWind(p, v.uv.y);
         p += vec3f(slope.x, 0.0, slope.y) * max(p.y - 0.8, 0.0);
         n.y -= dot(slope, n.xz);
     } else if (v.joint <= -8.0 && v.joint > -13.0) {
-        p = insertPosition(v);
+        let sheet = insertPosition(v);
+        p = sheet.xyz;
+        scar = sheet.w;
     } else if (v.joint == -6.0) {
         p = wing(v);
         let angle = v.up.w * sign(p.x);
@@ -360,7 +421,8 @@ fn sceneVertex(v: Vertex) -> Surface {
         out.material = -2;
     } else if (v.joint <= -8.0 && v.joint > -13.0) {
         out.material = -1;
-        out.tint = vec3f(1.0);
+        out.tint = mix(vec3f(1.0), vec3f(2.08,0.66,0.31), scar);
+        if (v.right.w < 0.0) { out.uv.y += (p.x-v.position.x)*(128.0/549.0); }
     }
     // Bare bark carries signed offsets from both lanes in place of color.
     if (out.material == -5) { out.tint = vec3f(v.color.xy, v.up.w); }
@@ -375,15 +437,20 @@ fn sceneVertex(v: Vertex) -> Surface {
             out.uv = vec2f(-1.0,64.0 + round(v.forward.w*255.0));
         }
     }
+    if (v.joint <= -13.0 && v.joint > -100.0) {
+        let code = floor(v.color.rb * 0.5) * 2.0;
+        out.tint = mix(out.tint - vec3f(code.x, 0.0, code.y), vec3f(0.45,0.23,0.035), 0.77*crownEdge);
+    }
     out.rest = v.position;
+    if (v.joint <= -8.0 && v.joint > -13.0 && v.right.w < 0.0) { out.rest = p; }
     // Unit clods are drawn at jaw scale. Match their soil grain to the bank.
     if (v.joint == -108.0) { out.rest *= 0.086; }
     if (v.joint <= -120.0) {
         out.rest *= 0.62;
     }
-    // Cargo carries the source leaf position for continuous dew.
     if (v.joint == 27.0) {
-        out.rest = v.color;
+        out.uv.y += strip.w;
+        out.rest = cargoRest(v, out.uv);
         let contact = crease(v) * (1.0 - smoothstep(0.03, 0.094, v.position.y));
         out.tint = vec3f(select(v.right.w, 1.0, v.right.w < 0.0) * (1.0 - 0.62 * contact));
     }

@@ -4,13 +4,21 @@
 
 Two nests can now forage, feed their fungus gardens, raise workers and soldiers, send out winged offspring and recover from lean stretches on their own. They live in the same forest. If West reserves the last piece of Guava, East has to wait for another or look elsewhere.
 
+## Forage beyond depleted plants
+
+```sh
+cargo run --locked --release -p simulator -- --scout-detours --range --seed 2027 --hours 24 --trips --out runs/range
+```
+
+This reproduces [finite foraging](living-world.md). Guava and Vine each start with forty fragments. Neither can grow more and neither colony can rely on a private shrub. Set shared regrowth to zero to exhaust the two far stands as well.
+
 ## Run the expanded map
 
 ```sh
 cargo run --locked --release -p simulator -- --scout-detours --frontier --seed 2027 --hours 24 --out runs/extended
 ```
 
-These two switches reproduce ordinary browser play. The fourth plant becomes usable after a [scout returns from Heliconia](living-world.md). Look for `discovered` and `trail` in `events.csv`, the `heliconia` delivery column in `colonies.csv` and four rows per minute in `plants.csv`. Add `--trips` for individual journeys. An order such as `--prefer west:heliconia:3:1` requires that colony to have a report by minute three.
+These two switches reproduce the reference map at `?frontier`. The fourth plant becomes usable after a [scout returns from Heliconia](living-world.md). Look for `discovered` and `trail` in `events.csv`, the `heliconia` delivery column in `colonies.csv` and four rows per minute in `plants.csv`. Add `--trips` for individual journeys. An order such as `--prefer west:heliconia:3:1` requires that colony to have a report by minute three.
 
 Compare the default nursery priority with storage priority and with digging paused in both nests. Use a separate output directory for each run.
 
