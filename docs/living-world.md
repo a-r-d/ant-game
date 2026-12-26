@@ -1,8 +1,43 @@
 # Beyond the Vine trail
 
+## The fork beyond Inga
+
+Free play uses `--canopy --scout-detours`. The first two expeditions extend the map from Heliconia to Piper and Inga. A colony can look beyond Inga only after it deposits an Inga cutting, learns there is nothing left to claim there and needs leaves. Its reports from Cecropia and Heliconia must also add up to at most one round trip of cuts on each trail. The colony uses its own observations. A rival can take the last piece without immediately telling the other nest.
+
+[Watch the search on the map](https://a-r-d.github.io/ant-game/?canopy&map&seed=2027&start=1508). Click the scout's name to follow her. On seed 2027, the last Inga claim is at 18:08 and the last Inga deposit at 20:33. The next search waits almost four minutes.
+
+| No orders, seed 2027 | West | East |
+| --- | --- | --- |
+| Scout departs | 24:31, worker 51 | 24:41, worker 46 |
+| Scout reaches Cacao | 25:14 | 25:24 |
+| Report home and orders unlock | 25:57 | 26:07 |
+| First hauler leaves | 25:58, worker 51 | 26:08, worker 26 |
+| First cut | 27:24 | 27:34 |
+| First carrier enters the nest | 28:50 | 29:00 |
+| First deposit | 28:55 | 29:05 |
+| Last deposit | 33:00 | 33:03 |
+| Cuttings delivered | 68 | 84 |
+
+[![The first returning West carrier turns away from the blade at Cacao](../assets/scene/cacao-carrier.jpg)](https://a-r-d.github.io/ant-game/?canopy&view=delivery&ant=51&seed=2027&start=1645)
+
+[Choose a minute of Cacao at 25:57](https://a-r-d.github.io/ant-game/?canopy&map&seed=2027&start=1557) with **T**. Switch colonies with **C** to see East still waiting for its own scout. The stock card shows what is actually there. The trail book gives the last report and its age. An order leaves existing trips intact.
+
+The [generator](../crates/ant-sim/src/wilds.rs) compares two outward walks, one on either side of Inga. Each uses length plus five samples of changes in grade and obstructions. These are seeded estimates of travel cost. The graphics client draws a clear walking lane through the chosen side. Both colonies get the same location regardless of which scout left first. Only the winning branch opens. The tree offers 144 to 168 pieces once.
+
+| Seed | Western cost | Eastern cost | Cacao (X, Z) | Hauler round trip | Cuttings |
+| --- | ---: | ---: | --- | ---: | ---: |
+| [2027](https://a-r-d.github.io/ant-game/?view=cacao&seed=2027&start=1659&map) | 31 | 35 | 8, 99 | 172 s | 152 |
+| [2](https://a-r-d.github.io/ant-game/?view=cacao&seed=2&side=east&start=1566&map) | 37 | 32 | 44, 104 | 176 s | 147 |
+
+On seed 2 the longer approach wins because the ground costs less to cross. East makes the first deposit at 27:39 and eventually takes every piece. West also scouts the stand but keeps hauling from closer plants. On seed 2027 the last claim at 30:05 leaves 42 pieces attached and reserved. Both colonies switch to nearby plants at 30:06. The pods stay on the trunk when the leaves are gone.
+
+[![The stripped crown and last midrib with workers still returning to the nests](../assets/scene/cacao-bare.jpg)](https://a-r-d.github.io/ant-game/?view=cacao&seed=2027&start=1891)
+
+Cacao is the outer limit of this forest. After depletion the food forecast still covers haulers on the way home. Once they return, the long trail stops inflating the reserve. In a day with no orders, seed 2027 delivers 44,787 cuttings to West and 44,874 to East, with 15 flights each and no hunger or overflow. The [same seed with five times the local growth](https://a-r-d.github.io/ant-game/?canopy=lush&seed=2027&start=3600&map) opens no new stands in 24 hours. The longer trip can cost lives. On seed 15 East spends 36 seconds hungry and loses three adults to hunger. The earlier two-stand run on that seed has no hunger deaths.
+
 ## Taking out spent comb
 
-In free play (`--sanitation --scout-detours`) both beds send residue to one collection point in the main garden. Every 24 completed cuttings yield a numbered scrap there. This ratio and the fast composting clock are gameplay choices. Collecting scraps costs worker time. The game keeps these accounts separate from leaves, food and health.
+The following waste replay uses `--sanitation --scout-detours`, which ends at Inga. Here and in free play, both beds send residue to one collection point in the main garden. Every 24 completed cuttings yield a numbered scrap there. This ratio and the fast composting clock are gameplay choices. Collecting scraps costs worker time. The game keeps these accounts separate from leaves, food and health.
 
 [Watch the first scrap in West](https://a-r-d.github.io/ant-game/?view=scrap&seed=2027&start=153&scrap=1).
 
@@ -97,7 +132,7 @@ Across both nests the cost of individual visits brings deposits down from 90,911
 
 The first expedition to each stand fixes its location, route length and finite yield from the world seed. To search past Piper a colony must have deposited a Piper cutting and learned that every piece is claimed. [Watch worker 24 bring Inga home](https://a-r-d.github.io/ant-game/?wilds&view=delivery&ant=24&seed=2027&start=965). She reaches the entrance at 16:09 and deposits five seconds later. The distant leaves represent clusters. The last blade thins as the stand runs out.
 
-Compare [the ordinary map](https://a-r-d.github.io/ant-game/?wilds&seed=2027&start=1190&map) and [the same map with five times the regrowth](https://a-r-d.github.io/ant-game/?wilds=lush&seed=2027&start=1190&map). With plentiful foliage neither nest sends a scout beyond Heliconia in 24 hours. With ordinary growth West deposits 45,355 cuttings and East 45,556. Both launch 18 flights without hunger or overflow. The current map supports two new stands in fixed directions. The colonies keep working the renewable stands after Inga runs out.
+Compare [the ordinary map](https://a-r-d.github.io/ant-game/?wilds&seed=2027&start=1190&map) and [the same map with five times the regrowth](https://a-r-d.github.io/ant-game/?wilds=lush&seed=2027&start=1190&map). With plentiful foliage neither nest sends a scout beyond Heliconia in 24 hours. With ordinary growth West deposits 45,355 cuttings and East 45,556. Both launch 18 flights without hunger or overflow. This earlier map supports two new stands in fixed directions. The colonies keep working the renewable stands after Inga runs out.
 
 ## A crowd at the entrance
 

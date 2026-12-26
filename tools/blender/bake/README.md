@@ -66,6 +66,14 @@ The offline bake reads [sampled approaches](../../../assets/crossing/approaches.
 
 A [fan maidenhair](maidenhair.py) grows from the moss on the rock below the crossing. Steven R. Hill collected [*Adiantum tenerum* near Blue Creek in Belize](https://researchrepository.wvu.edu/pteridaceae/54/) in shaded limestone rubble. Two dark stems carry scalloped fans around a young, coiled frond. The fans use marker -2 with V running from 2 at the stalk to 3 at the margin. U widens in proportion to V − 2. Both shaders divide U by that radius to draw forking veins and fade them as they converge.
 
+## Generated forest
+
+Beyond Heliconia, [eight-length soil tiles](wilds.py) meet on level edges. The [client](../../../crates/ant-client/src/wilds.rs) uses each stand’s permanent site key to rotate tiles and distribute foliage. The Piper and Inga stands reserve room for both possible approaches to the next plant. A later discovery extends the ground without moving earlier cover.
+
+[Cacao](cacao.py) uses mesh slot 40. Each fluted pod grows directly from the trunk. Pod vertices have marker −2, U increasing toward the beak, and V = 11 for the freckled skin. The pods, root flare and blossoms remain after the last leaf is cut. The 16 crown leaves include copper flushes and curved lateral veins. Each blade, its midrib and its secondary veins share one cutting rank and attachment. Reserve 5,400 triangles for the stand.
+
+The three generated crowns use local coordinates. The third matrix column’s W = 2 selects finite harvesting. The second column’s W scales the fraction of remaining crown stock by 8/20 for Piper and Inga or 16/20 for Cacao. Cacao also sets the fourth column’s W = 12 for the leaf material. Below 40 attached pieces the crown is bare and the four sections of the low cutting blade recede together. Its stem meets the plant at local (0, 0.128, 0).
+
 ## Underground
 
 [The chamber](chamber.py) builds the cut soil face, ramps, two tunnels, stones and hanging roots in one mesh (marker -101). Keep the ledge ends and tunnel mouths aligned with [the workers' routes](../../../crates/ant-client/src/nest.rs). The walkable floor is at Y = 0. Vertex colors darken the tunnel interiors and the soil under the beds.

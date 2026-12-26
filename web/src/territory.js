@@ -3,11 +3,11 @@
 // trace her route home before the plant has a name in the nest's records.
 function territory({visit,track,nest,enabled}){
   const panel=$('range'), chart=$('chart'), svg='http://www.w3.org/2000/svg';
-  const exits=[[193,16],[217,51],[238,86],[208,121],[127,158],[29,134]], fork=148;
+  const exits=[[193,16],[217,51],[238,86],[208,121],[127,158],[29,134],[16,201]], fork=148;
   // The longer route takes the same turning as Vine, then branches again
   // at Z=27. Split the schematic line at the same fraction of the trip.
   const split=15/(52-27.4),spur=[fork+(238-fork)*split,51+35*split];
-  const trunk=[27.4/30.8,27.4/40,27.4/52,42.4/68,1,1];
+  const trunk=[27.4/30.8,27.4/40,27.4/52,42.4/68,1,1,1];
   const mark=(tag,attributes,parent)=>{
     const node=document.createElementNS(svg,tag);
     for(const key in attributes)node.setAttribute(key,attributes[key]);
@@ -22,8 +22,8 @@ function territory({visit,track,nest,enabled}){
     </pattern>
     <linearGradient id="woodland"><stop stop-color="#365337"/><stop offset="1" stop-color="#192d26"/></linearGradient>
   </defs>
-  <rect width="300" height="184" fill="url(#woodland)"/>
-  <rect width="300" height="184" fill="url(#terrain)"/>
+  <rect width="300" height="233" fill="url(#woodland)"/>
+  <rect width="300" height="233" fill="url(#terrain)"/>
   <path d="M82 -4C56 46 111 61 85 108Q74 130 88 146" stroke="#639c99" opacity=".48" stroke-width="28"/>
   <path d="M80 -4C54 46 109 61 83 108Q72 130 86 146M89 -4C63 46 118 61 92 108Q81 130 95 146" stroke="#c7f4df" opacity=".34" stroke-width="1"/>
   <path d="M52 51L117 51" stroke="#6d593c" stroke-width="11" stroke-linecap="round"/>
@@ -39,6 +39,7 @@ function territory({visit,track,nest,enabled}){
     mark('path',{d:'M-7 6Q-11 -7 7 -9Q12 8 -7 6',fill:'#ccea88'},plant);
     mark('path',{d:'M-9 9L3 -5',stroke:'#396339','stroke-width':1.6},plant);
     if(i===3)mark('path',{d:'M-2 4Q-8 1 -9 -5L-2 -2L5 -10Q6 -1 -2 4',fill:'#ff8754'},plant);
+    if(i===6)mark('path',{d:'M-5 -2Q0 -7 5 -1Q7 5 0 11Q-7 6 -5 -2',fill:'#f3b94e',stroke:'#79562c'},plant);
     mark('text',{x:i===4?5:12,y:i===4?15:i===5?-8:4},plant).textContent=paths[i+1];
     const button=$('branch'+i);
     button.style.left=(x-12)/3+'%';
@@ -56,17 +57,25 @@ function territory({visit,track,nest,enabled}){
   // The map is a sketch. Preserve its nest and the surveyed approach.
   // New turns reflect the seeded coordinates without moving old plants.
   function resizeChart(frame,side){
-    const count=frame[trailAt(side,5)]?6:frame[trailAt(side,4)]?5:expanding(frame,side)?4:3;
+    let count=expanding(frame,side)?4:3;
+    while(count>=4 && count<PATCHES && frame[trailAt(side,count)])count++;
     if(count===total&&bank===side)return;
     total=count;
     extended=count>=4;
-    const h=count>4?184:extended?137:102;
+    const h=count===7?229:count>4?184:extended?137:102;
     chart.setAttribute('viewBox','0 0 300 '+h);
     panel.classList.toggle('extended',extended);
     for(let i=4;i<count;i++){
       const index=SITES+(i-4)*SITE_STRIDE, travel=frame[reportAt(side)+6+5*i+4];
       const [x,z]=[frame[index+1],frame[index+2]];
-      exits[i]=[(i===4?127:29)+(x-(i===4?13:23))*2,(i===4?158:134)+(z-(i===4?69:85))*1.6];
+      if(i===6){
+        // Keep Inga fixed on the folded sketch. There is less room along
+        // the western edge than on the eastern side of the river.
+        const dx=x-frame[index-SITE_STRIDE+1];
+        exits[i]=[exits[5][0]+dx*(dx<0?0.55:4.65),201+(z-103)*1.7];
+      }else{
+        exits[i]=[(i===4?127:29)+(x-(i===4?13:23))*2,(i===4?158:134)+(z-(i===4?69:85))*1.6];
+      }
       const [u,v]=exits[i];
       state[i].plant.setAttribute('transform','translate('+u+' '+v+')');
       state[i].branch.setAttribute('d','M'+exits[i-1].join(' ')+'L'+u+' '+v);
@@ -132,7 +141,8 @@ function territory({visit,track,nest,enabled}){
       // Project the part shared with Heliconia onto its trunk. Beyond
       // that point use the distance already earned by each prior leg.
       const travelled=i>=4?distance*frame[report+6+5*i+4]:0;
-      const leg=i===5&&travelled>frame[report+6+5*4+4]?5:travelled>104?4:0;
+      let leg=travelled>104?4:0;
+      while(leg && leg<i && travelled>frame[report+6+5*leg+4])leg++;
       const path=Math.min(3,i),fraction=i>=4?Math.min(1,travelled/104):distance;
       const far=path===3 && fraction>trunk[3];
       const span=path===3?fraction*68:fraction*27.4/trunk[i];

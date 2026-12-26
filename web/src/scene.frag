@@ -144,6 +144,27 @@ void main(){
             c=c*(.95+.065*rib)+vec3(.2,.075,.005)*lip;
             wet=.47+.28*lip;
         }
+    } else if (kind == -2 && uv.y > 11.5 && uv.y < 12.5) {
+        // New copper leaves have a smooth, waxy cuticle over raised veins.
+        vec2 blade = rest.xz + vec2(0.4, -0.71) * rest.y;
+        vec2 grain = noise2(blade * 11.0);
+        float fine = 1.0 - smoothstep(0.008, 0.042, grainScale);
+        vec2 pores = noise2(blade * 61.0 + grain) * fine;
+        c *= 1.0 + 0.17 * grain.y + 0.13 * pores.x;
+        n = sculpt(n, dx, dy, restDx, restDy, vec3(pores, grain.x) * 0.087);
+        wet = 0.34 + grain.x * 0.21;
+    } else if (kind == -2 && uv.y > 10.5 && uv.y < 11.5) {
+        // Freckles in the cacao husk stay on the flutes as the camera moves.
+        vec2 skin = rest.xz + vec2(0.61, -0.89) * rest.y;
+        vec2 mottling = noise2(skin * 7.0);
+        float fine = 1.0 - smoothstep(0.006, 0.03, grainScale);
+        vec2 pits = noise2(skin * 52.0 + mottling) * fine;
+        float fleck = smoothstep(0.27, 0.42, pits.x + 0.24 * mottling.x);
+        float tip = smoothstep(0.78, 1.0, uv.x);
+        c *= 1.0 + 0.32 * mottling.y + 0.17 * pits.y;
+        c = mix(c, vec3(0.13, 0.034, 0.007), 0.57 * fleck + 0.32 * tip);
+        n = sculpt(n, dx, dy, restDx, restDy, vec3(pits, -pits.y) * 0.34);
+        wet = 0.36 + 0.17 * mottling.x - 0.19 * fleck;
     } else if (kind == -2 && uv.y > 9.5 && uv.y < 10.5) {
         // Canopy reflected in the seep. A drip sends a pair of
         // concentric waves across the surface, fading before reset.
@@ -535,6 +556,10 @@ void main(){
     }else if(kind==-2){
         gloss=vec3(56.+64.*wet,.024+.089*wet,.015+.058*greens);
         result+=c*vec3(.11,.23,.03)*greens;
+        if (uv.y > 10.5 && uv.y < 12.5) {
+            float fill = 0.65 + 0.35 * max(0.0, dot(n, vec3(0.6, 0.76, 0.24)));
+            result += c * vec3(0.38, 0.29, 0.12) * fill;
+        }
         result+=vec3(.021,.025,.029)*wet*pow(max(0.,dot(n,normalize(v+vec3(.23,1.,.3)))),20.);
     }else if(kind==-6){
         // The costa and two branching veins thicken the amber membrane.

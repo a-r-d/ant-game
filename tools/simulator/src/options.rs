@@ -19,6 +19,7 @@ pub const USAGE: &str = "Run two autonomous leafcutter colonies in accelerated g
                                     Add --trips and --out to record cultivation.csv every second
   --sanitation                      Carry scraps to the compost pile (includes --cultivation)
                                     Add --trips and --out to record sanitation.csv every second
+  --canopy                          Search for Cacao beyond Inga (includes --sanitation)
   --interior                        Follow haulers through real storage slots (includes --range)
   --range                           Start with finite Guava and Vine, no home shrub (includes --frontier)
   --no-dig                          Suspend all excavation in both frontier colonies
@@ -33,7 +34,7 @@ pub const USAGE: &str = "Run two autonomous leafcutter colonies in accelerated g
   --block PATCH:START:LENGTH        Close a patch for LENGTH minutes
   --prefer SIDE:PATCH:START:LENGTH  Favor a patch, then hand back to automatic
 Sides: west, east. Patches: guava, cecropia, vine, heliconia (with --frontier),
-piper and inga (with --wilds).
+piper and inga (with --wilds), cacao (with --canopy).
 START is in whole minutes. Heliconia and all plants in --range or later modes
 require a returned scout report before you can favor them.
 Interventions can repeat on different patches (block) or different sides (prefer).";
@@ -51,6 +52,7 @@ pub struct Options {
     pub visits: bool,
     pub cultivation: bool,
     pub sanitation: bool,
+    pub canopy: bool,
     pub no_dig: bool,
     pub store_first: bool,
     pub garden_first: bool,
@@ -74,6 +76,7 @@ fn patch(s: &str) -> Result<Patch, String> {
         "heliconia" => Ok(Patch::Heliconia),
         "piper" => Ok(Patch::Piper),
         "inga" => Ok(Patch::Inga),
+        "cacao" => Ok(Patch::Cacao),
         _ => Err(format!("unknown patch {s}")),
     }
 }
@@ -97,6 +100,7 @@ impl Options {
         let mut visits = false;
         let mut cultivation = false;
         let mut sanitation = false;
+        let mut canopy = false;
         let mut no_dig = false;
         let mut store_first = false;
         let mut garden_first = false;
@@ -117,8 +121,9 @@ impl Options {
                     continue;
                 }
                 "--range" | "--interior" | "--wilds" | "--visits" | "--cultivation"
-                | "--sanitation" => {
-                    sanitation |= flag == "--sanitation";
+                | "--sanitation" | "--canopy" => {
+                    canopy |= flag == "--canopy";
+                    sanitation |= canopy || flag == "--sanitation";
                     cultivation |= sanitation || flag == "--cultivation";
                     visits |= cultivation || flag == "--visits";
                     wilds |= visits || flag == "--wilds";
@@ -230,6 +235,16 @@ impl Options {
         {
             return Err("heliconia requires --frontier".into());
         }
+        if !canopy
+            && commands.iter().any(|&(_, o)| {
+                matches!(
+                    o,
+                    Order::Block(Patch::Cacao, _) | Order::Prefer(_, Some(Patch::Cacao))
+                )
+            })
+        {
+            return Err("cacao requires --canopy".into());
+        }
         if !wilds && commands.iter().any(|&(_, o)| matches!(o, Order::Block(p,_) | Order::Prefer(_,Some(p)) if Patch::GENERATED.contains(&p))) {
             return Err("piper and inga require --wilds".into());
         }
@@ -253,6 +268,7 @@ impl Options {
             visits,
             cultivation,
             sanitation,
+            canopy,
             no_dig,
             store_first,
             garden_first,

@@ -13,6 +13,8 @@ enum Scenario {
     Cultivation,
     Sanitation,
     LushSanitation,
+    Canopy,
+    LushCanopy,
     Lush,
 }
 
@@ -39,7 +41,10 @@ impl Driver {
     fn start(seed: u32, start: u32, scenario: Scenario) -> Self {
         let world = World::new(Settings {
             seed: u64::from(seed),
-            regrowth_percent: if matches!(scenario, Scenario::Lush | Scenario::LushSanitation) {
+            regrowth_percent: if matches!(
+                scenario,
+                Scenario::Lush | Scenario::LushSanitation | Scenario::LushCanopy
+            ) {
                 500
             } else {
                 100
@@ -52,6 +57,7 @@ impl Driver {
             Scenario::Frontier => (world.with_frontier(), 7200),
             Scenario::Range => (world.with_range(), 7200),
             Scenario::Interior => (world.with_interior(), 7200),
+            Scenario::Canopy | Scenario::LushCanopy => (world.with_canopy(), 7200),
             Scenario::Sanitation | Scenario::LushSanitation => (world.with_sanitation(), 7200),
             Scenario::Cultivation => (world.with_cultivation(), 7200),
             Scenario::Visits => (world.with_visits(), 7200),
@@ -133,6 +139,7 @@ impl Driver {
         words[RANGE] = u32::from(w.in_range());
         words[INTERIOR] = u32::from(w.in_interior());
         words[WILDS] = u32::from(w.wilds());
+        words[CANOPY_ROUTE] = u32::from(w.canopy_enabled());
         words[SANITATION] = u32::from(w.sanitation_enabled());
         words[CULTIVATION] = u32::from(w.cultivation_enabled());
         words[VISITS] = u32::from(w.visits_enabled());
@@ -438,6 +445,16 @@ pub extern "C" fn begin_wilds(seed: u32, start: u32) -> u32 {
     VERSION
 }
 #[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
+pub extern "C" fn begin_canopy(seed: u32, start: u32) -> u32 {
+    DRIVER.with_borrow_mut(|d| *d = Driver::start(seed, start, Scenario::Canopy));
+    VERSION
+}
+#[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
+pub extern "C" fn begin_lush_canopy(seed: u32, start: u32) -> u32 {
+    DRIVER.with_borrow_mut(|d| *d = Driver::start(seed, start, Scenario::LushCanopy));
+    VERSION
+}
+#[cfg_attr(target_arch = "wasm32", allow(unsafe_code), unsafe(no_mangle))]
 pub extern "C" fn begin_lush_sanitation(seed: u32, start: u32) -> u32 {
     DRIVER.with_borrow_mut(|d| *d = Driver::start(seed, start, Scenario::LushSanitation));
     VERSION
@@ -558,10 +575,91 @@ mod tests {
     use super::*;
 
     #[test]
+    fn cacao_orders_wait_for_each_colonys_own_report() {
+        let mut d = Driver::start(2027, 1470, Scenario::Canopy);
+        let site = SITES + 2 * SITE_STRIDE;
+        let report = REPORTS + REPORT_SUMMARY + Patch::Cacao.index() * PATCH_REPORT;
+        let n = d.snapshot();
+        assert!(valid(&d.words[..n]));
+        assert_eq!(&d.words[site..site + SITE_STRIDE], &[0; 4]);
+        d.advance(1);
+        let n = d.snapshot();
+        assert!(valid(&d.words[..n]));
+        assert_eq!(
+            &d.words[site..site + SITE_STRIDE],
+            &[1, 8, 99, 3_044_999_028]
+        );
+        for offset in [CANOPY_ROUTE, site - SITE_STRIDE, site + 3] {
+            let mut damaged = d.words[..n].to_vec();
+            damaged[offset] = 0;
+            if offset == site - SITE_STRIDE {
+                damaged[offset..site].fill(0);
+            }
+            assert!(!valid(&damaged));
+        }
+        d.advance(86);
+        d.snapshot();
+        assert_eq!(d.words[report], 152);
+        assert_eq!(d.words[report + REPORT], u32::MAX);
+        d.prefer(Side::East, Some(Patch::Heliconia), 60);
+        for side in Side::ALL {
+            d.prefer(side, Some(Patch::Cacao), 1);
+        }
+        d.snapshot();
+        assert_eq!((d.words[REPORTS], d.words[REPORTS + REPORT]), (1, 60));
+        assert_eq!(d.world.census(Side::West).preference, Some(Patch::Cacao));
+        assert_eq!(
+            d.world.census(Side::East).preference,
+            Some(Patch::Heliconia)
+        );
+        d.advance(10);
+        d.prefer(Side::East, Some(Patch::Cacao), 0);
+        assert_eq!(d.world.census(Side::West).preference, None);
+        assert_eq!(d.world.census(Side::East).preference, Some(Patch::Cacao));
+    }
+
+    #[test]
+    fn the_first_cacao_load_stays_in_transit_until_deposited() {
+        let mut d = Driver::start(2027, 1644, Scenario::Canopy);
+        let stock = STOCK + Patch::Cacao.index() * STOCK_STRIDE;
+        let row = EXPLORATION + Patch::Cacao.index() * ROUTE;
+        d.snapshot();
+        assert_eq!(&d.words[stock..stock + STOCK_STRIDE], &[95, 151, 152]);
+        d.advance(85);
+        for second in 1730..=1735 {
+            d.advance(1);
+            let n = d.snapshot();
+            let data = &d.words[..n];
+            assert!(valid(data));
+            let phase = match second {
+                1730..=1732 => DESCEND,
+                1733..=1734 => STORE_DROP,
+                _ => ant_protocol::snapshot::RETURN,
+            };
+            assert!(
+                passengers(data, 0)
+                    .iter()
+                    .any(|p| p[..5] == [51, 7, 1558, 1730, phase])
+            );
+            let delivery = if second == 1735 { 1735 } else { 0 };
+            assert_eq!(&data[row..row + 5], &[1471, 1514, 1557, 1558, delivery]);
+        }
+        let mut loaded = Driver::start(2027, 1735, Scenario::Canopy);
+        let n = loaded.snapshot();
+        assert_eq!(d.words[..n], loaded.words[..n]);
+        for scenario in [Scenario::LushCanopy, Scenario::Sanitation] {
+            let mut control = Driver::start(2027, 3600, scenario);
+            let n = control.snapshot();
+            assert!(valid(&control.words[..n]));
+            assert_eq!(&control.words[stock..stock + STOCK_STRIDE], &[0; 3]);
+        }
+    }
+
+    #[test]
     fn waste_is_reserved_then_carried_then_composted_once() {
         assert_eq!(
             (VERSION, SANITATION_AT, SANITATION_STRIDE, HEADER),
-            (16, 2444, 19, 2482)
+            (17, 2476, 19, 2515)
         );
         let mut driver = Driver::start(2027, 151, Scenario::Sanitation);
         for t in 152..=206 {
@@ -656,7 +754,7 @@ mod tests {
     fn following_a_cutting_survives_slot_reuse_and_only_pays_at_the_comb() {
         assert_eq!(
             (CULTIVATION, CULTIVATE_STRIDE, SANITATION),
-            (2268, 87, 2443)
+            (2300, 87, 2475)
         );
         let mut driver = Driver::start(2027, 75, Scenario::Cultivation);
         let mut reused = false;
@@ -722,7 +820,7 @@ mod tests {
     fn beds_and_real_nurse_ids_track_each_second_through_emergence() {
         assert_eq!(
             (BROOD_AT, BROOD_STRIDE, VISITS, CULTIVATION),
-            (2151, 18, 2187, 2268)
+            (2183, 18, 2219, 2300)
         );
         let mut driver = Driver::start(2027, 0, Scenario::Wilds);
         let mut previous = [[0u32; BROOD_BEDS]; 2];

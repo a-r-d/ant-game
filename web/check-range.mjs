@@ -33,7 +33,7 @@ export function trackRange(trips,plants,cuts){
   }
   for(const {start,cut,side,patch:p} of cuts){
     at(2*cut-start,()=>returns[side]++);
-    // The two generated stands are checked from their first scout onward.
+    // Generated stands are checked from their first scout onward.
     if(p>=4)continue;
     const plant=patches[p];
     at(start,frame=>{

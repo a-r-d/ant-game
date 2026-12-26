@@ -1,16 +1,7 @@
 // Test the actual worker and cargo batches at the surface opening.
 // A queue inside the gallery must not stack workers on the approach.
 import assert from 'node:assert/strict';
-import { HEADER, PORT, PORT_STRIDE, TRANSIT, meshCount } from './check-bundle.mjs';
-
-// Outdoor workers and their cuttings share an ID-dependent pigment.
-// Round like the Wasm f32 operations to distinguish near matches.
-function tone(id){
-  let n=Math.imul(id+137,0x9e3779b9);
-  n=Math.imul(n^(n>>>16),0x85ebca6b);
-  const f=Math.fround;
-  return f(f(.83)+f(f(.34)*f(((n^(n>>>13))>>>0)/4294967296)));
-}
+import { HEADER, PORT, PORT_STRIDE, TRANSIT, meshCount, workerTone as tone } from './check-bundle.mjs';
 
 export function checkEntrance(load,loadRig,sim,advance,surface,stance){
   const scene=load('client');

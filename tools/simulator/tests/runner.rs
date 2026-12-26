@@ -29,6 +29,8 @@ fn malformed_interventions_are_errors() -> io::Result<()> {
         "--interior --block piper:0:1",
         "--frontier --prefer west:inga:3:1",
         "--wilds --prefer west:piper:2:1",
+        "--sanitation --block cacao:0:1",
+        "--canopy --prefer west:cacao:1:1",
         "--reserve 601",
     ] {
         let output = simulator().args(args.split_whitespace()).output()?;
@@ -379,5 +381,20 @@ fn report_is_reproducible_and_cannot_overwrite_an_earlier_run() -> io::Result<()
     assert!(log.contains("162,West,1,0,1,0,0,205,25,1,154,0,0,0,1,0,0,0,0,0,0,0\n"));
     let summary = fs::read_to_string(waste.join("colonies.csv"))?;
     assert!(summary.lines().all(|row| row.split(',').count() == 67));
+    assert!(!fs::read_to_string(waste.join("plants.csv"))?.contains("Cacao"));
+    let canopy = root.join("canopy");
+    let result = simulator()
+        .args(["--canopy", "--scout-detours", "--minutes", "34", "--out"])
+        .arg(&canopy)
+        .output()?;
+    assert!(result.status.success(), "{result:?}");
+    let summary = fs::read_to_string(canopy.join("colonies.csv"))?;
+    assert!(summary.lines().all(|row| row.split(',').count() == 68));
+    assert!(summary.lines().last().expect("east").ends_with(",84"));
+    let plants = fs::read_to_string(canopy.join("plants.csv"))?;
+    assert_eq!(plants.lines().count(), 1 + 35 * 7);
+    assert!(plants.contains("31,Cacao,0,152,0,false,68,84,121"));
+    let sites = fs::read_to_string(canopy.join("sites.csv"))?;
+    assert!(sites.ends_with("Cacao,3044999028,8,99,152,172\n"));
     fs::remove_dir_all(root)
 }

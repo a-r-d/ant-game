@@ -3,7 +3,7 @@
 <p align="center">
   <strong><a href="https://a-r-d.github.io/ant-game/">Play in your browser</a></strong>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?seed=2027&amp;start=0">Start a colony</a>
-  &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=inga">Explore the forest</a>
+  &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=cacao">Explore the forest</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=harvest">Watch a cut</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=cutting">Follow a cutting</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=scrap">Follow a scrap</a>
@@ -24,6 +24,18 @@ The idea came from stopping to watch a line of leafcutters in Belize. From a few
 Leafcutters is an open-source strategy game you can leave running like a screensaver. Two colonies forage, tend fungus gardens and raise brood. [Follow a carrier](https://a-r-d.github.io/ant-game/?view=carrier) over the creek or [take the camera tour](https://a-r-d.github.io/ant-game/?tour). Watch her turn the blade past the tunnel wall and lay it on the cuttings pile. Press **M** for creek and leaf sounds.
 
 On the crossing, zoom in until you can see the claws. Watch the downhill feet reach into a furrow while the worker tips her leaf back uphill. Press **Space** to freeze a step. For a view from the water, [look up through the fan maidenhair](https://a-r-d.github.io/ant-game/?view=fern).
+
+## Beyond Inga
+
+[Follow scout 51](https://a-r-d.github.io/ant-game/?canopy&view=delivery&ant=51&seed=2027&start=1508). Inga has run out. Watch her reach a tree with ribbed yellow pods growing straight from the trunk. She turns for home without a leaf. Until she gets back at **25:57**, West cannot send anyone to cut there.
+
+[![The first Cacao workers beneath a flush of copper leaves in Firefox](assets/scene/cacao.jpg)](https://a-r-d.github.io/ant-game/?view=cacao&seed=2027&start=1659)
+
+[Ride home with the same worker](https://a-r-d.github.io/ant-game/?canopy&view=delivery&ant=51&seed=2027&start=1643). After reporting, she took the first hauling job herself. She cuts at **27:24**, reaches the [nest entrance](https://a-r-d.github.io/ant-game/?canopy&view=delivery&ant=51&seed=2027&start=1727) at **28:50** and deposits five seconds later.
+
+Press **B** for the map, **T** for reports or **7** to visit Cacao after a report. Tap the blade at [30:05](https://a-r-d.github.io/ant-game/?view=cacao&seed=2027&start=1805). All 42 remaining pieces already belong to workers on their way. [By 31:31](https://a-r-d.github.io/ant-game/?view=cacao&seed=2027&start=1891) the last blade is down to its midrib.
+
+The trail turns west on this seed. [Watch East choose the other side of Inga](https://a-r-d.github.io/ant-game/?view=cacao&seed=2&side=east&start=1566&map) or [give the nearby forest five times the regrowth](https://a-r-d.github.io/ant-game/?canopy=lush&seed=2027&start=1983&map). With enough food close to home, neither colony makes the expedition. [How the forest expands](docs/living-world.md#the-fork-beyond-inga)
 
 ## Watch the first trail form
 
@@ -89,7 +101,7 @@ After the last Piper cutting is claimed, [follow the second search](https://a-r-
 
 [![The first returning cutters at the flower brushes of Inga](assets/scene/inga.jpg)](https://a-r-d.github.io/ant-game/?view=inga&seed=2027&start=915)
 
-Compare [ordinary growth](https://a-r-d.github.io/ant-game/?wilds&seed=2027&start=1190&map) with [five times as much new foliage](https://a-r-d.github.io/ant-game/?wilds=lush&seed=2027&start=1190&map). The same colonies stay closer to home when they have enough. The current forest can add two shared stands. A different seed changes the ground, distances and amount to cut.
+Compare [ordinary growth](https://a-r-d.github.io/ant-game/?wilds&seed=2027&start=1190&map) with [five times as much new foliage](https://a-r-d.github.io/ant-game/?wilds=lush&seed=2027&start=1190&map). The same colonies stay closer to home when they have enough. This earlier replay ends at Inga. Free play can add a third shared stand. A different seed changes the ground, distances and amount to cut.
 
 ## Meet the rush at the nest
 
@@ -225,7 +237,7 @@ Replay it and use **? → Foraging preference** to favor Cecropia before she ret
 | Enter the nest or return to the surface | **N** |
 | Watch the fork or close the soil path to Heliconia | **Y** or **Root fork** in Trails |
 | Visit the entrance, Guava, Cecropia, Vine or a reported Heliconia grove | **0**, **1**, **2**, **3**, **4** |
-| Visit reported Piper or Inga / open the map | **5**, **6** / **B** |
+| Visit reported Piper, Inga or Cacao / open the map | **5**, **6**, **7** / **B** |
 | Start or stop the camera tour / toggle sound | **V** / **M** |
 | Pause / resume | **Space** |
 | Leave the forest on screen | **F** for full screen, **H** to hide the controls |
@@ -261,7 +273,7 @@ A Web Worker runs the simulation. A second Rust module builds the scene and cont
 The same simulation runs natively without a browser or GPU. Run a full day, then record six shorter experiments in a fresh directory.
 
 ```sh
-cargo run --release -p simulator -- --hours 24 --scout-detours --sanitation
+cargo run --release -p simulator -- --hours 24 --scout-detours --canopy
 cargo run --release -p simulator -- --tour runs/first-look
 ```
 

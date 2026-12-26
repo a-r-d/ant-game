@@ -30,6 +30,7 @@ fn name(p: Option<Patch>) -> &'static str {
         Some(Patch::Heliconia) => "Heliconia",
         Some(Patch::Piper) => "Piper",
         Some(Patch::Inga) => "Inga",
+        Some(Patch::Cacao) => "Cacao",
     }
 }
 const TEMPLATE: &str = include_str!("report.html");
@@ -85,6 +86,9 @@ impl<'a> Report<'a> {
             opt.minutes, opt.settings, opt.commands
         )?;
         writeln!(settings, "scout_detours = {}", opt.scout_detours)?;
+        if opt.canopy {
+            writeln!(settings, "canopy = true")?;
+        }
         if opt.sanitation {
             writeln!(settings, "sanitation = true")?;
         }
@@ -115,7 +119,7 @@ impl<'a> Report<'a> {
         let mut minutes = open("colonies.csv")?;
         writeln!(
             minutes,
-            "minute,side,adults,workers,soldiers,resting,gardeners,nurses,scouts,hauling,food,queue,brood,winged,target,preference,home,guava,cecropia,vine,processed,overflow,lost,workers_born,soldiers_born,alates,flights,hunger_deaths,age_deaths,hungry_seconds,changes{}{}{}{}",
+            "minute,side,adults,workers,soldiers,resting,gardeners,nurses,scouts,hauling,food,queue,brood,winged,target,preference,home,guava,cecropia,vine,processed,overflow,lost,workers_born,soldiers_born,alates,flights,hunger_deaths,age_deaths,hungry_seconds,changes{}{}{}{}{}",
             if opt.frontier {
                 ",heliconia,nursery_capacity,diggers,excavated,digging_allowed,store_capacity,store_diggers,store_work,store_first,root_departed,root_sighted,root_reported,root_recruited,root_delivered,soil_closed,garden_work,garden_diggers,garden_first,garden_needed,annex_processed,garden_progress"
             } else {
@@ -135,7 +139,8 @@ impl<'a> Report<'a> {
                 ",sanitation_workers,scraps_generated,scraps_waiting,scraps_delivered,scraps_composted,scraps_crumbled,next_compost"
             } else {
                 ""
-            }
+            },
+            if opt.canopy { ",cacao" } else { "" }
         )?;
         let sites = opt.wilds.then(|| open("sites.csv")).transpose()?;
         let mut plants = open("plants.csv")?;
@@ -203,6 +208,9 @@ impl<'a> Report<'a> {
             }
             if opt.sanitation {
                 details.push_str(" · Waste collection");
+            }
+            if opt.canopy {
+                details.push_str(" · Cacao beyond Inga");
             }
             if opt.close_soil {
                 details.push_str(" · Soil path closed");
@@ -374,7 +382,7 @@ impl<'a> Report<'a> {
             let t = c.totals;
             let prev = self.previous[side.index()];
             let food = f64::from(c.food) / f64::from(FOOD);
-            let [home, g, ce, v, h, piper, inga] = t.delivered;
+            let [home, g, ce, v, h, piper, inga, cacao] = t.delivered;
             let line = &mut self.minutes;
             write!(
                 line,
@@ -473,6 +481,9 @@ impl<'a> Report<'a> {
                     waste.crumbled,
                     waste.next_compost
                 )?;
+            }
+            if world.canopy_enabled() {
+                write!(line, ",{cacao}")?;
             }
             writeln!(line)?;
             // One compact record per minute in the offline viewer. Derive

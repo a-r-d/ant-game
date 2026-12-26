@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { REPORTS, REPORT, INTERIOR, PROCESSED, DIG, DIG_STRIDE, STORE, STORE_STRIDE, GARDEN, GARDEN_STRIDE,
+import { REPORTS, REPORT, INTERIOR, PROCESSED, DIG, DIG_STRIDE, STORE, STORE_STRIDE, GARDEN, GARDEN_STRIDE, CULTIVATION,
   PORT, PORT_STRIDE, TRANSIT, WING, WING_STRIDE, vault, mycelium, clod, sprites, meshCount } from './check-bundle.mjs';
 
 const garden=(frame,side)=>frame.subarray(GARDEN+GARDEN_STRIDE*side,GARDEN+GARDEN_STRIDE*(side+1));
@@ -8,12 +8,12 @@ const garden=(frame,side)=>frame.subarray(GARDEN+GARDEN_STRIDE*side,GARDEN+GARDE
 // either the total processed count or the annex's second-leaf counter.
 export function trackGarden(mode){
   const allowed=mode!=='classic' && mode!=='no-annex';
-  const live=mode==='cultivation' || mode==='sanitation' || mode==='lush_sanitation';
   const nests=Array.from({length:2},()=>({
     built:0,demand:0,arrived:0,served:0,extra:0,queue:0,capacity:20,food:24*300,
   }));
   const partial=[0,0];
   return frame=>{
+    const live=!!frame[CULTIVATION];
     for(const [side,nest] of nests.entries()){
       const [work,crew,first,needed,extra,tending]=garden(frame,side);
       const n=3+10*side,dig=DIG+side*DIG_STRIDE,store=STORE+side*STORE_STRIDE;

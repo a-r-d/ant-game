@@ -329,6 +329,8 @@ void main(){
         }
     }
     if(joint<=-13.&&joint>-100.){
+        // Generated crowns can select their own cuticle after decoding the petiole.
+        if(model[2].w==2. && model[3].w==12.)uv.y=12.;
         tint.rb-=2.*floor(aColor.rb*.5);
         tint=mix(tint,vec3(.45,.23,.035),.77*crownEdge);
     }

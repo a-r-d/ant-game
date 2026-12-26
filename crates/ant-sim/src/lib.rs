@@ -134,6 +134,7 @@ pub struct World {
 
     plants: [Plant; Patch::ALL.len()],
     frontier: bool,
+    canopy: bool,
     sites: [Option<Site>; Patch::ALL.len()],
     // Only Guava and Vine need a permanent record of their last cuts.
     finite: Option<[Vec<(Seconds, Seconds)>; 2]>,
@@ -168,6 +169,7 @@ impl World {
             tick: 0,
             plants,
             frontier: false,
+            canopy: false,
             sites: [None; Patch::ALL.len()],
             finite: None,
             root_cuts: [0; 4],
@@ -212,7 +214,7 @@ impl World {
                     Patch::Guava | Patch::Vine => (FINITE_CUTS, 0),
                     Patch::Cecropia => (200, 41),
                     Patch::Heliconia => (340, 41),
-                    Patch::Piper | Patch::Inga => unreachable!(),
+                    Patch::Piper | Patch::Inga | Patch::Cacao => unreachable!(),
                 };
                 let growth = rate * self.nests[0].growth_percent();
                 plant.capacity = capacity;
@@ -317,6 +319,23 @@ impl World {
     pub fn sanitation_enabled(&self) -> bool {
         self.nests[0].sanitation.is_some()
     }
+    /// Search either side of Inga for a third finite stand. Includes the
+    /// full underground economy and all previous expeditions.
+    ///
+    /// # Panics
+    /// Select the canopy before advancing the world.
+    #[must_use]
+    pub fn with_canopy(mut self) -> Self {
+        if !self.canopy {
+            assert_eq!(self.tick, 0, "choose the canopy before advancing");
+            self = self.with_sanitation();
+            self.canopy = true;
+        }
+        self
+    }
+    pub fn canopy_enabled(&self) -> bool {
+        self.canopy
+    }
     /// Earlier scenarios have no waste ledger and return empty records.
     pub fn sanitation(&self, side: Side) -> Sanitation {
         self.nests[side.index()].sanitation.unwrap_or_default()
@@ -404,8 +423,10 @@ impl World {
         }
     }
     pub fn patches(&self) -> &'static [Patch] {
-        if self.wilds() {
+        if self.canopy {
             &Patch::ALL
+        } else if self.wilds() {
+            &Patch::ALL[..Patch::Cacao.index()]
         } else if self.frontier {
             &Patch::AUTHORED
         } else {

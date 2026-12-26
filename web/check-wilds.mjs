@@ -1,18 +1,38 @@
 import assert from 'node:assert/strict';
 import { checkBroodViews } from './check-brood.mjs';
 import { PATCHES, REPORTS, REPORT, PATCH_REPORT, EXPLORATION, STOCK, STOCK_STRIDE,
-  SITES, SITE_STRIDE, CANOPY, WING, DIG, wing, piper, inga, reach, tuft, backdrop, meshCount } from './check-bundle.mjs';
+  SITES, SITE_STRIDE, CANOPY, WING, DIG, wing, piper, inga, reach, tuft, backdrop, meshCount, draw as roll } from './check-bundle.mjs';
 
 const banks=['West','East'];
 const history=(side,p)=>EXPLORATION+6*(PATCHES*side+p);
 const report=(side,p)=>REPORTS+REPORT*side+6+PATCH_REPORT*p;
 
-// Build the two expedition histories entirely from native departures,
+// Compare both approaches to the cacao tree. The shortest branch can
+// lose when its changes of grade and obstacles make travel more costly.
+function checkBranch(seed,inga,cacao){
+  const [west,east]=[-1,1].map((sign,j)=>{
+    const a=14+roll(seed,2064+2*j,7),b=14+roll(seed,2065+2*j,9);
+    let cost=Math.max(a,b)+Math.ceil(3*Math.min(a,b)/8),prior;
+    for(let i=0;i<=5;i++){
+      const x=inga.x+sign*Math.floor(i*a/5),z=inga.z+Math.floor(i*b/5);
+      const k=4096+2*(x*256+z),height=roll(seed,k,4);
+      if(i)cost+=Math.abs(height-prior)+(roll(seed,k+1,5)===0?2:0);
+      prior=height;
+    }
+    return {x:inga.x+sign*a,z:inga.z+b,cost};
+  });
+  const {x,z,cost}=west.cost<=east.cost?west:east;
+  const key=2+2*roll(seed,2073,2147483646);
+  assert.deepEqual([cacao.x,cacao.z,cacao.key,cacao.capacity,cacao.travel],
+    [x,z,key===inga.key?key+2:key,144+roll(seed,2072,25),inga.travel+4*Math.min(10,Math.ceil(cost/4))]);
+}
+
+// Build expedition histories entirely from native departures,
 // scout returns and actual underground handoffs. A discovery by one
 // colony must never let the other assign a worker to an unknown plant.
 export function trackWilds(sites,trips,events,deposits){
   const visits=new Set(),snapshots=new Map();
-  const stands=['Piper','Inga'].map((name,index)=>{
+  const stands=['Piper','Inga','Cacao'].map((name,index)=>{
     const p=4+index;
     const row=sites.find(r=>r[0]===name);
     const [,key,x,z,capacity,travel]=row?.map(Number)??[];
@@ -74,9 +94,9 @@ export function trackWilds(sites,trips,events,deposits){
           assert(frame[history(side,3)+2]);
           assert((frame[c]+frame[h])*60<=42*(frame[c+4]+frame[h+4]),
             'Searched beyond ample known supplies');
-          if(index){
-            assert(frame[history(side,4)+4],'Farther scout left before a Piper deposit');
-            assert.equal(frame[STOCK+4*STOCK_STRIDE],0);
+          for(let previous=4;previous<p;previous++){
+            assert(frame[history(side,previous)+4],'Farther scout left before an earlier stand supplied the nest');
+            assert.equal(frame[STOCK+previous*STOCK_STRIDE],0);
           }
         }
         const h=history(side,p),r=report(side,p);
@@ -86,22 +106,28 @@ export function trackWilds(sites,trips,events,deposits){
         assert.equal(frame[r+4],revealed?travel:0);
       }
     }
-    return {step,colonies,first,z,key,travel};
+    return {step,colonies,first,x,z,key,capacity,travel};
   });
   function step(frame){
     for(const stand of stands)stand.step(frame);
     if(visits.has(frame[1]))snapshots.set(frame[1],frame.slice());
   }
   function replay(sim,advance,seed,mode){
-    const [piper,inga]=stands;
-    if(mode==='lush' || mode==='lush_sanitation'){
+    const [piper,inga,cacao]=stands;
+    if(mode.startsWith('lush')){
       assert(!sites.length && !snapshots.size,'Ample food still triggered the expeditions');
       return;
     }
-    assert.equal(sites.length,2);
+    assert.equal(sites.length,mode==='canopy'?3:2);
     assert(piper.z<inga.z && piper.key!==inga.key && piper.travel<inga.travel);
     assert(piper.colonies.some(c=>c.delivered && c.delivered<inga.first));
     assert(inga.colonies.some(c=>c.delivered),'No Inga leaf reached the store');
+    if(mode==='canopy'){
+      checkBranch(seed,inga,cacao);
+      assert(cacao.colonies.every(c=>c.home),'Missing cacao report');
+      if(seed===2027)assert(cacao.colonies.every(c=>c.delivered),'Missing cacao deposit');
+      assert.equal(cacao.colonies[0].count+cacao.colonies[1].count,cacao.capacity);
+    }
     // Joining during a scout trip or straddling a deposit with a large
     // frame must produce the same geography, stock, worker IDs and slots.
     const begin=sim['begin_'+mode];

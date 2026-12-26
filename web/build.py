@@ -50,7 +50,7 @@ def package():
                  "cargo1", "cargo2", "cargo3", "cargo4", "chamber", "garden", "cache", "brood",
                  "queen", "alcove", "egg", "hollow", "midden", "husk",
                  "ration", "flake", "tip", "glade", "clod", "annex", "store-leaf",
-                 "vault", "mycelium", "reach", "piper", "inga", "tuft", "backdrop", "wing", "larva", "pupa", "lining",
+                 "vault", "mycelium", "reach", "piper", "inga", "tuft", "backdrop", "wing", "larva", "pupa", "lining", "cacao",
                  "cuts", "poses"):
         files[name + ".bin"] = enc((ART / (name + ".bin")).read_bytes())
     for name in ("twig", "bark-normal", "banks", "glade", "leaf", "cargo1", "cargo2", "cargo3", "cargo4"):

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { GARDEN, GARDEN_STRIDE, PORT, PORT_STRIDE, TRANSIT, HEADER,
-  VISIT_STRIDE, beds, visits, nurse, matchesNurse, bedInstance, meshCount } from './check-bundle.mjs';
+  VISIT_STRIDE, beds, visits, nurse, matchesNurse, bedInstance, meshCount, draw } from './check-bundle.mjs';
 
 const WALK=1,TEND=2,RETURN=3,WAIT=4;
 const travel=slot=>slot<10?2:5;
@@ -8,11 +8,7 @@ const travel=slot=>slot<10?2:5;
 // Workers retire in a deterministic order. Keep a separate dense list
 // so a wrong choice of worker is still detectable after the first deaths.
 function lifespan(seed,side,id){
-  const u64=x=>BigInt.asUintN(64,x);
-  let x=u64((BigInt(seed)^[0xf11n,0x514n][side])+BigInt(id+200)*0x9e3779b97f4a7c15n);
-  x=u64((x^(x>>30n))*0xbf58476d1ce4e5b9n);
-  x=u64((x^(x>>27n))*0x94d049bb133111ebn);
-  return 2100+Number((x^(x>>31n))%1801n);
+  return 2100+draw(BigInt(seed)^[0xf11n,0x514n][side],id+200,1801);
 }
 
 // Replay nurse journeys and their work from the laying queue.

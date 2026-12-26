@@ -95,18 +95,20 @@ pub enum Patch {
     Heliconia,
     Piper,
     Inga,
+    Cacao,
 }
 impl Patch {
     pub const NEARBY: [Self; 3] = [Self::Guava, Self::Cecropia, Self::Vine];
     pub const AUTHORED: [Self; 4] = [Self::Guava, Self::Cecropia, Self::Vine, Self::Heliconia];
-    pub const GENERATED: [Self; 2] = [Self::Piper, Self::Inga];
-    pub const ALL: [Self; 6] = [
+    pub const GENERATED: [Self; 3] = [Self::Piper, Self::Inga, Self::Cacao];
+    pub const ALL: [Self; 7] = [
         Self::Guava,
         Self::Cecropia,
         Self::Vine,
         Self::Heliconia,
         Self::Piper,
         Self::Inga,
+        Self::Cacao,
     ];
     pub const fn index(self) -> usize {
         self as usize
@@ -121,6 +123,7 @@ impl fmt::Display for Patch {
             Self::Heliconia => "Heliconia",
             Self::Piper => "Piper",
             Self::Inga => "Inga",
+            Self::Cacao => "Cacao",
         })
     }
 }
@@ -193,7 +196,7 @@ mod tests {
 /// Browser snapshots are explicitly laid out little-endian u32 words.
 /// A trip carries its timing, so the client interpolates without per-frame IPC.
 pub mod snapshot {
-    pub const VERSION: u32 = 16;
+    pub const VERSION: u32 = 17;
     pub const PATCHES: usize = super::Patch::ALL.len();
     pub const NEST: usize = 10;
     pub const REPORTS: usize = 3 + 2 * NEST;
@@ -205,7 +208,7 @@ pub mod snapshot {
     pub const REPORT: usize = REPORT_SUMMARY + PATCHES * PATCH_REPORT;
     // Bitmask of the first flight after starting a race. Zero also means free play.
     pub const RACE_WINNER: usize = REPORTS + 2 * REPORT;
-    // Six plants, each with canopy fullness in thousandths followed by
+    // Seven plants, each with canopy fullness in thousandths followed by
     // West and East ages of their four most recent cuts (4 x u8 seconds).
     pub const CANOPY: usize = RACE_WINNER + 1;
     pub const PLANT: usize = 3;
@@ -235,7 +238,7 @@ pub mod snapshot {
     pub const SECOND_BED: usize = ROOT + 2 * ROOT_STRIDE;
     pub const SECOND_BED_STRIDE: usize = 6;
     pub const RANGE: usize = SECOND_BED + 2 * SECOND_BED_STRIDE;
-    // Six shared stands, then each colony's private shrub. Available stock,
+    // Seven shared stands, then each colony's private shrub. Available stock,
     // attached fragments including outbound loads, and reservable capacity.
     pub const STOCK: usize = RANGE + 1;
     pub const STOCK_STRIDE: usize = 3;
@@ -282,7 +285,8 @@ pub mod snapshot {
     pub const SANITATION: usize = CULTIVATE_AT + 2 * CULTIVATE_STRIDE;
     pub const SANITATION_AT: usize = SANITATION + 1;
     pub const SANITATION_STRIDE: usize = 19;
-    pub const HEADER: usize = SANITATION_AT + 2 * SANITATION_STRIDE;
+    pub const CANOPY_ROUTE: usize = SANITATION_AT + 2 * SANITATION_STRIDE;
+    pub const HEADER: usize = CANOPY_ROUTE + 1;
     pub const WALK_TO_BED: u32 = 1;
     pub const TEND: u32 = 2;
     pub const WALK_BACK: u32 = 3;
@@ -628,6 +632,7 @@ pub mod snapshot {
             || data[VISITS] > data[WILDS]
             || data[CULTIVATION] > data[VISITS]
             || data[SANITATION] > data[CULTIVATION]
+            || data[CANOPY_ROUTE] > data[SANITATION]
             || data[RACE_WINNER] > 3
             || data[LENGTH] as usize != data.len()
             || data.len() > CAPACITY
@@ -637,14 +642,24 @@ pub mod snapshot {
         }
         let now = data[SECONDS];
         let mut reachable = super::Patch::AUTHORED.len() as u32;
-        for site in data[SITES..WING_WORK_AT].as_chunks::<SITE_STRIDE>().0 {
-            if site[0] > data[WILDS] {
+        let mut allowed = data[WILDS];
+        for (index, site) in data[SITES..WING_WORK_AT]
+            .as_chunks::<SITE_STRIDE>()
+            .0
+            .iter()
+            .enumerate()
+        {
+            if index == super::Patch::Cacao.index() - super::Patch::AUTHORED.len() {
+                allowed &= data[CANOPY_ROUTE];
+            }
+            if site[0] > allowed
+                || (site[0] == 0 && site[1..].iter().any(|&v| v != 0))
+                || (site[0] != 0 && site[3] == 0)
+            {
                 return false;
             }
+            allowed = site[0];
             reachable += site[0];
-        }
-        if data[SITES + SITE_STRIDE] > data[SITES] {
-            return false;
         }
         for side in [0, 1] {
             let wing = WING_WORK_AT + side as usize * WING_STRIDE;

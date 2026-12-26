@@ -59,7 +59,7 @@ const cases=[__DATA__];
 let rows=cases[0][3];
 const $=id=>document.getElementById(id);
 const limit=rows.length-1,fmt=t=>Math.floor(t/60)+':'+String(t%60).padStart(2,'0');
-const routes=['None','Guava','Cecropia','Vine','Heliconia','Piper','Inga'],palette=['#dadcd2','#78a353','#d99b31','#5c7997','#bc4864','#587247','#955092'],sides=['#07796e','#bd571d'];
+const routes=['None','Guava','Cecropia','Vine','Heliconia','Piper','Inga','Cacao'],palette=['#dadcd2','#78a353','#d99b31','#5c7997','#bc4864','#587247','#955092','#924831'],sides=['#07796e','#bd571d'];
 const canvas=$('chart'),slider=$('minute'),labels=['Adults','Food in store','Leaves arriving per minute'];
 // Keep vertical scales and selected game minute fixed when comparing cases.
 const peaks=labels.map((_,k)=>10*Math.ceil(Math.max(...cases.map(c=>c[3].reduce((p,r)=>Math.max(p,r[0][k],r[1][k]),1)))/10));

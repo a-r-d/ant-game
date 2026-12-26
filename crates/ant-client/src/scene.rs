@@ -31,7 +31,7 @@ mod rider;
 mod rider_view;
 #[path = "wilds.rs"]
 mod wilds;
-pub const MESHES: usize = 41;
+pub const MESHES: usize = 42;
 const TWIG: usize = 0;
 const BANKS: usize = 1;
 const LEAF: usize = 2;
@@ -64,7 +64,7 @@ pub const WING: usize = 36;
 const LARVA: usize = 37;
 const PUPA: usize = 38;
 const LINING: usize = 39;
-const SPRITES: usize = 40;
+const SPRITES: usize = 41;
 
 #[derive(Clone, Copy)]
 enum RideView {
@@ -169,7 +169,7 @@ pub struct Scene {
     pub models: Vec<Matrix>,
     pub counts: [u32; MESHES],
     walkers: Vec<Walker>,
-    trails: [Option<wilds::Trail>; 2],
+    trails: wilds::Trails,
     evergreen: usize,
     batches: [Vec<Matrix>; MESHES],
     pub side: u32,
@@ -207,7 +207,7 @@ impl Default for Scene {
             models: Vec::with_capacity(900),
             counts: [0; MESHES],
             walkers: Vec::with_capacity(MAX_TRIPS),
-            trails: [None, None],
+            trails: std::array::from_fn(|_| None),
             evergreen: 0,
             batches: std::array::from_fn(|_| Vec::new()),
             side: 0,
@@ -373,7 +373,7 @@ fn frame_tour(
     tour: &mut Tour,
     walkers: &[Walker],
     camera: &mut Camera,
-    trails: &[Option<wilds::Trail>; 2],
+    trails: &wilds::Trails,
 ) -> u32 {
     let mut subject = None;
     let mut selected = 0;
@@ -527,7 +527,7 @@ impl Scene {
                     continue;
                 }
                 let site = trail.site;
-                let id = i as u32 + 7;
+                let id = site.stock_id();
                 test(id, site.pos + Y * 0.128 - Z * 3.06, V(1.31, 0.29, 3.12), Z);
                 test(id, site.crown(), V(1.99, 1.93, 1.74), Z);
             }
@@ -541,7 +541,7 @@ impl Scene {
             return false;
         }
         self.len = len;
-        self.trails = [5, 6].map(|id| wilds::Trail::read(&self.input, id));
+        self.trails = std::array::from_fn(|i| wilds::Trail::read(&self.input, 5 + i as u32));
         self.flights.observe(&self.input[..len]);
         true
     }
@@ -839,6 +839,11 @@ impl Scene {
             self.status[6] |= 4;
         }
         self.view = lens.frame(now);
+        if self.far_lens == Some(10) && self.trails[2].is_some() {
+            // Hold the near blade and the fruiting trunk in the same
+            // focal band, even as the crown is completely defoliated.
+            self.view[3][3] += 1.28;
+        }
         for b in &mut self.batches[WORKER..] {
             b.clear();
         }
@@ -905,10 +910,11 @@ impl Scene {
                 continue;
             }
             let m = body_pose(w);
-            // A tall viewport pulls the fork camera back to keep both
-            // trails visible. Preserve articulated legs on the arch.
+            // Tall viewports pull these cameras back. Keep full detail
+            // on the arch and on the worker at the cacao cutting edge.
             let on_arch = self.far_lens == Some(7) && (w.pos.2 - 43.5).abs() < 3.;
-            let low = depth > 14. * body && w.id != self.selected && !on_arch;
+            let on_cacao = self.far_lens == Some(10) && w.patch == 7 && w.until_cut.abs() < 3.;
+            let low = depth > 14. * body && w.id != self.selected && !on_arch && !on_cacao;
             let section = if live { w.section } else { (w.id % 4) as usize };
             let cut = &self.cuts[section];
             let worker = if live {
@@ -975,7 +981,12 @@ impl Scene {
             } else {
                 dt
             };
-            self.camera.center = self.camera.center.lerp(dest, 1. - (-motion * 8.).exp());
+            self.camera.center = if w.patch == 7 && dt == 0. && self.status[0] != w.id {
+                // A direct far-trail link may open on a paused clock.
+                dest
+            } else {
+                self.camera.center.lerp(dest, 1. - (-motion * 8.).exp())
+            };
             if self.auto {
                 self.camera.distance +=
                     (4.9 + 1.32 * narrow - self.camera.distance) * (1. - (-dt * 1.8).exp());
@@ -1037,7 +1048,7 @@ impl Scene {
         }
         self.follow_cutting = (action == 17).then_some(x as u32);
         self.follow_scrap = (action == 18 && x > 0.).then_some(x as u32);
-        self.far_lens = (action == 11 && matches!(x as u32, 0 | 6..=9)).then_some(x as u32);
+        self.far_lens = (action == 11 && matches!(x as u32, 0 | 6..=10)).then_some(x as u32);
         self.auto = false;
         self.seek_cut = false;
         if let RideView::Following(lens) = self.ride {
@@ -1141,7 +1152,13 @@ impl Scene {
                 let amount = self.camera.distance * 2. / 2.65;
                 let v = self.camera.center + right * (-x * amount) + Y.cross(right) * (y * amount);
                 let far = self.trails.iter().flatten().next_back();
-                let x_max = far.map_or(20., |t| 20f32.max(t.site.pos.0 + 4.));
+                // Cacao can open on the left of Inga. Keep the entire
+                // previous route pannable when the frontier turns back.
+                let x_max = self
+                    .trails
+                    .iter()
+                    .flatten()
+                    .fold(20f32, |x, t| x.max(t.site.pos.0 + 4.));
                 let z_max = far.map_or(if self.frontier() { 56. } else { 38. }, |t| {
                     t.site.pos.2 + 2.
                 });

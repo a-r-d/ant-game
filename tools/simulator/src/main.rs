@@ -18,7 +18,7 @@ fn run(options: Options, mut report: Option<Report<'_>>) -> Result<(), Box<dyn s
     }
     if options.wilds {
         world = world.with_wilds();
-        println!("When food runs low, scouts can explore two new stands beyond Heliconia");
+        println!("When food runs low, scouts can explore Piper and Inga beyond Heliconia");
     }
     if options.visits {
         world = world.with_visits();
@@ -31,6 +31,10 @@ fn run(options: Options, mut report: Option<Report<'_>>) -> Result<(), Box<dyn s
     if options.sanitation {
         world = world.with_sanitation();
         println!("A worker collects garden scraps and carries them to the compost pile");
+    }
+    if options.canopy {
+        world = world.with_canopy();
+        println!("Scouts can seek Cacao along the easier of two routes beyond Inga");
     }
     if options.frontier {
         world = world.with_frontier();

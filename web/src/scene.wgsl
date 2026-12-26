@@ -453,6 +453,8 @@ fn sceneVertex(v: Vertex) -> Surface {
         }
     }
     if (v.joint <= -13.0 && v.joint > -100.0) {
+        // Generated crowns can select their own cuticle after decoding the petiole.
+        if (v.forward.w == 2.0 && v.origin.w == 12.0) { out.uv.y = 12.0; }
         let code = floor(v.color.rb * 0.5) * 2.0;
         out.tint = mix(out.tint - vec3f(code.x, 0.0, code.y), vec3f(0.45,0.23,0.035), 0.77*crownEdge);
     }
@@ -621,6 +623,27 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
             c = c * (0.95 + 0.065 * rib) + vec3f(0.2, 0.075, 0.005) * lip;
             wet = 0.47 + 0.28 * lip;
         }
+    } else if (s.material == -2 && s.uv.y > 11.5 && s.uv.y < 12.5) {
+        // New copper leaves have a smooth, waxy cuticle over raised veins.
+        let blade = s.rest.xz + vec2f(0.4, -0.71) * s.rest.y;
+        let grain = noise2(blade * 11.0);
+        let fine = 1.0 - smoothstep(0.008, 0.042, grainScale);
+        let pores = noise2(blade * 61.0 + grain) * fine;
+        c *= 1.0 + 0.17 * grain.y + 0.13 * pores.x;
+        n = sculpt(n, dx, dy, restDx, restDy, vec3f(pores, grain.x) * 0.087);
+        wet = 0.34 + grain.x * 0.21;
+    } else if (s.material == -2 && s.uv.y > 10.5 && s.uv.y < 11.5) {
+        // Freckles in the cacao husk stay on the flutes as the camera moves.
+        let skin = s.rest.xz + vec2f(0.61, -0.89) * s.rest.y;
+        let mottling = noise2(skin * 7.0);
+        let fine = 1.0 - smoothstep(0.006, 0.03, grainScale);
+        let pits = noise2(skin * 52.0 + mottling) * fine;
+        let fleck = smoothstep(0.27, 0.42, pits.x + 0.24 * mottling.x);
+        let tip = smoothstep(0.78, 1.0, s.uv.x);
+        c *= 1.0 + 0.32 * mottling.y + 0.17 * pits.y;
+        c = mix(c, vec3f(0.13, 0.034, 0.007), 0.57 * fleck + 0.32 * tip);
+        n = sculpt(n, dx, dy, restDx, restDy, vec3f(pits, -pits.y) * 0.34);
+        wet = 0.36 + 0.17 * mottling.x - 0.19 * fleck;
     } else if (s.material == -2 && s.uv.y > 9.5 && s.uv.y < 10.5) {
         // Canopy reflected in the seep. A drip sends a pair of
         // concentric waves across the surface, fading before reset.
@@ -1021,6 +1044,10 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
     } else if (s.material == -2) {
         gloss = vec3f(56.0 + 64.0 * wet, 0.024 + 0.089 * wet, 0.015 + 0.058 * greens);
         result += c * vec3f(0.11, 0.23, 0.03) * greens;
+        if (s.uv.y > 10.5 && s.uv.y < 12.5) {
+            let fill = 0.65 + 0.35 * max(0.0, dot(n, vec3f(0.6, 0.76, 0.24)));
+            result += c * vec3f(0.38, 0.29, 0.12) * fill;
+        }
         let glint = max(0.0, dot(n, normalize(view + vec3f(0.23, 1.0, 0.3))));
         result += vec3f(0.021, 0.025, 0.029) * wet * pow(glint, 20.0);
     } else if (s.material == -6) {

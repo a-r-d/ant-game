@@ -3,10 +3,10 @@ const fail=e=>{ $('message').hidden=false; $('message').textContent=e.message||S
 const decode=s=>Uint8Array.from(atob(s), c=>c.charCodeAt(0));
 const names=['twig','banks','leaf-low','worker','worker-low','cargo1','cargo2','cargo3','cargo4','leaf','alate',
   'chamber','garden','cache','brood','queen','alcove','egg','hollow','midden','husk','ration','flake','tip','glade','clod','annex','store-leaf','vault','mycelium',
-  'reach','piper','inga','tuft','backdrop','wing','larva','pupa','lining'];
+  'reach','piper','inga','tuft','backdrop','wing','larva','pupa','lining','cacao'];
 // Match ant_protocol::snapshot. Inactive or ungenerated destinations
 // have zero travel time. Only home reports enable orders.
-const PATCHES=6, REPORT=6+PATCHES*5, WINNER=23+2*REPORT;
+const PATCHES=7, REPORT=6+PATCHES*5, WINNER=23+2*REPORT;
 const PROCESSED=WINNER+1+3*PATCHES, EXPLORATION=PROCESSED+2, ROUTE=6;
 const NURSERY_WORK=EXPLORATION+2*PATCHES*ROUTE, DIG=NURSERY_WORK+2;
 const DIG_STRIDE=4, STORE=DIG+2*DIG_STRIDE, STORE_STRIDE=4;
@@ -18,12 +18,12 @@ const secondAt=side=>SECOND_BED+side*SECOND_BED_STRIDE;
 const RANGE=SECOND_BED+2*SECOND_BED_STRIDE, STOCK=RANGE+1, STOCK_STRIDE=3;
 const INTERIOR=STOCK+(PATCHES+2)*STOCK_STRIDE+2*40;
 const PORT=INTERIOR+1, PORT_STRIDE=4+128*7, WILDS=PORT+2*PORT_STRIDE;
-const SITES=WILDS+1, SITE_STRIDE=4, WING=SITES+2*SITE_STRIDE, WING_STRIDE=3;
+const SITES=WILDS+1, SITE_STRIDE=4, WING=SITES+(PATCHES-4)*SITE_STRIDE, WING_STRIDE=3;
 const BROOD=WING+2*WING_STRIDE, wingAt=side=>WING+side*WING_STRIDE;
 const BROOD_STRIDE=18, VISITS=BROOD+2*BROOD_STRIDE, broodAt=side=>BROOD+side*BROOD_STRIDE;
 const VISIT_STRIDE=40, CULTIVATION=VISITS+1+2*VISIT_STRIDE, visitAt=(side,slot)=>VISITS+2+side*VISIT_STRIDE+slot*3;
 const CULTIVATE_STRIDE=87, SANITATION=CULTIVATION+1+2*CULTIVATE_STRIDE;
-const SANITATION_STRIDE=19, TRIPS=SANITATION+1+2*SANITATION_STRIDE;
+const SANITATION_STRIDE=19, CANOPY_ROUTE=SANITATION+1+2*SANITATION_STRIDE, TRIPS=CANOPY_ROUTE+1;
 const wasteAt=side=>SANITATION+1+side*SANITATION_STRIDE;
 const storageAt=side=>CULTIVATION+1+side*CULTIVATE_STRIDE;
 const finitePlant=(frame,id)=>!!frame[RANGE]&&(id===1||id===3||id>=5);
@@ -39,7 +39,7 @@ const expanding=(frame,side)=>frame[trailAt(side,3)]!==0;
 // The report carries the shortest open approach. A reopened soil
 // trail can still need its own scout when the root was found first.
 const soilReady=(frame,side)=>trailKnown(frame,side,3)&&frame[reportAt(side)+6+4*5-1]===104;
-const paths=['Searching','Guava','Cecropia','Vine','Heliconia','Piper','Inga'];
+const paths=['Searching','Guava','Cecropia','Vine','Heliconia','Piper','Inga','Cacao'];
 async function loadMeshes() {
   const bitmap = img => createImageBitmap(new Blob([decode(img)],{type:'image/png'}),{colorSpaceConversion:'none'});
   const meshes=await Promise.all(names.map(async name=>{
@@ -133,7 +133,7 @@ async function boot(){
   const nurseView=params.get('view')==='nurse';
   const broodView=params.get('view')==='brood'||nurseView;
   const wingView=params.get('view')==='wing'||broodView;
-  const wildCamera=['piper','inga'].indexOf(params.get('view'));
+  const wildCamera=['piper','inga','cacao'].indexOf(params.get('view'));
   const bed=storeView?1:digging||wingView?3:beds.indexOf(params.get('view'));
   const source=URL.createObjectURL(new Blob([workerSource],{type:'text/javascript'}));
   const worker=new Worker(source);URL.revokeObjectURL(source);
@@ -155,17 +155,18 @@ async function boot(){
   const crossing=!params.has('view')&&!params.has('tour');
   const deliveryView=params.get('view')==='delivery';
   const entranceView=!challenge&&!fork&&params.get('view')==='entrance';
-  const sanitation=!challenge&&!fork&&(scrapView||params.has('sanitation')||
-    (crossing&&!['frontier','range','wilds','visits','cultivation'].some(key=>params.has(key))));
+  const canopy=!challenge&&!fork&&(wildCamera===2||params.has('canopy')||
+    (crossing&&!['frontier','range','wilds','visits','cultivation','sanitation'].some(key=>params.has(key))));
+  const sanitation=canopy||(!challenge&&!fork&&(scrapView||params.has('sanitation')));
   const cultivation=sanitation||(!challenge&&!fork&&(cuttingView||params.has('cultivation')));
   const visits=cultivation||(!challenge&&!fork&&(nurseView||params.has('visits')));
   const wilds=visits||(!challenge&&!fork&&(params.has('wilds')||entranceView||wingView||wildCamera>=0));
-  const lush=sanitation?params.get('sanitation')==='lush':wilds&&params.get('wilds')==='lush';
+  const lush=canopy?params.get('canopy')==='lush':sanitation?params.get('sanitation')==='lush':wilds&&params.get('wilds')==='lush';
   const range=!challenge&&!fork&&(wilds||params.has('range')||deliveryView||params.get('view')==='range');
   const interior=range && params.get('range')!=='surface';
   const frontier=!challenge&&!fork&&(range||glade||rootView||annexView||digging||storeView||crossing||params.has('frontier'));
   $('secondGarden').hidden=!frontier;
-  const opening=scrapView?153:cuttingView?76:nurseView?2155:entranceView?3439:deliveryView?67:broodView?1824:wingView?1850:wildCamera===0?449:wildCamera===1?915:range?85:annexView?3554:rootView?3385:storeView?440:digging?103:bed>=0?1100:rider?1068:glade?710:crossing?812:1066;
+  const opening=scrapView?153:cuttingView?76:nurseView?2155:entranceView?3439:deliveryView?67:broodView?1824:wingView?1850:wildCamera===0?449:wildCamera===1?915:wildCamera===2?1644:range?85:annexView?3554:rootView?3385:storeView?440:digging?103:bed>=0?1100:rider?1068:glade?710:crossing?812:1066;
   const start=challenge?challenge.start:fork?1922:Math.max(0,Math.min(annexView||wilds?7200:3600,Number(params.get('start')??opening)))|0;
   const map=territory({
     visit:id=>visit(id),track:id=>control(9,id),nest:()=>control(13),
@@ -231,7 +232,7 @@ async function boot(){
       else nextYoung(1,nurseView);
     }
   };
-  worker.postMessage({wasm:wasm.buffer,version:api.version(),seed,start,fork,frontier,range,interior,wilds,visits,cultivation,sanitation,lush,race:!!challenge},[wasm.buffer]);
+  worker.postMessage({wasm:wasm.buffer,version:api.version(),seed,start,fork,frontier,range,interior,wilds,visits,cultivation,sanitation,canopy,lush,race:!!challenge},[wasm.buffer]);
   const passage=$('passage');
   let shade=0,focusBed='',gardenVisible=false,ride=0;
   function room(value,bed=-1){
@@ -419,6 +420,11 @@ async function boot(){
       const free=frame[at],attached=frame[at+1],capacity=frame[at+2];
       const finite=finitePlant(frame,id);
       set('stockKind',paths[id]+' · Both colonies');
+      if(id===7){
+        flow.hidden=false;
+        const leg=frame[SITES+2*SITE_STRIDE+1] < frame[SITES+SITE_STRIDE+1]?'Western':'Eastern';
+        set('stockFlow',leg+' path from Inga · '+frame[reportAt(side)+6+5*(id-1)+4]+' s round trip');
+      }
       set('stockNow',attached===0&&finite?'Stripped bare':attached+(attached===1?' piece':' pieces')+' on the plant');
       set('stockDetail',free+' available · '+(attached-free)+' reserved');
       set('stockTotal',finite?(capacity-attached)+' of '+capacity+' cut · No regrowth':
@@ -778,7 +784,7 @@ async function boot(){
     if(e.key.toLowerCase()==='i'){book.open(false);if(traced||scrap)closeCard();else inventory(inspected?0:PATCHES+1);return}
     if(e.key.toLowerCase()==='x' && frontier){book.open(false);control(13,6);return}
     if(e.key.toLowerCase()==='y' && frontier){book.open(false);visit(7);return}
-    if(/^[4-6]$/.test(e.key) && frontier && frame && trailKnown(frame,side,+e.key-1)){
+    if(/^[4-7]$/.test(e.key) && frontier && frame && trailKnown(frame,side,+e.key-1)){
       book.open(false);visit(plantCamera(+e.key));return;
     }
     if(/^[0-3]$/.test(e.key)){book.open(false);visit(+e.key);return}
@@ -816,11 +822,12 @@ async function boot(){
     if(p&&p.d<=4&&!p.orbit&&frame){
       const x=e.clientX/innerWidth*2-1,y=1-e.clientY/innerHeight*2;
       const hit=api.stock_at(x,y);
-      // The original picker reserves 5 and 6 for the nest. Keep
-      // stock cards contiguous in plant order, followed by those rooms.
+      // Picker codes are stable across replays. The card list groups all
+      // plants together, then both stores and finally the brood beds.
       if(traced||scrap)closeCard();
-      else if(hit>=firstBed)inspectBed(hit-firstBed);
-      else if(hit)inventory(hit<=4?hit:hit<=6?hit+2:hit-2);
+      else if(hit===22)inventory(7);
+      else if(hit>=9)inspectBed(hit-9);
+      else if(hit)inventory(hit<=4?hit:hit<=6?PATCHES+hit-4:hit-2);
       else if(inspected)closeCard();
       else control(4,x,y);
     }

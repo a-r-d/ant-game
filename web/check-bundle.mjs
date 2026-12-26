@@ -1,15 +1,15 @@
-// Independent word offsets and batch slots for the v16 Wasm contract.
-// All scenarios use six rows per nest. Heliconia remains the fourth row.
-export const PATCHES=6, REPORTS=23, REPORT=36, PATCH_REPORT=5, HELICONIA=21, WINNER=95, CANOPY=96;
-export const PROCESSED=114, EXPLORATION=116, NURSERY_WORK=188;
-export const DIG=190, DIG_STRIDE=4, STORE=198, STORE_STRIDE=4;
-export const ROOT=206, ROOT_STRIDE=6, GARDEN=218, GARDEN_STRIDE=6;
-export const RANGE=230, STOCK=231, STOCK_STRIDE=3, CUTS=255;
-export const INTERIOR=335, PORT=336, PORT_STRIDE=900, TRANSIT=7;
-export const WILDS=2136, SITES=2137, SITE_STRIDE=4, WING=2145, WING_STRIDE=3;
-export const BROOD_AT=2151, BROOD_STRIDE=18, VISITS=2187, VISIT_AT=2188, VISIT_STRIDE=40;
-export const CULTIVATION=2268, CULTIVATE_AT=2269, CULTIVATE_STRIDE=87;
-export const SANITATION=2443, SANITATION_AT=2444, SANITATION_STRIDE=19, HEADER=2482;
+// Independent word offsets and batch slots for the v17 Wasm contract.
+// All scenarios use seven rows per nest. Heliconia remains the fourth row.
+export const PATCHES=7, REPORTS=23, REPORT=41, PATCH_REPORT=5, HELICONIA=21, WINNER=105, CANOPY=106;
+export const PROCESSED=127, EXPLORATION=129, NURSERY_WORK=213;
+export const DIG=215, DIG_STRIDE=4, STORE=223, STORE_STRIDE=4;
+export const ROOT=231, ROOT_STRIDE=6, GARDEN=243, GARDEN_STRIDE=6;
+export const RANGE=255, STOCK=256, STOCK_STRIDE=3, CUTS=283;
+export const INTERIOR=363, PORT=364, PORT_STRIDE=900, TRANSIT=7;
+export const WILDS=2164, SITES=2165, SITE_STRIDE=4, WING=2177, WING_STRIDE=3;
+export const BROOD_AT=2183, BROOD_STRIDE=18, VISITS=2219, VISIT_AT=2220, VISIT_STRIDE=40;
+export const CULTIVATION=2300, CULTIVATE_AT=2301, CULTIVATE_STRIDE=87;
+export const SANITATION=2475, SANITATION_AT=2476, SANITATION_STRIDE=19, CANOPY_ROUTE=2514, HEADER=2515;
 export const hollow=18, midden=19, husk=20;
 export const sanitation=(frame,side)=>frame.subarray(SANITATION_AT+side*SANITATION_STRIDE,SANITATION_AT+(side+1)*SANITATION_STRIDE);
 export function wasteScene(frame,side,room){
@@ -22,7 +22,7 @@ export function wasteScene(frame,side,room){
 }
 export const glade=25, clod=26, annex=27, storeLeaf=28, vault=29, mycelium=30;
 export const reach=31, piper=32, inga=33, tuft=34, backdrop=35, wing=36;
-export const egg=17, larva=37, pupa=38, lining=39, sprites=40, meshCount=sprites+1;
+export const egg=17, larva=37, pupa=38, lining=39, cacao=40, sprites=41, meshCount=sprites+1;
 export const beds=(frame,side)=>frame.subarray(BROOD_AT+side*BROOD_STRIDE,BROOD_AT+side*BROOD_STRIDE+13);
 export const visits=(frame,side)=>frame.subarray(VISIT_AT+side*VISIT_STRIDE,VISIT_AT+(side+1)*VISIT_STRIDE);
 export const nurse=(frame,side,slot)=>visits(frame,side).subarray(1+slot*3,4+slot*3);
@@ -57,13 +57,31 @@ export function bedInstance(records,slot){
   return [mesh,records.subarray(0,slot).filter(word=>word && stage(word)===mesh).length];
 }
 
+// Reconstruct keyed simulation draws in exact unsigned 64-bit arithmetic.
+export function draw(seed,key,range){
+  const u64=x=>BigInt.asUintN(64,x);
+  let x=u64(BigInt(seed)+BigInt(key)*0x9e3779b97f4a7c15n);
+  x=u64((x^(x>>30n))*0xbf58476d1ce4e5b9n);
+  x=u64((x^(x>>27n))*0x94d049bb133111ebn);
+  return Number((x^(x>>31n))%BigInt(range));
+}
+
+// Outdoor workers and cuttings share an ID-dependent pigment. Round like
+// the Wasm f32 operations to distinguish near matches.
+export function workerTone(id){
+  let n=Math.imul(id+137,0x9e3779b9);
+  n=Math.imul(n^(n>>>16),0x85ebca6b);
+  const f=Math.fround;
+  return f(f(.83)+f(f(.34)*f(((n^(n>>>13))>>>0)/4294967296)));
+}
+
 // Share the browser's Wasm initialization with the Node and Deno checks.
-// Stop before DOM startup. Only the WebGPU check needs a bitmap decoder.
-export function adapters(bundle, bitmap) {
+// Stop before DOM startup. WebGPU supplies a decoder, Node a map surface.
+export function adapters(bundle, bitmap, document) {
   const begin = bundle.indexOf('const files=');
   const end = bundle.indexOf('async function boot()', begin);
   if (begin < 0 || end < 0) throw Error('Missing browser bundle code');
-  const factory = new Function('createImageBitmap', '"use strict";\n' + bundle.slice(begin,end) +
-    '\nreturn {webgpu,loadMeshes,loadRig,asset:key=>decode(files[key]),source:shaders.wgsl};');
-  return factory(bitmap);
+  const factory = new Function('createImageBitmap','document', '"use strict";\n' + bundle.slice(begin,end) +
+    '\nreturn {webgpu,loadMeshes,loadRig,territory,asset:key=>decode(files[key]),source:shaders.wgsl};');
+  return factory(bitmap,document);
 }

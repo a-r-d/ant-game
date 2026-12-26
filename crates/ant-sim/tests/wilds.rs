@@ -25,7 +25,7 @@ fn scarcity_sends_two_expeditions_and_all_reserved_cuttings_reach_the_store() {
     for t in 1..=1500 {
         advance(&mut w, t);
         advance(&mut ample, t);
-        for (j, p) in Patch::GENERATED.into_iter().enumerate() {
+        for (j, p) in [Piper, Inga].into_iter().enumerate() {
             assert!(ample.site(p).is_none());
             assert_eq!(ample.plant(p).capacity, 0);
             let stand = w.plant(p);
@@ -88,7 +88,7 @@ fn scarcity_sends_two_expeditions_and_all_reserved_cuttings_reach_the_store() {
             }
         }
     }
-    for (p, counts) in Patch::GENERATED.into_iter().zip(deposits) {
+    for (p, counts) in [Piper, Inga].into_iter().zip(deposits) {
         assert!(counts.iter().all(|&n| n > 0));
         assert_eq!(counts.iter().sum::<u64>(), u64::from(w.plant(p).capacity));
         assert_eq!(w.plant(p).leaves(), 0);
@@ -140,7 +140,7 @@ fn the_same_route_survives_a_reload_and_a_different_colony_finding_it_first() {
     for t in 1..=1500 {
         advance(&mut a, t);
         advance(&mut b, t);
-        for p in Patch::GENERATED {
+        for p in [Piper, Inga] {
             assert_eq!(a.site(p), b.site(p));
             let [west, east] = a.plant(p).claims;
             assert_eq!([east, west], b.plant(p).claims);
@@ -151,7 +151,7 @@ fn the_same_route_survives_a_reload_and_a_different_colony_finding_it_first() {
     }
     assert_eq!(a, reload);
     advance(&mut other, 1500);
-    for p in Patch::GENERATED {
+    for p in [Piper, Inga] {
         assert!(other.site(p).is_some());
         assert_ne!(other.site(p), a.site(p));
     }

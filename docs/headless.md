@@ -7,7 +7,17 @@ Two nests can now forage, feed their fungus gardens, raise workers and soldiers,
 ## Reproduce the default game
 
 ```sh
-cargo run --locked --release -p simulator -- --sanitation --scout-detours --seed 2027 --hours 24 --out runs/free
+cargo run --locked --release -p simulator -- --canopy --scout-detours --seed 2027 --hours 24 --out runs/free
+cargo run --locked --release -p simulator -- --canopy --scout-detours --seed 2027 --growth 500 --hours 24 --out runs/ample
+cargo run --locked --release -p simulator -- --canopy --scout-detours --seed 2027 --minutes 35 --trips --out runs/west-branch
+cargo run --locked --release -p simulator -- --canopy --scout-detours --seed 2 --minutes 45 --trips --out runs/east-branch
+```
+
+`--canopy` includes `--sanitation` and opens [a third trail beyond Inga](living-world.md#the-fork-beyond-inga) if supplies run low. Compare `sites.csv` across the four runs. With ample growth the file has only its header. Follow the West Cacao trip for worker 51 from `trips.csv` into `transit.csv` by matching side, worker and departure second 1558. The surface trip ends at 1730. The transition to phase 3 at 1735 records the deposit. Check both colonies’ Cacao totals in `colonies.csv` against the site capacity.
+
+## Replay the forest through Inga with waste duty
+
+```sh
 cargo run --locked --release -p simulator -- --sanitation --scout-detours --seed 2027 --minutes 4 --trips --out runs/scrap
 cargo run --locked --release -p simulator -- --sanitation --scout-detours --seed 2027 --growth 500 --hours 24 --out runs/lush-heap
 ```
@@ -148,7 +158,7 @@ Time arguments are whole game hours or minutes, up to 30 days in one invocation.
 - **Brood.** In the early models one nurse can advance three brood. One commitment per six seconds, 60 seconds of fed care. The expanding forest takes 78 seconds of care. With `--visits` each assigned worker attends one bed. Classic scenarios have ten places. The larger map starts with six. Once the nursery has had at most one vacancy for six seconds, up to two spare workers can dig after other duties if food exceeds the reserve. They share this budget with storage and the second garden. The preferred job takes first pick each second and the others can use any remaining labor. Every 90 worker-seconds opens another place up to ten. Workers cost three food, soldiers five and winged offspring eight. The colony saves a minute of current upkeep before spending. It sizes the worker pool to staff the longest known trip plus 28 workers for other duties, 84 workers once all three nearby plants are known or 101 after discovering Heliconia by soil. A colony relying on the longer root route plans for 107. During growth it aims for one soldier per four workers. Once staffed, surplus funds winged brood. Sixteen mature winged ants depart together, freeing the colony from their upkeep.
 - **Loss and renewal.** Each adult and waiting winged ant consumes one food per five minutes. Every ten accumulated seconds of missed upkeep remove an available soldier or worker. Workers retire after 35 to 65 minutes, finishing a trip first. Soldiers live 40 to 65 minutes. No population floor or forced winner is applied. The runner checks plant stock, claimed and delivered loads, food, brood costs, births, deaths and flights.
 
-The [browser scene](browser.md) now samples these trips on a three-dimensional crossing. Pass `--scout-detours` for the three-plant gallery and add `--sanitation` for current free play. There is no spatial steering, pheromone field, general construction system, fighting or daughter colony founding yet. Soldiers are an economic cost. The models and sound cue tool can be developed independently from this simulation.
+The [browser scene](browser.md) now samples these trips on a three-dimensional crossing. Pass `--scout-detours` for the three-plant gallery and add `--canopy` for current free play. There is no spatial steering, pheromone field, general construction system, fighting or daughter colony founding yet. Soldiers are an economic cost. The models and sound cue tool can be developed independently from this simulation.
 
 ## Seven rulesets on 32 maps
 

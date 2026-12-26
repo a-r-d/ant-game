@@ -1,7 +1,8 @@
 let ready;
 async function initialize(data) {
   const sim=(await WebAssembly.instantiate(data.wasm)).instance.exports;
-  const begin=data.sanitation ? (data.lush ? sim.begin_lush_sanitation : sim.begin_sanitation)
+  const begin=data.canopy ? (data.lush ? sim.begin_lush_canopy : sim.begin_canopy)
+    : data.sanitation ? (data.lush ? sim.begin_lush_sanitation : sim.begin_sanitation)
     : data.cultivation ? sim.begin_cultivation
     : data.visits ? sim.begin_visits
     : data.wilds ? (data.lush ? sim.begin_lush : sim.begin_wilds)

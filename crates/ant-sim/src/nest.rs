@@ -264,8 +264,8 @@ impl Nest {
             .map(|j| 2400 + u64::from(draw(seed, u64::from(j) + 55, 1500)))
             .collect();
         let travel = match bank {
-            Side::West => [46, 62, 80, 104, 0, 0],
-            Side::East => [80, 62, 46, 104, 0, 0],
+            Side::West => [46, 62, 80, 104, 0, 0, 0],
+            Side::East => [80, 62, 46, 104, 0, 0, 0],
         };
         let next_scout = std::array::from_fn(|i| 2 + u64::from(draw(seed, i as u64 + 10, 22)));
         Self {
@@ -811,13 +811,18 @@ impl Nest {
         } else {
             0
         };
-        let horizon = if self.wilds {
+        // Do not hold the colony's longest reserve forever after the
+        // last Cacao cutting. Still cover every worker on the way home.
+        let mut horizon = if self.reported(Patch::Cacao) && !self.stripped[Patch::Cacao.index()] {
+            wilds::LONGEST.max(self.distance(Patch::Cacao))
+        } else if self.wilds {
             wilds::LONGEST
         } else {
             ROOT_TRAVEL
         };
-        let mut incoming = [0; (wilds::LONGEST + LAG + GARDEN + 1) as usize];
+        let mut incoming = [0; (wilds::CANOPY_LIMIT + LAG + GARDEN + 1) as usize];
         for tr in self.workers.trips().filter(|tr| !tr.scout) {
+            horizon = horizon.max(tr.arrive - now);
             incoming[(tr.arrive - now + lag) as usize] += FOOD;
         }
         if self.interior.is_some() {
@@ -1166,7 +1171,8 @@ impl Nest {
                 .any(|p| self.exploration[p.index()].delivered > 0)
     }
     fn finite(&self, p: Patch) -> bool {
-        self.near.is_some() && matches!(p, Patch::Guava | Patch::Vine | Patch::Piper | Patch::Inga)
+        self.near.is_some()
+            && (matches!(p, Patch::Guava | Patch::Vine) || Patch::GENERATED.contains(&p))
     }
     fn usable_sample(&mut self, p: Patch, sample: u32) -> bool {
         if self.finite(p) && sample == 0 {
@@ -1203,12 +1209,19 @@ impl Nest {
             };
             let trips = self.distance(Patch::Cecropia) + self.distance(Patch::Heliconia);
             let available = cecropia + heliconia;
+            // Follow a finite trail farther only when this colony has
+            // brought a load from it home and learned it is exhausted.
+            let exhausted =
+                |q: Patch| self.exploration[q.index()].delivered != 0 && self.stripped[q.index()];
             return self.reported(Patch::Heliconia)
                 && self.needs_leaves()
                 && available * 60 <= CUTS_PER_MINUTE * trips as u32
-                && (p == Patch::Piper
-                    || (self.exploration[Patch::Piper.index()].delivered != 0
-                        && self.stripped[Patch::Piper.index()]));
+                && match p {
+                    Patch::Piper => true,
+                    Patch::Inga => exhausted(Patch::Piper),
+                    Patch::Cacao => exhausted(Patch::Inga),
+                    _ => unreachable!(),
+                };
         }
         // Count our own committed cuts, never the other nest's stock or
         // traffic. A known closure or observed exhaustion also opens a search.
@@ -1410,6 +1423,29 @@ impl Nest {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_empty_inga_alone_is_insufficient_to_authorize_a_canopy_search() {
+        let mut w = World::new(Settings::default())
+            .with_canopy()
+            .with_scout_detours();
+        for _ in 0..1471 {
+            w.advance_second();
+        }
+        let nest = &w.nests[Side::West.index()];
+        let ready = |n: &Nest| n.search_open(Patch::Cacao, &w.plants);
+        assert!(ready(nest));
+        let mut untried = nest.clone();
+        untried.exploration[Patch::Inga.index()].delivered = 0;
+        assert!(!ready(&untried));
+        let mut uninformed = nest.clone();
+        uninformed.stripped[Patch::Inga.index()] = false;
+        assert!(!ready(&uninformed));
+        let mut stocked = nest.clone();
+        stocked.food = CAPACITY;
+        stocked.queue = stocked.store.capacity();
+        assert!(!ready(&stocked));
+    }
 
     #[test]
     fn care_stops_without_a_nurse_or_food_and_resumes_in_the_same_bed() {

@@ -35,7 +35,7 @@ class TestBake(unittest.TestCase):
         self.assertEqual(len(vertices), counts["vertices"])
         self.assertEqual(len(indices) % 3, 0)
         self.assertLess(max(indices), len(vertices))
-        if name in ("worker-low", "leaf-low", "banks", "glade", "clod", "annex", "store-leaf", "wing", "lining"):
+        if name in ("worker-low", "leaf-low", "banks", "glade", "clod", "annex", "store-leaf", "wing", "lining", "cacao"):
             # Sparse resampling must neither duplicate a point on a triangle
             # nor reverse its winding relative to the original normals.
             for triangle in struct.iter_unpack("<3I", data[split:]):
@@ -74,6 +74,7 @@ class TestBake(unittest.TestCase):
                 "reach",
                 "piper",
                 "inga",
+                "cacao",
                 "tuft",
                 "wing",
                 "clod",
@@ -148,10 +149,11 @@ class TestBake(unittest.TestCase):
             elif name in ("reach", "backdrop", "tuft"):
                 self.assertEqual(tags, {-2})
                 self.assertLess(self.index[name]["indices"] // 3, 3500)
-            elif name in ("piper", "inga"):
+            elif name in ("piper", "inga", "cacao"):
                 self.assertTrue(any(tag < -13 for tag in tags))
                 self.assertEqual({tag for tag in tags if tag > -13}, {-2})
-                self.assertEqual({int(v[6] / 2) for v in vertices if v[11] < -13}, set(range(8)))
+                ranks = 16 if name == "cacao" else 8
+                self.assertEqual({int(v[6] / 2) for v in vertices if v[11] < -13}, set(range(ranks)))
                 self.assertLess(self.index[name]["indices"] // 3, 5400)
             elif name in ("banks", "glade"):
                 self.assertEqual({t for t in tags if t > -13}, {-2, -3} if name == "banks" else {-2})
@@ -168,6 +170,19 @@ class TestBake(unittest.TestCase):
                 png = (self.out / f"{name}.png").read_bytes()
                 self.assertEqual(png[:8], b"\x89PNG\r\n\x1a\n")
                 self.assertEqual(tags, {"twig": {-2, -5}, "leaf": {-8, -9, -10, -11, -12}}.get(name, {27}))
+
+    def test_cacao_pods_are_permanent_and_every_rank_retracts_as_one(self):
+        vertices = self.mesh("cacao")
+        pods = [v for v in vertices if v[10] == 11]
+        self.assertTrue(all(v[-1] == -2 for v in pods))
+        self.assertEqual(len([v for v in pods if v[9] == 0]), 40 * 3)
+        self.assertEqual(len([v for v in pods if v[9] == 1]), 40 * 3)
+        self.assertGreater(min(v[1] for v in pods), 0.1)
+        for rank in range(16):
+            attached = [v for v in vertices if v[-1] < -13 and int(v[6] / 2) == rank]
+            self.assertEqual(len({v[9:] for v in attached}), 1)
+            self.assertGreater(len(attached), 80)
+            self.assertEqual({int(v[8] / 2) for v in attached}, {0, 1})
 
     def test_ankles_flex_and_claws_take_the_full_step_on_both_meshes(self):
         feet = set(range(11, 27, 3))
