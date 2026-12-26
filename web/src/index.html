@@ -38,6 +38,10 @@
     </button>
     <button type="button" id="journalClose" aria-label="Close journal" title="Close journal (Esc)">×</button>
   </div>
+  <div class="journalPages" role="group" aria-label="Journal page">
+    <button type="button" id="journalMilestones" aria-controls="journalEntries" aria-pressed="true">Milestones</button>
+    <button type="button" id="journalDiggers" aria-controls="journalSites" aria-pressed="false">Diggers</button>
+  </div>
   <div id="journalEntries">
     <button type="button" data-entry="report" disabled>
       <svg viewBox="0 0 48 48" aria-hidden="true">
@@ -80,6 +84,52 @@
       </svg>
     </button>
   </div>
+  <section id="journalSites" aria-label="Excavation" hidden>
+    <div class="digOrder">
+      <span>Priority</span><strong id="journalOrder" role="status"></strong>
+    </div>
+    <div class="digShift">
+      <span id="journalCrew"></span>
+      <button type="button" id="journalDigPause"></button>
+      <button type="button" id="journalStep" hidden aria-label="Advance both colonies by one second" title="Advance both colonies by one second">+1 s</button>
+    </div>
+    <div data-project="nursery">
+      <svg viewBox="0 0 40 40" aria-hidden="true">
+        <path fill="#754130" stroke="#bb7752" d="M4 29Q1 16 12 10q12-7 21 4 6 6 3 15-12 8-32 0Z"/>
+        <g fill="#eec693" stroke="#ffebc1"><ellipse cx="12" cy="23" rx="4" ry="6" transform="rotate(28 12 23)"/><ellipse cx="28" cy="22" rx="4" ry="6" transform="rotate(-28 28 22)"/><ellipse cx="20" cy="24" rx="4" ry="6"/></g>
+        <path stroke="#d49460" d="m6 31 8 3m6 1q7 1 14-3"/>
+      </svg>
+    </div>
+    <div data-project="store">
+      <svg viewBox="0 0 40 40" aria-hidden="true">
+        <path fill="#527b40" stroke="#b3d77d" d="M8 25Q2 14 21 5q4 17-13 20ZM12 28q13-12 25-6-5 13-25 6Z"/>
+        <path fill="#95b95e" stroke="#d0ea86" d="M12 26Q12 12 34 9q-4 16-22 17Z"/>
+        <path stroke="#456433" d="M8 30Q21 17 29 13"/><path stroke="#ddaa73" d="M4 33h30m-26 3h21"/>
+      </svg>
+    </div>
+    <div data-project="annex">
+      <svg viewBox="0 0 40 40" aria-hidden="true">
+        <path fill="#906649" stroke="#dac295" d="M3 29q-1-8 4-9 0-6 5-5 6-11 12-4 7-2 7 7 6 1 6 12-19 6-34-1Z"/>
+        <path stroke="#ffe1b0" fill="#d1a977" d="M8 27q0-6 5-5 2-5 6-2 5-7 9 1 5 2 4 7-11 3-24-1Z"/>
+        <path stroke="#825331" d="m11 26 4-1m3 2 3-4 3 2m2-2 2 3"/>
+        <path stroke="#ebd6b6" d="M13 16q6-7 9-1 5-4 6 1M4 33q14 6 31 0"/>
+      </svg>
+    </div>
+    <div data-project="waste">
+      <svg viewBox="0 0 40 40" aria-hidden="true">
+        <path stroke="#dca470" fill="#71412a" d="M3 29q16-6 34 0-3 8-17 7T3 29Z"/>
+        <path stroke="#dab071" fill="#9d6339" d="m5 27 8-9 10 9-8 4Zm16-2 5-11 10 11-8 4Z"/>
+        <path stroke="#ddba84" fill="#805438" d="m10 16 8-5 6 6-5 5ZM4 29q19 6 32 0"/>
+      </svg>
+    </div>
+    <p>Orders apply next second. Each digger adds one unit of work to a site that needs it.</p>
+  </section>
+  <template id="digRow">
+    <button type="button" class="visitSite"><strong></strong><span></span></button>
+    <button type="button" class="digFirst">Dig first</button>
+    <button type="button" class="visitCutting" hidden>Follow</button>
+    <div class="digProgress"><progress></progress><span></span></div>
+  </template>
 </aside>
 <section id="score" class="hud" hidden>
   <div class="label" id="season"></div>

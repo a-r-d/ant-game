@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { HEADER, PORT, PORT_STRIDE, TRANSIT, GARDEN, GARDEN_STRIDE, DIG, DIG_STRIDE,
-  SITES, SITE_STRIDE, cacao, meshCount, credit, gardeners, gardenWork } from './check-bundle.mjs';
+  STORE, STORE_STRIDE, WING, WING_STRIDE, bay, SITES, SITE_STRIDE, cacao, meshCount,
+  credit, gardeners, gardenWork } from './check-bundle.mjs';
 
 function frame(sim,seconds){
   const n=sim.advance(seconds);
@@ -58,6 +59,9 @@ async function checkpoint(source,wasm,journalData,version){
   assert(!held.active && !held.done);
   assert.match(held.detail,/hold|paused/i);
   assert.equal(paused[DIG+3],0);
+  const digging=journalData(paused,0).digging;
+  assert(!digging.allowed && !digging.crew);
+  assert.equal(digging.sites[2].status,'Paused');
   assert(paused[GARDEN]>0 && paused[GARDEN]<240);
   const {saved}=await live({save:true});
   assert(saved);
@@ -98,9 +102,69 @@ function jump(scene,plantCamera,f,side,{kind,id}){
   }
 }
 
+function verifyDiggers(f,side,{sites,shelf,crew,first,allowed}){
+  const beds=DIG+DIG_STRIDE*side,wing=WING+WING_STRIDE*side;
+  const store=STORE+STORE_STRIDE*side,annex=GARDEN+GARDEN_STRIDE*side;
+  const [work,spare,capacity]=bay(f,side);
+  const labor=[f[beds+1]+f[wing+1],f[store+1],f[annex+1],spare];
+  assert.deepEqual(sites.map(site=>site.crew),labor);
+  assert.equal(crew,labor.reduce((sum,n)=>sum+n,0));
+  assert(crew<=2 && (allowed || !crew));
+  assert.equal(allowed,!!f[beds+3]);
+  assert.deepEqual(sites.map(site=>site.open),[f[beds]===13,f[store]===36,f[annex]===240,capacity===12]);
+  assert.deepEqual(sites.slice(1).map(site=>site.work),[f[store+2],f[annex],work]);
+  if(sites[0].cost===270)assert.equal(sites[0].work,f[wing]);
+  else{
+    assert.equal(sites[0].cost,90);
+    assert.equal(sites[0].work%90,f[beds+2]%90);
+    if(f[beds+1])assert(sites[0].work>0,'Last stroke lost when a bed opened');
+  }
+  if(first)assert(sites.slice(0,3).some(site=>site.key===first && !site.open));
+  const id=gardenWork(f,side).subarray(20,36).find(Boolean);
+  assert.deepEqual(shelf,id?{kind:'cutting',id}:null);
+}
+
+function chooseStore(sim,scene,journalData,plantCamera){
+  sim.begin_waste_bay(2027,174);
+  const read=seconds=>journalData(frame(sim,seconds),0).digging;
+  const start=read(0);
+  assert.deepEqual(start.order,['Nursery','Store','Garden']);
+  for(const [i,site] of start.sites.entries()){
+    assert.deepEqual(site.target,{kind:'room',id:[3,1,6,5][i]});
+    jump(scene,plantCamera,frame(sim,0),0,site.target);
+  }
+  sim.favor_store(0,1);
+  sim.favor_garden(0,0);
+  const selection=read(0);
+  assert.equal(selection.first,'store');
+  assert.deepEqual(selection.sites,start.sites,'A priority spent labor before the tick');
+  const next=read(1);
+  assert.deepEqual(next.sites.map(site=>site.crew),[0,2,0,0]);
+  assert.deepEqual(next.sites.map(site=>site.work),[6,20,5,0]);
+  assert.equal(next.sites[2].status,'Waiting');
+  // The worker caps a single advance at sixty seconds.
+  frame(sim,60);
+  const opened=read(30);
+  assert(opened.sites[1].open && !opened.shelf);
+  assert.equal(opened.first,'nursery');
+  const reserved=read(2);
+  assert.equal(reserved.shelf,null);
+  assert.match(reserved.sites[1].detail,/Worker #22 unloading/);
+  const deposited=read(2);
+  assert.deepEqual(deposited.shelf,{kind:'cutting',id:58});
+  jump(scene,plantCamera,frame(sim,0),0,deposited.shelf);
+  assert.equal(read(2).shelf,null);
+  sim.begin_waste_bay(2027,174);
+  sim.favor_store(0,1);
+  sim.favor_garden(0,1);
+  assert.deepEqual(read(1).order,['Garden','Store','Nursery']);
+  assert.equal(read(0).sites[2].crew,2);
+}
+
 export async function checkJournal(journalData,plantCamera,load,loadRig,source,wasm){
   const live=load('worker'),fast=load('worker'),scene=load('client');
   loadRig(scene);
+  chooseStore(live,scene,journalData,plantCamera);
   const jumped=new Set();
   for(const begin of [live.begin,live.begin_frontier,live.begin_wilds,live.begin_canopy,live.begin_fork]){
     begin(2027,120);
@@ -120,6 +184,7 @@ export async function checkJournal(journalData,plantCamera,load,loadRig,source,w
         const model=journalData(f,side);
         assert.equal(model.side,side);
         verify(f,side,model.rows,h,trips);
+        verifyDiggers(f,side,model.digging);
         if(seed===2027 && t===(side?1567:1557)){
           assert.deepEqual(model.rows[0].target,{kind:'plant',id:7});
         }
@@ -138,7 +203,7 @@ export async function checkJournal(journalData,plantCamera,load,loadRig,source,w
     }
   }
   await checkpoint(source,wasm,journalData,scene.version());
-  console.log('Journal matched live reports, deposits, food and annex jobs on both banks.');
+  console.log('Journal matched reports, deposits, food, diggers and priority changes on both banks.');
 }
 
 function verify(f,side,rows,h,{outside,inside,jobs}){

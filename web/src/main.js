@@ -15,7 +15,7 @@ const ROOT=STORE+2*STORE_STRIDE, ROOT_STRIDE=6;
 const rootAt=side=>ROOT+side*ROOT_STRIDE;
 const SECOND_BED=ROOT+2*ROOT_STRIDE, SECOND_BED_STRIDE=6;
 const secondAt=side=>SECOND_BED+side*SECOND_BED_STRIDE;
-const gardenWork=240;
+const gardenWork=240,perPlace=90,places=10,storeWork=180;
 const RANGE=SECOND_BED+2*SECOND_BED_STRIDE, STOCK=RANGE+1, STOCK_STRIDE=3;
 const INTERIOR=STOCK+(PATCHES+2)*STOCK_STRIDE+2*40;
 const PORT=INTERIOR+1, PORT_STRIDE=4+128*7, WILDS=PORT+2*PORT_STRIDE;
@@ -271,7 +271,13 @@ async function boot(){
     const inspectOnLoad=!frame && wilds && broodView && !params.has('tour');
     const journalOnLoad=freePlay&&!frame&&params.has('journal');
     frame=data;pending=false;dirty=true;
-    if(journalOnLoad)toggleJournal();
+    if(journalOnLoad){
+      if(params.get('journal')==='diggers'){
+        setPaused(true);
+        control(13,3);
+      }
+      toggleJournal();
+    }
     else refreshJournal();
     // An already requested tick can arrive just after opening the slot.
     saves.sync();
@@ -615,7 +621,8 @@ async function boot(){
     worker.postMessage({order:[side,patch,seconds]});
     if(planning)setPaused(false);
   }});
-  const journal=colonyJournal({enabled:freePlay,jump:jumpFromJournal,switchSide});
+  const journal=colonyJournal({enabled:freePlay,jump:jumpFromJournal,switchSide,
+    diggers:params.get('journal')==='diggers',toggleDig,prioritize:chooseDigOrder});
   function refreshJournal(){
     if(!$('journal').hidden)journal.update(journalData(frame,side));
   }
@@ -629,7 +636,10 @@ async function boot(){
   function jumpFromJournal(entry){
     // Resolve against the live bank, including at 8x when the worker on
     // a previous packet may already be unloading underground.
-    const target=journalData(frame,side).rows.find(row=>row.id===entry)?.target;
+    const model=journalData(frame,side);
+    const target=entry==='shelf'?model.digging.shelf:
+      typeof entry==='number'?model.digging.sites[entry]?.target:
+      model.rows.find(row=>row.id===entry)?.target;
     if(!target)return;
     journal.open(false);
     map.close();
@@ -649,21 +659,23 @@ async function boot(){
   });
   const excavation=$('earthworks'), digToggle=$('digToggle');
   $('places').onclick=switchSide;
-  $('bayDig').onclick=digToggle.onclick=()=>{
+  function toggleDig(){
     if(frame&&frontier)worker.postMessage({dig:[side,frame[digAt(side)+3]?0:1]});
-  };
+  }
+  $('bayDig').onclick=digToggle.onclick=toggleDig;
+  // Journal choices always name a project. The annex room also offers
+  // Automatic, which restores the stored nursery/store order unchanged.
+  function chooseDigOrder(choice){
+    if(!frame||!frontier)return;
+    if(choice===2||choice===null)worker.postMessage({garden:[side,+(choice===2)]});
+    else worker.postMessage({store:[side,choice],garden:[side,0]});
+  }
   const priority=[$('nurseryFirst'),$('storeFirst'),$('gardenFirst')];
   priority.forEach((button,choice)=>{
-    button.onclick=()=>{
-      if(!frame||!frontier)return;
-      // The store/nursery order is retained while the annex takes priority.
-      if(choice===2||focusBed==='annex')worker.postMessage({garden:[side,+(choice===2)]});
-      else worker.postMessage({store:[side,choice],garden:[side,0]});
-    };
+    button.onclick=()=>chooseDigOrder(focusBed==='annex'&&choice===0?null:choice);
   });
   // Match ant_protocol. Always display completed worker-seconds, even
   // when the player changes priority while the simulation is paused.
-  const perPlace=90,places=10,storeWork=180;
   function showSecondBed(at,queue,allowed){
     const work=frame[at],crew=frame[at+1],early=!!frame[at+2],needed=!!frame[at+3];
     const open=work===gardenWork,gardeners=frame[at+5];
@@ -881,6 +893,7 @@ async function boot(){
     // flight. Freeze at the displayed fraction of the committed tick.
     // Both an immediate continuation and a reload must start there.
     if(value&&freePlay)elapsed=Math.min(elapsed,1-Number.EPSILON);
+    $('journalStep').hidden=!value;
     dirty=true;paused=value;$('pause').setAttribute('aria-label',paused?'Resume':'Pause');
     if(planning&&!paused){
       planning=false;
@@ -890,6 +903,12 @@ async function boot(){
     $('symbol').setAttribute('d',paused?'M7 5L18 12L7 19Z':'M8 5V19M16 5V19');
   }
   $('pause').onclick=()=>setPaused(!paused);
+  $('journalStep').onclick=()=>{
+    // The normal worker queue preserves the order of a decision, a step
+    // and a save. Keep the paused fraction and the selected speed.
+    if(!freePlay||!frame||!paused||request)return;
+    worker.postMessage({seconds:1});
+  };
   if(planning){
     setPaused(true);
     set('objective','Lead West to 16 winged ants before East. Give your first order to start the clock.');

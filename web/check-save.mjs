@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import { on } from 'node:events';
 import { Worker } from 'node:worker_threads';
-import { GARDEN, PORT, REPORTS, REPORT, gardenWork } from './check-bundle.mjs';
+import { DIG, GARDEN, HEADER, PORT, PORT_STRIDE, PROCESSED, REPORTS, REPORT, STORE, TRANSIT,
+  gardeners, gardenWork } from './check-bundle.mjs';
 
 function player(source){
   const thread=new Worker(`
@@ -109,6 +110,72 @@ export async function checkSave(source,wasm,version,localSlot){
     }
     return expected;
   }
+  // Mirror crates/ant-sim/tests/priorities.rs. Only the restored game
+  // changes priority. Keep the original running as the nursery control.
+  async function comparePriority(){
+    sim.begin_waste_bay(init.seed,174);
+    const initial=await both({...init,start:174});
+    assert.deepEqual([...initial.slice(DIG,DIG+4)],[6,1,6,1]);
+    assert.deepEqual([...initial.slice(STORE,STORE+4)],[20,0,18,0]);
+    assert.deepEqual([...initial.slice(GARDEN,GARDEN+4)],[5,0,0,1]);
+    const selected=await restored.send({store:[0,1],garden:[0,0]});
+    sim.favor_store(0,1);
+    sim.favor_garden(0,0);
+    assert.deepEqual(selected,advance(0));
+    assert.equal(selected[DIG+1],1,'Priority changed work already done');
+    const choice=await save(restored);
+    assert.deepEqual(choice.actions,[[174,'store',0,1],[174,'garden',0,0]]);
+    // Override the chosen order, then reload before the first assignment.
+    const garden=await restored.send({garden:[0,1],seconds:1});
+    assert.deepEqual([garden[GARDEN+1],garden[STORE+3]],[2,1]);
+    await resume(choice,selected);
+    for(let t=175;t<=290;t++){
+      const [nursery,store]=await Promise.all([original.send({seconds:1}),restored.send({seconds:1})]);
+      assert.deepEqual(store,advance(1),'Priority replay diverged at '+t);
+      // For this interval both colonies keep the same census, garden
+      // credits and surface trips. Only West changes unloading slots.
+      assert.deepEqual(store.subarray(0,DIG),nursery.subarray(0,DIG));
+      assert.deepEqual(store.subarray(HEADER),nursery.subarray(HEADER));
+      assert.deepEqual(store.subarray(PORT+PORT_STRIDE,PORT+2*PORT_STRIDE),
+        nursery.subarray(PORT+PORT_STRIDE,PORT+2*PORT_STRIDE));
+      assert.equal(nursery[PORT],store[PORT]);
+      for(let i=0;i<store[PORT];i++){
+        const at=PORT+4+i*TRANSIT;
+        assert.deepEqual(store.subarray(at,at+6),nursery.subarray(at,at+6));
+      }
+      if(t===175){
+        assert.deepEqual([nursery[DIG+1],nursery[STORE+1]],[2,0]);
+        assert.deepEqual([store[DIG+1],store[STORE+1]],[0,2]);
+      }
+      for(const [frame,open,firstUse,slot] of [[nursery,280,290,1],[store,265,269,20]]){
+        const ids=gardenWork(frame,0).subarray(0,36);
+        assert.equal(frame[STORE],t<open?20:36);
+        if(t<firstUse)assert(!ids.subarray(20).some(Boolean),'Early shelf use at '+t);
+        if(t===firstUse)assert.equal(ids[20],slot===20?58:62);
+        if(t>=267&&t<=269){
+          const carrier=Array.from({length:frame[PORT]},(_,i)=>{
+            const at=PORT+4+i*TRANSIT;
+            return frame.subarray(at,at+TRANSIT);
+          }).find(row=>row[0]===22);
+          assert(carrier,'Missing carrier #22 at '+t);
+          assert.deepEqual([...carrier],[22,2,202,264,t<269?2:3,t<269?267:269,slot]);
+          assert.equal(ids[slot],t<269?0:58,'Reservation counted as a delivery');
+        }
+        if(t===269){
+          assert.equal(frame[PORT+1],1<<slot);
+          assert.equal(frame[DIG+2],slot===20?6:36);
+          assert.deepEqual([frame[3],frame[7],frame[REPORTS+2],frame[8],frame[PROCESSED]],[40,3921,1,58,56]);
+        }
+        if(t===270||t===271){
+          const pickup=gardeners(frame,0).find(job=>job[1]===58);
+          assert(pickup,'Missing cutting #58 at '+t);
+          assert.deepEqual([...pickup],[1,58,slot,0,270]);
+          assert.equal(ids[slot],t===270?58:0);
+        }
+      }
+      if(t===267)await resume(await save(restored),store);
+    }
+  }
   try{
     // Queue several commands before initialization completes. Save before
     // the next tick with one held trail and one expiring at exactly t+60.
@@ -176,6 +243,8 @@ export async function checkSave(source,wasm,version,localSlot){
     }
     assert.deepEqual(await save(restored),before);
     await both({seconds:1});
+
+    await comparePriority();
 
     // Restore a partially excavated fungus annex, then cross the actual
     // opening and the first jobs in the new room in both sessions.

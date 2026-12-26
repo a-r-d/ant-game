@@ -91,11 +91,15 @@ The game reads and writes a single key, `leafcutters.free-play`. Before replacin
 
 ### Reading the colony journal
 
-The [journal model](../web/src/journal-data.js) projects one committed packet for one bank. Its four entries are independent of the command log used for saves. The [panel](../web/src/journal.js) updates on opening, a new packet, a bank change or a restore. Links resolve again on activation so the camera uses a current trip, cutting, room or reported stand. Opening the book sends no worker command.
+The [journal model](../web/src/journal-data.js) projects one committed packet for one bank. Its milestones and work sites are independent of the command log used for saves. The [panel](../web/src/journal.js) updates on opening, a new packet, a bank change or a restore. Links resolve again on activation so the camera uses a current trip, cutting, room or reported stand. Opening the book sends no worker command.
 
 The newest stand uses the latest nonzero first home report across the trails. The first delivery uses the earliest nonzero deposit and requires a positive colony delivery count. Free play has no private shrub deliveries. A carrier in transit can lead the camera to the store before a deposit exists. Cutting 1 can then be followed by its deposit ID as it changes hands.
 
 The two processing milestones use cumulative credits. A crew at the face indicates active excavation only while digging is allowed and work is below 240 worker-seconds. After that, a job bound for the second bed distinguishes an incoming load from an empty room. Only an actual processing credit marks the annex as used. These fields carry no permanent time of first use. Nothing about the panel, including whether it is open, is written to a save.
+
+The Diggers page reads the current assignments separately from the order for the next tick. A worker can appear beside a full meter on the last stroke. The main nursery and its wing share one rank. An unfinished bed can lose its crew if crowding subsides, so the journal never infers nursery demand from partial work. Waste gets only the remaining labor. An upper shelf reservation can identify an unloading worker. Only a nonzero stored cutting ID enables the camera link.
+
+Journal and room buttons share the same commands. Choosing the nursery or store sets the store preference and clears garden priority in one worker message. Choosing the garden preserves the relative order of the other two sites. A paused single step sends the usual one-second advance to both colonies. It leaves the display fraction, speed and pause state intact. A save records the same sequence of controls as before.
 
 ### Moving data to the screen
 

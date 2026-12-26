@@ -81,5 +81,66 @@ function journalData(frame,side){
     open?(annexJob?'Open · first cutting on its way':'Open · awaiting first cutting'):
     progress+' · '+work+' / '+gardenWork;
   entry('annex','Second garden',detail,used,open?annexJob:digging,room(6),'Visit annex');
-  return {side,rows};
+  return {side,rows,digging:diggingData(frame,side)};
+}
+
+// A priority is an instruction for the next assignment. The crew and work
+// below come from the current packet, including on the last stroke of a dig.
+function diggingData(frame,side){
+  const beds=digAt(side),leaf=storeAt(side),bed=secondAt(side);
+  const wing=wingAt(side),bay=bayAt(side),allowed=!!frame[beds+3];
+  const capacity=frame[beds];
+  const sites=[];
+  function site(key,title,short,id,work,cost,crew,detail,waiting=false){
+    // A full meter can also mean one more bed just opened. Keep the
+    // nursery's priority until the last three places in its wing open.
+    const open=key==='nursery'?capacity===13:work===cost;
+    // Only report a queue for a latched demand. Nursery crowding can
+    // subside even halfway through a bed, and the packet omits its timer.
+    const status=crew?crew+' digging':open?'Open':!allowed?'Paused':waiting?'Waiting':'Idle';
+    sites.push({key,title,short,target:{kind:'room',id},work,cost,crew,open,detail,status});
+  }
+  // A final stroke can open bed ten but still belong to the main nursery.
+  const addingWing=capacity>=places&&!frame[beds+1];
+  const nursery=frame[12+10*side]+' / '+capacity+' beds filled';
+  if(addingWing){
+    site('nursery','Nursery wing','Wing',3,frame[wing],270,frame[wing+1],
+      capacity===13?nursery:'10 → 13 beds',frame[wing]>0);
+  }else{
+    const current=frame[beds+2]%perPlace;
+    const progress=frame[beds+1]&&!current?perPlace:current;
+    site('nursery','Nursery','Nursery',3,progress,perPlace,frame[beds+1],nursery);
+  }
+  let shelf=null,storage='20 → 36 slots';
+  if(frame[leaf+2]===storeWork){
+    const upper=frame.subarray(storageAt(side)+20,storageAt(side)+36);
+    // A reserved slot has a carrier but no cutting number until deposit.
+    const id=upper.find(Boolean);
+    if(id){
+      shelf={kind:'cutting',id};
+      storage='Upper shelf · #'+id;
+    }else{
+      storage='36 slots · shelf empty';
+      const port=portAt(side);
+      for(let i=0;i<frame[port];i++){
+        const k=port+4+i*7;
+        if(frame[k+4]===2&&frame[k+6]>=20){
+          storage='Worker #'+frame[k]+' unloading';
+          break;
+        }
+      }
+    }
+  }
+  site('store','Leaf store','Store',1,frame[leaf+2],storeWork,frame[leaf+1],storage,frame[leaf+2]>0);
+  site('annex','Second garden','Garden',6,frame[bed],gardenWork,frame[bed+1],
+    frame[bed]===gardenWork?frame[bed+4]+' fed here':'1 → 2 gardens',!!frame[bed+3]);
+  site('waste','Waste bay','Bay',5,frame[bay],240,frame[bay+1],
+    frame[bay+2]===12?'12 scrap slots':frame[bay+3]||frame[bay]?'8 → 12 slots':'Spare crew only',frame[bay+3]===2);
+  // Annex first preserves the relative order of the nursery and store.
+  // The bay can only spend the crew left over after these three projects.
+  const order=frame[leaf+3]?[1,0]:[0,1];
+  if(frame[bed+2])order.unshift(2);else order.push(2);
+  const ranked=order.map(i=>sites[i]).filter(s=>!s.open);
+  return {sites,shelf,allowed,crew:sites.reduce((n,s)=>n+s.crew,0),
+    first:ranked[0]?.key,order:ranked.map(s=>s.short)};
 }

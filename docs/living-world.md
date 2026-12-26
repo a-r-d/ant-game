@@ -365,6 +365,22 @@ The colony still gets at most **two diggers in total**. The preferred job goes f
 
 [At 47:44](https://a-r-d.github.io/ant-game/?view=store&start=2864) the first cutting above 20 appears in the West bay. Five seconds later it holds three. At 48:00 the gardeners have cleared it. [Seed 273 at 26:34](https://a-r-d.github.io/ant-game/?view=store&seed=273&start=1594) has 31 cuttings waiting, with eleven in the bay. The pile below always retains some trimmings after the first delivery. Each queued leaf still costs eight worker-seconds to process.
 
+### First use of the upper shelf
+
+[Open the free-play journal at 02:54](https://a-r-d.github.io/ant-game/?journal=diggers&seed=2027&start=174). West has already spent 6 worker-seconds on a seventh bed, 18 on storage and 5 on the second garden. Run once with the nursery first. Reload and choose **Dig first** beside **Leaf store**. Leave East alone in both runs.
+
+| West, seed 2027 | Nursery first | Store first at 02:54 |
+| --- | --- | --- |
+| Both diggers at 02:55 | Nursery | Leaf store |
+| Store expands from 20 to 36 slots | 04:40 | 04:25 |
+| Worker 22 deposits cutting 58 at 04:29 | Floor | Upper shelf |
+| Work on the seventh bed at 04:29 | 36 of 90 | 6 of 90 |
+| First deposit on the shelf | Cutting 62 at 04:50 | Cutting 58 at 04:29 |
+
+The shelf opens four seconds before its first use in the second run. Worker 22 reserves her spot at 04:27. At 04:29 the journal offers **Follow**. Gardener 1 takes the same cutting at 04:30 and the slot clears at 04:31. At the moment of deposit both runs have 58 deliveries and 56 processed cuttings. The extra space changes where the leaf goes. It costs West 30 worker-seconds of nursery progress by then.
+
+The [native comparison](../crates/ant-sim/tests/priorities.rs) checks East every second through 04:50. The [browser worker comparison](../web/check-save.mjs) also saves the order before the next assignment and reloads while worker 22 is unloading. The earlier frontier scenario below has different demand and delivery rules.
+
 ### Same seed, different priorities
 
 [Open the nursery at 01:43](https://a-r-d.github.io/ant-game/?view=dig) and select **Leaf store** under **Dig first**. Switch between **U** and **L** to see what changes. With storage first, West opens its bay 151 seconds earlier but has to wait another 188 seconds for its eighth brood place. The diggers cannot work on both at full speed.

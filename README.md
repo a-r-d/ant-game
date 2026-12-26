@@ -35,6 +35,16 @@ On the crossing, zoom in until you can see the claws. Watch the downhill feet re
 
 The cutting reaches the store at [01:16](https://a-r-d.github.io/ant-game/?journal&seed=2027&start=76). Select **First garden feeding** to see worker 19 take it to the comb. Later, [watch two diggers finish a second garden](https://a-r-d.github.io/ant-game/?journal&seed=2027&start=433). The room opens at 07:15 but waits until 08:06 for its first feeding. Press **C** to see how East is doing. [Read the journal](docs/browser.md#colony-journal)
 
+## Where should they dig next?
+
+[Pause at 02:54 in the West nursery](https://a-r-d.github.io/ant-game/?journal=diggers&seed=2027&start=174). Five of the six beds are full. The leaf store needs a new shelf after a rush of deliveries. Both rooms need the same two diggers.
+
+Select **Dig first** beside **Leaf store**, then **+1 s**. The store gains two units of work. The nursery stays at six. Select the room name to watch the crew and press **E** to bring the journal back.
+
+[![Two workers digging behind the West leaf store while the nursery and second garden get no crew, in Firefox](assets/scene/diggers.jpg)](https://a-r-d.github.io/ant-game/?journal=diggers&seed=2027&start=174)
+
+At 04:29, worker 22 leaves cutting 58 on the new shelf. With the original order she puts it on the floor. [Compare both runs](docs/living-world.md#first-use-of-the-upper-shelf).
+
 ## Come back to your colony
 
 [Open free play](https://a-r-d.github.io/ant-game/), tap the bookmark beside the clock or press **S**, then choose **Save game**. Next time, open the same menu and choose **Resume**. Both colonies come back paused, down to the workers carrying cuttings through the tunnels.
@@ -275,6 +285,7 @@ Replay it and use **? → Foraging preference** to favor Cecropia before she ret
 | Inspect supplies | Tap the pile, fungus garden or a reported plant. **I** opens the store count |
 | Follow a worker | Click an ant or her leaf, or press **A** to find a carrier |
 | Open the colony journal in free play | **E** or the book beside Trails |
+| Choose which room gets the next available diggers | **Journal → Diggers → Dig first** |
 | Save or resume a free game | **S** or the bookmark beside the clock |
 | Explore the twig | Drag to pan, right-drag to orbit, scroll or pinch to zoom |
 | Watch the creek crossing in free play | **P**, then tap a carrier or press **A** to follow |
