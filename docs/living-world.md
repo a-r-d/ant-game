@@ -21,10 +21,12 @@ The [crossing check](../web/check-passing.mjs) samples both colonies four times 
 
 | Pair samples | Earlier middle | New middle | Earlier ends | New ends |
 | --- | ---: | ---: | ---: | ---: |
-| Workers within 0.26 body lengths across the trail | 42 | 2 | 59 | 41 |
+| Workers within 0.26 body lengths across the trail | 42 | 6 | 59 | 42 |
 | Loaded workers within 0.79 body lengths across the trail | 2,651 | 251 | 2,372 | 1,494 |
 
-The ends cover the next 4.5 body lengths on each bank. The paths still get crowded there. These distances cannot rule out intersecting leaves or legs. The [headless check](headless.md#compare-the-creek-crossing) separates the effect of traffic from plant choice and trip timing.
+The ends cover the next 4.5 body lengths on each bank. The paths still get crowded there. These distances cannot rule out intersecting leaves or legs. At the splintered ends a claw can touch the bank while the other two feet still stand on bark. The test casts down onto both meshes and checks the higher surface. It samples the planted tripod 18 milliseconds after each whole second. On seed 2027 the largest vertical gap across 301,053 contacts was 0.094 body lengths. A separate sweep of seeds 2027, 2, 42, 2025 and 1 found no gap larger than 0.095 in 1,519,206 contacts. Gaps between samples can still occur.
+
+The [headless check](headless.md#compare-the-creek-crossing) separates the effect of traffic from plant choice and trip timing.
 
 ## The fork beyond Inga
 

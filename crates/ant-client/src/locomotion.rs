@@ -221,7 +221,11 @@ pub(super) fn weave(walkers: &mut [Walker], lanes: &[f32]) {
             // Give her the inside of the groove. On the edges most of
             // the separation has to come from the ant nearer the middle.
             let dodge = if lane == 1 {
-                0.345 * (same_groove[1] - same_groove[0])
+                // A side-by-side pair needs to tuck in on the uphill
+                // side of the cleft. A lone worker can stay on her line.
+                let cleft = ease((2.65 - (z + 2.5).abs()) / 2.2);
+                let bend = cleft * (0.24 * same_groove[1]).max(0.18 * same_groove[0]);
+                0.345 * (same_groove[1] - same_groove[0]) - bend
             } else if outer {
                 0.10 * same_groove[1] - 0.385 * same_groove[0]
             } else {
@@ -243,6 +247,12 @@ pub(super) fn weave(walkers: &mut [Walker], lanes: &[f32]) {
                 // Keep the longest sideways stance inside the sampled bark field.
                 let limit = ease((11.7 - w.pos.2.abs()) * 0.86);
                 base += limit * (base.clamp(-1.25, 1.30) - base);
+                // The bank-side spur narrows the usable shelf again
+                // after the outbound trail has started to merge.
+                if w.until_cut > 0. {
+                    let spur = ease((1.8 - (w.pos.2 - 8.1).abs()) / 1.5);
+                    base -= 0.15 * spur;
+                }
             }
             let x = base + (target - base) * blend;
             (w.pos, w.up) = surface(lanes, x, w.pos.2, w.size);

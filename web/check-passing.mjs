@@ -55,7 +55,7 @@ export function trackGrooves(trips,enabled,sites,routes){
 
 // Count each unordered pair once within the split or the merging ends.
 // This measures body spacing, not intersection of articulated mesh triangles.
-function traffic(scene,begin,advance){
+function traffic(scene,begin,advance,probe){
   const sections=[0,1].map(()=>({samples:0,close:0,laden:0}));
   for(const side of [0,1]){
     begin(2027,0);
@@ -78,6 +78,9 @@ function traffic(scene,begin,advance){
             if(gap<.79 && a[15]>=24 && b[15]>=24)part.laden++;
           }
         }
+        // Check one additional frame per second at the same phase as
+        // check-footing, without changing the four crowding samples.
+        if(probe && f===0)probe(outdoor(scene,.018).workers,side,t);
       }
     }
   }
@@ -97,16 +100,43 @@ export function checkPassing(load,loadRig,sim,advance,surface,stance){
     input[OUTER_RETURN+(invalid>>>5)]|=1<<(invalid%32);
     assert(!scene.accept(n),'Accepted a reservation outside the active trip table');
   }
+  // Cast against both original meshes. The continuous bank starts at
+  // |z|=5 and rises through the bark near the torn ends. A rear claw can
+  // already stand on earth while its worker is still over the twig.
+  const bark=surface('twig',tag=>tag===-5);
+  const bank=surface('banks',(tag,v,x,z)=>tag===-2 && v===4 && Math.abs(x)<5 && Math.abs(z)<14);
+  function support({x,z}){
+    const wood=bark(x,z);
+    return Math.abs(z)<5?wood:Math.max(wood,bank(x,z));
+  }
+  let contacts=0,peak=0,location;
+  function probe(workers,side,t){
+    for(const m of workers){
+      if(Math.abs(m[14])>10.5)continue;
+      const feet=stance(m);
+      assert.equal(feet.length,3,'Missing planted tripod on the crossing');
+      for(const foot of feet){
+        const d=foot.y-support(foot);
+        assert(Number.isFinite(d),'Missing claw or ground on the crossing');
+        contacts++;
+        if(Math.abs(d)>peak){
+          peak=Math.abs(d);
+          location={side,t,x:foot.x,z:foot.z,error:d};
+        }
+      }
+    }
+  }
   const [old,ends]=traffic(scene,sim.begin_canopy,advance);
-  const [split,merge]=traffic(scene,sim.begin_waste_bay,advance);
+  const [split,merge]=traffic(scene,sim.begin_waste_bay,advance,probe);
   console.log('Twig at 4 Hz, original',old,'and two return grooves',split);
   console.log('Twig ends at 4 Hz, original',ends,'and merging returns',merge);
+  console.log('Twig at 1 Hz, planted claws',contacts,'peak vertical error',peak);
+  assert(contacts>250000 && peak<.10,'Incorrect support on the crossing '+JSON.stringify(location));
   assert.equal(old.samples,split.samples);
   assert.equal(ends.samples,merge.samples);
   assert(split.samples>200000 && split.close<old.close/2 && split.laden<old.laden/6);
   assert(merge.samples>150000 && merge.close<ends.close && merge.laden<ends.laden);
 
-  const bark=surface('twig',tag=>tag===-5);
   const gap=[],slip=[];
   let step=0,turn=0;
   function measure(m,prior){
@@ -116,7 +146,7 @@ export function checkPassing(load,loadRig,sim,advance,surface,stance){
     turn=Math.max(turn,delta(8));
     if(Math.abs(m[14])>10.5)return;
     const feet=stance(m);
-    for(const p of feet)gap.push(Math.abs(p.y-bark(p.x,p.z)));
+    for(const p of feet)gap.push(Math.abs(p.y-support(p)));
     if(m[15]<prior[15] || Math.floor(m[15]/12)!==Math.floor(prior[15]/12))return;
     const before=stance(prior);
     for(const [i,p] of feet.entries())slip.push(Math.hypot(p.x-before[i].x,p.z-before[i].z));
