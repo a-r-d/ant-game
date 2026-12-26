@@ -48,7 +48,8 @@ def reach():
             n = UP if edge else normal(-0.021 * cos(4.3 * x), 1, 0.028 * sin(3 * z + x))
             pigment = mix(color("4a2a18"), color("a05d33"), 0.44 if edge else r.random() ** 1.28)
             tint = mix(pigment, color("53611e"), 0 if edge else max(0, wave - 0.84) * 0.38)
-            mesh.vertex((x, y, z), n, tint)
+            # V=4 continues the bank material across rotated tile seams.
+            mesh.vertex((x, y, z), n, tint, uv=(0, 4))
         if j:
             mesh.surface(row - count, count)
     mesh.soil.capture(mesh, 0)

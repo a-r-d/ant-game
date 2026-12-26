@@ -62,7 +62,10 @@ async function loadMeshes() {
     const solid=name==='alate'?info['worker-low'].indices:(info[name].solid??indices.length);
     // Each roof receives shadows but must leave the cutaway open to light.
     const noShadow=['chamber','alcove','hollow','annex','vault','wing','rainforest'].includes(name);
-    return {name,vertices,indices,solid,texture,relief,noShadow};
+    // Raw linear data. Only one copy is shared across all outdoor batches.
+    const loam=name==='banks'?decode(files['loam.bin']):null;
+    if(loam&&loam.length!==512*512*4)throw Error('Invalid soil texture size');
+    return {name,vertices,indices,solid,texture,relief,loam,noShadow};
   }));
   // Give hitchhikers their own instance count, sharing worker geometry.
   meshes.splice(24,0,meshes[names.indexOf('worker')]);

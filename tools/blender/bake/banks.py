@@ -330,20 +330,34 @@ class Banks:
             self.triangle(a + sides, b + sides, b)
             self.triangle(a + sides, top, b + sides)
 
-    def blade(self, base, end, width, tint):
+    def blade(self, base, end, width, tint, *, folded=True):
         dx, dy, dz = (a - b for a, b in zip(end, base))
         across = normal(dz, 0, -dx)
         direction = normal(-dx * dy, dx * dx + dz * dz, -dz * dy)
-        mid = mix(base, end, 0.46)
-        root = self.vertex(base, direction, mul(tint, 0.32))
-        left = self.vertex(
-            shift(mid, across, -width), normal(*mix(direction, mul(across, -1), 0.28)), tint
-        )
-        tip = self.vertex(end, direction, mul(tint, 1.34))
-        right = self.vertex(
-            shift(mid, across, width), normal(*mix(direction, across, 0.28)), mul(tint, 0.8)
-        )
-        rib = self.vertex(shift(mid, direction, width * 0.29), direction, mul(tint, 1.1))
+        # Petals and buds also use this fan, but only foliage gets a midrib.
+        green = tint[1] > tint[0]
+        skew = sin(17 * end[0] + 13 * base[1] - 31 * end[2]) if green else 0
+
+        def point(p, n, shade, u, v=0):
+            uv = (u, 46.5 + 0.5 * v) if green else (0, 0)
+            return self.vertex(p, n, mul(tint, shade), uv=uv)
+
+        def shoulder(side, shade):
+            u = 0.46 + side * 0.091 * skew
+            edge = shift(mix(base, end, u), across, width * (side + 0.11 * skew))
+            n = normal(*mix(direction, mul(across, side), 0.28))
+            return point(edge, n, shade, u, side)
+
+        root = point(base, direction, 0.32, 0)
+        left = shoulder(-1, 1)
+        tip = point(end, direction, 1.34 + 0.13 * skew, 1)
+        right = shoulder(1, 0.8)
+        if not folded:
+            self.triangle(root, left, tip)
+            self.triangle(tip, right, root)
+            return
+        mid = shift(mix(base, end, 0.46), direction, width * (0.29 + 0.12 * skew))
+        rib = point(mid, direction, 1.1, 0.46)
         for a, b in ((root, left), (left, tip), (tip, right), (right, root)):
             self.triangle(a, b, rib)
 
@@ -374,25 +388,50 @@ class Banks:
             slope = rise - 2 * t * drop
             return normal(-direction[0] * slope, length, -direction[2] * slope)
 
-        root = self.vertex(p, face(0), mul(tint, 0.26))
-        for i, (u, w) in enumerate(((0.19, 0.77), (0.46, 1), (0.78, 0.66))):
+        green = tint[1] > tint[0]
+        roll = sin(3 * p[0] - p[2] + 7 * direction[0]) if green else 0
+        sides = (-1, 0, 1)
+        profile = ((0.19, 0.77), (0.46, 1), (0.78, 0.66))
+        if green and p[2] < -16 and width > 0.21:
+            # The two clumps at the nest lip fill the frame on approach.
+            # Curl the older, spreading outer whorl around a broad trough.
+            profile = ((0.11, 0.53), (0.22, 0.81), (0.34, 0.95), (0.47, 1),
+                       (0.61, 0.95), (0.74, 0.78), (0.85, 0.5), (0.93, 0.19))
+            if length > 0.52 * rise:
+                sides = (-1, -0.53, 0, 0.53, 1)
+        elif green and width > 0.21:
+            profile = ((0.15, 0.68), (0.41, 1), (0.71, 0.78), (0.91, 0.24))
+
+        def uv(u, side=0):
+            return (u, 44.5 + 0.5 * side) if green else (0, 0)
+
+        root = self.vertex(p, face(0), mul(tint, 0.26), uv=uv(0))
+        for i, (u, w) in enumerate(profile):
             center = shift(p, direction, length * u, u * (rise - drop * u))
+            center = shift(center, across, roll * width * u * u)
             n = face(u)
             row = len(self.vertices)
-            for side in (-1, 0, 1):
-                edge = shift(center, across, side * width * w)
-                # Rolled edges catch the light either side of the darker trough.
-                edge = shift(edge, n, abs(side) * width * w * 0.32)
+            for side in sides:
+                # An older outer lip curls up while the opposite one flattens.
+                curl = 0.32 + 0.11 * roll * cos(15 * u + side)
+                tilt = curl * side + roll * (u - 0.23)
+                worn = u == 0.74 and side * roll > 0.73
+                v = 0.76 * side if worn else side
+                span = v * width * w * (1 + v * roll * 0.11 * sin(10 * u))
+                edge = shift(shift(center, across, span), n, span * tilt)
                 c = mix(tint, color("b8c754"), 0.035 if not side else 0)
-                self.vertex(edge, normal(*shift(n, across, -0.33 * side)), mul(c, 0.4 + u))
+                if worn or (u > 0.67 and side * roll > 0.91):
+                    c = mix(c, color("b58132"), 0.26)
+                self.vertex(edge, normal(*shift(n, across, -tilt)), mul(c, 0.4 + u), uv=uv(u, v))
             if i:
-                self.surface(row - 3, 3)
+                self.surface(row - len(sides), len(sides))
             else:
-                self.triangle(root, row, row + 1)
-                self.triangle(root, row + 1, row + 2)
-        tip = self.vertex(shift(p, direction, length, rise - drop), face(1), mul(tint, 1.26))
-        self.triangle(row, tip, row + 1)
-        self.triangle(row + 1, tip, row + 2)
+                for k in range(len(sides) - 1):
+                    self.triangle(root, row + k, row + k + 1)
+        end = shift(shift(p, direction, length, rise - drop), across, roll * width)
+        tip = self.vertex(end, face(1), mul(tint, 1.26), uv=uv(1))
+        for k in range(len(sides) - 1):
+            self.triangle(row + k, tip, row + k + 1)
 
     def rosette(self, p, size, bloom=False):
         """Overlapping whorls of green straps around a cup of scarlet bracts."""

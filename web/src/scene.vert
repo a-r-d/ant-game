@@ -407,7 +407,10 @@ void main(){
     }
     if(joint<=-13.&&joint>-100.){
         // Generated crowns can select their own cuticle after decoding the petiole.
-        if(model[2].w==2. && (model[3].w==12.||model[3].w==13.))uv.y=12.;
+        if(model[2].w==2. && (model[3].w==12.||model[3].w==13.)){
+            // Distance from petiole and the margin bit in the cacao band.
+            uv=vec2(length(aPos.xz-aUv),11.75+.49*floor(aColor.b*.5));
+        }
         tint.rb-=2.*floor(aColor.rb*.5);
         tint=mix(tint,vec3(.45,.23,.035),.77*crownEdge);
     }

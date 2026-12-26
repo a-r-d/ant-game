@@ -8,6 +8,8 @@
 @group(1) @binding(2) var shadowMap: texture_depth_2d;
 @group(1) @binding(3) var shadowSampler: sampler_comparison;
 @group(1) @binding(4) var barkNormal: texture_2d<f32>;
+@group(1) @binding(5) var loamMap: texture_2d<f32>;
+@group(1) @binding(6) var loamSampler: sampler;
 
 struct Vertex {
     @location(0) position: vec3f,
@@ -549,7 +551,10 @@ fn sceneVertex(v: Vertex) -> Surface {
     }
     if (v.joint <= -13.0 && v.joint > -100.0) {
         // Generated crowns can select their own cuticle after decoding the petiole.
-        if (v.forward.w == 2.0 && (v.origin.w == 12.0 || v.origin.w == 13.0)) { out.uv.y = 12.0; }
+        if (v.forward.w == 2.0 && (v.origin.w == 12.0 || v.origin.w == 13.0)) {
+            // Distance from petiole and the margin bit in the cacao band.
+            out.uv = vec2f(length(v.position.xz - v.uv), 11.75 + 0.49 * floor(v.color.b * 0.5));
+        }
         let code = floor(v.color.rb * 0.5) * 2.0;
         out.tint = mix(out.tint - vec3f(code.x, 0.0, code.y), vec3f(0.45,0.23,0.035), 0.77*crownEdge);
     }
@@ -645,6 +650,13 @@ fn dewdrop(base: vec3f, face: vec3f, view: vec3f, halfDir: vec3f, sun: f32,
     return mix(base, drop, b.z * (1.0 - smoothstep(0.76, 1.22, r2)));
 }
 
+// Fade a vein by its pixel coverage as it narrows in perspective.
+fn veinLine(d: f32, radius: f32, span: f32) -> f32 {
+    let aa = max(0.38 * radius, 0.62 * span);
+    return (1.0 - smoothstep(max(0.0, radius - aa), radius + aa, abs(d)))
+        * (radius / max(radius, aa));
+}
+
 // Convert a slope in the resting mesh into a surface gradient after skinning.
 // Reuse the existing derivatives so ridges and lenslets follow their joints.
 fn sculpt(n: vec3f, dx: vec3f, dy: vec3f, restDx: vec3f, restDy: vec3f, slope: vec3f) -> vec3f {
@@ -691,7 +703,10 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
         c *= texel * texel;
     }
     var wet = 0.0;
-    let foliage = s.material == -2 && s.uv.y > 13.75 && s.uv.y < 15.25 && s.world.z > 85.0;
+    let prayer = s.material == -2 && abs(s.uv.y - 14.5) < 0.51 && s.world.z > 85.0;
+    let pinna = s.material == -2 && abs(s.uv.y - 46.5) < 0.51;
+    let foliage = prayer || (s.material == -2 && (pinna || abs(s.uv.y - 44.5) < 0.51)
+        && s.uv.x >= -0.001 && s.uv.x <= 1.001);
     var transmission = 0.0;
     let greens = select(0.0, smoothstep(0.025, 0.17, (c.g - c.r) / (0.1 + c.g)), s.material == -2);
     let face = n;
@@ -699,6 +714,45 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
     // The canopy closes over the last ascent beyond Inga. Anchor its
     // colour and light to the ground across tile seams and camera cuts.
     let grove = smoothstep(85.0, 96.0, s.world.z);
+    // Locate the branch network in the same coordinates as foliage/generate.py.
+    // Detached pieces use cargoRest so veins and wet patches survive pickup.
+    if (leaf && grainScale < 0.18) {
+        let sheet = s.rest.zx;
+        let t = clamp(sheet.x / 8.5, 0.0, 1.0);
+        let x = sheet.y - (0.15 * sin(t * 5.6) + 0.12 * t);
+        let side = sign(x);
+        let width = 2.06 * pow(max(0.0, sin(3.141593 * t)), 0.79) * (1.31 - 0.68 * t);
+        let wave = 0.026 * sin(24.0 * t + side) + 0.014 * sin(53.0 * t - side);
+        let span = width * (1.0 + wave + 0.042 * side * sin(t * 8.0));
+        let u = min(1.1, abs(x) / max(0.025, span));
+        let bend = min(1.0, 4.0 * (1.0 - t));
+        let mainPhase = 11.0 * (t - bend * (0.115 * u + 0.075 * u*u*u))
+                        + 0.12 * side + 0.11 * sin(11.0 * t);
+        let phase = mainPhase + 0.054 * sin(2.9 * mainPhase + 2.0 * u - side) * bend;
+        let fork = 9.2 * u + 0.57 * phase + 0.16 * sin(phase * 5.0 + u)
+                   + 0.09 * cos(31.0 * u + phase * 6.0) + 0.041 * sin(t * 98.0 + u * 15.0);
+        let footprintUV = max(length(restDx.xz), length(restDy.xz));
+        let fine = (1.0 - smoothstep(0.014, 0.078, footprintUV)) * smoothstep(0.18, 1.3, span);
+        let branch = abs(fract(phase + 0.5) - 0.5);
+        let rib = 1.0 - smoothstep(0.011, 0.044 + 0.44 * footprintUV, branch);
+        let net = 1.0 - smoothstep(0.016, 0.069 + 1.13 * footprintUV, abs(fract(fork + 0.5) - 0.5));
+        let vein = (rib * (1.0 - 0.74 * u*u) + 0.31 * net * fine) * smoothstep(0.025, 0.16, abs(x));
+        let resolve = 1.0 - smoothstep(0.026, 0.13, grainScale);
+        let tinting = noise2(sheet * vec2f(1.8, 3.8) + vec2f(0.105 * cos(phase * 6.283185)));
+        let age = smoothstep(0.04, 0.66, tinting.y + 0.47 * u*u*u - 0.24 * t);
+        let border = 1.0 - smoothstep(0.0, 0.077, abs(span - abs(x)));
+        let damage = smoothstep(0.24, 0.44, noise2(sheet * 8.4).x + 0.21 * tinting.y);
+        let fleck = damage * fine * (0.17 + age);
+        c *= 1.0 + resolve * (0.41 * tinting.x - 0.078 * cos(phase * 6.283185));
+        c = mix(c, c * vec3f(1.69, 0.91, 0.63), age * resolve);
+        c = mix(c, vec3f(0.19, 0.073, 0.012), min(1.0, fleck * fleck));
+        // Foreshortening compresses several veins near a tip into a
+        // single pixel, even on a large leaf. Keep the filtered atlas there.
+        let clarity = 1.0 - smoothstep(0.045, 0.18, footprintUV / max(0.25, span));
+        let strength = (0.73 + 0.43 * tinting.x) * clarity * min(s.tint.r, 1.0);
+        c += vec3f(0.19, 0.19, 0.04) * (vein + 0.38 * border) * strength * resolve;
+        wet = clamp((0.55 + 0.72 * tinting.y - 0.53 * age - 0.34 * vein) * resolve, 0.0, 1.0);
+    }
     if (leaf && grainScale < 0.038) {
         // Read the raised ribs from the leaf itself. A cutting keeps the
         // network on its parent blade even when it tilts toward the light.
@@ -733,42 +787,81 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
         c *= 0.85 + 0.33 * vein + 0.27 * grain.x;
         wet = 0.36 + 0.3 * grain.y;
     } else if (foliage) {
-        // Follow the folded leaf surface. Veins turn toward the drip
-        // tip on both sides of the midrib, fading below pixel scale.
-        let side = 2.0 * (s.uv.y - 14.5);
+        // The midrib tapers into the drip tip. Secondary ribs sweep forward
+        // and meet in arcs near the margin, with short cross veins in between.
+        let centerV = select(select(44.5, 46.5, pinna), 14.5, prayer);
+        let side = 2.0 * (s.uv.y - centerV);
         let edge = abs(side);
-        let stepUV = abs(du) + abs(dv);
-        let width = stepUV.x + 0.52 * stepUV.y;
-        let fine = 1.0 - smoothstep(0.009, 0.046, width);
-        let patchy = noise2(s.rest.xz * 3.6 + s.rest.y * vec2f(2.1, -3.9));
-        let row = 8.2 * s.uv.x - edge * (1.0 + 0.83 * edge) + 0.12 * patchy.x;
-        let band = abs(fract(row + 0.5) - 0.5);
-        let rib = (1.0 - smoothstep(0.008, 0.06 + stepUV.y, edge)) * (1.0 - s.uv.x * 0.76);
-        let vein = (1.0 - smoothstep(0.008, 0.061 + width, band)) * (1.0 - edge) * fine;
-        let blotch = smoothstep(0.19, 0.42, band + 0.11 * patchy.x) * smoothstep(0.0, 0.4, edge);
-        let bars = blotch * (1.0 - smoothstep(0.66, 1.0, edge)) * (1.0 - smoothstep(0.035, 0.1, width));
-        let pores = noise2(s.rest.xz * 37.0 + s.rest.y * vec2f(15.0, 21.0)) * fine;
-        let scar = smoothstep(0.67, 0.88, 0.5 * edge + 0.85 * patchy.x + 0.45 * pores.x);
-        c *= 1.07 - 0.4 * bars + 0.33 * patchy.y + 0.19 * pores.y;
-        c += vec3f(0.23, 0.25, 0.048) * (rib + 0.39 * vein);
-        c = mix(c, vec3f(0.28, 0.118, 0.027), 0.74 * scar);
-        n = sculpt(n, dx, dy, restDx, restDy, vec3f(pores, patchy.x) * 0.12);
-        wet = smoothstep(-0.23, 0.39, patchy.y - 0.24 * bars + 0.19 * pores.x);
-        transmission = (1.0 - 0.76 * rib - 0.32 * vein) * (1.0 - 0.78 * scar);
+        let span = abs(du) + abs(dv);
+        let across = span.y * 2.0;
+        let count = select(8.3, 12.0, pinna);
+        let width = count * span.x + across * (0.94 + edge * 1.48);
+        let resolve = 1.0 - smoothstep(0.22, 0.74, width);
+        let fine = 1.0 - smoothstep(0.06, 0.32, width + 2.8 * across);
+        let patchy = noise2(s.rest.xz * 2.9 + s.rest.y * vec2f(1.7, -3.2) + s.world.xz * 0.07);
+        // A single filtered sample supplies fine wrinkles and broken pigment.
+        let scale = vec2f(0.76, 0.36);
+        let st = vec2f(s.uv.x, side * 0.5) * scale;
+        let tissue = textureSampleGrad(loamMap, loamSampler, st, du * scale, dv * scale) - vec4f(0.5);
+        let row = count * s.uv.x - edge * (0.94 + 0.74 * edge)
+            + 0.18 * patchy.x + 0.14 * side + 1.15 * s.uv.x * (1.0 - s.uv.x) * (2.0 * s.uv.x - 1.0);
+        let phase = fract(row + 0.5) - 0.5;
+        let band = abs(phase);
+        let tip = 1.0 - 0.72 * s.uv.x;
+        let ribWidth = (0.013 + 0.029 * tip) * select(1.0, 1.7, pinna);
+        let rib = veinLine(edge, ribWidth, across) * (0.44 + 0.56 * tip);
+        let vein = veinLine(band, 0.052 - 0.024 * edge, width) * resolve;
+        let arch = 0.78 + 0.32 * band * (1.0 - band) + 0.044 * patchy.y;
+        let arcLine = veinLine(edge - arch, 0.010, across + 0.2 * width);
+        let taper = smoothstep(0.04, 0.19, s.uv.x) * (1.0 - smoothstep(0.70, 0.94, s.uv.x));
+        let branch = taper * ((1.0 - smoothstep(0.64, 0.96, edge)) * vein + 0.45 * arcLine * resolve);
+        let cell = edge * 10.5 + 0.79 * band + 0.23 * patchy.y + 0.24 * tissue.b;
+        let lace = veinLine(fract(cell) - 0.5, 0.035, across * 10.5 + width)
+            * fine * taper * smoothstep(0.05, 0.32, edge) * (1.0 - smoothstep(0.68, 0.92, edge));
+
+        // Velvety green bars along the prayer plant's veins. Narrow pinnae
+        // have a lighter edge instead. Dry flecks sit inside an ochre halo.
+        let bars = smoothstep(0.14, 0.44, band + 0.13 * patchy.x + 0.16 * tissue.b)
+            * smoothstep(0.04, 0.32, edge) * (1.0 - smoothstep(0.66, 0.99, edge)) * resolve;
+        let wear = 0.39 * edge + 0.54 * patchy.x + 0.49 * tissue.a + 0.16 * tissue.b;
+        let scar = smoothstep(0.59, 0.74, wear) * resolve;
+        let halo = smoothstep(0.48, 0.63, wear) * resolve;
+        let rim = veinLine(edge - 0.977, 0.024, across) * (0.81 + 0.6 * patchy.x);
+        c *= 1.13 - select(0.11, 0.47, prayer) * bars + 0.41 * patchy.y + 0.29 * tissue.b;
+        c += vec3f(0.31, 0.35, 0.078) * (rib + 0.64 * branch + 0.19 * lace);
+        c += vec3f(0.18, 0.16, 0.013) * (rim + 0.63 * halo);
+        c = mix(c, vec3f(0.20, 0.070, 0.019), 0.74 * scar);
+
+        // Perturb each side of the ridges in leaf space. The UV frame
+        // follows the breeze and keeps highlights on the folded surfaces.
+        let lengthwise = dx * dv.y - dy * du.y;
+        let crosswise = dy * du.x - dx * dv.x;
+        let orient = sign(du.x * dv.y - du.y * dv.x);
+        let along = lengthwise * inverseSqrt(max(dot(lengthwise, lengthwise), 1e-22));
+        let axis = crosswise * inverseSqrt(max(dot(crosswise, crosswise), 1e-22));
+        let groove = taper * phase * (1.0 - smoothstep(0.045, 0.18, band)) * resolve;
+        let slope = tissue.rg * 0.18 + vec2f(1.46 * groove, side / (edge + 0.012) * (0.35 * rib - groove));
+        n = normalize(face + orient * (along * slope.x + axis * slope.y));
+        wet = smoothstep(-0.33, 0.38, patchy.y - 0.19 * bars + 0.24 * tissue.b) * (1.0 - scar);
+        transmission = (1.0 - 0.72 * rib) * (1.0 - 0.4 * branch - 0.16 * lace)
+            * (1.0 - 0.76 * scar);
     } else if (s.material == -2 && s.uv.y > 1.5 && s.uv.y < 3.5) {
-        // Fan maidenhair. U spreads outward from the stalk with V.
+        // Fan maidenhair. Each ray splits twice on its way from the
+        // stalk to the scalloped edge. Filter in the widening fan frame.
         let radius = max(s.uv.y - 2.0, 0.04);
         let ray = s.uv.x / radius;
-        let fork = 0.16 * smoothstep(0.36, 0.98, radius);
-        let dist = abs(abs(fract(ray * 4.5) - 0.5) - fork);
-        let fine = 1.0 - smoothstep(0.007, 0.029, grainScale);
-        // Fade veins where a pixel spans several rays near the stalk.
-        let stepRay = (abs(du.x - ray * du.y) + abs(dv.x - ray * dv.y)) / radius;
-        let vein = (1.0 - smoothstep(0.014, 0.066, dist)) * (1.0 - smoothstep(0.035, 0.12, stepRay));
-        let rim = smoothstep(0.94, 1.0, radius);
-        c *= 0.93 + 0.18 * noise2(s.rest.xz * 68.0).x * fine;
-        c += vec3f(0.092, 0.13, 0.017) * (0.69 * vein + 0.71 * rim);
-        wet = 0.12;
+        let spread = 4.5 * (abs(du.x - ray * du.y) + abs(dv.x - ray * dv.y)) / radius;
+        let fork = 0.19 * smoothstep(0.28, 0.82, radius);
+        let split = 0.082 * smoothstep(0.57, 0.98, radius);
+        let dist = abs(fract(ray * 4.5) - 0.5) - fork;
+        let vein = veinLine(abs(dist) - split, 0.046 - 0.025 * radius, spread)
+            * (1.0 - smoothstep(0.21, 0.56, spread));
+        let rim = smoothstep(0.93, 1.0, radius);
+        let freckles = noise2(s.rest.xz * 36.0 + s.rest.y * vec2f(23.0, -17.0));
+        let resolve = 1.0 - smoothstep(0.006, 0.038, grainScale);
+        c *= 1.02 + resolve * (0.28 * freckles.x + 0.13 * freckles.y);
+        c += vec3f(0.16, 0.19, 0.034) * (vein + 0.48 * rim);
+        wet = 0.24 + 0.19 * freckles.x * resolve;
     } else if (s.material == -2 && s.uv.y > 5.5 && s.uv.y < 8.5) {
         // Waxy bracts and the droplets on their curled rims.
         if (s.uv.y > 7.5) {
@@ -783,14 +876,32 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
             wet = 0.47 + 0.28 * lip;
         }
     } else if (s.material == -2 && s.uv.y > 11.5 && s.uv.y < 12.5) {
-        // New copper leaves have a smooth, waxy cuticle over raised veins.
-        let blade = s.rest.xz + vec2f(0.4, -0.71) * s.rest.y;
-        let grain = noise2(blade * 11.0);
-        let fine = 1.0 - smoothstep(0.008, 0.042, grainScale);
-        let pores = noise2(blade * 61.0 + grain) * fine;
-        c *= 1.0 + 0.17 * grain.y + 0.13 * pores.x;
-        n = sculpt(n, dx, dy, restDx, restDy, vec3f(pores, grain.x) * 0.087);
-        wet = 0.34 + grain.x * 0.21;
+        // Fine arches and cross-veins fill the gaps between the raised
+        // cacao ribbons. U stays in the uncut petiole frame as stock falls.
+        let edge = clamp((s.uv.y - 11.75) / 0.49, 0.0, 1.0);
+        let span = abs(du) + abs(dv);
+        let width = span.x * 4.9 + span.y * 3.2;
+        let resolve = 1.0 - smoothstep(0.12, 0.56, width);
+        let tilt = vec2f(0.4, -0.71);
+        let blade = s.rest.xz + tilt * s.rest.y;
+        let grain = noise2(blade * 4.8);
+        let ux = restDx.xz + tilt * restDx.y;
+        let uy = restDy.xz + tilt * restDy.y;
+        let tissue = textureSampleGrad(loamMap, loamSampler, blade * 0.54, ux * 0.54, uy * 0.54) - vec4f(0.5);
+        let row = 4.9 * s.uv.x - edge * (1.07 + 0.52 * edge - 0.41 * s.uv.x) + 0.13 * grain.x;
+        let band = abs(fract(row + 0.5) - 0.5);
+        // Mature blades already carry strong, raised secondary veins.
+        let copper = smoothstep(0.0, 0.22, c.r - c.g);
+        let vein = veinLine(band, mix(0.028, 0.045, copper) * (1.0 - 0.42 * edge), width);
+        let cell = edge * 8.3 + 0.74 * band + 0.33 * tissue.b;
+        let lace = veinLine(fract(cell) - 0.5, 0.042, span.y * 17.0 + width);
+        let freckle = smoothstep(0.46, 0.68, 0.47 * tissue.a + 0.66 * grain.y + 0.21 * edge);
+        c *= 1.02 + 0.34 * grain.y + 0.36 * tissue.b - 0.10 * band * resolve;
+        c += mix(vec3f(0.22, 0.28, 0.05), vec3f(0.48, 0.27, 0.072), copper)
+            * (vein * mix(0.39, 0.87, copper) * (1.0 - 0.47 * edge) + 0.27 * lace) * resolve;
+        c = mix(c, vec3f(0.21, 0.086, 0.009), 0.56 * freckle);
+        n = sculpt(n, dx, dy, restDx, restDy, vec3f(tissue.rg, grain.x) * 0.17);
+        wet = 0.4 + 0.37 * grain.x - 0.19 * freckle;
     } else if (s.material == -2 && s.uv.y > 10.5 && s.uv.y < 11.5) {
         // Freckles in the cacao husk stay on the flutes as the camera moves.
         let skin = s.rest.xz + vec2f(0.61, -0.89) * s.rest.y;
@@ -822,16 +933,25 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
         c = c * 0.7 + vec3f(0.37, 0.71, 0.93) * edge * (0.045 + 0.82 * flash + 0.4 * grazing);
         wet = 1.0;
     } else if (s.material == -2) {
-        // Silt clumps and individual grains, locked to the rest pose.
-        let atlas = s.rest.xz + vec2f(0.67, -0.52) * s.rest.y;
+        // Use world space on the trail, including both banks and the
+        // rotated tiles beyond Heliconia. Other surfaces retain their pose.
+        let crossing = s.uv.y > 8.5 && s.uv.y < 9.5;
+        let earth = (s.uv.y > 3.5 && s.uv.y < 5.5) || s.uv.y > 63.5 || crossing;
+        var buried = select(0.0, 1.0, earth);
+        let site = select(s.rest, s.world, earth);
+        let atlas = site.xz + vec2f(0.67, -0.52) * site.y;
         let fine = 1.0 - smoothstep(0.008, 0.049, grainScale);
-        let coarse = noise2(atlas * 5.0);
-        let rough = noise2((s.rest.xz + vec2f(-0.91, -0.5) * s.rest.y) * 17.0 + coarse * 0.68)
-            * (1.0 - smoothstep(0.025, 0.105, grainScale));
-        let speck = fine * noise2((s.rest.xz + vec2f(-0.21, 1.03) * s.rest.y) * 47.0 + rough);
-        var grit = (0.54 * coarse + rough + speck) * (1.0 - 0.55 * greens);
-        let close = 1.0 - smoothstep(0.003, 0.012, grainScale);
-        if (close > 0.0) { grit += close * 0.77 * noise2(atlas * 133.0 + speck); }
+        let coarse = noise2(atlas * (select(5.0, 0.74, earth)));
+        let rough = noise2((site.xz + vec2f(-0.91, -0.5) * site.y) * (select(17.0, 3.4, earth))
+            + coarse * 0.68) * (1.0 - smoothstep(0.025, 0.105, grainScale));
+        var speck = vec2f(0.0);
+        var grit = 0.54 * coarse + rough;
+        if (!earth) {
+            speck = fine * noise2((site.xz + vec2f(-0.21, 1.03) * site.y) * 47.0 + rough);
+            grit = (grit + speck) * (1.0 - 0.55 * greens);
+            let close = 1.0 - smoothstep(0.003, 0.012, grainScale);
+            if (close > 0.0) { grit += close * 0.77 * noise2(atlas * 133.0 + speck); }
+        }
         if (s.uv.y > 0.0 && s.uv.y < 1.0) {
             // Dry litter. The midrib and veins follow the curl of the mesh.
             let side = (s.uv.y - 0.5) / 0.49;
@@ -849,18 +969,28 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
         }
         // U wraps around the buttress. Follow the flutes vertically,
         // breaking the ridges into lichen patches just above the roots.
-        if(s.uv.y>12.5 && s.uv.y<13.5){
-            let barkUV=vec2f(s.uv.x,s.rest.y);
-            let twist=noise2(barkUV*vec2f(3.8,1.3));
-            let furrows=noise2(barkUV*vec2f(21.,2.5)+1.7*twist+.22*coarse);
-            let crevice=smoothstep(.07,.38,furrows.x+.31*rough.y);
-            let lichen=smoothstep(.24,.41,twist.x+.28*rough.x+.19*coarse.y);
-            c*=1.12-.61*crevice+.49*twist.y;
-            c=mix(c,vec3f(.22,.27,.118)*(.7+.6*rough.y),lichen*.68);
-            grit=grit*.78+vec2f(furrows.y,-furrows.x)*.91;
+        if (s.uv.y > 12.5 && s.uv.y < 13.5) {
+            let barkUV = vec2f(s.uv.x, s.rest.y);
+            let twist = noise2(barkUV * vec2f(3.8, 1.3));
+            let furrows = noise2(barkUV * vec2f(21.0, 2.5) + 1.7 * twist + 0.22 * coarse);
+            let ux = vec2f(du.x, restDx.y);
+            let uy = vec2f(dv.x, restDy.y);
+            // Seven full turns around the eleven-unit circumference.
+            let scale = vec2f(7.0 / 11.0, 0.34);
+            let crust = textureSampleGrad(loamMap, loamSampler, barkUV * scale, ux * scale, uy * scale) - vec4f(0.5);
+            let crevice = smoothstep(0.07, 0.38, furrows.x + 0.31 * rough.y - 0.44 * crust.b);
+            let lichen = smoothstep(0.24, 0.41, twist.x + 0.28 * rough.x + 0.19 * coarse.y + 0.55 * crust.a);
+            let carpet = smoothstep(0.04, 0.45, n.y + 0.46 * coarse.x - 0.68 * crust.a)
+                * (1.0 - smoothstep(1.23, 3.37, s.rest.y));
+            c *= 1.12 - 0.61 * crevice + 0.49 * twist.y;
+            c = mix(c, vec3f(0.22, 0.27, 0.118) * (0.7 + 0.6 * rough.y), lichen * 0.68);
+            c = mix(c, c * 0.38 + vec3f(0.058, 0.116, 0.008), 0.65 * carpet);
+            c *= 1.03 + (0.92 + 0.48 * carpet) * crust.b;
+            n = sculpt(n, dx, dy, vec3f(ux, 0.0), vec3f(uy, 0.0), vec3f(crust.rg, 0.0));
+            grit = grit * 0.67 + vec2f(furrows.y, -furrows.x) * 0.86;
         }
         var wear = 0.0;
-        if (s.uv.y > 8.5 && s.uv.y < 9.5) {
+        if (crossing) {
             // U follows the bend. Bury the grain in mud at either end.
             let wood = vec2f(s.uv.x, s.world.z);
             let twist = noise2(wood * vec2f(3.8, 2.7));
@@ -874,6 +1004,7 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
             c *= 0.93 + 0.99 * lines.x + 0.36 * twist.y;
             c += vec3f(0.088, 0.046, 0.014) * wear;
             c = mix(soil, c, woodMask);
+            buried = 1.0 - woodMask;
             grit = grit * (1.0 - 0.36 * wear) + vec2f(lines.y, -lines.x * 0.4) * woodMask;
         } else if (s.uv.y > 63.5) {
             // The far trail shares the blue channel until it forks
@@ -895,18 +1026,47 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
             c = mix(c, c * vec3f(1.2, 0.97, 0.74) + vec3f(0.071, 0.039, 0.012), wear);
             grit *= 1.0 - 0.34 * wear;
         }
-        if (grove > 0.0 && s.uv.y == 0.0 && s.world.y < 0.14) {
-            let loam = noise2(s.world.xz * 0.83 + 0.09 * coarse);
-            let moss = smoothstep(0.13, 0.43, loam.x + 0.24 * coarse.x + 0.14 * rough.y);
-            let soil = c * vec3f(0.63, 0.78, 0.91) * (0.89 + 0.47 * loam.y);
-            let film = vec3f(0.062, 0.105, 0.014) * (0.85 + 0.44 * coarse.y + 0.53 * rough.x);
-            c = mix(c, mix(soil, film, moss * 0.89), grove * (1.0 - greens));
+        if (buried < 1.0) {
+            let bumpy = dot(grit, vec2f(0.58, 0.59));
+            c *= mix(1.0, clamp(0.90 + bumpy, 0.38, 1.47), 1.0 - buried);
+            n = normalize(n + vec3f(grit.x, 0.0, grit.y) * 0.58 * (1.0 - buried));
+            wet = smoothstep(0.04, 0.55, bumpy) * smoothstep(0.014, 0.12, c.r + c.g);
+            wet = mix(wet, 0.62, wear);
         }
-        let bumpy = dot(grit, vec2f(0.58, 0.59));
-        c *= clamp(0.90 + bumpy, 0.38, 1.47);
-        n = normalize(n + vec3f(grit.x, 0.0, grit.y) * 0.58);
-        wet = smoothstep(0.04, 0.55, bumpy) * smoothstep(0.014, 0.12, c.r + c.g);
-        wet = mix(wet, 0.62, wear);
+        if (buried > 0.0) {
+            let base = c;
+            // Use the same relief twice. The finer sediment crosses the
+            // clumps at an angle. Gradients retain the proper mip on slopes.
+            let tx = dx.xz + vec2f(0.67, -0.52) * dx.y;
+            let ty = dy.xz + vec2f(0.67, -0.52) * dy.y;
+            let bed = atlas * 0.19 + 0.046 * coarse;
+            let lumps = textureSampleGrad(loamMap, loamSampler, bed, tx * 0.20, ty * 0.20);
+            let turn = mat2x2f(vec2f(0.6, 0.8), vec2f(-0.8, 0.6));
+            let grains = textureSampleGrad(loamMap, loamSampler, turn * atlas * 0.83 + vec2f(0.15, 0.37),
+                turn * tx * 0.83, turn * ty * 0.83);
+            let slope = lumps.rg - vec2f(0.5) + 0.5 * (transpose(turn) * (grains.rg - vec2f(0.5)));
+            let gritTone = lumps.b - 0.48 + 0.46 * (grains.b - 0.48);
+            let exposed = 1.0 - 0.83 * wear;
+            // Damp hollows at the creek and seep turn cool under a film
+            // of moss. Frequent foot traffic clears the dry blade fragments.
+            let bank = (1.0 - smoothstep(-2.87, 0.08, s.world.y)) * (1.0 - smoothstep(9.0, 12.0, abs(s.world.z)));
+            let seep = 1.0 - smoothstep(1.25, 3.4, length(s.world.xz - vec2f(11.94, 43.5)));
+            let wetBank = max(bank, seep);
+            let damp = smoothstep(-0.28, 0.53, 0.78 * wetBank + coarse.y - 0.42 * gritTone);
+            let hollow = 0.43 - lumps.a + 0.42 * coarse.x + 0.19 * rough.y;
+            let moss = smoothstep(0.17, 0.49, hollow + 0.12 * damp + 0.09 * grove) * exposed;
+            let chips = smoothstep(0.66, 0.88, lumps.a) * exposed;
+            c *= mix(vec3f(1.0), vec3f(0.72, 0.84, 0.94), damp);
+            c *= mix(vec3f(1.0), vec3f(0.71, 0.83, 0.93), grove);
+            c = mix(c, (c * 0.25 + vec3f(0.038, 0.085, 0.009)) * (0.88 + 0.69 * grains.a), moss);
+            c = mix(c, c * vec3f(1.32, 0.89, 0.47) + vec3f(0.043, 0.023, 0.006), chips);
+            c *= clamp(0.98 + (1.74 - 0.47 * wear) * gritTone + 0.43 * coarse.x + 0.23 * rough.x, 0.27, 1.87);
+            c = mix(base, c, buried);
+            let bump = vec3f(slope.x, dot(slope, vec2f(0.67, -0.52)), slope.y);
+            n = normalize(n + (bump - n * dot(n, bump)) * (1.28 - 0.48 * wear) * buried);
+            let sheen = clamp(0.12 + 0.54 * damp + 0.37 * wetBank + 0.27 * wear - 0.22 * chips, 0.0, 1.0);
+            wet = mix(wet, sheen, buried);
+        }
     } else if (bark) {
         // The normal image is baked with a Blender +V normal. glTF's
         // image coordinates point the other way along the branch.
@@ -947,6 +1107,24 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
         c *= vec3f(1.0) + polish * vec3f(0.76, 0.71, 0.46) * (1.0 - 0.58 * groove);
         slope *= 1.0 - 0.45 * polish;
         wet = mix(wet, 0.43, polish);
+        // Vertical fibres catch silt carried out from the banks. Mipmapped
+        // pigment keeps the grooves continuous along the grazing camera ray.
+        let along = s.uv * vec2f(5.7, 3.6);
+        let flake = noise2(along * vec2f(3.2, 4.8));
+        let husk = textureSampleGrad(loamMap, loamSampler, along + 0.041 * flake,
+            du * vec2f(5.7, 3.6), dv * vec2f(5.7, 3.6)) - vec4f(0.5);
+        let scale = vec2f(14.4, 4.0);
+        let thread = textureSampleGrad(loamMap, loamSampler, s.uv * scale + 0.065 * flake,
+            du * scale, dv * scale) - vec4f(0.5);
+        let ridges = clamp(1.04 + 1.51 * husk.b + 0.86 * thread.b, 0.47, 1.68);
+        let shoulder = smoothstep(0.54, 1.42, abs(s.world.x)) * (1.0 - polish);
+        let lichen = shoulder * smoothstep(0.08, 0.44, -husk.a + 0.64 * flake.y);
+        let chip = smoothstep(0.21, 0.34, husk.a + thread.b * 0.23);
+        c *= mix(ridges, 1.0, 0.26 * polish);
+        c += vec3f(0.052, 0.026, 0.006) * chip * (0.57 + exposed);
+        c = mix(c, vec3f(0.037, 0.068, 0.013) * ridges, lichen * 0.64);
+        slope += (husk.rg * 0.6 + thread.rg * 0.39) * (1.0 - 0.64 * polish);
+        wet = clamp(wet + 0.23 * shoulder - 0.38 * husk.b, 0.0, 1.0);
         n = normalize(n + tangent * slope.x + bitangent * slope.y);
     }
     let inside = camera[1].w < 0.0;
@@ -1378,14 +1556,14 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
         result += c * vec3f(0.57,0.43,0.22) * (0.56 + 0.55 * s.uv.x + 0.35 * rim);
         gloss = vec3f(48.0,0.23 * wet,0.036);
     } else if (foliage) {
-        // A leaf filters sunlight without making the route behind it
-        // visible. Thick ribs and dry margins transmit less light.
+        // Thin tissue catches backlight between veins. Wet ridges carry a
+        // sharper reflection of the clearing than the rest of the blade.
         let through = max(0.0, dot(-face, light));
-        let radiance = (0.19 + direct * (0.27 + 0.86 * through)) * transmission;
-        result += c * vec3f(1.43, 1.05, 0.37) * radiance;
-        gloss = vec3f(78.0 + 90.0 * wet, 0.054 + 0.26 * wet, 0.041 + 0.058 * wet);
+        let radiance = (0.17 + direct * (0.21 + 0.94 * through)) * transmission;
+        result += c * vec3f(1.41, 1.12, 0.49) * radiance;
+        gloss = vec3f(72.0 + 104.0 * wet, 0.063 + 0.26 * wet, 0.041 + 0.061 * wet);
         let gleam = max(0.0, dot(n, normalize(view + vec3f(0.23, 1.0, 0.3))));
-        result += vec3f(0.071, 0.092, 0.11) * wet * pow(gleam, 26.0);
+        result += vec3f(0.094, 0.124, 0.14) * wet * pow(gleam, 21.0);
     } else if (s.material == -2) {
         gloss = vec3f(56.0 + 64.0 * wet, 0.024 + 0.089 * wet, 0.015 + 0.058 * greens);
         result += c * vec3f(0.11, 0.23, 0.03) * greens;
@@ -1443,8 +1621,10 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
                 + vec3f(0.21, 0.23, 0.25) * strip * polish + vec3f(0.10, 0.073, 0.046) * rim);
         }
     } else if (leaf) {
-        gloss = vec3f(46.0, 0.14, 0.10);
-        result += c * vec3f(0.22, 0.33, 0.07);
+        gloss = vec3f(48.0 + 62.0 * wet, 0.092 + 0.19 * wet, 0.046 + 0.065 * wet);
+        let gap = max(0.0, dot(n, normalize(view + vec3f(0.28, 0.85, -0.33))));
+        result += vec3f(0.11, 0.14, 0.15) * wet * pow(gap, 28.0) * (0.34 + canopy);
+        result += c * vec3f(0.19, 0.29, 0.12);
         if (s.material == 27) { result += c * vec3f(0.46, 0.61, 0.14); }
     }
     result += direct * pow(ndh, gloss.x) * gloss.y * vec3f(1.0, 0.9, 0.75);
@@ -1502,6 +1682,14 @@ fn sceneFragment(s: Surface) -> @location(0) vec4f {
     let focus = camera[3].w;
     var blur = clamp((abs(s.depth - focus) / focus - 0.115) * 2.4, 0.0, 1.0)
         * (1.0 - smoothstep(12.0, 24.0, focus));
+    // The middle distance includes the crown as well as the cutting site.
+    // Keep the narrow plane of focus on close subjects and inside the nest.
+    if (!inside) {
+        let field = smoothstep(5.8, 9.0, focus);
+        let defocus = abs(s.depth - focus) / max(s.depth, focus);
+        let landscape = clamp((defocus - 0.18) * 1.94, 0.0, 1.0);
+        blur = mix(blur, landscape * (1.0 - smoothstep(12.0, 24.0, focus)), field);
+    }
     blur *= 1.0 - 0.22 * grove * smoothstep(7.0, 12.0, focus);
     if (inside) { blur *= 0.24; }
     return vec4f(sqrt(max(mapped, vec3f(0.0))) * (1.0 - 0.39 * dot(pos, pos)), blur);

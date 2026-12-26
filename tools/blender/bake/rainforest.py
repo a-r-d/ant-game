@@ -7,7 +7,7 @@ from harvest import cross, stem
 from terrain import UP, angle, clamp, color, mix, mul, normal, shift
 
 
-def lamina(mesh, base, azimuth, length, width, rise, drop, tint):
+def lamina(mesh, base, azimuth, length, width, rise, drop, tint, *, close=False):
     """A rolling shade leaf. U follows the vein, V crosses the blade."""
     d = angle(azimuth)
     across = (d[2], 0, -d[0])
@@ -18,18 +18,33 @@ def lamina(mesh, base, azimuth, length, width, rise, drop, tint):
         return normal(d[0] * slope, length, d[2] * slope)
 
     root = mesh.vertex(base, face(0), mul(tint, .34), uv=(0, 14.5))
-    for j, (t, w) in enumerate(((.14, .75), (.35, 1), (.62, .74), (.83, .37))):
+    # Broad vine leaves flare quickly at the petiole, then narrow to a
+    # fine drip tip. A small fraction have a damaged outer margin.
+    profile = ((.115, .72), (.32, 1), (.6, .81), (.84, .29))
+    if close:
+        profile = ((.054, .49), (.13, .79), (.29, 1), (.49, .95), (.7, .59), (.89, .17))
+    elif length > 1.06:
+        profile = ((.085, .61), (.24, .96), (.45, 1), (.7, .61), (.9, .15))
+    weather = sin(azimuth * 7 + base[2] * 4 - base[1])
+    for j, (t, w) in enumerate(profile):
         row = len(mesh.vertices)
         n = face(t)
         p = shift(base, d, length * t, t * (rise - drop * t))
         p = shift(p, across, roll * width * t * t)
         for side in (-1, 0, 1):
-            tilt = roll * (1.4 * t - .32) - .32 * side
-            span = side * w * width * (1 + .12 * sin(t * 7 + azimuth * side))
+            tilt = roll * (1.4 * t - .32) - side * (.28 + .16 * sin(14 * t + azimuth))
+            bitten = j == len(profile) // 2 and side * weather > .91
+            fraction = .69 if bitten else 1
+            span = side * w * width * fraction * (1 + .12 * sin(t * 7 + azimuth * side))
             edge = shift(shift(p, across, span), n, span * tilt)
+            if close:
+                # Offset the two shoulders so their lobes cup the petiole.
+                offset = width * abs(side) * (.11 * sin(azimuth + t * 6) - .23 * (1 - t)**5)
+                edge = shift(edge, d, offset)
             shade = (.54 + .65 * t) * (1.16 if not side else .87 + .1 * side)
-            mesh.vertex(edge, normal(*shift(n, across, -tilt)), mul(tint, shade),
-                        uv=(t, 14.5 + .5 * side))
+            c = mix(tint, color("b48332"), .38) if bitten else tint
+            mesh.vertex(edge, normal(*shift(n, across, -tilt)), mul(c, shade),
+                        uv=(t, 14.5 + .5 * side * fraction))
         if j:
             mesh.surface(row - 3, 3)
         else:
@@ -144,7 +159,7 @@ def buttress():
                 a = -1.45 + sign * r.uniform(.29, 1.32)
                 size = r.uniform(.41, .91)
                 lamina(mesh, p, a, size, size * .38, .53 * size, r.uniform(.41, 1.38) * size,
-                       color(r.choice(("2a7438", "6ca22b", "a7c958", "388456"))))
+                       color(r.choice(("2a7438", "6ca22b", "a7c958", "388456"))), close=True)
     for j, i, size in [(5, 58, .86), (8, 60, 1.26), (7, 72, 1.1), (10, 74, 1.56)]:
         mesh.rosette(rings[j][i], size, j == 8)
 
@@ -162,7 +177,7 @@ def buttress():
             d = angle(-2.91 + b * .35)
             tip = shift(p, d, size * r.uniform(.46, 1.06), size * r.uniform(.54, 1.84))
             mesh.blade(shift(p, UP, -.025), tip, size * .14,
-                       color(r.choice(("b4c353", "668327", "37522d"))))
+                       color(r.choice(("b4c353", "668327", "37522d"))), folded=False)
     for i, (x, z, size) in enumerate(((-9.73, 6.54, .61), (-8.94, 7.4, .77),
                                       (-8.37, 6.7, .57), (-8.72, 6.19, .43))):
         p = (x, -.07, z)
@@ -214,11 +229,15 @@ def crown(mesh, p, size, lobes):
     count = 2 * lobes
     offset = r.random() * tau
     for i in range(count):
-        ray = angle(offset + tau * i / count)
-        spread = r.uniform(.81, 1.19) if i % 2 else r.uniform(.37, .68)
-        rise = r.uniform(-.43, -.08) if i % 2 else r.uniform(-.12, .19)
+        # Keep neighbouring sprays at similar heights. Alternating a deep
+        # notch and a spike here turns distant crowns into regular stars.
+        a = tau * i / count
+        ray = angle(offset + a + .11 * sin(i * 2.4 + offset))
+        cluster = sin(3 * a + offset)
+        spread = r.uniform(.69, .99) + .11 * cluster + .08 * cos(2 * a)
+        rise = r.uniform(-.26, -.07) + .13 * cos(a) - .07 * cluster
         q = shift(p, ray, size * spread, size * rise)
-        shade = r.uniform(.43, .88) if i % 2 else r.uniform(.91, 1.46)
+        shade = r.uniform(.55, 1.04) + .23 * cos(a) - .13 * cluster
         mesh.vertex(q, normal(*shift(UP, ray, .51)), mul(ink, shade))
     for i in range(count):
         mesh.triangle(center, center + 1 + (i + 1) % count, center + 1 + i)
@@ -268,18 +287,24 @@ def palm(mesh, p, a, length, lift=-.16):
             along = (d[2], 0, -d[0])
             leaf = len(mesh.vertices)
             shade = mul(tint, .59 + .62 * t + .14 * sin(2 * i + side))
-            fall = .63 + .65 * t
-            mesh.vertex(start, root[3:6], mul(shade, .61), uv=(0, 14.5))
+            curl = sin(a + i * 2.71 + side)
+            fall = .63 + .65 * t + .14 * curl
+            mesh.vertex(start, root[3:6], mul(shade, .61), uv=(0, 46.5))
             for u, width in ((.28, .16), (.7, .095)):
                 mid = shift(start, d, span * u, span * u * (.37 - fall * u))
+                mid = shift(mid, along, .16 * span * curl * u**2)
                 tilt = 2 * fall * u - .37
+                twist = .68 * curl * (u - .23)
                 for sign in (-1, 1):
-                    q = shift(mid, along, width * span * sign)
-                    face = normal(*shift((d[0] * tilt, 1, d[2] * tilt), along, .18 * sign))
-                    mesh.vertex(q, face, mul(shade, 1 + .11 * sign), uv=(u, 14.5 + .5 * sign))
+                    edge = width * span * sign
+                    q = shift(mid, along, edge, twist * edge)
+                    face = normal(*shift((d[0] * tilt, 1, d[2] * tilt), along, .18 * sign - twist))
+                    mesh.vertex(q, face, mul(shade, 1 + .11 * sign), uv=(u, 46.5 + .5 * sign))
             tip = shift(start, d, span, span * (.37 - fall))
+            tip = shift(tip, along, .16 * span * curl)
             face = normal(d[0] * fall, .5, d[2] * fall)
-            mesh.vertex(tip, face, mul(shade, 1.19), uv=(1, 14.5))
+            dry = mix(shade, color("c69a37"), .52) if curl > .88 else shade
+            mesh.vertex(tip, face, mul(dry, 1.19), uv=(1, 46.5))
             mesh.triangle(leaf, leaf + 1, leaf + 2)
             mesh.surface(leaf + 1, 2)
             mesh.triangle(leaf + 3, leaf + 5, leaf + 4)

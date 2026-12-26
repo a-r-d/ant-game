@@ -86,16 +86,24 @@ def blade(mesh, base, azimuth, rank, copper):
                 mesh.vertices[i] = (*p, *face, *shade, *v[9:])
     for i in range(0, len(veins), 3):
         u, v, w = veins[i:i + 3]
+        side = 1 if i % 6 else -1
+        row = start + (1 + i // 6) * 5 + 2
+        near = mesh.vertices[row + side]
         if copper:
             # Ribbons trace a shallow arc just above the rolled surface.
-            side = 1 if i % 6 else -1
-            row = start + (1 + i // 6) * 5 + 2
-            near, far = mesh.vertices[row + side], mesh.vertices[row + 5 + 2 * side]
+            far = mesh.vertices[row + 5 + 2 * side]
             amber = shift((2 * rank, 0, 0), color("ffbb6a"), 1)
             for index, t, delta in ((u, 0, -side * 0.023), (v, 0, side * 0.023), (w, 0.89, 0)):
                 face = normal(*mix(near[3:6], far[3:6], t))
                 p = shift(shift(mix(near, far, t), face, 0.022), along, delta)
                 mesh.vertices[index] = (*p, *face, *mix(amber, near[6:9], 0.67 * t), *near[9:])
+        else:
+            # Mature veins pick up some of the local pigment. The inner
+            # shoulder shares both the blade rank and the ribbon's margin bit.
+            for index in (u, v, w):
+                point = mesh.vertices[index]
+                shade = mix(point[6:9], near[6:9], 0.33)
+                mesh.vertices[index] = (*point[:6], *shade, *point[9:])
         a, b, tip = (mesh.vertices[k] for k in (u, v, w))
         mid = shift(mix(b[:3], tip[:3], 0.46), along, (-0.038 if copper else -0.079) * size)
         face = normal(*mix(a[3:6], tip[3:6], 0.46))

@@ -83,7 +83,9 @@ Tap a leaf or [ride with worker 37](https://a-r-d.github.io/ant-game/?view=passi
 
 [Look across the grove](https://a-r-d.github.io/ant-game/?view=grove&seed=2027&start=1659). Find the moving scrap of green below the pods. Select **Blade** to see the worker cutting there or **Roots** to inspect the bracket fungi climbing the buttress behind her. Choose **Butterfly** to follow a blue morpho as it lifts off from the red bracts.
 
-[![A blue morpho banks above a worker carrying a leaf across the Cacao clearing in Firefox](assets/scene/grove.jpg)](https://a-r-d.github.io/ant-game/?view=grove&seed=2027&start=1666)
+[![A blue morpho spreads its wings above a worker carrying a leaf across the Cacao clearing in Firefox](assets/scene/grove.jpg)](https://a-r-d.github.io/ant-game/?view=grove&seed=2027&start=1659)
+
+Look for the amber flecks of fallen leaves between the clumps of damp soil. Follow the veins out to the torn edges of the low leaves, then [compare five views of the forest before and after the detail pass](docs/forest-detail.md).
 
 [Look closely at the cacao trunk](https://a-r-d.github.io/ant-game/?view=flower). A midge is standing on one of the pale flowers. Watch its wings fold over its back, then [rewind two seconds at quarter speed](https://a-r-d.github.io/ant-game/?view=flower&start=1657&slow) to catch the approach. Select **Follow a carrier** to drop back to the workers below.
 
@@ -97,7 +99,7 @@ Tap a leaf or [ride with worker 37](https://a-r-d.github.io/ant-game/?view=passi
 
 [Follow scout 51](https://a-r-d.github.io/ant-game/?canopy&view=delivery&ant=51&seed=2027&start=1508). Inga has run out. Watch her reach a tree with ribbed yellow pods growing straight from the trunk. She turns for home without a leaf. Until she gets back at **25:57**, West cannot send anyone to cut there.
 
-[![Worker 51 lifts a cutting under the Cacao tree, with the forest rising behind her in Firefox](assets/scene/cacao.jpg)](https://a-r-d.github.io/ant-game/?view=cacao&bay&seed=2027&start=1644)
+[![Worker 51 at the edge of the cutting blade beneath the Cacao pods in Firefox](assets/scene/cacao.jpg)](https://a-r-d.github.io/ant-game/?view=cacao&bay&seed=2027&start=1644)
 
 [Follow her back through the leaf litter](https://a-r-d.github.io/ant-game/?view=delivery&bay&ant=51&seed=2027&start=1638). After reporting, she takes the first hauling job herself. Watch for the moment the green fragment tips upright between her jaws. She cuts at **27:24**, reaches the [nest entrance](https://a-r-d.github.io/ant-game/?view=delivery&bay&ant=51&seed=2027&start=1727) at **28:50** and deposits five seconds later.
 

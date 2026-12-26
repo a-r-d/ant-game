@@ -51,7 +51,11 @@ export function checkCanopyViews(load,loadRig,sim,advance,chart,territory){
     start(seed,0,first-1);
     scene.control(11,9,0);
     const before=draw(1.6);
-    assert(!before.counts[butterfly] && !before.counts[perch] && !before.counts[cacao] && !before.counts[understory] && !before.counts[buttress] && !before.counts[rainforest] && !before.counts[duff] && !before.counts[groundcover] && before.counts[9]===6);
+    assert(!before.counts[butterfly] && !before.counts[perch] && !before.counts[cacao] && !before.counts[understory] && !before.counts[buttress] && !before.counts[duff] && !before.counts[groundcover] && before.counts[9]===6);
+    // Inga already has a distant forest behind its last tile. Cacao
+    // brings the walkable clearing, buttress and foreground plants.
+    assert.equal(before.counts[rainforest],1);
+    assert.equal(before.batch(rainforest)[0][14],99);
     const ground=before.batch(reach).map(m=>m.slice());
     // Hold the camera fixed over Inga so distance culling is unchanged.
     advance(1,scene);

@@ -16,7 +16,7 @@ function webgl(canvas, meshes, poses, vertex, fragment) {
     if (!gl.getProgramParameter(result,gl.LINK_STATUS)) throw Error(gl.getProgramInfoLog(result));
     gl.useProgram(result);
     const location=k=>gl.getUniformLocation(result,k);
-    for(const [i,name] of ['diffuse','bones','shadowMap','barkNormal'].entries()) gl.uniform1i(location(name),i);
+    for(const [i,name] of ['diffuse','bones','shadowMap','barkNormal','loamMap'].entries()) gl.uniform1i(location(name),i);
     return {id:result,sun:location('sun'),camera:location('camera'),screen:location('screen')};
   }
   const shadow=program(vertex,'#version 300 es\n precision highp float;void main(){}');
@@ -98,7 +98,20 @@ function webgl(canvas, meshes, poses, vertex, fragment) {
     gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,width,height,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
     gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,color,0);
   }
+  // Oblique views of the forest floor and cut leaves should keep
+  // detail across the short axis without aliasing along the long one.
+  const aniso=gl.getExtension('EXT_texture_filter_anisotropic');
+  const samples=aniso?Math.min(4,gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)):1;
+  function surface(){
+    if(aniso)gl.texParameterf(gl.TEXTURE_2D,aniso.TEXTURE_MAX_ANISOTROPY_EXT,samples);
+  }
+  texture(4,gl.LINEAR_MIPMAP_LINEAR);
+  surface();
+  for(const a of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,a,gl.REPEAT);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,512,512,0,gl.RGBA,gl.UNSIGNED_BYTE,meshes.find(m=>m.name==='banks').loam);
+  gl.generateMipmap(gl.TEXTURE_2D);
   texture(3,gl.LINEAR_MIPMAP_LINEAR);
+  surface();
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,meshes.find(m=>m.name==='twig').relief);
   gl.generateMipmap(gl.TEXTURE_2D);
   // The minim and carrier use separate VAOs with shared static buffers.
@@ -107,6 +120,7 @@ function webgl(canvas, meshes, poses, vertex, fragment) {
     const vao=gl.createVertexArray();
     gl.bindVertexArray(vao);
     const tex=texture(0,gl.LINEAR_MIPMAP_LINEAR);
+    if(mesh.texture)surface();
     if (mesh.texture) gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,mesh.texture);
     else gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([255,255,255,255]));
     gl.generateMipmap(gl.TEXTURE_2D);

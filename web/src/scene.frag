@@ -7,6 +7,7 @@ const bool inside = false;
 #endif
 uniform sampler2D diffuse;
 uniform sampler2D barkNormal;
+uniform sampler2D loamMap;
 uniform highp sampler2DShadow shadowMap;
 uniform mat4 camera;
 uniform vec2 screen;
@@ -68,6 +69,13 @@ vec3 dewdrop(vec3 base,vec3 face,vec3 view,vec3 halfDir,float sun,
     drop+=vec3(1.,.93,.75)*gleam*(.52+2.6*sun);
     return mix(base,drop,b.z*(1.-smoothstep(.76,1.22,r2)));
 }
+// Fade a vein by its pixel coverage as it narrows in perspective.
+float veinLine(float d, float radius, float span) {
+    float aa = max(0.38 * radius, 0.62 * span);
+    return (1.0 - smoothstep(max(0.0, radius - aa), radius + aa, abs(d)))
+        * (radius / max(radius, aa));
+}
+
 // Convert a slope in the resting mesh into a surface gradient after skinning.
 // Reuse the existing derivatives so ridges and lenslets follow their joints.
 vec3 sculpt(vec3 n,vec3 dx,vec3 dy,vec3 restDx,vec3 restDy,vec3 slope){
@@ -114,7 +122,10 @@ void main(){
         c*=texel*texel;
     }
     float wet=0.;
-    bool foliage=kind==-2 && uv.y>13.75 && uv.y<15.25 && P.z>85.;
+    bool prayer = kind == -2 && abs(uv.y - 14.5) < 0.51 && P.z > 85.0;
+    bool pinna = kind == -2 && abs(uv.y - 46.5) < 0.51;
+    bool foliage = prayer || (kind == -2 && (pinna || abs(uv.y - 44.5) < 0.51)
+        && uv.x >= -0.001 && uv.x <= 1.001);
     float transmission=0.;
     float greens=kind==-2?smoothstep(.025,.17,(c.g-c.r)/(.1+c.g)):0.;
     vec3 face=n;
@@ -122,6 +133,45 @@ void main(){
     // The canopy closes over the last ascent beyond Inga. Anchor its
     // colour and light to the ground across tile seams and camera cuts.
     float grove=smoothstep(85.,96.,P.z);
+    // Locate the branch network in the same coordinates as foliage/generate.py.
+    // Detached pieces use cargoRest so veins and wet patches survive pickup.
+    if (leaf && grainScale < 0.18) {
+        vec2 sheet = rest.zx;
+        float t = clamp(sheet.x / 8.5, 0.0, 1.0);
+        float x = sheet.y - (0.15 * sin(t * 5.6) + 0.12 * t);
+        float side = sign(x);
+        float width = 2.06 * pow(max(0.0, sin(3.141593 * t)), 0.79) * (1.31 - 0.68 * t);
+        float wave = 0.026 * sin(24.0 * t + side) + 0.014 * sin(53.0 * t - side);
+        float span = width * (1.0 + wave + 0.042 * side * sin(t * 8.0));
+        float u = min(1.1, abs(x) / max(0.025, span));
+        float bend = min(1.0, 4.0 * (1.0 - t));
+        float mainPhase = 11.0 * (t - bend * (0.115 * u + 0.075 * u*u*u))
+                        + 0.12 * side + 0.11 * sin(11.0 * t);
+        float phase = mainPhase + 0.054 * sin(2.9 * mainPhase + 2.0 * u - side) * bend;
+        float fork = 9.2 * u + 0.57 * phase + 0.16 * sin(phase * 5.0 + u)
+                   + 0.09 * cos(31.0 * u + phase * 6.0) + 0.041 * sin(t * 98.0 + u * 15.0);
+        float footprintUV = max(length(restDx.xz), length(restDy.xz));
+        float fine = (1.0 - smoothstep(0.014, 0.078, footprintUV)) * smoothstep(0.18, 1.3, span);
+        float branch = abs(fract(phase + 0.5) - 0.5);
+        float rib = 1.0 - smoothstep(0.011, 0.044 + 0.44 * footprintUV, branch);
+        float net = 1.0 - smoothstep(0.016, 0.069 + 1.13 * footprintUV, abs(fract(fork + 0.5) - 0.5));
+        float vein = (rib * (1.0 - 0.74 * u*u) + 0.31 * net * fine) * smoothstep(0.025, 0.16, abs(x));
+        float resolve = 1.0 - smoothstep(0.026, 0.13, grainScale);
+        vec2 tinting = noise2(sheet * vec2(1.8, 3.8) + 0.105 * cos(phase * 6.283185));
+        float age = smoothstep(0.04, 0.66, tinting.y + 0.47 * u*u*u - 0.24 * t);
+        float border = 1.0 - smoothstep(0.0, 0.077, abs(span - abs(x)));
+        float damage = smoothstep(0.24, 0.44, noise2(sheet * 8.4).x + 0.21 * tinting.y);
+        float fleck = damage * fine * (0.17 + age);
+        c *= 1.0 + resolve * (0.41 * tinting.x - 0.078 * cos(phase * 6.283185));
+        c = mix(c, c * vec3(1.69, 0.91, 0.63), age * resolve);
+        c = mix(c, vec3(0.19, 0.073, 0.012), min(1.0, fleck * fleck));
+        // Foreshortening compresses several veins near a tip into a
+        // single pixel, even on a large leaf. Keep the filtered atlas there.
+        float clarity = 1.0 - smoothstep(0.045, 0.18, footprintUV / max(0.25, span));
+        float strength = (0.73 + 0.43 * tinting.x) * clarity * min(tint.r, 1.0);
+        c += vec3(0.19, 0.19, 0.04) * (vein + 0.38 * border) * strength * resolve;
+        wet = clamp((0.55 + 0.72 * tinting.y - 0.53 * age - 0.34 * vein) * resolve, 0.0, 1.0);
+    }
     if(leaf && grainScale<.038){
         // The ribs of an insert still match the blade it came from.
         vec3 relief=vec3(.68,.32,0.);
@@ -154,42 +204,81 @@ void main(){
         c*=.85+.33*vein+.27*grain.x;
         wet=.36+.3*grain.y;
     }else if(foliage){
-        // Follow the folded leaf surface. Veins turn toward the drip
-        // tip on both sides of the midrib, fading below pixel scale.
-        float side = 2.0 * (uv.y - 14.5);
+        // The midrib tapers into the drip tip. Secondary ribs sweep forward
+        // and meet in arcs near the margin, with short cross veins in between.
+        float centerV = prayer ? 14.5 : (pinna ? 46.5 : 44.5);
+        float side = 2.0 * (uv.y - centerV);
         float edge = abs(side);
-        vec2 stepUV = abs(du) + abs(dv);
-        float width = stepUV.x + 0.52 * stepUV.y;
-        float fine = 1.0 - smoothstep(0.009, 0.046, width);
-        vec2 patchy = noise2(rest.xz * 3.6 + rest.y * vec2(2.1, -3.9));
-        float row = 8.2 * uv.x - edge * (1.0 + 0.83 * edge) + 0.12 * patchy.x;
-        float band = abs(fract(row + 0.5) - 0.5);
-        float rib = (1.0 - smoothstep(0.008, 0.06 + stepUV.y, edge)) * (1.0 - uv.x * 0.76);
-        float vein = (1.0 - smoothstep(0.008, 0.061 + width, band)) * (1.0 - edge) * fine;
-        float blotch = smoothstep(0.19, 0.42, band + 0.11 * patchy.x) * smoothstep(0.0, 0.4, edge);
-        float bars = blotch * (1.0 - smoothstep(0.66, 1.0, edge)) * (1.0 - smoothstep(0.035, 0.1, width));
-        vec2 pores = noise2(rest.xz * 37.0 + rest.y * vec2(15.0, 21.0)) * fine;
-        float scar = smoothstep(0.67, 0.88, 0.5 * edge + 0.85 * patchy.x + 0.45 * pores.x);
-        c *= 1.07 - 0.4 * bars + 0.33 * patchy.y + 0.19 * pores.y;
-        c += vec3(0.23, 0.25, 0.048) * (rib + 0.39 * vein);
-        c = mix(c, vec3(0.28, 0.118, 0.027), 0.74 * scar);
-        n = sculpt(n, dx, dy, restDx, restDy, vec3(pores, patchy.x) * 0.12);
-        wet = smoothstep(-0.23, 0.39, patchy.y - 0.24 * bars + 0.19 * pores.x);
-        transmission = (1.0 - 0.76 * rib - 0.32 * vein) * (1.0 - 0.78 * scar);
+        vec2 span = abs(du) + abs(dv);
+        float across = span.y * 2.0;
+        float count = (pinna ? 12.0 : 8.3);
+        float width = count * span.x + across * (0.94 + edge * 1.48);
+        float resolve = 1.0 - smoothstep(0.22, 0.74, width);
+        float fine = 1.0 - smoothstep(0.06, 0.32, width + 2.8 * across);
+        vec2 patchy = noise2(rest.xz * 2.9 + rest.y * vec2(1.7, -3.2) + P.xz * 0.07);
+        // A single filtered sample supplies fine wrinkles and broken pigment.
+        vec2 scale = vec2(0.76, 0.36);
+        vec2 st = vec2(uv.x, side * 0.5) * scale;
+        vec4 tissue = textureGrad(loamMap, st, du * scale, dv * scale) - vec4(0.5);
+        float row = count * uv.x - edge * (0.94 + 0.74 * edge)
+            + 0.18 * patchy.x + 0.14 * side + 1.15 * uv.x * (1.0 - uv.x) * (2.0 * uv.x - 1.0);
+        float phase = fract(row + 0.5) - 0.5;
+        float band = abs(phase);
+        float tip = 1.0 - 0.72 * uv.x;
+        float ribWidth = (0.013 + 0.029 * tip) * (pinna ? 1.7 : 1.0);
+        float rib = veinLine(edge, ribWidth, across) * (0.44 + 0.56 * tip);
+        float vein = veinLine(band, 0.052 - 0.024 * edge, width) * resolve;
+        float arch = 0.78 + 0.32 * band * (1.0 - band) + 0.044 * patchy.y;
+        float arcLine = veinLine(edge - arch, 0.010, across + 0.2 * width);
+        float taper = smoothstep(0.04, 0.19, uv.x) * (1.0 - smoothstep(0.70, 0.94, uv.x));
+        float branch = taper * ((1.0 - smoothstep(0.64, 0.96, edge)) * vein + 0.45 * arcLine * resolve);
+        float cell = edge * 10.5 + 0.79 * band + 0.23 * patchy.y + 0.24 * tissue.b;
+        float lace = veinLine(fract(cell) - 0.5, 0.035, across * 10.5 + width)
+            * fine * taper * smoothstep(0.05, 0.32, edge) * (1.0 - smoothstep(0.68, 0.92, edge));
+
+        // Velvety green bars along the prayer plant's veins. Narrow pinnae
+        // have a lighter edge instead. Dry flecks sit inside an ochre halo.
+        float bars = smoothstep(0.14, 0.44, band + 0.13 * patchy.x + 0.16 * tissue.b)
+            * smoothstep(0.04, 0.32, edge) * (1.0 - smoothstep(0.66, 0.99, edge)) * resolve;
+        float wear = 0.39 * edge + 0.54 * patchy.x + 0.49 * tissue.a + 0.16 * tissue.b;
+        float scar = smoothstep(0.59, 0.74, wear) * resolve;
+        float halo = smoothstep(0.48, 0.63, wear) * resolve;
+        float rim = veinLine(edge - 0.977, 0.024, across) * (0.81 + 0.6 * patchy.x);
+        c *= 1.13 - (prayer ? 0.47 : 0.11) * bars + 0.41 * patchy.y + 0.29 * tissue.b;
+        c += vec3(0.31, 0.35, 0.078) * (rib + 0.64 * branch + 0.19 * lace);
+        c += vec3(0.18, 0.16, 0.013) * (rim + 0.63 * halo);
+        c = mix(c, vec3(0.20, 0.070, 0.019), 0.74 * scar);
+
+        // Perturb each side of the ridges in leaf space. The UV frame
+        // follows the breeze and keeps highlights on the folded surfaces.
+        vec3 lengthwise = dx * dv.y - dy * du.y;
+        vec3 crosswise = dy * du.x - dx * dv.x;
+        float orient = sign(du.x * dv.y - du.y * dv.x);
+        vec3 along = lengthwise * inversesqrt(max(dot(lengthwise, lengthwise), 1e-22));
+        vec3 axis = crosswise * inversesqrt(max(dot(crosswise, crosswise), 1e-22));
+        float groove = taper * phase * (1.0 - smoothstep(0.045, 0.18, band)) * resolve;
+        vec2 slope = tissue.rg * 0.18 + vec2(1.46 * groove, side / (edge + 0.012) * (0.35 * rib - groove));
+        n = normalize(face + orient * (along * slope.x + axis * slope.y));
+        wet = smoothstep(-0.33, 0.38, patchy.y - 0.19 * bars + 0.24 * tissue.b) * (1.0 - scar);
+        transmission = (1.0 - 0.72 * rib) * (1.0 - 0.4 * branch - 0.16 * lace)
+            * (1.0 - 0.76 * scar);
     }else if(kind==-2&&uv.y>1.5&&uv.y<3.5){
-        // Fan maidenhair. U spreads outward from the stalk with V.
-        float radius=max(uv.y-2.,.04);
-        float ray=uv.x/radius;
-        float fork=.16*smoothstep(.36,.98,radius);
-        float dist=abs(abs(fract(ray*4.5)-.5)-fork);
-        float fine=1.-smoothstep(.007,.029,grainScale);
-        // Fade veins where a pixel spans several rays near the stalk.
-        float stepRay=(abs(du.x-ray*du.y)+abs(dv.x-ray*dv.y))/radius;
-        float vein=(1.-smoothstep(.014,.066,dist))*(1.-smoothstep(.035,.12,stepRay));
-        float rim=smoothstep(.94,1.,radius);
-        c*=.93+.18*noise2(rest.xz*68.).x*fine;
-        c+=vec3(.092,.13,.017)*(.69*vein+.71*rim);
-        wet=.12;
+        // Fan maidenhair. Each ray splits twice on its way from the
+        // stalk to the scalloped edge. Filter in the widening fan frame.
+        float radius = max(uv.y - 2.0, 0.04);
+        float ray = uv.x / radius;
+        float spread = 4.5 * (abs(du.x - ray * du.y) + abs(dv.x - ray * dv.y)) / radius;
+        float fork = 0.19 * smoothstep(0.28, 0.82, radius);
+        float split = 0.082 * smoothstep(0.57, 0.98, radius);
+        float dist = abs(fract(ray * 4.5) - 0.5) - fork;
+        float vein = veinLine(abs(dist) - split, 0.046 - 0.025 * radius, spread)
+            * (1.0 - smoothstep(0.21, 0.56, spread));
+        float rim = smoothstep(0.93, 1.0, radius);
+        vec2 freckles = noise2(rest.xz * 36.0 + rest.y * vec2(23.0, -17.0));
+        float resolve = 1.0 - smoothstep(0.006, 0.038, grainScale);
+        c *= 1.02 + resolve * (0.28 * freckles.x + 0.13 * freckles.y);
+        c += vec3(0.16, 0.19, 0.034) * (vein + 0.48 * rim);
+        wet = 0.24 + 0.19 * freckles.x * resolve;
     }else if(kind==-2&&uv.y>5.5&&uv.y<8.5){
         // Waxy Heliconia bracts. Fine ribs run from the folded base
         // to the yellow lip. The raised droplets catch a small sky image.
@@ -205,14 +294,32 @@ void main(){
             wet=.47+.28*lip;
         }
     } else if (kind == -2 && uv.y > 11.5 && uv.y < 12.5) {
-        // New copper leaves have a smooth, waxy cuticle over raised veins.
-        vec2 blade = rest.xz + vec2(0.4, -0.71) * rest.y;
-        vec2 grain = noise2(blade * 11.0);
-        float fine = 1.0 - smoothstep(0.008, 0.042, grainScale);
-        vec2 pores = noise2(blade * 61.0 + grain) * fine;
-        c *= 1.0 + 0.17 * grain.y + 0.13 * pores.x;
-        n = sculpt(n, dx, dy, restDx, restDy, vec3(pores, grain.x) * 0.087);
-        wet = 0.34 + grain.x * 0.21;
+        // Fine arches and cross-veins fill the gaps between the raised
+        // cacao ribbons. U stays in the uncut petiole frame as stock falls.
+        float edge = clamp((uv.y - 11.75) / 0.49, 0.0, 1.0);
+        vec2 span = abs(du) + abs(dv);
+        float width = span.x * 4.9 + span.y * 3.2;
+        float resolve = 1.0 - smoothstep(0.12, 0.56, width);
+        vec2 tilt = vec2(0.4, -0.71);
+        vec2 blade = rest.xz + tilt * rest.y;
+        vec2 grain = noise2(blade * 4.8);
+        vec2 ux = restDx.xz + tilt * restDx.y;
+        vec2 uy = restDy.xz + tilt * restDy.y;
+        vec4 tissue = textureGrad(loamMap, blade * 0.54, ux * 0.54, uy * 0.54) - vec4(0.5);
+        float row = 4.9 * uv.x - edge * (1.07 + 0.52 * edge - 0.41 * uv.x) + 0.13 * grain.x;
+        float band = abs(fract(row + 0.5) - 0.5);
+        // Mature blades already carry strong, raised secondary veins.
+        float copper = smoothstep(0.0, 0.22, c.r - c.g);
+        float vein = veinLine(band, mix(0.028, 0.045, copper) * (1.0 - 0.42 * edge), width);
+        float cell = edge * 8.3 + 0.74 * band + 0.33 * tissue.b;
+        float lace = veinLine(fract(cell) - 0.5, 0.042, span.y * 17.0 + width);
+        float freckle = smoothstep(0.46, 0.68, 0.47 * tissue.a + 0.66 * grain.y + 0.21 * edge);
+        c *= 1.02 + 0.34 * grain.y + 0.36 * tissue.b - 0.10 * band * resolve;
+        c += mix(vec3(0.22, 0.28, 0.05), vec3(0.48, 0.27, 0.072), copper)
+            * (vein * mix(0.39, 0.87, copper) * (1.0 - 0.47 * edge) + 0.27 * lace) * resolve;
+        c = mix(c, vec3(0.21, 0.086, 0.009), 0.56 * freckle);
+        n = sculpt(n, dx, dy, restDx, restDy, vec3(tissue.rg, grain.x) * 0.17);
+        wet = 0.4 + 0.37 * grain.x - 0.19 * freckle;
     } else if (kind == -2 && uv.y > 10.5 && uv.y < 11.5) {
         // Freckles in the cacao husk stay on the flutes as the camera moves.
         vec2 skin = rest.xz + vec2(0.61, -0.89) * rest.y;
@@ -244,18 +351,25 @@ void main(){
         c = c * 0.7 + vec3(0.37, 0.71, 0.93) * edge * (0.045 + 0.82 * flash + 0.4 * grazing);
         wet = 1.0;
     }else if(kind==-2){
-        // Silt clumps and individual grains, locked to the rest pose.
-        vec2 atlas=rest.xz+vec2(.67,-.52)*rest.y;
-        float fine=1.-smoothstep(.008,.049,grainScale);
-        vec2 coarse=noise2(atlas*5.);
-        vec2 rough=noise2((rest.xz+vec2(-.91,-.5)*rest.y)*17.+coarse*.68)
-            *(1.-smoothstep(.025,.105,grainScale));
-        vec2 speck=fine*noise2((rest.xz+vec2(-.21,1.03)*rest.y)*47.+rough);
-        vec2 grit=(.54*coarse+rough+speck)*(1.-.55*greens);
-        // Split the finest grains at ant height. Fade before the pattern
-        // drops below pixel size, especially along the grazed horizon.
-        float macro=1.-smoothstep(.003,.012,grainScale);
-        if(macro>0.)grit+=macro*.77*noise2(atlas*133.+speck);
+        // Use world space on the trail, including both banks and the
+        // rotated tiles beyond Heliconia. Other surfaces retain their pose.
+        bool crossing = uv.y > 8.5 && uv.y < 9.5;
+        bool earth = (uv.y > 3.5 && uv.y < 5.5) || uv.y > 63.5 || crossing;
+        float buried = earth ? 1.0 : 0.0;
+        vec3 site = earth ? P : rest;
+        vec2 atlas = site.xz + vec2(0.67, -0.52) * site.y;
+        float fine = 1.0 - smoothstep(0.008, 0.049, grainScale);
+        vec2 coarse = noise2(atlas * (earth ? 0.74 : 5.0));
+        vec2 rough = noise2((site.xz + vec2(-0.91, -0.5) * site.y) * (earth ? 3.4 : 17.0)
+            + coarse * 0.68) * (1.0 - smoothstep(0.025, 0.105, grainScale));
+        vec2 speck = vec2(0.0);
+        vec2 grit = 0.54 * coarse + rough;
+        if (!earth) {
+            speck = fine * noise2((site.xz + vec2(-0.21, 1.03) * site.y) * 47.0 + rough);
+            grit = (grit + speck) * (1.0 - 0.55 * greens);
+            float close = 1.0 - smoothstep(0.003, 0.012, grainScale);
+            if (close > 0.0) { grit += close * 0.77 * noise2(atlas * 133.0 + speck); }
+        }
         if(uv.y>0.&&uv.y<1.){
             // Curled litter has its own vein network, dark decomposing
             // edges and pale fibers across each oblique fold.
@@ -274,18 +388,28 @@ void main(){
         }
         // U wraps around the buttress. Follow the flutes vertically,
         // breaking the ridges into lichen patches just above the roots.
-        if(uv.y>12.5 && uv.y<13.5){
-            vec2 barkUV=vec2(uv.x,rest.y);
-            vec2 twist=noise2(barkUV*vec2(3.8,1.3));
-            vec2 furrows=noise2(barkUV*vec2(21.,2.5)+1.7*twist+.22*coarse);
-            float crevice=smoothstep(.07,.38,furrows.x+.31*rough.y);
-            float lichen=smoothstep(.24,.41,twist.x+.28*rough.x+.19*coarse.y);
-            c*=1.12-.61*crevice+.49*twist.y;
-            c=mix(c,vec3(.22,.27,.118)*(.7+.6*rough.y),lichen*.68);
-            grit=grit*.78+vec2(furrows.y,-furrows.x)*.91;
+        if (uv.y > 12.5 && uv.y < 13.5) {
+            vec2 barkUV = vec2(uv.x, rest.y);
+            vec2 twist = noise2(barkUV * vec2(3.8, 1.3));
+            vec2 furrows = noise2(barkUV * vec2(21.0, 2.5) + 1.7 * twist + 0.22 * coarse);
+            vec2 ux = vec2(du.x, restDx.y);
+            vec2 uy = vec2(dv.x, restDy.y);
+            // Seven full turns around the eleven-unit circumference.
+            vec2 scale = vec2(7.0 / 11.0, 0.34);
+            vec4 crust = textureGrad(loamMap, barkUV * scale, ux * scale, uy * scale) - vec4(0.5);
+            float crevice = smoothstep(0.07, 0.38, furrows.x + 0.31 * rough.y - 0.44 * crust.b);
+            float lichen = smoothstep(0.24, 0.41, twist.x + 0.28 * rough.x + 0.19 * coarse.y + 0.55 * crust.a);
+            float carpet = smoothstep(0.04, 0.45, n.y + 0.46 * coarse.x - 0.68 * crust.a)
+                * (1.0 - smoothstep(1.23, 3.37, rest.y));
+            c *= 1.12 - 0.61 * crevice + 0.49 * twist.y;
+            c = mix(c, vec3(0.22, 0.27, 0.118) * (0.7 + 0.6 * rough.y), lichen * 0.68);
+            c = mix(c, c * 0.38 + vec3(0.058, 0.116, 0.008), 0.65 * carpet);
+            c *= 1.03 + (0.92 + 0.48 * carpet) * crust.b;
+            n = sculpt(n, dx, dy, vec3(ux, 0.0), vec3(uy, 0.0), vec3(crust.rg, 0.0));
+            grit = grit * 0.67 + vec2(furrows.y, -furrows.x) * 0.86;
         }
         float wear=0.;
-        if (uv.y > 8.5 && uv.y < 9.5) {
+        if (crossing) {
             // U follows the bend. Bury the grain in mud at either end.
             vec2 wood = vec2(uv.x, P.z);
             vec2 twist = noise2(wood * vec2(3.8, 2.7));
@@ -299,6 +423,7 @@ void main(){
             c *= 0.93 + 0.99 * lines.x + 0.36 * twist.y;
             c += vec3(0.088, 0.046, 0.014) * wear;
             c = mix(soil, c, woodMask);
+            buried = 1.0 - woodMask;
             grit = grit * (1.0 - 0.36 * wear) + vec2(lines.y, -lines.x * 0.4) * woodMask;
         } else if(uv.y>63.5){
             // Red is free beyond Guava. Heliconia uses it past the
@@ -320,18 +445,47 @@ void main(){
             c=mix(c,c*vec3(1.2,.97,.74)+vec3(.071,.039,.012),wear);
             grit*=1.-.34*wear;
         }
-        if(grove>0. && uv.y==0. && P.y<.14){
-            vec2 loam=noise2(P.xz*.83+.09*coarse);
-            float moss=smoothstep(.13,.43,loam.x+.24*coarse.x+.14*rough.y);
-            vec3 soil=c*vec3(.63,.78,.91)*(.89+.47*loam.y);
-            vec3 film=vec3(.062,.105,.014)*(.85+.44*coarse.y+.53*rough.x);
-            c=mix(c,mix(soil,film,moss*.89),grove*(1.-greens));
+        if (buried < 1.0) {
+            float bumpy = dot(grit, vec2(0.58, 0.59));
+            c *= mix(1.0, clamp(0.90 + bumpy, 0.38, 1.47), 1.0 - buried);
+            n = normalize(n + vec3(grit.x, 0.0, grit.y) * 0.58 * (1.0 - buried));
+            wet = smoothstep(0.04, 0.55, bumpy) * smoothstep(0.014, 0.12, c.r + c.g);
+            wet = mix(wet, 0.62, wear);
         }
-        float bumpy=dot(grit,vec2(.58,.59));
-        c*=clamp(.90+bumpy,.38,1.47);
-        n=normalize(n+vec3(grit.x,0.,grit.y)*.58);
-        wet=smoothstep(.04,.55,bumpy)*smoothstep(.014,.12,c.r+c.g);
-        wet=mix(wet,.62,wear);
+        if (buried > 0.0) {
+            vec3 base = c;
+            // Use the same relief twice. The finer sediment crosses the
+            // clumps at an angle. Gradients retain the proper mip on slopes.
+            vec2 tx = dx.xz + vec2(0.67, -0.52) * dx.y;
+            vec2 ty = dy.xz + vec2(0.67, -0.52) * dy.y;
+            vec2 bed = atlas * 0.19 + 0.046 * coarse;
+            vec4 lumps = textureGrad(loamMap, bed, tx * 0.20, ty * 0.20);
+            mat2 turn = mat2(vec2(0.6, 0.8), vec2(-0.8, 0.6));
+            vec4 grains = textureGrad(loamMap, turn * atlas * 0.83 + vec2(0.15, 0.37),
+                turn * tx * 0.83, turn * ty * 0.83);
+            vec2 slope = lumps.rg - vec2(0.5) + 0.5 * (transpose(turn) * (grains.rg - vec2(0.5)));
+            float gritTone = lumps.b - 0.48 + 0.46 * (grains.b - 0.48);
+            float exposed = 1.0 - 0.83 * wear;
+            // Damp hollows at the creek and seep turn cool under a film
+            // of moss. Frequent foot traffic clears the dry blade fragments.
+            float bank = (1.0 - smoothstep(-2.87, 0.08, P.y)) * (1.0 - smoothstep(9.0, 12.0, abs(P.z)));
+            float seep = 1.0 - smoothstep(1.25, 3.4, length(P.xz - vec2(11.94, 43.5)));
+            float wetBank = max(bank, seep);
+            float damp = smoothstep(-0.28, 0.53, 0.78 * wetBank + coarse.y - 0.42 * gritTone);
+            float hollow = 0.43 - lumps.a + 0.42 * coarse.x + 0.19 * rough.y;
+            float moss = smoothstep(0.17, 0.49, hollow + 0.12 * damp + 0.09 * grove) * exposed;
+            float chips = smoothstep(0.66, 0.88, lumps.a) * exposed;
+            c *= mix(vec3(1.0), vec3(0.72, 0.84, 0.94), damp);
+            c *= mix(vec3(1.0), vec3(0.71, 0.83, 0.93), grove);
+            c = mix(c, (c * 0.25 + vec3(0.038, 0.085, 0.009)) * (0.88 + 0.69 * grains.a), moss);
+            c = mix(c, c * vec3(1.32, 0.89, 0.47) + vec3(0.043, 0.023, 0.006), chips);
+            c *= clamp(0.98 + (1.74 - 0.47 * wear) * gritTone + 0.43 * coarse.x + 0.23 * rough.x, 0.27, 1.87);
+            c = mix(base, c, buried);
+            vec3 bump = vec3(slope.x, dot(slope, vec2(0.67, -0.52)), slope.y);
+            n = normalize(n + (bump - n * dot(n, bump)) * (1.28 - 0.48 * wear) * buried);
+            float sheen = clamp(0.12 + 0.54 * damp + 0.37 * wetBank + 0.27 * wear - 0.22 * chips, 0.0, 1.0);
+            wet = mix(wet, sheen, buried);
+        }
     }else if(bark){
         // The normal image is baked with a Blender +V normal. glTF's
         // image coordinates point the other way along the branch.
@@ -370,6 +524,24 @@ void main(){
         c*=1.+polish*vec3(.76,.71,.46)*(1.-.58*groove);
         slope*=1.-.45*polish;
         wet=mix(wet,.43,polish);
+        // Vertical fibres catch silt carried out from the banks. Mipmapped
+        // pigment keeps the grooves continuous along the grazing camera ray.
+        vec2 along = uv * vec2(5.7, 3.6);
+        vec2 flake = noise2(along * vec2(3.2, 4.8));
+        vec4 husk = textureGrad(loamMap, along + 0.041 * flake,
+            du * vec2(5.7, 3.6), dv * vec2(5.7, 3.6)) - vec4(0.5);
+        vec2 scale = vec2(14.4, 4.0);
+        vec4 thread = textureGrad(loamMap, uv * scale + 0.065 * flake,
+            du * scale, dv * scale) - vec4(0.5);
+        float ridges = clamp(1.04 + 1.51 * husk.b + 0.86 * thread.b, 0.47, 1.68);
+        float shoulder = smoothstep(0.54, 1.42, abs(P.x)) * (1.0 - polish);
+        float lichen = shoulder * smoothstep(0.08, 0.44, -husk.a + 0.64 * flake.y);
+        float chip = smoothstep(0.21, 0.34, husk.a + thread.b * 0.23);
+        c *= mix(ridges, 1.0, 0.26 * polish);
+        c += vec3(0.052, 0.026, 0.006) * chip * (0.57 + exposed);
+        c = mix(c, vec3(0.037, 0.068, 0.013) * ridges, lichen * 0.64);
+        slope += (husk.rg * 0.6 + thread.rg * 0.39) * (1.0 - 0.64 * polish);
+        wet = clamp(wet + 0.23 * shoulder - 0.38 * husk.b, 0.0, 1.0);
         n=normalize(n+tangent*slope.x+bitangent*slope.y);
     }
     if (inside && kind <= -101) {
@@ -790,14 +962,14 @@ void main(){
         result+=c*vec3(.57,.43,.22)*(.56+.55*uv.x+.35*rim);
         gloss=vec3(48.,.23*wet,.036);
     }else if(foliage){
-        // A leaf filters sunlight without making the route behind it
-        // visible. Thick ribs and dry margins transmit less light.
+        // Thin tissue catches backlight between veins. Wet ridges carry a
+        // sharper reflection of the clearing than the rest of the blade.
         float through = max(0.0, dot(-face, light));
-        float radiance = (0.19 + direct * (0.27 + 0.86 * through)) * transmission;
-        result += c * vec3(1.43, 1.05, 0.37) * radiance;
-        gloss = vec3(78.0 + 90.0 * wet, 0.054 + 0.26 * wet, 0.041 + 0.058 * wet);
+        float radiance = (0.17 + direct * (0.21 + 0.94 * through)) * transmission;
+        result += c * vec3(1.41, 1.12, 0.49) * radiance;
+        gloss = vec3(72.0 + 104.0 * wet, 0.063 + 0.26 * wet, 0.041 + 0.061 * wet);
         float gleam = max(0.0, dot(n, normalize(v + vec3(0.23, 1.0, 0.3))));
-        result += vec3(0.071, 0.092, 0.11) * wet * pow(gleam, 26.0);
+        result += vec3(0.094, 0.124, 0.14) * wet * pow(gleam, 21.0);
     }else if(kind==-2){
         gloss=vec3(56.+64.*wet,.024+.089*wet,.015+.058*greens);
         result+=c*vec3(.11,.23,.03)*greens;
@@ -853,8 +1025,10 @@ void main(){
                 +vec3(.21,.23,.25)*strip*polish+vec3(.10,.073,.046)*rim);
         }
     }else if(leaf){
-        gloss=vec3(46.,.14,.10);
-        result+=c*vec3(.22,.33,.07);
+        gloss=vec3(48.+62.*wet,.092+.19*wet,.046+.065*wet);
+        float gap=max(0.,dot(n,normalize(v+vec3(.28,.85,-.33))));
+        result+=vec3(.11,.14,.15)*wet*pow(gap,28.)*(.34+canopy);
+        result+=c*vec3(.19,.29,.12);
         if(kind==27)result+=c*vec3(.46,.61,.14);
     }
     result+=direct*pow(ndh,gloss.x)*gloss.y*vec3(1.,.9,.75);
@@ -905,6 +1079,14 @@ void main(){
     vec3 mapped=result*(1.30+result*.17)/(1.+result);
     float focus=camera[3].w;
     float blur=clamp((abs(depth-focus)/focus-.115)*2.4,0.,1.)*(1.-smoothstep(12.,24.,focus));
+    // The middle distance includes the crown as well as the cutting site.
+    // Keep the narrow plane of focus on close subjects and inside the nest.
+    if(!inside){
+        float field = smoothstep(5.8,9.,focus);
+        float defocus = abs(depth-focus)/max(depth,focus);
+        float landscape = clamp((defocus-.18)*1.94,0.,1.);
+        blur=mix(blur,landscape*(1.-smoothstep(12.,24.,focus)),field);
+    }
     blur*=1.-.22*grove*smoothstep(7.,12.,focus);
     if (inside) { blur *= 0.24; }
     pixel=vec4(sqrt(max(mapped,vec3(0.)))*(1.-.39*dot(pos,pos)),blur);

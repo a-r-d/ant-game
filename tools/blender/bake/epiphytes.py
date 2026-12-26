@@ -55,15 +55,15 @@ def lance(start, vertices, indices):
     """Fold the upper blade toward the original tip, leaving the foot on the log."""
     # Sample at the foot so all five blades of a tuft share a hue.
     root = vertices[start]
-    for i in range(start, start + 4):
+    for i, uv in enumerate(((0, 46.5), (.38, 46), (1, 46.5), (.38, 47)), start):
         v = vertices[i]
-        vertices[i] = (*v[:6], *damp_tint(root, v[6:9]), *v[9:])
+        vertices[i] = (*v[:6], *damp_tint(root, v[6:9]), *uv, v[11])
     _, left, tip, right = vertices[start : start + 4]
     a = len(vertices)
     for side in (left, right):
-        v = mix(side, tip, 0.59)
+        v = mix(side, tip, 0.59 + 0.075 * sin(41 * side[0] + 53 * side[2]))
         p = shift(v[:3], v[3:6], min(0.011, dist(side[:3], tip[:3]) * 0.1))
-        vertices.append((*p, *normal(*v[3:6]), *v[6:]))
+        vertices.append((*p, *normal(*v[3:6]), *v[6:10], side[10], side[11]))
     b, c, d = start + 1, start + 2, start + 3
     indices.extend((start, b, d, b, a, d, a, a + 1, d, a, c, a + 1))
 

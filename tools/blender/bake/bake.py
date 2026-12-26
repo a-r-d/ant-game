@@ -33,6 +33,7 @@ from cuticle import shade_cuticle
 from epiphytes import refine
 from trails import bank_texture, mark_bark
 from lod import simplify, simplify_leaf
+from loam import loam
 
 ROOT = Path(__file__).resolve().parents[3]
 OUT = ROOT / "web" / "dist" / "art"
@@ -404,6 +405,9 @@ def bake(out):
             low, faces = simplify_leaf(list(VERTEX.iter_unpack(vertices)), count)
             packed = b"".join(VERTEX.pack(*v) for v in low)
             index["leaf-low"] = save_mesh(out, "leaf-low", packed, faces)
+    # Keep all four material channels independent of image decoding,
+    # color profiles and premultiplied alpha.
+    (out / "loam.bin").write_bytes(loam())
     banks, faces = Banks().build()
     (out / "banks.png").write_bytes(bank_texture())
     index["banks"] = save_mesh(out, "banks", b"".join(VERTEX.pack(*v) for v in banks), faces)

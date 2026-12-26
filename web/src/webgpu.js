@@ -26,6 +26,8 @@ async function webgpu(canvas, meshes, poses, source) {
       {binding:2, visibility:GPUShaderStage.FRAGMENT, texture:{sampleType:'depth'}},
       {binding:3, visibility:GPUShaderStage.FRAGMENT, sampler:{type:'comparison'}},
       {binding:4, visibility:GPUShaderStage.FRAGMENT, texture:{}},
+      {binding:5, visibility:GPUShaderStage.FRAGMENT, texture:{}},
+      {binding:6, visibility:GPUShaderStage.FRAGMENT, sampler:{}},
     ]});
     const layout = device.createPipelineLayout({bindGroupLayouts:[frames, materials]});
     const buffers = [
@@ -94,6 +96,9 @@ async function webgpu(canvas, meshes, poses, source) {
     const sampler = device.createSampler({
       minFilter:'linear', magFilter:'linear', mipmapFilter:'linear',
     });
+    const surface = {minFilter:'linear', magFilter:'linear', mipmapFilter:'linear', maxAnisotropy:4};
+    const detail = device.createSampler(surface);
+    const repeat = device.createSampler({...surface, addressModeU:'repeat', addressModeV:'repeat'});
     const uploads = device.createCommandEncoder();
     const mipBindings = mip.getBindGroupLayout(0);
     function texture(image) {
@@ -103,7 +108,9 @@ async function webgpu(canvas, meshes, poses, source) {
         size:[w,h], format:'rgba8unorm', mipLevelCount:levels,
         usage:GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT,
       });
-      if (image) {
+      if (image?.channels) {
+        queue.writeTexture({texture:tex}, image.channels, {bytesPerRow:w*4}, [w,h]);
+      } else if (image) {
         queue.copyExternalImageToTexture({source:image}, {texture:tex}, [w,h]);
       } else {
         queue.writeTexture({texture:tex}, new Uint8Array([255,255,255,255]), {}, [1,1]);
@@ -126,6 +133,7 @@ async function webgpu(canvas, meshes, poses, source) {
       return tex.createView();
     }
     const white = texture(null);
+    const loam = texture({width:512, height:512, channels:meshes.find(m => m.name === 'banks').loam});
     const relief = texture(meshes.find(m => m.name === 'twig').relief);
     // Reuse the worker buffers and material for the minim batch.
     const batches = [];
@@ -141,10 +149,12 @@ async function webgpu(canvas, meshes, poses, source) {
         count:mesh.indices.length,solid:mesh.solid,noShadow:mesh.noShadow,
         material:device.createBindGroup({layout:materials, entries:[
           {binding:0, resource:mesh.texture ? texture(mesh.texture) : white},
-          {binding:1, resource:sampler},
+          {binding:1, resource:detail},
           {binding:2, resource:shadowMap},
           {binding:3, resource:comparison},
           {binding:4, resource:relief},
+          {binding:5, resource:loam},
+          {binding:6, resource:repeat},
         ]}),
       });
     }

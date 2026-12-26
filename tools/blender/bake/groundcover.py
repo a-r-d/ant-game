@@ -63,12 +63,18 @@ def blade(mesh, azimuth, stalk, height, length, width, rise, bow, curl, pigment,
         row = []
         for v in (-1, -0.46, 0, 0.46, 1):
             stretch = span * width * (1 + v * 0.067 * sin(azimuth + 6 * u))
+            # An older torn blade can also lose part of its opposite lip.
+            worn = tear and u == 0.72 and v == -tear[1]
+            if worn:
+                v *= 0.74
             p = shift(center, side, stretch * v * cos(roll))
             scallop = 0.063 * sin(azimuth + 17 * u + v)
             fold = (-0.15 + scallop) * abs(v) + 0.12 * v * v + v * sin(roll)
             p = shift(p, up, stretch * fold)
             shade = 0.63 + 0.45 * u - 0.09 * v + 0.16 * sin(azimuth + 5 * u)
             tint = mix(green, color("b5ce65"), 0.19 if not v else 0)
+            if worn:
+                tint = mix(tint, color("b68b43"), 0.42)
             row.append((p, mul(tint, shade), u, v))
         rows.append(row)
     sheet(mesh, rows, tear)

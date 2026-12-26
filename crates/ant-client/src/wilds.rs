@@ -758,6 +758,16 @@ pub(super) fn draw(
     } else {
         (FIRST_ROWS, 8)
     };
+    // Before Cacao, a shallow copy of the ravine closes the exposed
+    // rear edge of the last row. Its first vertices are below the soil.
+    // Keep it beyond all harvest sites and out of the shadow pass.
+    if trails[2].is_none() {
+        let edge = 56. + 8. * rows as f32;
+        let origin = V(16., -0.18, edge - 13.);
+        if grove_bounds(camera, false)(origin + V(0., 19., 32.), V(81., 23., 28.)) {
+            batches[RAINFOREST].push(model(origin, Z, Y, V(1., 0.72, 0.84), 0., 0.84));
+        }
+    }
     // Cull before measuring clearance along each path. The tile
     // includes up to 3.9 units of scatter and 1.44x arching fronds.
     let visible = visible_in_grove(camera);
@@ -1167,6 +1177,27 @@ mod tests {
             assert_eq!(height(4., 0.), 0.);
         }
         assert_eq!(rotations.len(), 4);
+    }
+
+    #[test]
+    fn early_stands_meet_the_ravine_beyond_the_harvest_sites() {
+        for count in [1, 2] {
+            let mut s = scene(count);
+            let Some(trail) = &s.trails[count - 1] else {
+                panic!("missing trail to stand {count}");
+            };
+            let site = trail.site;
+            s.control(11, (count + 7) as f32, 0.);
+            for aspect in [1.6, 390. / 844.] {
+                s.frame(0., 0., aspect);
+                assert_eq!(s.counts[RAINFOREST], 1);
+                let ravine = s.batches[RAINFOREST][0];
+                let start = ravine[3][2] + 6. * ravine[2][2];
+                assert!(start > site.pos.2 + 4.);
+                assert!(start < if count == 1 { FIRST_EDGE } else { 112. });
+                assert_eq!(s.counts[BLADE], 4 + count as u32);
+            }
+        }
     }
 
     #[test]
