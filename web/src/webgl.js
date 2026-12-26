@@ -153,7 +153,12 @@ function webgl(canvas, meshes, poses, vertex, fragment) {
       if(i===batches.length-1){gl.enable(gl.BLEND);gl.depthMask(false)}
       gl.bindTexture(gl.TEXTURE_2D,b.tex);
       gl.bindVertexArray(b.vao);
+      // The two outdoor worker meshes have outward-facing shells.
+      // Cull only in their color pass. Leaves, loads, wings and every
+      // shadow caster still draw both sides.
+      if(p===worker)gl.enable(gl.CULL_FACE);
       gl.drawElementsInstanced(gl.TRIANGLES,b.solid,gl.UNSIGNED_INT,0,counts[i]);
+      if(p===worker)gl.disable(gl.CULL_FACE);
       if(!isShadow&&b.size>b.solid){
         gl.enable(gl.BLEND);gl.depthMask(false);
         gl.drawElementsInstanced(gl.TRIANGLES,b.size-b.solid,gl.UNSIGNED_INT,b.solid*4,counts[i]);

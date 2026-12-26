@@ -35,7 +35,7 @@ class TestBake(unittest.TestCase):
         self.assertEqual(len(vertices), counts["vertices"])
         self.assertEqual(len(indices) % 3, 0)
         self.assertLess(max(indices), len(vertices))
-        if name in ("worker-low", "leaf-low", "banks", "glade", "clod", "annex", "store-leaf",
+        if name in ("worker", "worker-low", "leaf-low", "banks", "glade", "clod", "annex", "store-leaf",
                     "wing", "lining", "cacao", "understory", "recess"):
             # Sparse resampling must neither duplicate a point on a triangle
             # nor reverse its winding relative to the original normals.
@@ -216,6 +216,24 @@ class TestBake(unittest.TestCase):
             self.assertEqual(len({v[9:] for v in attached}), 1)
             self.assertGreater(len(attached), 80)
             self.assertEqual({int(v[8] / 2) for v in attached}, {0, 1})
+
+    def test_outdoor_workers_have_closed_oriented_shells(self):
+        # WebGL culls back faces in the outdoor worker color pass. Each
+        # edge needs a partner with opposite winding, except at the buried
+        # root of a bristle. mesh() also checks each face against its normals.
+        for name in ("worker", "worker-low"):
+            vertices = self.mesh(name)
+            data = (self.out / f"{name}.bin").read_bytes()
+            edges = set()
+            for a, b, c in struct.iter_unpack("<3I", data[48 * len(vertices):]):
+                self.assertEqual(len({vertices[i][11] for i in (a, b, c)}), 1)
+                for edge in ((a, b), (b, c), (c, a)):
+                    self.assertFalse(edge in edges, (name, edge))
+                    edges.add(edge)
+            for a, b in edges:
+                if (b, a) not in edges:
+                    self.assertEqual(vertices[a][9:11], (0, 2), (name, a))
+                    self.assertEqual(vertices[b][9:11], (0, 2), (name, b))
 
     def test_ankles_flex_and_claws_take_the_full_step_on_both_meshes(self):
         feet = set(range(11, 27, 3))

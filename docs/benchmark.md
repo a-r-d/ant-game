@@ -57,13 +57,17 @@ node web/compare-gl.mjs before.html after.html cacao > cacao.json
 node web/compare-gl.mjs before.html after.html approach > approach.json
 node web/compare-gl.mjs before.html after.html margin > margin.json
 node web/compare-gl.mjs before.html after.html lift > lift.json
+node web/compare-gl.mjs before.html after.html entrance > entrance.json
+node web/compare-gl.mjs before.html after.html lift --paired > paired-lift.json
 ```
 
 The two creek shots start with worker 30 carrying a piece of Vine at 17:46 on seed 2027. The opening camera is 10.5 body lengths away. The carrier test pauses the simulation and advances the camera five times by 740 ms to reach a distance of 4.907 body lengths. Freezing time on the first frame would leave the camera at the crossing even though the worker is selected.
 
-The Cacao comparisons use 960 × 600. The stand view starts in free play at 27:24 and presses **7**. The other three follow worker 51 on the bend at 27:18, at the blade at 27:23 and lifting the first piece at 27:24. Each shot advances 350 ms before the fixed-camera samples. Use the same machine and browser for both builds. Compare the median and 95th percentile in milliseconds and inspect the samples for drift between passes.
+The Cacao and entrance comparisons use 960 × 600. The stand view starts in free play at 27:24 and presses **7**. The other three follow worker 51 on the bend at 27:18, at the blade at 27:23 and lifting the first piece at 27:24. The entrance control opens East in free play at 57:19 and presses **0**. Each shot advances 350 ms before the fixed-camera samples. Use the same machine and browser for both builds. Compare the median and 95th percentile in milliseconds and inspect the samples for drift between passes.
 
 Each command loads A, B, B, A. The two creek shots use 820 × 520. Each load gets five warm-up frames and twelve timed frames. The script checks the renderer, drawing buffer, worker, clock and all 16 camera values. It also checks that each frame submitted a camera. The JSON includes the two build hashes, individual samples and pooled medians. Swap the file arguments and repeat if the machine is warming up.
+
+If speeds change within a run, append `--paired` to the shot name. This holds two isolated pages open and measures one frame at a time, waiting for one page to finish before drawing the other. The order alternates each frame. The second pair of loads reverses the startup order. Both pages must remain visible to Firefox. The JSON adds `pairedWins` (how many of the 24 comparisons favored B) and `pairedSavingsMs` (the median of the individual A minus B differences). Run one comparison at a time on an otherwise idle machine.
 
 Timing includes a synchronous one-pixel readback on each frame. This makes the browser wait for rendering to finish. It also adds synchronization cost. Use these numbers to compare builds in the same environment. Use the moving crowd test above for frame pacing.
 
@@ -78,3 +82,20 @@ A separate Firefox 157 WebGL 2 run on Linux compared the original Cacao clearing
 | Worker 51 at the margin at 27:23 | 116 / 129 | 122 / 130 | 944,191 / 630,597 |
 
 Each timing summarizes 24 samples per build and view. Triangle counts include both shadow and color passes plus the final screen triangle. Both builds slowed during the second wide pass. Culling cut the number of triangles by 20% to 41%, but rendering the denser vegetation and light cost 5% to 14% more time on this software renderer. Physical GPU performance remains unmeasured.
+
+### Outdoor worker back faces
+
+The next pass kept the grove, all worker triangles, the full shadow pass and the same simulation. Only the WebGL 2 outdoor worker color draw changed. Back-face culling lets the rasterizer reject inward-facing views of closed body parts before shading them. The bake tests check face orientation and paired edges. Only buried bristle roots can have open edges.
+
+The table shows median / p95 milliseconds on Firefox 157, Mesa llvmpipe, Linux, 960 × 600. Use comparisons within this table. The machine's rendering speed varied between runs.
+
+| View, seed 2027 | Before the grove `ff6f663` | Grove `330a46e` | Grove with culling |
+| --- | ---: | ---: | ---: |
+| Stand at 27:24 | 235.5 / 284 | 259.5 / 305 | 217 / 237 |
+| Worker 51 lifting at 27:24 | 138 / 154 | 152 / 168 | 138 / 145 |
+| Worker 51 on the bend at 27:18 | 119.5 / 124 | 131 / 139 | 117 / 127 |
+| East entrance at 57:19 | 223.5 / 249 | 228 / 246 | 137.5 / 146 |
+
+Separate page loads gave mixed results. In one A, B, B, A run, the lift median rose from 130 to 136.5 ms even as p95 fell from 156 to 151 ms. To control for drift, the three-build run above loaded each build in its own page, drew one page at a time and cycled through all six possible orders. Starting at the listed second, the probe advanced 140 ms on the first warm-up frame, then 1/60 second per frame for five more warm-ups and 24 measurements. Each measurement waited for GL completion and a one-pixel read. It checked the camera and worker state at each step. The two grove builds also matched per-batch instance counts, draw counts and triangle counts.
+
+Culling won all 96 matched comparisons against the grove release. A separate check toggling only the culling state on the same frozen frame won 70 of 72 pairs. The paired mode above provides a simpler two-build check at a fixed instant. These measurements cover software WebGL 2. They give no estimate of speed on a physical GPU or on WebGPU.
