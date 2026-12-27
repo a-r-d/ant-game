@@ -12,14 +12,14 @@ function deepShape(value,fields){
     Object.keys(value).length===fields.length&&fields.every(k=>Object.hasOwn(value,k));
 }
 function deepOptions(seed,mode,manual){
-  deepRequire(deepInt(seed,0,0xffffffff)&&['nest','trace','grove','fork'].includes(mode));
-  deepRequire(mode!=='trace'||seed===2027);
+  deepRequire(deepInt(seed,0,0xffffffff)&&['nest','trace','grove','fork','emerge'].includes(mode));
+  deepRequire(!['trace','emerge'].includes(mode)||seed===2027);
   deepRequire(typeof manual==='boolean'&&(!manual||mode==='grove'));
 }
 function deepCheckView(view,mode,world,trace){
   deepRequire(deepShape(view,['ant','room','inside','branch','following','wide']));
   const {ant,room,inside,branch,following,wide}=view;
-  deepRequire(deepInt(ant,0,1968)&&deepInt(room,-1,mode==='grove'||mode==='fork'?99:96));
+  deepRequire(deepInt(ant,0,1968)&&deepInt(room,-1,mode==='grove'||mode==='fork'||mode==='emerge'?99:96));
   deepRequire([wide,inside,following].every(x=>typeof x==='boolean'));
   deepRequire(branch==='food'||branch==='waste'&&mode!=='nest');
   const selected=ant>0||room>=0;
@@ -62,8 +62,8 @@ function deepLedger(world,trace){
 
 function deepMemory({mode='nest',seed=2027,manual=false}={}){
   deepOptions(seed,mode,manual);
-  const fork=mode==='fork',grove=mode==='grove'||fork;
-  const trace=grove?deepTrace(0):mode==='trace'?deepTrace(2575):null;
+  const fork=mode==='fork',emerge=mode==='emerge',grove=mode==='grove'||fork||emerge;
+  const trace=grove?deepTrace(0,emerge?1210:0):mode==='trace'?deepTrace(2575):null;
   const world=deepWorld(seed,{grove,trace,fork});
   const field=world.grove,orders=[];
   if(manual)field.auto=false;
@@ -74,7 +74,7 @@ function deepMemory({mode='nest',seed=2027,manual=false}={}){
   }
   const prioritize=world.prioritize;
   world.prioritize=id=>{
-    if(!deepInt(id,-1,96)||!prioritize(id))return false;
+    if(emerge||!deepInt(id,-1,96)||!prioritize(id))return false;
     record(id);
     return true;
   };
@@ -87,6 +87,7 @@ function deepMemory({mode='nest',seed=2027,manual=false}={}){
     };
   }
   function scout(){
+    if(emerge)return false;
     if(fork)return false;
     if(!field||field.pending||world.rooms[98].departedAt!=null)return false;
     if(!field.auto&&field.canSearch()&&!field.send())return false;
@@ -95,7 +96,7 @@ function deepMemory({mode='nest',seed=2027,manual=false}={}){
     return true;
   }
   function save({ant=0,room=-1,inside=false,branch='food',following=false,wide=false}={}){
-    deepRequire(deepInt(world.time,mode==='trace'?310:0,deepReplayLimit),
+    deepRequire(deepInt(world.time,mode==='trace'?310:emerge?32:0,deepReplayLimit),
       'Expedition saves cover the first two simulated hours');
     deepRequire(orders.length<=deepOrderLimit,'Too many orders to save this expedition');
     const view={ant,room,inside,branch,following,wide};
@@ -115,7 +116,7 @@ function* deepReplay(raw){
   const {version,mode,seed,manual,time,orders,view,state,check}=data;
   deepRequire(version===1,'Unsupported expedition save version');
   deepOptions(seed,mode,manual);
-  const start=mode==='trace'?310:0;
+  const start=mode==='trace'?310:mode==='emerge'?32:0;
   deepRequire(deepInt(time,start,deepReplayLimit)&&deepInt(state,0,0xffffffff));
   deepRequire(Array.isArray(orders)&&orders.length<=deepOrderLimit);
   let previous=start,auto=!manual;

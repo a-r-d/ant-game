@@ -174,3 +174,20 @@ for(let i=0;i<513;i++)assert(nest.world.prioritize(-1));
 assert.throws(()=>nest.save(overview),/Too many orders/);
 assert.throws(()=>deepMemory({mode:'trace',seed:1}));
 console.log('Expedition replay · v1 carrier, fork choices, empty report, delivery, alternate dig and malformed saves checked.');
+
+// The documentary has fixed dispatch rules. Observe the same real worker
+// from emergence, before a cutting ID exists, through both products.
+const life=deepMemory({mode:'emerge'});
+assert.equal(life.scout(),false);
+assert.equal(life.world.prioritize(68),false);
+advance(life,32);
+const first=roundTrip(life,{...rider,ant:1210});
+advance(first,912);
+assert.equal(first.trace.id,0);
+assert.equal(first.world.ants[1209].firstSource,99);
+advance(first,1096);
+assert.equal(first.trace.id,1727);
+const loaded=roundTrip(first,{...rider,ant:1210});
+advance(loaded,1840);
+assert.equal(loaded.trace.events.at(-1).room,loaded.world.ants[1209].nursery);
+roundTrip(loaded,{...overview,room:86,wide:false,branch:'waste',following:true});

@@ -28,17 +28,17 @@ async function deepView(){
       return;
     }
   }else{
-    session=deepMemory({mode:['grove','trace','fork'].includes(mode)?mode:'nest',
-      seed:mode==='trace'?2027:Number(params.get('seed')??2027)>>>0,
+    session=deepMemory({mode:['grove','trace','fork','emerge'].includes(mode)?mode:'nest',
+      seed:mode==='trace'||mode==='emerge'?2027:Number(params.get('seed')??2027)>>>0,
       manual:mode==='grove'&&params.has('manual')});
   }
   const {world,trace,view}=session,{rooms,ants,stats}=world;
-  const grove=!!world.grove,guided=session.mode==='trace';
+  const grove=!!world.grove,guided=session.mode==='trace',emerge=session.mode==='emerge';
   const nest=grove?rooms.filter(r=>r.type!=='patch'):rooms;
   const mapHeight=grove?3700:2860,mapTop=grove?1040:200;
   if(!view){
     if(world.grove?.fork&&params.get('route')==='cacao')world.grove.choose(99);
-    const start=Math.min(3600,Math.max(guided?310:0,Number(params.get('start'))|0));
+    const start=Math.min(3600,Math.max(guided?310:emerge?32:0,Number(params.get('start'))|0));
     while(world.time<start)world.tick();
   }
   const icon=d=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"/></svg>';
@@ -74,6 +74,7 @@ async function deepView(){
       <a href="?deep=fork&amp;start=217&amp;pause" target="_blank" rel="noopener">Choose the next trail ↗</a>
       <a href="?deep=grove&amp;start=480&amp;3d" target="_blank" rel="noopener">Ride into the nest ↗</a>
       ${grove?'<button data-room="patch">Surface stands<em></em></button>':'<a href="?deep=grove&amp;pause" target="_blank" rel="noopener">Forage above ground ↗</a>'}
+      <a href="?deep=emerge&amp;3d&amp;pause" target="_blank" rel="noopener">From pupa to forager ↗</a>
       <a href="?deep=trace&amp;pause" target="_blank" rel="noopener">Trace a cutting ↗</a>
       <small>Follow a worker</small>
       <button data-job="forager">Leaf carrier<em></em></button>
@@ -144,6 +145,7 @@ async function deepView(){
       p.stride=p.s0+(a.stride-p.s0)*phase;
       p.job=a.job;p.cargo=a.cargo;p.cargoId=a.cargoId;p.moving=a.moving;p.edge=a.edge;
       p.dig=deepDigPhase(a,phase);
+      p.age=a.bornAt===undefined?90:world.time-a.bornAt+phase;
     }
   }
   savePoses();interpolate();
@@ -216,7 +218,7 @@ async function deepView(){
   }
   const frontier=()=>rooms.filter(r=>!r.open&&rooms[r.parent].open&&!r.blocked);
   function dig(){
-    if(room&&!room.open&&room.work+room.crew<room.need){
+    if(!emerge&&room&&!room.open&&room.work+room.crew<room.need){
       const cancel=world.priority===room.id;
       if(world.prioritize(cancel?-1:room.id))message(cancel?'Crews choose again':'Next crews favor '+name(room));
       dirty=true;
@@ -411,14 +413,14 @@ async function deepView(){
     const site=room&&!room.open;
     put('deepTime',clockTime(world.time));
     put('deepRide',follow?'Release #'+follow.id:site?'Follow digger':'Follow a leaf');
-    put('deepDig',site?(room.work+room.crew>=room.need?'Next site':world.priority===room.id?'Clear priority':'Prioritize'):(count===rooms.length?'New chambers':'Excavation'));
+    put('deepDig',site?(emerge||room.work+room.crew>=room.need?'Next site':world.priority===room.id?'Clear priority':'Prioritize'):(count===rooms.length?'New chambers':'Excavation'));
     let title,detail,label;
     if(follow){
       const a=follow,r=rooms[a.edge||a.room],dest=rooms[a.target];
       const digging=a.job==='digger'&&!a.cargo&&!a.route&&a.src===r;
       label=bankLabel(r)+'  ·  '+(r.type==='patch'&&a.room===r.id&&(!a.route||!a.moving)?'At the plant':a.moving?'On the trail':digging?'At the dig face':'In chamber');
       title=(jobs[a.job]||'Worker')+' #'+a.id;
-      detail=a.job==='scout'?(a.target===0?'Returning with a report':a.route?'Searching beyond the trail':'Surveying '+name(r)):
+      detail=world.time-a.bornAt<4?'Emerging in '+name(rooms[a.nursery]):a.job==='scout'?(a.target===0?'Returning with a report':a.route?'Searching beyond the trail':'Surveying '+name(r)):
         a.cargo?cargo[a.cargo]+' #'+a.cargoId+' → '+name(dest):
         world.time-a.lastDrop<=4?'Deposited #'+a.lastCargo+' · '+name(rooms[a.lastRoom]):
         digging?'Digging toward '+name(r):a.src?(a.route?'Heading to ':'Collecting at ')+name(dest):'Waiting at '+name(rooms[a.room]);
@@ -431,7 +433,7 @@ async function deepView(){
         ({garden:r.stock+' fungus portions · '+r.waste+' scraps',store:r.stock+' stored leaves',
           waste:r.stock+' scraps · '+r.spoil+' soil loads',nursery:r.brood+' brood · '+r.stock+(r.stock===1?' meal':' meals'),
           gate:grove?world.grove.crossed+' cuttings through the gate':stats.harvested+' leaves gathered',junction:r.traffic+' journeys'})[r.type]+
-          (r.type==='junction'||!r.id?'':' · '+r.deliveries+' deliveries');
+          (r.type==='nursery'?' · '+r.emerged+' emerged':r.type==='junction'||!r.id?'':' · '+r.deliveries+' deliveries');
     }else{
       label=deepest+' levels  /  '+nest.filter(r=>r.open&&r.type!=='gate'&&r.type!=='junction').length+' chambers';
       title=ants.length.toLocaleString('en-US')+' workers';
@@ -519,7 +521,7 @@ async function deepView(){
     aim(0,ty+130,Math.min(w/1850,(h-180)/(ty*2+130)));
   }
   if(guided||grove){
-    story=deepStory({world,trace,scout:session.scout,refresh:()=>{dirty=true},focus:(worker,dest)=>worker?ride(worker):visit(dest),
+    story=deepStory({world,trace,newborn:emerge?ants[1209]:null,scout:session.scout,refresh:()=>{dirty=true},focus:(worker,dest)=>worker?ride(worker):visit(dest),
       seek:stop=>{
         speed(0);
         for(let i=0;i<900&&!stop();i++)world.tick();

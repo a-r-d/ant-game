@@ -2,7 +2,7 @@
 // Stores already keep real leaf IDs. Processing converts a leaf into a pooled
 // fungus portion and a pooled scrap. Attribute those two pools in FIFO order.
 // Neither product has a transport serial until a worker actually picks it up.
-function deepTrace(id){
+function deepTrace(id,worker=0){
   if(!Number.isSafeInteger(id)||id<0)throw RangeError('Invalid cutting ID');
   const events=[];
   let shelf=null;
@@ -18,6 +18,7 @@ function deepTrace(id){
   }
   // After pickup has assigned a cargo ID, before the carrier sets out.
   function pickup(a,t){
+    if(!id&&a.id===worker&&a.job==='forager'&&a.cargo==='leaf')id=a.cargoId;
     if(a.cargo==='leaf'&&a.cargoId===id){
       shelf=null;
       record(a.job==='forager'?'harvest':'collect',t,a,a.src.id);
@@ -59,6 +60,6 @@ function deepTrace(id){
     events.push({kind:p===food?'meal':'compost',t,ant:0,cargoId:p.cargoId,
       branch:p===food?'food':'waste',room:r.id,to:r.id});
   }
-  function choose(value){if(!id)id=value}
+  function choose(value){if(!id&&!worker)id=value}
   return {get id(){return id},choose,events,ahead,pickup,deposit,consume};
 }

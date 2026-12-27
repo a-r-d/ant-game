@@ -12,6 +12,7 @@ function deepRig(gl,rooms=[],grove=false){
     layout(location=5) in vec4 place;
     layout(location=6) in vec4 walk;
     layout(location=7) in vec4 bite; // reach, neck pitch, jaw spread, lift
+    layout(location=8) in float age;
     uniform mat4 vp;
     uniform highp sampler2D bones;
     uniform highp int kind;
@@ -41,7 +42,44 @@ function deepRig(gl,rooms=[],grove=false){
       if(kind==0){
         // The worker has 27 rigid bones, including three links per leg.
         mat4 m=skin(int(joint));
-        if(bite.w>=0.){
+        if(age<4.){
+          // Uncurl in the worker mesh's rest frame. Opposite pairs
+          // find their stance in sequence, then bear the rising body.
+          float rise=smoothstep(.92,2.95,age);
+          float shake=.012*sin(13.*age)*(1.-rise);
+          if(joint>=9.){
+            float pair=floor((joint-9.)/6.);
+            float spread=smoothstep(.65+pair*.29,1.85+pair*.29,age);
+            p.x*=mix(.38,1.,spread);
+            p.z*=mix(.76,1.,spread);
+            p.y*=1.-.23*(1.-rise)*smoothstep(.02,.16,p.y);
+          }else{
+            p.y*=.77+.23*rise;
+            if(joint==1.){
+              mat2 swing=turn(-.18*(1.-rise)+shake);
+              vec2 hinge=vec2(.18,-.238);
+              p.yz=hinge+swing*(p.yz-hinge);
+              n.yz=swing*n.yz;
+            }
+            if(joint>=2.){
+              if(joint==4.||joint==5.||joint==7.||joint==8.){
+                float side=joint<6.?-1.:1.;
+                float open=smoothstep(.41,.94,age)*.34+.66*smoothstep(1.44,3.28,age);
+                mat2 sweep=turn(side*((1.-open)*.49+.21*sin(7.*age+side)*open*(1.-rise)));
+                vec2 base=vec2(side*.06,.334);
+                p.xz=base+sweep*(p.xz-base);
+                n.xz=sweep*n.xz;
+              }
+              mat2 rock=turn(.159*(1.-rise)-.11*sin(age*6.)*sin(3.14159*age/4.));
+              vec2 socket=vec2(.217*(.77+.23*rise),.119);
+              p.yz=socket+rock*(p.yz-socket);
+              n.yz=rock*n.yz;
+            }
+          }
+          float stand=smoothstep(3.43,4.,age);
+          p=mix(p,(m*vec4(vertex,1.)).xyz,stand);
+          n=mix(n,mat3(m)*normal,stand);
+        }else if(bite.w>=0.){
           bool head=joint>=2.&&joint<=8.;
           if(head){
             // Hinge both mandibles in rest coordinates, then bring the
@@ -76,6 +114,30 @@ function deepRig(gl,rooms=[],grove=false){
           p=(m*vec4(vertex,1.)).xyz;
           n=mat3(m)*normal;
         }
+        // Dark eyes contrast with the pale, newly expanded cuticle.
+        // Harden through amber before returning to the baked pigments.
+        if(age<90.&&st.y<.5){
+          float gold=smoothstep(.68,9.,age);
+          vec3 wax=mix(vec3(.88,.62,.31),vec3(.68,.231,.033),gold);
+          wax*=.44+.56*smoothstep(.02,.44,paint.r);
+          if(joint>=9.)wax*=.76;
+          albedo=mix(wax,albedo,smoothstep(5.,90.,age));
+        }
+      }else if(kind==7){
+        // Three pieces on each side peel around the ventral seam.
+        float t=st.x,side=joint;
+        float part=smoothstep(.18+.65*(1.-t),1.78+.68*(1.-t),age);
+        float settle=smoothstep(1.32,3.2,age);
+        float gone=smoothstep(3.18,4.,age);
+        mat2 peel=turn(-side*part*1.26);
+        p.xy=peel*p.xy;
+        n.xy=peel*n.xy;
+        p.x+=side*(.013+.36*part+.045*settle);
+        p.y+=-.019+sin(3.14159*part)*.04+.22*part;
+        p.y=mix(p.y,.044+.28*p.y,settle);
+        p.y-=.31*gone;
+        p.z+=part*(.09*sign(t-.5)+side*.051);
+        p.x+=side*.027*settle*sin(t*20.);
       }else if(kind==5){
         // Soft contact ellipses. Each foot's center follows its ankle,
         // and the contact fades as the foot clears the ground.
@@ -83,6 +145,12 @@ function deepRig(gl,rooms=[],grove=false){
           albedo.x=0.;
         }else if(joint>=0.){
           vec3 foot=(skin(int(joint))*vec4(vertex,1.)).xyz;
+          if(age<4.){
+            float pair=floor((joint-9.)/6.);
+            float spread=smoothstep(.65+pair*.29,1.85+pair*.29,age);
+            vec3 rest=vertex*vec3(mix(.38,1.,spread),1.,mix(.76,1.,spread));
+            foot=mix(rest,foot,smoothstep(3.43,4.,age));
+          }
           if(paint.y>0.){
             // A projected, feathered limb reaches from the shoulder
             // to the claw. It softens during the recovery stroke.
@@ -95,6 +163,11 @@ function deepRig(gl,rooms=[],grove=false){
           }
         }
         if(joint<0.)p.z+=bite.x/12.;
+        if(joint== -2.||joint== -3.){
+          float drop=smoothstep(.56,2.18,age);
+          p.x+=sign(joint+2.5)*.64*drop;
+          albedo.x*=1.-smoothstep(3.18,4.,age);
+        }
         p.y=.008;
       }else if(kind==6){
         // As on the nest cutaway, six stationary feet support a slowly
@@ -186,6 +259,13 @@ function deepRig(gl,rooms=[],grove=false){
         }
         if(hair)color+=copper*uv.x*(.14+.58*sun+.35*rim);
         color*=.6+.4*smoothstep(.0,1.45,P.y);
+      }else if(kind==7){
+        float seam=1.-smoothstep(.004,.04,abs(uv.y));
+        float bands=.88+.10*cos(57.*uv.x)+.04*cos(112.*uv.x);
+        float thread=sin(121.*uv.y+2.*sin(32.*uv.x));
+        color=albedo*light*(bands+.032*thread);
+        color+=vec3(.31,.21,.09)*(seam+rim+.48*pow(glint,26.));
+        color*=.42+.58*smoothstep(.0,1.,P.y);
       }else if(kind==1){
         vec3 leaf=texture(blade,uv).rgb;
         float through=max(0.,-dot(n,key));
@@ -296,8 +376,9 @@ function deepRig(gl,rooms=[],grove=false){
     [3,3,3,2,1].forEach((width,k)=>attr(k,width,48,[0,12,24,36,44][k]));
     const stream=upload(gl.ARRAY_BUFFER,0,gl.STREAM_DRAW);
     for(let k=0;k<3;k++){
-      attr(5+k,4,48,k*16);gl.vertexAttribDivisor(5+k,1);
+      attr(5+k,4,52,k*16);gl.vertexAttribDivisor(5+k,1);
     }
+    attr(8,1,52,48);gl.vertexAttribDivisor(8,1);
     const instances=[];
     function draw(){
       if(!instances.length)return;
@@ -305,7 +386,7 @@ function deepRig(gl,rooms=[],grove=false){
       gl.bindVertexArray(vao);
       gl.bindBuffer(gl.ARRAY_BUFFER,stream);
       gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(instances),gl.STREAM_DRAW);
-      gl.drawElementsInstanced(gl.TRIANGLES,i.length,gl.UNSIGNED_INT,0,instances.length/12);
+      gl.drawElementsInstanced(gl.TRIANGLES,i.length,gl.UNSIGNED_INT,0,instances.length/13);
       instances.length=0;
     }
     return {draw,instances};
@@ -326,7 +407,28 @@ function deepRig(gl,rooms=[],grove=false){
     }
     return {v:new Float32Array(v),i:new Uint32Array(i)};
   }
-  function contacts(body){
+  // Pupal cuticle in local worker coordinates. Each open-sided strip
+  // carries a matching fractured edge and fine transverse segment ribs.
+  function pupalSkin(){
+    const v=[],i=[];
+    for(const side of [-1,1])for(let panel=0;panel<3;panel++){
+      for(let j=0;j<=16;j++)for(let k=0;k<=12;k++){
+        const f=k/12,t=(panel+j/16)/3;
+        const a=f*2.77+.045*Math.sin(t*83)*(1-f);
+        const arch=Math.sin(t*Math.PI)**.39;
+        const size=arch*(1+.037*Math.sin(t*57));
+        const x=side*.236*Math.sin(a)*size;
+        const y=(.202+.2*Math.cos(a))*size;
+        const z=-.64+t*1.36+.017*Math.sin(f*15.+panel)*Math.sin(Math.PI*t);
+        const idx=v.length/12;
+        v.push(x,y,z,side*Math.sin(a),Math.cos(a),-.73*Math.cos(Math.PI*t),
+          .89,.714,.44,t,f,side);
+        if(j&&k)i.push(idx-14,idx-13,idx,idx-14,idx,idx-1);
+      }
+    }
+    return {v:new Float32Array(v),i:new Uint32Array(i)};
+  }
+  function contacts(body,emerging=false){
     const v=[],i=[];
     function patch(x,y,z,w,h,strength,j=-1,limb=0){
       const base=v.length/12;
@@ -334,6 +436,11 @@ function deepRig(gl,rooms=[],grove=false){
         v.push(x+a*w,y,z+b*h,0,1,0,strength,limb,0,a,b,j);
       }
       i.push(base,base+1,base+2,base+2,base+3,base);
+    }
+    if(emerging){
+      patch(0,0,0,.21,.78,.54,-2);
+      patch(0,0,0,.21,.78,.54,-3);
+      return {v:new Float32Array(v),i:new Uint32Array(i)};
     }
     patch(0,0,-.02,.41,.72,.57);
     patch(0,0,-.365,.21,.27,.53);
@@ -354,6 +461,7 @@ function deepRig(gl,rooms=[],grove=false){
   }
   const worker=read('worker'),clod=read('clod');
   const near=mesh(0,worker),far=mesh(0,read('worker-low')),shadow=mesh(5,contacts(worker));
+  const casing=mesh(7,pupalSkin()),cast=mesh(5,contacts(worker,true));
   const loads={soil:mesh(2,clod),waste:mesh(3,read('husk')),food:mesh(4,cluster(clod))};
   const royal=queen&&mesh(6,read('queen'));
   function release(){
@@ -402,8 +510,13 @@ function deepRig(gl,rooms=[],grove=false){
       // Remain on the loaded socket for the pickup tick, until she steps.
       const brace=digging||(a.cargo==='soil'&&a.moving===false);
       const phase=brace?0:24*((a.stride/(size*(loaded?.165:.22))+a.id*.371)%1);
+      const age=a.age>=0?Math.min(a.age,90):90;
       const row=[a.x,a.y,Math.cos(a.angle),Math.sin(a.angle),phase,loaded?24:0,size,.86+.036*(a.id%8),
-        ...(digging?deepBite(a.dig):idle)];
+        ...(digging?deepBite(a.dig):idle),age];
+      if(age<4){
+        casing.instances.push(...row);
+        cast.instances.push(...row);
+      }
       (followed||dist2<40*40?near:far).instances.push(...row);
       // Preserve the legacy blade choices. In the grove even a handoff
       // keeps the cutting's original outline.
@@ -415,19 +528,20 @@ function deepRig(gl,rooms=[],grove=false){
     }
     if(queen&&Math.hypot(queen.x-eye[0],queen.y-eye[2])<210){
       const x=queen.x-.27*queen.rx,z=queen.y-.02*queen.ry;
-      const row=[x,z,Math.cos(-.12),Math.sin(-.12),0,0,14,1,...idle];
+      const row=[x,z,Math.cos(-.12),Math.sin(-.12),0,0,14,1,...idle,90];
       royal.instances.push(...row);
       // A broad soft pool under the much larger queen.
-      shadow.instances.push(x,z,row[2],row[3],0,0,34,1,...idle);
+      shadow.instances.push(x,z,row[2],row[3],0,0,34,1,...idle,90);
     }
     gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);
     gl.depthMask(false);gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);
-    shadow.draw();
+    shadow.draw();cast.draw();
     gl.disable(gl.BLEND);gl.depthMask(true);
     gl.enable(gl.CULL_FACE);
     near.draw();far.draw();
     gl.disable(gl.CULL_FACE);
+    casing.draw();
     if(royal)royal.draw();
     for(const b of Object.values(loads))b.draw();
     for(const item of cuttings){

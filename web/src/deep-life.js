@@ -224,10 +224,43 @@ function deepLife(rooms){
     c.restore();
   }
 
-  function shell(c,royal,bite){
+  function ramp(age,start,end){
+    const t=Math.max(0,Math.min(1,(age-start)/(end-start)));
+    return t*t*(3-2*t);
+  }
+  // A shed cuticle splits head first, leaving six scalloped fragments.
+  function exuvia(c,age){
+    c.save();c.globalAlpha*=1-ramp(age,3.18,4);
+    for(const side of [-1,1])for(let panel=0;panel<3;panel++){
+      const t=(panel+.5)/3,part=ramp(age,.18+.65*(1-t),1.78+.68*(1-t));
+      const x=-7.68+t*16.32+part*(Math.sign(t-.5)+side*.6);
+      const y=side*part*6.7,h=(1-.64*part)*2.87;
+      oval(c,x,y+.6,2.82,h,'#1d0d0b65');
+      const g=c.createLinearGradient(0,y,0,y+h*side);
+      g.addColorStop(0,'#fff4d2');g.addColorStop(.37,'#eac596');g.addColorStop(1,'#aa6539');
+      c.beginPath();
+      for(let j=0;j<=16;j++){
+        const k=(panel+j/16)/3;
+        c.lineTo(x+(j-8)*.34,y+side*h*Math.sin(k*Math.PI)**.39*(1+.05*Math.sin(k*57)));
+      }
+      for(let j=16;j>=0;j--)c.lineTo(x+(j-8)*.34,y+side*(.09*Math.sin(j*1.5)-.05));
+      c.closePath();c.fillStyle=g;c.fill();c.lineWidth=.08;c.strokeStyle='#fff6ca';c.stroke();
+    }
+    c.restore();
+  }
+
+  function shell(c,royal,bite,age=90){
     const abdomen=['#dd8754','#8e3d28','#3f1720','#200e18'];
     const copper=['#ffb664','#bf4a22','#69201b','#351521'];
     const chitin=['#fff0ad','#e96829','#9e301a','#491517'];
+    if(age<90){
+      const gold=ramp(age,.68,9),dark=ramp(age,5,90);
+      for(const colors of [abdomen,copper,chitin])for(let i=0;i<4;i++){
+        const rgb=parseInt(colors[i].slice(1),16),shade=[1,.91,.7,.47][i];
+        const tint=(v,a,b)=>Math.round(shade*(a+(b-a)*gold)*(1-dark)+v*dark);
+        colors[i]='rgb('+[tint(rgb>>16,255,252),tint(rgb>>8&255,233,144),tint(rgb&255,175,47)]+')';
+      }
+    }
     // Interlocking plates on the gaster.
     c.save();
     c.translate(-4.2,0);
@@ -251,6 +284,9 @@ function deepLife(rooms){
       }
     }
     c.save();
+    if(age<4){
+      c.translate(2,0);c.scale(.86+.14*ramp(age,.92,2.95),1);c.translate(-2,0);
+    }
     if(bite){
       // Foreshorten the bowed head and draw the lower plates apart.
       c.translate(2,-.19*bite[3]);c.scale(Math.cos(bite[1]),1);c.translate(-2,0);
@@ -281,8 +317,11 @@ function deepLife(rooms){
     line(c,'#ffba567a',.1,3.74,0,4.26,0,5.06,-.1);
     c.restore();
   }
-  function worker(c,id,time,phase,royal=false,bite=null){
+  function worker(c,id,time,phase,royal=false,bite=null,age=90){
     const push=bite?bite[0]:0;
+    const wax=age<30?1-ramp(age,1,30):0;
+    const limb=wax?'rgb('+[223+26*wax,120+96*wax,60+87*wax]+')':'#df783c';
+    const tipColor=wax?'rgb('+[206+26*wax,105+90*wax,61+58*wax]+')':'#ce693d';
     oval(c,push-.38,.74,6.45,2.06,'#0e0709a8');
     c.lineCap=c.lineJoin='round';
     for(const s of [-1,1]){
@@ -292,27 +331,37 @@ function deepLife(rooms){
         const stride=1.41*Math.sin(t),lift=Math.max(0,Math.cos(t));
         const hip=.25+leg*.89+push;
         const knee=.14+leg*2+.56*stride+.63*push;
-        const toe=.34+leg*4.16+stride;
-        const spread=s*(4.82-.76*Math.abs(leg)-.45*lift);
+        const pair=1-leg;
+        const unfold=age<4?ramp(age,.65+pair*.29,1.85+pair*.29):1;
+        const toe=(.34+leg*4.16+stride)*(.76+.24*unfold);
+        const joint=s*(1.04+1.51*unfold);
+        const spread=s*(.38+.62*unfold)*(4.82-.76*Math.abs(leg)-.45*lift);
         const tip=toe+(leg||-.35)*1.15;
         const heel=spread+s*.37;
-        line(c,'#160c1199',.6,hip,.53*s+.42,knee,s*2.55+.59,toe,spread+.59,tip,heel+.59);
-        line(c,'#541a19',.51,hip,.53*s,knee,s*2.55,toe,spread);
-        line(c,'#df783c',.26,hip,.55*s,knee,s*2.55,toe,spread);
-        line(c,'#ffa94f',.15,hip,.55*s,knee,s*2.55);
-        line(c,'#ce693d',.23,toe,spread,tip,heel,tip+.1,heel+s*.23);
-        oval(c,knee,s*2.55,.18,.15,'#ffd68a');
+        line(c,'#160c1199',.6,hip,.53*s+.42,knee,joint+.59,toe,spread+.59,tip,heel+.59);
+        line(c,'#541a19',.51,hip,.53*s,knee,joint,toe,spread);
+        line(c,limb,.26,hip,.55*s,knee,joint,toe,spread);
+        line(c,'#ffa94f',.15,hip,.55*s,knee,joint);
+        line(c,tipColor,.23,toe,spread,tip,heel,tip+.1,heel+s*.23);
+        oval(c,knee,joint,.18,.15,'#ffd68a');
       }
       const wave=Math.sin(id+time*4.1+s*2);
-      const bend=s*(3.11+.45*wave+(bite ? .92*bite[2]+bite[1]*2 : 0));
+      const reach=age<4?.34*ramp(age,.41,.94)+.66*ramp(age,1.44,3.28):1;
+      const end=6.3+2.99*reach,elbow=5.3+1.38*reach;
+      const bend=s*(.32+.68*reach)*(3.11+.45*wave+(bite ? .92*bite[2]+bite[1]*2 : 0));
       if(bite){c.save();c.translate(push,-.19*bite[3])}
-      line(c,'#713122',.28,4.92,s*.77,6.68,bend,9.29,bend+s*wave);
-      line(c,'#ffc576',.13,4.92,s*.77,6.68,bend,9.29,bend+s*wave);
-      oval(c,9.29,bend+s*wave,.28,.13,'#eb9a4e');
+      line(c,'#713122',.28,4.92,s*.77,elbow,bend,end,bend+s*wave*reach);
+      line(c,'#ffc576',.13,4.92,s*.77,elbow,bend,end,bend+s*wave*reach);
+      oval(c,end,bend+s*wave*reach,.28,.13,'#eb9a4e');
       if(bite)c.restore();
     }
     if(bite){
-      c.save();c.translate(push,0);shell(c,false,bite);c.restore();
+      c.save();c.translate(push,0);shell(c,false,bite,age);c.restore();
+    }else if(age<4){
+      shell(c,false,null,age);exuvia(c,age);
+    }else if(age<90){
+      const stage=Math.round(age/3)*3;
+      stamp(c,'callow'+stage,18,7,18,b=>shell(b,false,null,stage));
     }else stamp(c,'worker'+royal,18,7,18,b=>shell(b,royal));
   }
 
@@ -348,6 +397,10 @@ function deepLife(rooms){
         const color={leaf:'#c3f367',food:'#ffdf91',waste:'#ea8d6d',soil:'#ffc381'}[a.cargo];
         line(c,color,w*1.42,5,0,12,-3);
       }
+    }else if(a.age>=0&&a.age<90){
+      const bite=!a.cargo&&a.dig>=0&&a.dig<=1?deepBite(a.dig):null;
+      worker(c,a.id,time,bite?0:phase,false,bite,a.age);
+      if(a.cargo)cargo(c,a.cargo,a.id%8,phase);
     }else if(!a.cargo&&a.dig>=0&&a.dig<=1){
       worker(c,a.id,time,0,false,deepBite(a.dig));
     }else if(scale<2){

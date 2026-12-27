@@ -6,6 +6,28 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## From pupa to forager
+
+[Watch the nursery in 3D](https://a-r-d.github.io/ant-game/?deep=emerge&3d&pause) · [Start just before dispatch](https://a-r-d.github.io/ant-game/?deep=emerge&start=907&3d) · [Ride the first cutting](https://a-r-d.github.io/ant-game/?deep=emerge&start=1096&3d)
+
+[<img src="../assets/scene/pupal-skin.jpg" width="66%" alt="Worker 1210 inside the splitting pupal skin in Nursery 84">](https://a-r-d.github.io/ant-game/?deep=emerge&3d&pause) [<img src="../assets/scene/new-worker.jpg" width="20%" alt="The newly emerged pale worker four seconds later">](https://a-r-d.github.io/ant-game/?deep=emerge&3d&start=36&pause)
+
+Press play at 1×. At 00:32 a brood unit in Nursery 84 becomes worker #1210. Her legs and antennae unfold during the four seconds before she can work. Her cuticle darkens over the next minute and a half. Those visual timings are compressed for play. You can see the same changes in other young workers across the deep nest.
+
+Select **Next stop** when she’s waiting. The whole colony advances until the next event. This guided run uses the ordinary surface expedition on seed 2027 with automatic scouts and fixed excavation orders. You can roam freely, save and resume, or tap the story to rejoin the trip. Choose the regular grove to give orders yourself.
+
+| Clock | What to look for |
+| --- | --- |
+| 15:12 | The Cacao report creates her first job. |
+| 18:16 | She picks up cutting #1727. |
+| 19:19 | She crosses the gate carrying the same leaf. |
+| 20:54 | She deposits it in store 75. |
+| 25:09 | Gardener #458 processes it in garden 83. Switch between Food and Scrap. |
+| 29:26 | The scrap becomes compost in midden 86. |
+| 30:40 | The meal is eaten in Nursery 84, where she emerged. |
+
+The leaf has its own serial. After processing, the guide attributes pooled food and scrap in oldest-first order. Nurse #470 carries portion #2413 back to the nursery. The colony makes no special effort to send it home.
+
 ## Which trail first?
 
 [Decide at the end of the Piper harvest](https://a-r-d.github.io/ant-game/?deep=fork&start=217&pause) · [Start with Cacao selected](https://a-r-d.github.io/ant-game/?deep=fork&route=cacao&start=217&pause) · [Ride back from Cacao in 3D](https://a-r-d.github.io/ant-game/?deep=fork&route=cacao&start=509&3d)

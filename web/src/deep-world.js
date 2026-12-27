@@ -16,6 +16,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false}={}){
     r.work=r.crew=r.traffic=r.deliveries=r.spoil=r.reserved=r.incoming=r.removal=0;
     r.stock=r.brood=r.waste=r.meals=0;
     r.leaves=[];
+    if(r.type==='nursery')r.emerged=r.lastBorn=0;
     r.progress=r.open?1:0;
     r.blocked=!r.open&&closed.includes(r.id);
     if(!r.open)continue;
@@ -140,6 +141,12 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false}={}){
       src:null,dst:null,face:0});
   }
   function go(a,id){
+    // Observe successful assignments only. A newborn can be the scout,
+    // in which case her first transport may belong to a later assignment.
+    if(a.bornAt!==undefined&&a.firstBooked===undefined){
+      a.firstBooked=world.time;a.firstJob=a.job;
+      a.firstSource=a.src.id;a.firstDestination=a.dst.id;
+    }
     a.target=id;a.route=routes[a.room][id].edges;a.step=0;
     if(a.route.length)enter(a);
   }
@@ -192,6 +199,9 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false}={}){
         break;
       }
     }
+    if(a.bornAt!==undefined&&a.firstDrop===undefined){
+      a.firstDrop=world.time;a.firstRoom=r.id;
+    }
     a.lastCargo=a.cargoId;a.lastRoom=r.id;a.lastDrop=world.time;
     a.src=a.dst=null;a.cargo=null;a.cargoId=0;
   }
@@ -221,6 +231,9 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false}={}){
       }
     }
     a.cargo=['leaf','leaf','food','waste','soil'][jobs.indexOf(a.job)];
+    if(a.bornAt!==undefined&&a.firstPickup===undefined){
+      a.firstPickup=world.time;a.firstCargo=a.cargo;a.firstCargoId=a.cargoId;
+    }
     trace?.pickup(a,world.time);
     go(a,a.dst.id);
   }
@@ -321,6 +334,9 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false}={}){
       if(r.meals%2===1&&r.brood<16)r.brood++;
       if(r.meals%8===0&&r.brood&&stats.born<48*active.nursery.length){
         r.brood--;stats.born++;add(r,stats.born%5,4);
+        const newborn=ants[ants.length-1];
+        newborn.bornAt=world.time;newborn.nursery=r.id;
+        r.emerged++;r.lastBorn=newborn.id;
       }
     }
     for(const a of ants){

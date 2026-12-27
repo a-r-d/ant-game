@@ -1,10 +1,10 @@
 // A guided trip observes one real cutting. Seeking steps the whole world,
 // including diggers and any earlier priorities, until the selected event.
-function deepStory({trace,world,focus,seek,scout,refresh}){
+function deepStory({newborn,trace,world,focus,seek,scout,refresh}){
   const field=world.grove;
   const [near,inga,cacao]=world.rooms.filter(r=>r.type==='patch');
   const fork=field?.fork;
-  const source=()=>fork?world.rooms[field.source]:inga;
+  const source=()=>newborn?world.rooms[trace.events[0].room]:fork?world.rooms[field.source]:inga;
   const currentPatch=()=>world.rooms[field.reports.at(-1)?.room]||near;
   // Stable markers let the same seek loop observe real arrivals even when
   // several workers book jobs in the tick the scout reports.
@@ -79,9 +79,17 @@ function deepStory({trace,world,focus,seek,scout,refresh}){
     feed:'Food delivered',meal:'Meal consumed'};
   function current(){
     const e=trace.events.findLast(e=>e.branch==='leaf'||e.branch===branch);
+    if(newborn&&!e){
+      const a=newborn;
+      const [kind,t,text]=a.firstBooked!==undefined?['booked',a.firstBooked,'First trip to '+world.rooms[a.firstSource].name]:
+        world.time>=a.bornAt+4?['ready',a.bornAt+4,'Waiting for work']:['birth',a.bornAt,'Breaking free'];
+      return stops[kind]??={kind,t,text,room:a.nursery,to:-1,ant:a.id,branch:'leaf'};
+    }
     if(field&&!e)return expedition();
-    if(field&&e.kind==='harvest'&&source().gateAt)
-      return stops.gate??={...e,kind:'gate',room:0,t:source().gateAt};
+    if(field&&e.kind==='harvest'){
+      const gate=newborn?(newborn.gateCargo===trace.id&&newborn.lastGate):source().gateAt;
+      if(gate)return stops.gate??={...e,kind:'gate',room:0,t:gate};
+    }
     return e;
   }
   function update(force=false){
@@ -95,8 +103,8 @@ function deepStory({trace,world,focus,seek,scout,refresh}){
     const done=e.kind==='meal'||e.kind==='compost';
     const t=e.t<0?'Before start':clockTime(e.t);
     const suffix=' · #'+(carried?e.ant:e.room);
-    const text=e.text||phrases[e.kind]+suffix;
-    const detail={start:near?.capacity+' cuttings',first:'Heading underground',bare:'Waiting for gate count',
+    const text=newborn&&e.kind==='meal'&&e.room===newborn.nursery?'Fed her birth nursery':e.text||phrases[e.kind]+suffix;
+    const detail={birth:'Nursery '+newborn?.nursery,ready:'Next skips the wait',booked:'Forager #'+newborn?.id,start:near?.capacity+' cuttings',first:'Heading underground',bare:'Waiting for gate count',
       wait:field?.pending?'Dispatch queued':'Send a scout to resume',search:'To '+e.patch?.name,survey:'No recruitment yet',
       report:e.patch?.capacity===0?'Switching trails':e.patch?.capacity+' at '+e.patch?.name};
     const note=e.text?t+' · '+detail[e.kind]:t+(ahead==null?(carried?' → room '+e.to:''):' · '+ahead+' ahead');
@@ -104,7 +112,7 @@ function deepStory({trace,world,focus,seek,scout,refresh}){
     if(queue.textContent!==note)queue.textContent=note;
     $('storyNext').hidden=done||e.kind==='wait'&&!field.auto&&!field.pending;
     if(field){
-      const caption=trace.id?source().name+' · cutting #'+trace.id:fork?'First search · seed '+field.seed:'Surface expedition';
+      const caption=newborn?'Worker #'+newborn.id+' · '+(trace.id?'leaf #'+trace.id:'nursery '+newborn.nursery):trace.id?source().name+' · cutting #'+trace.id:fork?'First search · seed '+field.seed:'Surface expedition';
       if(fork){
         decision.hidden=field.first!==null;
         for(const patch of [inga,cacao])$('route'+patch.name).setAttribute('aria-pressed',String(field.choice===patch.id));
@@ -118,7 +126,7 @@ function deepStory({trace,world,focus,seek,scout,refresh}){
       const supply=field.scout?'Follow scout #'+field.scout.id:
         active.name+' · '+remaining+' left · '+field.crossed+' through gate';
       if(status.textContent!==supply)status.textContent=supply;
-      orderButton.hidden=fork||!!inga.departedAt||field.pending;
+      orderButton.hidden=!!newborn||fork||!!inga.departedAt||field.pending;
       const action=field.auto?'Hold scout':field.canSearch()?'Send scout':'Auto scout';
       if(orderButton.textContent!==action)orderButton.textContent=action;
     }else{
