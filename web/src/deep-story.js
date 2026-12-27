@@ -115,13 +115,13 @@ function deepStory({divide,water,walkPassage,farm,dispatch,court,plan,relief:cho
       return stop('load',d.pickupAt,load,'Taking the new trail',d.ant);
     }
     if(openedAt)return stop('join',openedAt,'Cassia connected','East trail open',0,r.id);
-    if(excavated)return stop('opened',excavated,'Daylight','Awaiting Cassia report',0,r.id);
+    if(excavated)return stop('opened',excavated,'Daylight','Awaiting eastern trail',0,r.id);
     if(pickup?.deliveredAt)return stop('vault',pickup.deliveredAt,'Soil #'+pickup.cargoId,'At vault '+pickup.to,0,pickup.to);
     if(pickup)return stop('soil',pickup.pickupAt,'Soil #'+pickup.cargoId,'To vault '+pickup.to,pickup.ant);
     if(arrival)return stop('face',arrival.t,'Digger #'+arrival.ant,'Digging toward daylight',arrival.ant);
     if(first)return stop('crew',first.bookedAt,'Digger #'+first.ant,'To gallery '+r.parent,first.ant);
     if(commissioned!=null)return stop('order',commissioned,'Inga reported','Awaiting the first crew');
-    return stop('start',null,'East entrance','After the Inga report');
+    return stop('start',null,'East entrance','Awaiting scout report');
   }
   function roadStop(){
     const h=world.highway,p=h.arrival,d=h.haul;
@@ -320,7 +320,7 @@ function deepStory({divide,water,walkPassage,farm,dispatch,court,plan,relief:cho
       const last=b.pieces.find(t=>t.pickupAt&&!t.laidAt);
       if(last)return event('last',world.time,'Builder #'+last.ant,'Final twig #'+last.cargoId,last.ant);
     }
-    if(b.laid>=6)return event('half',b.pieces.find(t=>t.slot===5).laidAt,'Halfway across','Building toward Guava');
+    if(b.laid>=6)return event('half',b.pieces.find(t=>t.slot===5).laidAt,'Halfway across',r.known?'Building toward Guava':'Building to the far bank');
     if(b.laid)return event('laid',b.pieces.find(t=>t.slot===0).laidAt,'First span','Work on the near bank');
     if(l)return event('twig',l.pickupAt,'Twig #'+l.cargoId,'To the near bank',l.ant);
     if(p)return event('lift',p.arrivedAt,'Builder #'+p.ant,'Lifting twig '+p.id,p.ant);
@@ -511,7 +511,7 @@ function deepStory({divide,water,walkPassage,farm,dispatch,court,plan,relief:cho
     toggle.onclick=()=>{branch=branch==='stands'?'food':'stands';update(true)};
   }
   const atBank=()=>branch==='inbound'||branch==='outbound';
-  let branch=world.timber?'timber':world.east?'east':world.highway?'highway':world.catchment?'catchment':world.cistern?'cistern':world.link?'passage':world.mature?'mature':world.district?'district':world.shuttle?'shuttle':world.balance?'balance':world.expedition?'paths':world.crossing?(outbound?'outbound':'inbound'):world.renewal?'renewal':works?'works':ration?'food':piper?'piper':world.sustain?'diner':world.queen?'egg':world.triage?'care':range&&trace.events.some(e=>e.kind==='meal')?'stands':'food',following=true,last=null;
+  let branch=world.city?'east':world.timber?'timber':world.east?'east':world.highway?'highway':world.catchment?'catchment':world.cistern?'cistern':world.link?'passage':world.mature?'mature':world.district?'district':world.shuttle?'shuttle':world.balance?'balance':world.expedition?'paths':world.crossing?(outbound?'outbound':'inbound'):world.renewal?'renewal':works?'works':ration?'food':piper?'piper':world.sustain?'diner':world.queen?'egg':world.triage?'care':range&&trace.events.some(e=>e.kind==='meal')?'stands':'food',following=true,last=null;
   const phrases={gate:'Through the gate',harvest:'Leaf on the move',store:'Leaf store',collect:'Bound for fungus',process:'Processed in garden',
     cleaner:'Scrap in transit',dump:'Scrap delivered',compost:'Composted',nurse:'Nurse on the move',
     feed:'Food delivered',meal:'Meal consumed'};

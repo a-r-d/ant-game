@@ -19,7 +19,7 @@ const deepDeckShader=`
     return smoothstep(0.,12.,42.-abs(x))*(3.62-.00036*x*x);
   }`;
 
-function deepBridge(gl,ford){
+function deepBridge(gl,ford,city=false){
   const project=ford.timber;
   const {sin,cos,PI}=Math,c=cos(ford.angle),s=sin(ford.angle);
   const vertices=[],indices=[],edges=[0],bundles=[];
@@ -99,7 +99,7 @@ function deepBridge(gl,ford){
   // Their ID stays attached to the mesh, regardless of booking order.
   for(const p of project.pieces){
     const u=(p.x-ford.x)*c+(p.y-ford.y)*s,v=(p.y-ford.y)*c-(p.x-ford.x)*s;
-    const a=p.angle-ford.angle+(p.id%2?.43:-.43),d=cos(a),e=sin(a);
+    const a=p.angle-ford.angle+(p.id%2||city ? .43 : -.43),d=cos(a),e=sin(a);
     const start=indices.length;
     function stick(t,z=0){
       const x=(t-.5)*36,w=.61*sin(t*7)+z;

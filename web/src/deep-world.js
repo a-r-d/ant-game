@@ -1,7 +1,8 @@
 // The cutaway expedition has its own clock and never reads the free-play slot.
 // A task books both ends before departure. A piece can be waiting on a shelf,
 // promised to a worker, or actually on her back, but never in two places.
-function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false,season=false,queen=false,sustain=false,works=false,renewal=false,crossing=false,expedition=false,balance=false,shuttle=false,district=false,mature=false,link=false,cistern=false,catchment=false,highway=false,east=false,timber=false}={}){
+function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false,season=false,queen=false,sustain=false,works=false,renewal=false,crossing=false,expedition=false,balance=false,shuttle=false,district=false,mature=false,link=false,cistern=false,catchment=false,highway=false,east=false,timber=false,city=false}={}){
+  if(city)east=timber=true;
   if(timber)crossing=true;
   if(east){
     if(seed!==2027)throw new RangeError("The east entrance requires seed 2027");
@@ -250,6 +251,13 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
   const ford=rain?patches.find(r=>r.name==='Guava'):null;
   const water=rain?ford.ford={...deepPoint(ford,.48*ford.length),d:.48*ford.length,
     stop:.48*ford.length-42,start:1220,crest:1320,drain:1850,end:1950,level:0,closed:false}:null;
+  // In the larger campaign Guava's first crop is already gone by the
+  // usual storm. The same rainfall comes 310 seconds earlier while
+  // workers are still carrying those cutting orders across the ford.
+  if(city){
+    world.city=true;
+    Object.assign(water,{start:910,crest:1010,drain:1540,end:1640});
+  }
   // The finite loose wood beside Piper belongs to this ford. The river
   // continues to rise and drain even when a paid span carries traffic.
   const bridge=timber?world.timber=water.timber={room:ford.id,source:patches[0].id,

@@ -374,7 +374,7 @@ function deepLens(canvas,rooms,packed=false,cistern=null,split=null){
   const nest=rooms.filter(r=>r.type!=='patch'&&!r.spur),grove=nest.length!==rooms.length;
   const camera=deepCamera(rooms),cave=deepCave(gl,nest,grove),props=deepFurnish(gl,nest,cistern,rooms[cistern?.source],split?.basins.map(cup=>({room:rooms[cup.source],cup})));
   const ford=rooms.find(r=>r.ford?.timber)?.ford;
-  const bridge=ford?deepBridge(gl,ford):null;
+  const bridge=ford?deepBridge(gl,ford,rooms.some(r=>r.east)):null;
   const spoil=deepSpoil(gl,nest),rig=deepRig(gl,nest,grove,packed,ford);
   const weather=rooms.some(r=>r.ford)?deepWeather(gl,rooms):null;
   const geode=deepGeode(gl,nest);

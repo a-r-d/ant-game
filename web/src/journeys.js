@@ -16,6 +16,11 @@ function deepJourneys(){
         <span hidden id="journeyNotice"></span>
       </div>
       <div class="journeyGrid">
+        <a id="journeyCity" href="?deep=city&amp;projects&amp;strata">
+          <img src="__JOURNEY_STRATA__" alt="">
+          <span class="journeyType">Forest settlement</span>
+          <div><h2>Run one colony</h2><p>Direct 6,000 workers. Dig a new entrance, bridge the flood and keep the gardens fed.</p></div>${arrow}
+        </a>
         <a id="journeyPulse" href="?deep=cistern&amp;start=310&amp;cinema">
           <img src="__JOURNEY_FLIGHT__" alt="">
           <span class="journeyType">Live tour</span>

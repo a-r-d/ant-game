@@ -10,6 +10,26 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## Forest settlement
+
+[Run one colony](https://a-r-d.github.io/ant-game/?deep=city&projects&strata) · [The last twig](https://a-r-d.github.io/ant-game/?deep=city&start=1221&projects&pause) · [Follow the east gate delivery](https://a-r-d.github.io/ant-game/?deep=city&start=1441&3d) · [See all six shafts at 21:40](https://a-r-d.github.io/ant-game/?deep=city&start=1300&strata&pause)
+
+The settlement starts with 6,000 workers. The storm starts at 15:10, while Guava still has a queue. **Projects** pauses the colony. Leave the east entrance running or pause it and assign the diggers to the agate crosscut or the deep garden. The trail and bridge crews can work alongside any of these digs. **+2 min** simulates every second. **Watch** follows the last milestone and stays paused so you can look around. **Return** restores the speed you came in at. A saved expedition records your orders and clock, and resumes paused.
+
+[![Builder 1691 holding the twelfth twig with 164 ants waiting to cross](../assets/scene/city-builder.jpg)](https://a-r-d.github.io/ant-game/?deep=city&start=1221&projects&pause)
+
+At 20:21 choose **Watch** beside Twig bridge. Builder #1691 lays #5800 one second later. Step through the journal to see #603 carry cutting #4135 to store 123 by 23:48. [Leave the ford unbridged](https://a-r-d.github.io/ant-game/?deep=city&unbuilt&start=1221&projects&pause) and the same leaf reaches the same store at 29:56. The east entrance opens at 21:53. Worker #5390 brings #8295 through it at 24:04.
+
+| Seed 2027 at 30 minutes | Cuttings stored | Processed | Workers emerged |
+| --- | ---: | ---: | ---: |
+| East entrance, no bridge | 2,568 | 1,958 | 355 |
+| East entrance and bridge | 2,695 | 2,051 | 359 |
+| [Crosscut and bridge](https://a-r-d.github.io/ant-game/?deep=city&crosscut&projects&strata) | 2,691 | 2,071 | 344 |
+
+The crosscut moves more leaves through the gardens by this point even though fewer adults have emerged. These are fixed-seed observations. The population count includes workers waiting or resting. At 21:40 the default settlement has 5,953 workers moving. The board and depth view sample the crowd for drawing. The simulation tracks each worker and load.
+
+Run `node web/check-city.mjs --long` for the paid and unpaid controls and `node web/check-city-save.mjs --long` for legacy records and a replay during the flood.
+
 ## A city in motion
 
 [Fly over Inga](https://a-r-d.github.io/ant-game/?deep=cistern&start=310&cinema) · [Watch the Piper rush](https://a-r-d.github.io/ant-game/?deep=cistern&start=1550&cinema&clean) · [Tour the crossing](https://a-r-d.github.io/ant-game/?deep=timber&start=1500&cinema)
