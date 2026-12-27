@@ -6,7 +6,9 @@ async function initialize(data) {
   const {module,instance}=await WebAssembly.instantiate(data.wasm);
   const sim=instance.exports;
   const search=free&&data.search===true;
-  const begin=search ? sim.begin_search
+  const rival=!free&&data.wasteBay&&['rival','last'].includes(data.rival);
+  const begin=rival ? (seed,start)=>sim.begin_rival(seed,start,+(data.rival==='last'))
+    : search ? sim.begin_search
     : data.wasteBay ? (data.lush ? sim.begin_lush_waste_bay : sim.begin_waste_bay)
     : data.canopy ? (data.lush ? sim.begin_lush_canopy : sim.begin_canopy)
     : data.sanitation ? (data.lush ? sim.begin_lush_sanitation : sim.begin_sanitation)
@@ -26,7 +28,7 @@ async function initialize(data) {
   }
   if(data.race)sim.start_race();
   const history=free?{seed:data.seed,start:data.start,actions:[]}:null;
-  return {module,sim,version:data.version,history,second:data.start,search};
+  return {module,sim,version:data.version,history,second:data.start,search,rival};
 }
 
 function snapshot(sim,seconds=0){
@@ -77,7 +79,8 @@ function update(data){
   }
   const words=snapshot(sim,seconds);
   current.second=words[1];
-  postMessage(current.search?{words,search:misses(sim)}:words,[words.buffer]);
+  postMessage(current.rival?{words,bare:[sim.bare_piper(0),sim.bare_piper(1)]}
+    :current.search?{words,search:misses(sim)}:words,[words.buffer]);
 }
 
 function save(){

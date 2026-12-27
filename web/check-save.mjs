@@ -58,6 +58,10 @@ async function checkSlot(localSlot,record){
   assert.equal(seen.seconds,record.second);
   await localSlot(options,browser).load(seen);
   assert.deepEqual(loaded,{data:record,phase:.25});
+  loaded=null;
+  raw=JSON.stringify({...JSON.parse(original),build:'3d748862f84ea0f64d4ec2d60c85549f35bb773f5cd14e3cc9f1ed8513e038da'});
+  await slot.load(slot.read());
+  assert.deepEqual(loaded,{data:record,phase:.25});
   // The pre-search build may supply only ordinary colonies. Reading a
   // legacy slot must not overwrite it, even when replay will be attempted.
   raw=JSON.stringify({...JSON.parse(original),

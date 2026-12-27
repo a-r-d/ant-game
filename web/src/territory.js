@@ -120,6 +120,7 @@ function territory({visit,track,nest,enabled}){
     // Show only the section actually walked, including while the next
     // scout retraces it. A miss never exposes the stand or unlocks it.
     const survey=frame[report+6+5*4+4];
+    if(frame.bare?.[side])reach[4]=1;
     if(frame.search?.[side]&&survey)reach[4]=108/survey;
     for(let k=TRIPS;k<frame.length;k+=6){
       if(frame[k]!==side)continue;
@@ -180,7 +181,7 @@ function territory({visit,track,nest,enabled}){
       const stripped=finitePlant(frame,i+1)&&!frame[STOCK+STOCK_STRIDE*i+1];
       plant.style.opacity=stripped?'.36':'1';
       if(open)button.title=paths[i+1]+(stripped?' · Stripped':' · '+frame[STOCK+STOCK_STRIDE*i]+' available');
-      plant.style.display=open?'':'none';
+      plant.style.display=open||(i===4&&frame.bare?.[side])?'':'none';
       button.hidden=!open;
       branch.setAttribute('stroke',i===3&&frame[root+5]?'#db8b68':open?'#cee695':'#ffc76c');
       branch.setAttribute('stroke-width',1.3+3*wear);

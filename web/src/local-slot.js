@@ -17,7 +17,8 @@ function localSlot({version,capture,restore,phase},browser=window){
       catch{throw Error('This save is damaged.')}
       // The last pre-search build used the same ordinary rules and packet.
       // Resume still reconstructs and compares every word before switching.
-      const legacy=slot?.build==='a61b16f28fa93471162361855c2f1c749f54db2b096e971eb7be42c284e550fa'
+      const legacy=slot?.build==='3d748862f84ea0f64d4ec2d60c85549f35bb773f5cd14e3cc9f1ed8513e038da'||
+        slot?.build==='a61b16f28fa93471162361855c2f1c749f54db2b096e971eb7be42c284e550fa'
         &&slot.record?.format===1;
       if(!slot||slot.format!==1||(!legacy&&slot.build!==simulationBuild))
         throw Error('This save needs a different version of Leafcutters.');

@@ -2,7 +2,35 @@
 // a skipped tick or a load. Only reports and deposits have durable dates.
 // A short expedition has 27 seconds each way. A returning scout is
 // still in the field. Only her arrival can publish a result at the nest.
+// Only a returned local sample distinguishes these two expeditions.
+function rivalSearch(frame,side){
+  const id='search',bare=frame.bare[side],piper=frame[trailAt(side,4)+2];
+  const plant=bare?6:5,at=trailAt(side,plant-1),report=frame[at+2],delivery=frame[at+4];
+  const history=bare?clockTime(bare)+' · Piper stripped':'';
+  if(piper||delivery){
+    const title=piper?'Piper found at '+clockTime(piper):'Inga delivered at '+clockTime(delivery);
+    const stock=frame[reportAt(side)+6+5*4];
+    const detail=history||(stock===1?'One piece left on the near branch':'Scout found food on the near branch');
+    return {id,title,detail,done:true,target:{kind:'plant',id:plant},link:'Visit '+paths[plant],
+      cue:piper&&stock===1?'Piper · One piece left':title,until:(piper||delivery)+40};
+  }
+  let trip=0;
+  for(let k=TRIPS;k<frame.length;k+=6){
+    if(frame[k]!==side||frame[k+2]!==plant||!!frame[k+3]===!!report)continue;
+    if(!trip||frame[k+5]<frame[trip+5])trip=k;
+  }
+  if(!trip&&!bare)return null;
+  const title=report?'Inga found at '+clockTime(report):bare?'Piper stripped · Search farther':'Piper scout';
+  const home=trip&&2*frame[1]>=frame[trip+4]+frame[trip+5];
+  const action=report?(home?'Carrying Inga':'Heading to Inga'):home?'Returning to nest':bare?'Far branch':'Near branch';
+  const detail=trip?action+' · Home in '+(frame[trip+5]-frame[1])+' s':report?'Waiting for delivery':'Awaiting scout';
+  const worker=trip&&frame[trip+1];
+  return {id,title,detail:report?history:detail,active:true,target:trip?{kind:'worker',id:worker}:null,
+    link:trip?'Follow #'+worker:'',cue:report&&home?'Carrying Inga':bare?title:action,until:Infinity};
+}
+
 function scoutSearch(frame,side){
+  if(frame?.bare)return rivalSearch(frame,side);
   if(!frame?.search)return null;
   const id='search',miss=frame.search[side],reported=frame[trailAt(side,4)+2];
   const history=miss?clockTime(miss)+' · No food in the clearing':'';

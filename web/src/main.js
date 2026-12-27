@@ -184,12 +184,17 @@ async function boot(){
   // and comparison scenarios must never be able to write the local slot.
   const freePlay=wasteBay&&crossing&&!lush&&!noDig&&
     !['case','race','frontier','range','wilds','visits','cultivation','sanitation','canopy'].some(k=>params.has(k));
+  const rival=wasteBay&&crossing&&!lush&&!noDig&&['rival','last'].includes(params.get('case'))?params.get('case'):null;
+  if(rival)seed=50;
+  const fieldJournal=freePlay||!!rival;
+  // Keep the one-second control next to the report during comparisons.
+  if(rival)$('journalFood').after($('journalStep'));
   const search=freePlay&&params.has('search');
   const range=!challenge&&!fork&&(wilds||params.has('range')||deliveryView||params.get('view')==='range');
   const interior=range && params.get('range')!=='surface';
   const frontier=!challenge&&!fork&&(range||glade||rootView||annexView||digging||storeView||crossing||params.has('frontier'));
   $('secondGarden').hidden=!frontier;
-  const opening=strideView||beetleView?2945:groveView>=0?1659:passingView?1162:bayView?2337:scrapView?153:cuttingView?76:nurseView?2155:entranceView?3439:deliveryView?67:broodView?1824:wingView?1850:wildCamera===0?449:wildCamera===1?915:wildCamera===2?1644:range?85:annexView?3554:rootView?3385:storeView?440:digging?103:bed>=0?1100:rider?1068:glade?710:crossing?812:1066;
+  const opening=rival?954:strideView||beetleView?2945:groveView>=0?1659:passingView?1162:bayView?2337:scrapView?153:cuttingView?76:nurseView?2155:entranceView?3439:deliveryView?67:broodView?1824:wingView?1850:wildCamera===0?449:wildCamera===1?915:wildCamera===2?1644:range?85:annexView?3554:rootView?3385:storeView?440:digging?103:bed>=0?1100:rider?1068:glade?710:crossing?812:1066;
   const start=challenge?challenge.start:fork?1922:Math.max(0,Math.min(annexView||wilds?7200:3600,Number(params.get('start')??opening)))|0;
   const map=territory({
     visit:id=>visit(id),track:id=>control(9,id),nest:()=>control(13),
@@ -231,11 +236,12 @@ async function boot(){
       request=null;
       return;
     }
+    if(data.bare)data=Object.assign(data.words,{bare:data.bare});
     if(data.search)data=Object.assign(data.words,{search:data.search});
     accept(api,data);
     if(!frame){
       if(visits && params.get('side')==='east')changeSide(1);
-      if(search&&params.get('search')==='follow'){
+      if(rival||(search&&params.get('search')==='follow')){
         const target=scoutSearch(data,side)?.target;
         if(target?.kind==='worker')control(9,target.id,1);
         if(params.has('slow'))changeSpeed(0.25);
@@ -291,7 +297,7 @@ async function boot(){
     const scrapOnLoad=!frame && sanitation && scrapView && !params.has('tour');
     const traceOnLoad=!frame && cultivation && cuttingView && !params.has('tour');
     const inspectOnLoad=!frame && wilds && broodView && !params.has('tour');
-    const journalOnLoad=freePlay&&!frame&&params.has('journal');
+    const journalOnLoad=fieldJournal&&!frame&&params.has('journal');
     frame=data;pending=false;dirty=true;
     if(journalOnLoad){
       if(params.get('journal')==='diggers'){
@@ -316,7 +322,7 @@ async function boot(){
       else nextYoung(1,nurseView);
     }
   };
-  worker.postMessage({wasm:wasm.buffer,version:api.version(),seed,start,fork,frontier,range,interior,wilds,visits,cultivation,sanitation,canopy,wasteBay,noDig,lush,freePlay,search,race:!!challenge},[wasm.buffer]);
+  worker.postMessage({wasm:wasm.buffer,version:api.version(),seed,start,fork,frontier,range,interior,wilds,visits,cultivation,sanitation,canopy,wasteBay,noDig,lush,freePlay,search,rival,race:!!challenge},[wasm.buffer]);
   const passage=$('passage');
   let shade=0,focusBed='',gardenVisible=false,ride=0;
   function room(value,bed=-1){
@@ -663,21 +669,21 @@ async function boot(){
     if(planning)setPaused(false);
   }
   const book=trailBook({race,visit,switchSide,order:forage});
-  const journal=colonyJournal({enabled:freePlay,jump:jumpFromJournal,switchSide,
+  const journal=colonyJournal({enabled:fieldJournal,jump:jumpFromJournal,switchSide,
     initial:params.get('journal'),toggleDig,prioritize:chooseDigOrder,
     order:patch=>{
       const food=foodData(frame,side);
       if(patch?food.option===patch:food.preference)forage(patch,patch?60:0);
     }});
   function refreshJournal(){
-    if(!freePlay)return;
+    if(!fieldJournal)return;
     journal.scouting(frame,side);
     const model=$('journal').hidden?null:journalData(frame,side);
     journal.alert(model?.food??foodData(frame,side));
     if(model)journal.update(model);
   }
   function toggleJournal(){
-    if(!frame||!freePlay)return;
+    if(!frame||!fieldJournal)return;
     if(!$('journal').hidden)return journal.open(false);
     book.open(false);
     journal.open(true);
@@ -946,8 +952,9 @@ async function boot(){
     // A slow frame can accumulate another tick while an advance is in
     // flight. Freeze at the displayed fraction of the committed tick.
     // Both an immediate continuation and a reload must start there.
-    if(value&&freePlay)elapsed=Math.min(elapsed,1-Number.EPSILON);
-    $('journalStep').hidden=$('foodStep').hidden=!value;
+    if(value&&fieldJournal)elapsed=Math.min(elapsed,1-Number.EPSILON);
+    $('journalStep').hidden=!value;
+    $('foodStep').hidden=!!rival||!value;
     dirty=true;paused=value;$('pause').setAttribute('aria-label',paused?'Resume':'Pause');
     if(planning&&!paused){
       planning=false;
@@ -960,7 +967,7 @@ async function boot(){
   $('foodStep').onclick=$('journalStep').onclick=()=>{
     // The normal worker queue preserves the order of a decision, a step
     // and a save. Keep the paused fraction and the selected speed.
-    if(!freePlay||!frame||!paused||request)return;
+    if(!fieldJournal||!frame||!paused||request)return;
     worker.postMessage({seconds:1});
   };
   if(planning){
@@ -1028,7 +1035,7 @@ async function boot(){
   addEventListener('keydown',e=>{
     if(guide.open||$('raceMenu').open||$('saveMenu').open||e.repeat||e.ctrlKey||e.metaKey||e.altKey)return;
     if(freePlay&&e.key.toLowerCase()==='s'){saves.open();return}
-    if(freePlay&&e.key.toLowerCase()==='e'){toggleJournal();return}
+    if(fieldJournal&&e.key.toLowerCase()==='e'){toggleJournal();return}
     if(e.key==='Escape'&&!$('journal').hidden){journal.open(false);return}
     if(e.key==='Escape'&&!$('routes').hidden){book.open(false);return}
     if(e.key==='Escape'&&inspected){closeCard();return}

@@ -358,6 +358,26 @@ impl World {
         }
         self
     }
+    /// Let a returned scout redirect a first search past a bare Piper.
+    /// In the control East leaves the last piece for West.
+    ///
+    /// # Panics
+    /// Choose this rule before any departures.
+    #[must_use]
+    pub fn with_rival_fork(mut self, leave_one: bool) -> Self {
+        assert_eq!(self.tick, 0, "choose the fork before advancing");
+        self = self.with_waste_bay();
+        for nest in &mut self.nests {
+            nest.bare_piper = Some(0);
+        }
+        self.nests[Side::East.index()].leave_last = leave_one;
+        self
+    }
+    /// First bare Piper report at this nest, or zero until it arrives.
+    pub fn bare_piper(&self, side: Side) -> Seconds {
+        self.nests[side.index()].bare_piper.unwrap_or(0)
+    }
+
     /// Give each colony a limited first search beyond Heliconia.
     ///
     /// # Panics

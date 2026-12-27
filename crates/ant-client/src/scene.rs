@@ -1113,16 +1113,18 @@ impl Scene {
             } else {
                 dt
             };
-            self.camera.center =
-                if (w.patch == 7 || w.outer_return.is_some() || (w.patch == 5 && w.scout))
-                    && dt == 0.
-                    && self.status[0] != w.id
-                {
-                    // A direct far-trail link may open on a paused clock.
-                    dest
-                } else {
-                    self.camera.center.lerp(dest, 1. - (-motion * 8.).exp())
-                };
+            self.camera.center = if (w.patch == 7
+                || w.outer_return.is_some()
+                || w.patch == 6
+                || (w.patch == 5 && w.scout))
+                && dt == 0.
+                && self.status[0] != w.id
+            {
+                // A direct far-trail link may open on a paused clock.
+                dest
+            } else {
+                self.camera.center.lerp(dest, 1. - (-motion * 8.).exp())
+            };
             if self.auto {
                 self.camera.distance +=
                     (4.9 + 1.32 * narrow - self.camera.distance) * (1. - (-dt * 1.8).exp());

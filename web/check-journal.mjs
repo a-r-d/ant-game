@@ -167,6 +167,36 @@ export function checkSearch(load,journalData,chart,territory){
   const sim=load('worker'),seek=load('worker');
   let followed;
   const map=territory({track:id=>{followed=id},enabled:true});
+  for(const last of [0,1]){
+    sim.begin_rival(50,925,last);
+    let prev=925;
+    for(const t of [926,956,957,987,988,1024,1059,1060,1110,1160,1209]){
+      const f=frame(sim,t-prev);
+      prev=t;
+      seek.begin_rival(50,t,last);
+      assert.deepEqual(f,frame(seek,0));
+      f.bare=[sim.bare_piper(0),sim.bare_piper(1)];
+      assert.deepEqual(f.bare,[seek.bare_piper(0),seek.bare_piper(1)]);
+      assert.deepEqual(f.bare,[!last&&t>=988?988:0,0]);
+      const row=journalData(f,0).rows[0];
+      map.update(f,0,false,t,0);
+      assert.equal(chart.getElementById('branch4').hidden,!last||t<988);
+      assert.equal(chart.getElementById('branch5').hidden,!!last||t<1060);
+      if(t<988){
+        assert.equal(row.title,'Piper scout');
+        assert.deepEqual(row.target,{kind:'worker',id:29});
+      }else if(last){
+        assert.match(row.detail,/One piece/);
+        assert.deepEqual(row.target,{kind:'plant',id:5});
+      }else if(t<1209){
+        assert.match(row.title+row.detail,/Piper stripped/);
+        assert.deepEqual(row.target,{kind:'worker',id:t<1060?52:43});
+      }else{
+        assert.match(row.title,/Inga delivered/);
+        assert.deepEqual(row.target,{kind:'plant',id:6});
+      }
+    }
+  }
   sim.begin_search(2027,288);
   let previous=288;
   for(const [t,id] of [[289,24],[316,24],[342,24],[343,0],[363,22],[371,22],[393,22],[422,22],[423,0]]){

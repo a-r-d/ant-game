@@ -27,6 +27,12 @@ Leafcutters is an open-source strategy game you can leave running like a screens
 
 On the crossing, zoom in until you can see the claws. Watch the downhill feet reach into a furrow while the worker tips her leaf back uphill. Press **Space** to freeze a step. For a view from the water, [look up through the fan maidenhair](https://a-r-d.github.io/ant-game/?view=fern).
 
+## One second too late
+
+[Follow West scout #29 to Piper](https://a-r-d.github.io/ant-game/?case=rival&gpu=gl). East claims the last piece a second before she gets there. Choose **8×** for the trip home. At **16:28** tap **Follow #52** to take the other branch, then [ride back with the first Inga cutting](https://a-r-d.github.io/ant-game/?case=rival&start=1158&gpu=gl).
+
+[Leave one piece instead](https://a-r-d.github.io/ant-game/?case=last&start=987&journal&gpu=gl) and watch the same scout return. Both [comparison games](docs/living-world.md#the-piper-fork) leave your save untouched.
+
 ## An empty search
 
 [Follow scout 24 into the clearing](https://a-r-d.github.io/ant-game/?search=follow&seed=2027&start=315&slow&gpu=gl). She turns back one second into the shot. Choose **8×** for the trip home. Open **Journal** at 05:43 to read what she found. When the next scout sets out, choose **Follow #22** to see how much farther she goes.

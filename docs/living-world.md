@@ -497,9 +497,27 @@ These [24-hour runs](headless.md#run-the-expanded-map) use seed 2027 and the sam
 
 In this run the shortest queues came at a cost. West lost a worker to hunger with the garden first. All three plans avoided overflow, so faster processing mostly changed when food became available. It also changed subsequent foraging and which nest claimed each cutting. Try another seed before choosing a favorite.
 
+## The Piper fork
+
+[Start at 15:54](https://a-r-d.github.io/ant-game/?case=rival&gpu=gl). On seed 50 East claims Piper piece 114 at **15:56**. West scout #29 reaches the stand at **15:57**. She still has 31 seconds to walk home. Pause at [16:27](https://a-r-d.github.io/ant-game/?case=rival&start=987&journal&gpu=gl) and step a second in the journal to see the handoff.
+
+| West clock | [East takes the last piece](https://a-r-d.github.io/ant-game/?case=rival&start=988&journal&gpu=gl) | [East leaves one piece](https://a-r-d.github.io/ant-game/?case=last&start=988&journal&gpu=gl) |
+| --- | --- | --- |
+| 16:28 | #29 reports bare Piper. #52 leaves for the far branch. | #29 reports one piece of Piper. West keeps hauling from Cecropia. |
+| 17:40 | #52 reports Inga. #43 sets out for the first load. | One piece remains. No Inga search. |
+| 20:09 | The first Inga load reaches storage. | West has yet to switch trails to Piper. |
+
+[![Scout 52 on the far branch](../assets/scene/piper-fork.jpg)](https://a-r-d.github.io/ant-game/?case=rival&start=1019&gpu=gl)
+
+[![Worker 43 bringing back the first Inga cutting](../assets/scene/inga-return.jpg)](https://a-r-d.github.io/ant-game/?case=rival&start=1158&gpu=gl)
+
+[Portrait journal](../assets/scene/piper-journal.jpg) · [First deposit](https://a-r-d.github.io/ant-game/?case=rival&start=1209&journal&gpu=gl)
+
+Both cases use the same finite plants, existing paths and ordinary supply thresholds. Only the control asks East to pass up the final piece. A bare report marks the walked trail without enabling food orders or sending cutters. A blocked trip and a short survey leave the stand open for another look. The [regression tests](../crates/ant-sim/tests/search.rs) also run the original rules on this seed, where the lack of a West Piper delivery prevents that Inga search. These opt-in comparisons run outside the save slot.
+
 ## What comes next
 
-1. Extend [limited searches](#an-empty-search) to distinct forks. Let a rival’s earlier harvest influence which fork a scout tries next.
+1. Let scouts compare multiple unexplored forks using the age of their own colony’s reports.
 2. Let rising water flood low trails. Scouts could revisit a ford when the rain stops.
 3. Let colonies compare the age of the queue, food reserves and remaining brood space when deciding which room deserves the next worker.
 

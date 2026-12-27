@@ -219,6 +219,8 @@ pub(crate) struct Nest {
     pub(super) wilds: bool,
     /// None keeps the original exploration rules. A positive date is
     /// evidence returned by this bank, never by its rival.
+    pub(super) bare_piper: Option<Seconds>,
+    pub(super) leave_last: bool,
     pub(super) short_return: Option<Seconds>,
     pub(super) visits_enabled: bool,
     pub(super) cultivation_enabled: bool,
@@ -283,6 +285,8 @@ impl Nest {
             settings,
             scout_detours: false,
             wilds: false,
+            bare_piper: None,
+            leave_last: false,
             short_return: None,
             visits_enabled: false,
             cultivation_enabled: false,
@@ -606,6 +610,16 @@ impl Nest {
                 if trip.scout {
                     if turned_short {
                         self.short_return = Some(t);
+                    } else if self.bare_piper == Some(0)
+                        && trip.patch == Some(Patch::Piper)
+                        && self.workers.sample[i] == Some(0)
+                        && !self.reported(Patch::Piper)
+                        && self.exploration[Patch::Piper.index()].recruited == 0
+                    {
+                        // The worker reached an empty stand before we ever cut
+                        // there. Remember the fork without advertising food.
+                        self.bare_piper = Some(t);
+                        self.stripped[Patch::Piper.index()] = true;
                     } else if let (Some(p), Some(sample)) = (trip.patch, self.workers.sample[i])
                         && self.usable_sample(p, sample)
                     {
@@ -1104,7 +1118,10 @@ impl Nest {
         reports: [bool; Patch::ALL.len()],
     ) -> Option<Patch> {
         let available = |p: Patch| {
+            // In the control East skips the last claim and can forage
+            // elsewhere. No change to stand capacity or booked loads.
             self.reported(p)
+                && !(self.leave_last && p == Patch::Piper && plants[p.index()].leaves() == 1)
                 && !plants[p.index()].blocked
                 && (p != Patch::Heliconia || self.soil_open() || self.root.reported != 0)
         };
@@ -1258,7 +1275,7 @@ impl Nest {
             };
             let trips = self.distance(Patch::Cecropia) + self.distance(Patch::Heliconia);
             let available = cecropia + heliconia;
-            // Follow a finite trail farther only when this colony has
+            // Normally follow a finite trail farther when this colony has
             // brought a load from it home and learned it is exhausted.
             let exhausted =
                 |q: Patch| self.exploration[q.index()].delivered != 0 && self.stripped[q.index()];
@@ -1267,7 +1284,9 @@ impl Nest {
                 && available * 60 <= CUTS_PER_MINUTE * trips as u32
                 && match p {
                     Patch::Piper => true,
-                    Patch::Inga => exhausted(Patch::Piper),
+                    Patch::Inga => {
+                        exhausted(Patch::Piper) || self.bare_piper.is_some_and(|at| at > 0)
+                    }
                     Patch::Cacao => exhausted(Patch::Inga),
                     _ => unreachable!(),
                 };

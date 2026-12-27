@@ -94,7 +94,7 @@ function trailBook({race,order,visit,switchSide}){
       row.hidden=i>=4&&!surveying;
       if(row.hidden)continue;
       row.classList.toggle('unseen',!known(i));
-      row.querySelector('b').textContent=known(i)?paths[i]:'Uncharted';
+      row.querySelector('b').textContent=known(i)?paths[i]:i===5&&frame.bare?.[side]?'Piper':'Uncharted';
       row.querySelector('.pick').disabled=!known(i);
       const look=row.querySelector('.visit');
       look.disabled=!known(i);
@@ -104,7 +104,7 @@ function trailBook({race,order,visit,switchSide}){
       row.querySelector('.pick').setAttribute('aria-pressed',String(known(i)&&i===chosen));
       if(!known(i)){
         set('who'+i,'');
-        set('summary'+i,surveying?'Scout searching':'No scout yet');
+        set('summary'+i,i===5&&frame.bare?.[side]?'Stripped':surveying?'Scout searching':'No scout yet');
         continue;
       }
       $('who'+i).classList.toggle('shared',shared);
