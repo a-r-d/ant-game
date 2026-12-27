@@ -167,6 +167,10 @@ function deepRig(gl,rooms=[],grove=false){
             albedo.x*=1.-smoothstep(.006,.042,foot.y);
           }
         }
+        if(joint== -4.){
+          vec3 egg=(skin(27)*vec4(0.,.043,.108,1.)).xyz;
+          p.xz+=egg.xz;
+        }
         if(joint<0.)p.z+=bite.x/12.;
         if(joint== -2.||joint== -3.){
           float drop=smoothstep(.56,2.18,age);
@@ -188,6 +192,12 @@ function deepRig(gl,rooms=[],grove=false){
           bool tail=joint==-121.;
           vec2 hinge=tail?vec2(.54,-.25):vec2(.46,.64);
           mat2 rock=turn(tail?.022*sin(1.56*clock):.047*sin(1.7*clock));
+          if(tail&&walk.x>0.){
+            // Abdomen contracts after a real laying event.
+            p.z=hinge.y+(p.z-hinge.y)*(1.-.072*walk.x);
+            p.x*=1.+.059*walk.x;
+            rock=turn(-.14*walk.x)*rock;
+          }
           p.yz=hinge+rock*(p.yz-hinge);
           n.yz=rock*n.yz;
         }
@@ -268,6 +278,18 @@ function deepRig(gl,rooms=[],grove=false){
         }
         if(hair)color+=copper*uv.x*(.14+.58*sun+.35*rim);
         color*=.6+.4*smoothstep(.0,1.45,P.y);
+      }else if(kind==8){
+        // The translucent chorion picks up cool rim light. Fine ridges
+        // converge at the poles above a warm, softly scattering core.
+        float t=uv.x,a=uv.y*6.283185;
+        float fiber=a*12.+1.8*sin(9.*t+sin(a*3.));
+        float film=pow(.5+.5*cos(fiber),9.)*sin(t*3.14159);
+        float detail=1.-smoothstep(.02,.15,length(fwidth(uv)));
+        float core=incidence*incidence*sin(t*3.14159);
+        vec3 shell=mix(vec3(.72,.88,.96),vec3(1.,.75,.44),core);
+        color=shell*(.28+.67*sun+.33*sky+.21*detail*film);
+        color+=vec3(.41,.55,.65)*rim+vec3(.86,.96,1.)*(.52*pow(glint,39.)+.35*pow(glint2,57.));
+        color+=vec3(.14,.107,.073);
       }else if(kind==7){
         float seam=1.-smoothstep(.004,.04,abs(uv.y));
         float bands=.88+.10*cos(57.*uv.x)+.04*cos(112.*uv.x);
@@ -417,6 +439,22 @@ function deepRig(gl,rooms=[],grove=false){
     }
     return {v:new Float32Array(v),i:new Uint32Array(i)};
   }
+  // A tapered, slightly bowed egg rests crosswise in the mandibles.
+  // Its underside touches the origin of grip 27 throughout the stride.
+  function royalEgg(){
+    const v=[],i=[];
+    const sides=20;
+    for(let j=0;j<=28;j++)for(let k=0;k<=sides;k++){
+      const t=j/28,u=k/sides,a=(t-.5)*Math.PI,b=u*2*Math.PI;
+      const x=Math.sin(a),r=Math.cos(a)*(1-.12*x);
+      const y=r*Math.cos(b),z=r*Math.sin(b);
+      const idx=v.length/12;
+      v.push(.238*x,.043+.115*y+.021*x*x,.108+.118*z,
+        x/.238,y/.115,z/.118,.96,.9,.78,t,u,27);
+      if(j&&k)i.push(idx-sides-2,idx-sides-1,idx,idx-sides-2,idx,idx-1);
+    }
+    return {v:new Float32Array(v),i:new Uint32Array(i)};
+  }
   // Pupal cuticle in local worker coordinates. Each open-sided strip
   // carries a matching fractured edge and fine transverse segment ribs.
   function pupalSkin(){
@@ -447,6 +485,10 @@ function deepRig(gl,rooms=[],grove=false){
       }
       i.push(base,base+1,base+2,base+2,base+3,base);
     }
+    if(!body){
+      patch(0,0,0,.34,.184,.43,-4);
+      return {v:new Float32Array(v),i:new Uint32Array(i)};
+    }
     if(emerging){
       patch(0,0,0,.21,.78,.54,-2);
       patch(0,0,0,.21,.78,.54,-3);
@@ -474,6 +516,7 @@ function deepRig(gl,rooms=[],grove=false){
   const casing=mesh(7,pupalSkin()),cast=mesh(5,contacts(worker,true));
   const loads={soil:mesh(2,clod),waste:mesh(3,read('husk')),food:mesh(4,cluster(clod))};
   const royal=queen&&mesh(6,read('queen'));
+  let eggShadow;
   function release(){
     gl.bindVertexArray(null);
     gl.bindBuffer(gl.ARRAY_BUFFER,null);
@@ -484,7 +527,7 @@ function deepRig(gl,rooms=[],grove=false){
   release();
 
   const idle=[0,0,0,-1];
-  function draw({vp,eye,focus,tracked,ants,time}){
+  function draw({vp,eye,focus,tracked,ants,time,cradle}){
     gl.useProgram(program);
     gl.uniformMatrix4fv(vpLoc,false,vp);gl.uniform3fv(eyeLoc,eye);
     gl.uniform1f(clockLoc,time);
@@ -492,13 +535,13 @@ function deepRig(gl,rooms=[],grove=false){
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D,cuttings[0].tex);
     draw.visible.length=0;
-    const clear=deepClearance(eye,focus,tracked,ants);
+    const clear=deepClearance(eye,focus,cradle?0:tracked,ants);
     const nearby=[];
     const u=focus[0]-eye[0],v=focus[2]-eye[2],range=Math.max(1,Math.hypot(u,v));
     for(const a of ants){
       const dx=a.x-eye[0],dz=a.y-eye[2];
       const dist2=dx*dx+dz*dz;
-      const followed=tracked===a.id||(tracked==null&&Math.hypot(a.x-focus[0],a.y-focus[2])<.1);
+      const followed=tracked===a.id||(!cradle&&tracked==null&&Math.hypot(a.x-focus[0],a.y-focus[2])<.1);
       let alpha=1;
       if(!followed){
         if(dist2>190*190||dist2<8*8)continue;
@@ -551,13 +594,20 @@ function deepRig(gl,rooms=[],grove=false){
       if(a.cargo==='leaf'){
         const index=(Math.imul(grove?a.cargoId:a.id,2654435761)>>>30)^2;
         cuttings[index].batch.instances.push(...row);
-      }else if(loaded)loads[a.cargo].instances.push(...row);
+      }else if(loaded){
+        if(a.cargo==='egg'){
+          loads.egg??=mesh(8,royalEgg());
+          eggShadow??=mesh(5,contacts(null));
+          if(dist2<112*112)eggShadow.instances.push(...row);
+        }
+        loads[a.cargo].instances.push(...row);
+      }
       if(dist2<112*112)shadow.instances.push(...row);
     }
     if(queen&&Math.hypot(queen.x-eye[0],queen.y-eye[2])<210){
       const x=queen.x-.27*queen.rx,z=queen.y-.02*queen.ry;
       const alpha=clear?clear(x,z,17):1;
-      const row=[x,z,Math.cos(-.12),Math.sin(-.12),0,0,14,1,...idle,90,alpha];
+      const row=[x,z,Math.cos(-.12),Math.sin(-.12),deepLaying(queen,time),0,14,1,...idle,90,alpha];
       royal.instances.push(...row);
       // A broad soft pool under the much larger queen.
       shadow.instances.push(x,z,row[2],row[3],0,0,34,1,...idle,90,alpha);
@@ -565,7 +615,7 @@ function deepRig(gl,rooms=[],grove=false){
     gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);
     gl.depthMask(false);gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);
-    shadow.draw();cast.draw();
+    shadow.draw();cast.draw();eggShadow?.draw();
     gl.disable(gl.BLEND);gl.depthMask(true);
     gl.enable(gl.CULL_FACE);
     if(clear&&aa)gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);

@@ -6,7 +6,7 @@ function deepAtlas({rooms,world,visit,ride,close}){
     store:['Store','#bce572'],garden:['Garden','#ffba50'],nursery:['Nursery','#ffe6cb'],waste:['Waste','#ee805f']
   };
   const bank=r=>deepBankName(r,world.giant);
-  const title=r=>r.type==='patch'?r.name:types[r.type][0]+(r.id?' '+r.id:'');
+  const title=r=>r.queen?'Queen’s nursery':r.type==='patch'?r.name:types[r.type][0]+(r.id?' '+r.id:'');
   const visible=r=>r.open&&(r.type!=='patch'||r.known&&visible(rooms[r.parent]));
   const panel=document.createElement('dialog');
   panel.id='deepAtlas';panel.setAttribute('aria-labelledby','atlasTitle');
@@ -65,7 +65,7 @@ function deepAtlas({rooms,world,visit,ride,close}){
     const stock={
       patch:r.flush&&!r.flush.reportedAt?'Awaiting fresh report':r.nextFlushAt?'Resting · '+(r.nextFlushAt-world.time)+'s':
         (r.flush?'Crop '+r.flush.number+' · ':'')+qty(n,'cutting')+' left',store:qty(n,'leaf','leaves')+' stored',garden:qty(n,'portion')+' · '+qty(r.waste,'scrap'),
-      nursery:r.brood+' brood · '+qty(n,'meal')+waiting,waste:qty(n,'scrap')+' · '+qty(r.spoil,'soil load'),
+      nursery:r.queen?r.clutch.length+' eggs in clutch · '+r.brood+' brood':r.brood+' brood · '+qty(n,'meal')+waiting,waste:qty(n,'scrap')+' · '+qty(r.spoil,'soil load'),
       gate:sites.filter(p=>p.level&&p.type!=='junction').length+' chambers open',
       junction:qty(r.traffic,'crossing')
     };
@@ -73,7 +73,7 @@ function deepAtlas({rooms,world,visit,ride,close}){
     if(!carrier||!carriesForRoom(carrier))carrier=arrivals[0];
     get('#atlasLevel').textContent=r.level?bank(r)+'  /  Level '+r.level:'Surface';
     get('#atlasStock').textContent=stock[r.type];
-    const load={leaf:'Leaf',soil:'Soil',food:'Fungus',waste:'Scrap'};
+    const load={egg:'Egg',leaf:'Leaf',soil:'Soil',food:'Fungus',waste:'Scrap'};
     get('#atlasTransit').textContent=carrier?arrivals.length+(r.type==='patch'?' heading home · Leaf #'+carrier.cargoId:' inbound · '+load[carrier.cargo]+' on #'+carrier.id):
       r.type==='patch'?'No leaves on the way home':
       r.type==='gate'||r.type==='junction'?'Passage':'No deliveries en route';

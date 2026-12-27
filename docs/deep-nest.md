@@ -6,6 +6,22 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## The queen’s nursery
+
+[Meet the queen](https://a-r-d.github.io/ant-game/?deep=queen&3d&pause) · [Ride with courier #67](https://a-r-d.github.io/ant-game/?deep=queen&start=55&3d) · [See the new worker emerge](https://a-r-d.github.io/ant-game/?deep=queen&start=309&3d) · [Follow her first delivery](https://a-r-d.github.io/ant-game/?deep=queen&start=560&3d)
+
+[<img src="../assets/scene/royal-clutch.jpg" width="68%" alt="Queen with her first four eggs">](https://a-r-d.github.io/ant-game/?deep=queen&start=8&3d&pause) [<img src="../assets/scene/royal-trip.jpg" width="21%" alt="Courier 67 carrying egg 50 in her jaws">](https://a-r-d.github.io/ant-game/?deep=queen&start=55&3d&pause)
+
+Open **Controls → Follow the queen’s first egg** from the forest. Play for four seconds to watch the first clutch appear. Use **Next stop** to move between the courier, her destination and each feeding. Tap **Explore → Follow the first egg** to rejoin the guide after wandering. The queen lives in nursery 5. The three counters track eggs laid, eggs delivered and adults that emerged from those eggs. The 48 young already present at the start are counted separately.
+
+[<img src="../assets/scene/royal-cradle.jpg" width="68%" alt="Egg 50 in the first cradle in nursery 11">](https://a-r-d.github.io/ant-game/?deep=queen&start=127&3d&pause) [<img src="../assets/scene/royal-larva.jpg" width="21%" alt="The same individual after seven meals">](https://a-r-d.github.io/ant-game/?deep=queen&start=165&3d&pause)
+
+On seed 2027, courier #67 picks up egg #50 at 00:40 and delivers it to nursery 11 at 02:06. The oldest occupant takes the next meal. At 05:09, the eighth meal turns #50 into adult #2453. She takes a courier assignment at 07:49, picks up egg #1916 at 08:58 and delivers it to nursery 92 at 14:42.
+
+Choose **Rest queen** to stop future clutches. Workers still deliver the eggs they have claimed and can collect those waiting. [Start with laying paused](https://a-r-d.github.io/ant-game/?deep=queen&rest&start=150&3d&pause) to see the founding brood mature, then choose **Resume eggs**. Laying needs space in the clutch. Delivery needs a place in a nursery. Maturation needs actual food. The eight-meal cycle compresses development and the nursery camera illustrates stages. The queen stays in one chamber. The earlier expeditions retain their original brood rules.
+
+Run `node web/check-deep-queen.mjs` for the two trips, clutch slots, food and egg accounting, a paused queen and a colony without food. Run `node web/check-memory.mjs` for saves during both trips.
+
 ## Leaf season
 
 [Watch Piper unfold](https://a-r-d.github.io/ant-game/?deep=range&season&piper&start=2150&3d) · [Follow the return scout](https://a-r-d.github.io/ant-game/?deep=range&season&piper&start=7280&3d&pause) · [Take the first new leaf home](https://a-r-d.github.io/ant-game/?deep=range&season&piper&start=7482&3d)

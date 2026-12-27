@@ -296,3 +296,34 @@ for(const mode of ['rangeSeason','rainSeason']){
   assert(!restored.world.grove.finished());
 }
 assert.throws(()=>deepMemory({mode:'rangeWild'}).save({...overview,branch:'piper'}));
+
+const royal=deepMemory({mode:'rangeQueen'});
+advance(royal,40);
+const eggView={...rider,ant:67,branch:'egg'};
+assert.equal(royal.world.ants[66].cargoId,50);
+assert(royal.world.laying(false));
+assert(!royal.world.laying(false));
+const courier=roundTrip(royal,eggView);
+assert(!courier.world.queen.laying);
+for(const run of [royal,courier]){
+  advance(run,126);
+  assert.equal(run.world.queen.first.deliveredAt,126);
+  assert(run.world.laying(true));
+  advance(run,300);
+}
+same(royal,courier);
+roundTrip(courier,{...overview,wide:false,room:11,branch:'egg',inside:true});
+const wetQueen=deepMemory({mode:'rainQueen'});
+assert(wetQueen.world.laying(false));
+advance(wetQueen,10);
+assert.equal(wetQueen.world.queen.laid,0);
+roundTrip(wetQueen,{...overview,wide:false,room:5,branch:'egg',inside:true});
+assert.throws(()=>deepMemory({mode:'rangeSeason'}).save({...overview,branch:'egg'}));
+
+const generation=deepMemory({mode:'rangeQueen'});
+advance(generation,538);
+assert.equal(generation.world.queen.first.worker,2453);
+const carried=roundTrip(generation,{...eggView,ant:2453});
+assert.equal(carried.world.ants[2452].cargoId,1916);
+advance(carried,882);
+assert.deepEqual([carried.world.ants[2452].firstRoom,carried.world.ants[2452].firstDrop],[92,882]);

@@ -95,6 +95,31 @@ function deepStory({piper,newborn,trace,world,focus,seek,scout,refresh}){
     if(!crop.storedAt)return marker('crossed',crop.gateAt,'Through the gate',leaf,crop.firstAnt);
     return marker('end',crop.storedAt,leaf,'Stored in '+crop.firstStore,0,crop.firstStore);
   }
+  // Follow one egg's own courier, nursery queue and emerging worker.
+  // Stable keys advance the tour only when this individual changes.
+  function firstEgg(){
+    const q=world.queen,egg=q.first;
+    function event(kind,t,text,detail,room=q.room,ant=0){
+      const key='egg:'+kind;
+      return stops[key]??={kind,t,text,detail,ant,room,to:ant?-1:room,branch:'leaf'};
+    }
+    if(!egg)return q.laying?event('clutch',0,'The queen','Waiting for an egg'):
+      event('resting',world.time,'Queen resting','Resume to lay eggs');
+    if(!egg.pickupAt)return event('laid',egg.laidAt,'Egg #'+egg.id,'In the clutch');
+    if(!egg.deliveredAt)return event('pickup',egg.pickupAt,'Courier #'+egg.ant,'To nursery '+egg.room,q.room,egg.ant);
+    if(!egg.bornAt){
+      if(!egg.meals)return event('cradle',egg.deliveredAt,'Nursery '+egg.room,'Waiting for food',egg.room);
+      const stage=egg.meals<3?'Egg':'Larva';
+      return event('feed'+egg.meals,egg.lastFedAt,stage+' · '+egg.meals+' / 8','Meals for egg #'+egg.id,egg.room);
+    }
+    const adult=world.ants[egg.worker-1];
+    const name='Worker #'+egg.worker;
+    if(!adult.firstBooked)return event('emerging',egg.bornAt,name,'From egg #'+egg.id,egg.room,egg.worker);
+    if(!adult.firstPickup)return event('firstJob',adult.firstBooked,name,'First duty · '+adult.firstJob,egg.room,egg.worker);
+    const load=({leaf:'Leaf',food:'Fungus',waste:'Scrap',soil:'Soil',egg:'Egg'})[adult.firstCargo]+' #'+adult.firstCargoId;
+    if(!adult.firstDrop)return event('firstLoad',adult.firstPickup,name,load,egg.room,egg.worker);
+    return event('end',adult.firstDrop,load,'Delivered by #'+egg.worker,adult.firstRoom);
+  }
   function waiting(){
     return world.rooms.filter(r=>r.hungrySince!=null).sort((a,b)=>a.hungrySince-b.hungrySince);
   }
@@ -156,6 +181,9 @@ function deepStory({piper,newborn,trace,world,focus,seek,scout,refresh}){
     status.id='groveStatus';panel.append(status);
     orderButton.title=range?'Hold or resume the next scout search':'Control the next search after Piper runs out';
     status.onclick=()=>{
+      if(branch==='egg'){
+        focus(null,world.rooms[world.queen.room]);following=false;return;
+      }
       if(branch==='care'){
         focus(null,waiting()[0]||world.rooms[relief().room]);
         following=false;return;
@@ -178,11 +206,12 @@ function deepStory({piper,newborn,trace,world,focus,seek,scout,refresh}){
     panel.append(toggle);
     toggle.onclick=()=>{branch=branch==='stands'?'food':'stands';update(true)};
   }
-  let branch=piper?'piper':world.triage?'care':range&&trace.events.some(e=>e.kind==='meal')?'stands':'food',following=true,last=null;
+  let branch=piper?'piper':world.queen?'egg':world.triage?'care':range&&trace.events.some(e=>e.kind==='meal')?'stands':'food',following=true,last=null;
   const phrases={gate:'Through the gate',harvest:'Leaf on the move',store:'Leaf store',collect:'Bound for fungus',process:'Processed in garden',
     cleaner:'Scrap in transit',dump:'Scrap delivered',compost:'Composted',nurse:'Nurse on the move',
     feed:'Food delivered',meal:'Meal consumed'};
   function current(){
+    if(branch==='egg')return firstEgg();
     if(branch==='piper')return secondHarvest();
     if(branch==='care')return relief();
     if(range&&(branch==='stands'||!trace.id))return frontier();
@@ -208,7 +237,7 @@ function deepStory({piper,newborn,trace,world,focus,seek,scout,refresh}){
     for(const b of buttons)b.setAttribute('aria-pressed',String(branch===b.dataset.product));
     const carried=e.room!==e.to;
     const ahead=trace.ahead(divided?branch:'leaf');
-    const done=e.kind==='eaten'||e.kind==='end'||e.kind==='meal'||e.kind==='compost';
+    const done=e.kind==='resting'||e.kind==='eaten'||e.kind==='end'||e.kind==='meal'||e.kind==='compost';
     const t=e.t<0?'Before start':clockTime(e.t);
     const suffix=' · #'+(carried?e.ant:e.room);
     const text=newborn&&e.kind==='meal'&&e.room===newborn.nursery?'Fed her birth nursery':e.text||phrases[e.kind]+suffix;
@@ -220,7 +249,7 @@ function deepStory({piper,newborn,trace,world,focus,seek,scout,refresh}){
     if(queue.textContent!==note)queue.textContent=note;
     $('storyNext').hidden=done||(e.kind==='wait'||e.kind==='blocked')&&!field.auto&&!field.pending;
     if(field){
-      const caption=branch==='piper'?'Piper · second harvest':branch==='care'?'Nursery triage':range&&e.patch?(world.wild?(world.proactive?'Early scout':'Last load'):ford?'Rainy season':'Forest range')+' · '+stands.filter(r=>r.known).length+' / '+stands.length:newborn?'Worker #'+newborn.id+' · '+(trace.id?'leaf #'+trace.id:'nursery '+newborn.nursery):trace.id?source().name+' · cutting #'+trace.id:fork?'First search · seed '+field.seed:'Surface expedition';
+      const caption=branch==='egg'?(world.queen.first?'Queen · egg #'+world.queen.first.id:'Queen’s nursery'):branch==='piper'?'Piper · second harvest':branch==='care'?'Nursery triage':range&&e.patch?(world.wild?(world.proactive?'Early scout':'Last load'):ford?'Rainy season':'Forest range')+' · '+stands.filter(r=>r.known).length+' / '+stands.length:newborn?'Worker #'+newborn.id+' · '+(trace.id?'leaf #'+trace.id:'nursery '+newborn.nursery):trace.id?source().name+' · cutting #'+trace.id:fork?'First search · seed '+field.seed:'Surface expedition';
       if(range){
         if(ford){
           const fordTarget=world.rooms[ford.room]||stands[3];
@@ -231,7 +260,7 @@ function deepStory({piper,newborn,trace,world,focus,seek,scout,refresh}){
           weatherNote.hidden=!note;
           if(weatherNote.textContent!==note)weatherNote.textContent=note;
         }
-        toggle.hidden=!trace.id&&branch!=='care';
+        toggle.hidden=!trace.id&&branch!=='care'&&branch!=='egg';
         const action=branch==='stands'?'Trace Guava #'+trace.id:'Follow the frontier';
         if(toggle.textContent!==action)toggle.textContent=action;
       }
@@ -247,13 +276,14 @@ function deepStory({piper,newborn,trace,world,focus,seek,scout,refresh}){
       const remaining=active.stock;
       const hungry=branch==='care'?waiting():null;
       const free=world.wild?stands.reduce((sum,r)=>sum+((world.season?field.verified(r):r.known)?r.stock-r.reserved:0),0):0;
-      const supply=hungry?(hungry.length?hungry.length+' waiting · oldest '+clockTime(world.time-hungry[0].hungrySince):'No missed feeds pending'):field.scout?'Follow scout #'+field.scout.id+(world.wild?' · '+free+' free':''):
+      const supply=branch==='egg'?world.queen.laid+' laid · '+world.queen.delivered+' delivered · '+world.queen.emerged+' adults':hungry?(hungry.length?hungry.length+' waiting · oldest '+clockTime(world.time-hungry[0].hungrySince):'No missed feeds pending'):field.scout?'Follow scout #'+field.scout.id+(world.wild?' · '+free+' free':''):
         world.wild?active.name+' · '+free+' free · '+field.crossed+' home':
         active.name+' · '+remaining+' left · '+field.crossed+' through gate';
       if(status.textContent!==supply)status.textContent=supply;
       const dispatched=world.season?field.finished():world.wild?stands.every(r=>r.known||r.departedAt):!!(range?stands.at(-1):inga).departedAt;
-      orderButton.hidden=branch==='care'||!!newborn||fork||dispatched||field.pending;
-      const action=field.auto?'Hold scout':field.canSearch()?'Send scout':'Auto scout';
+      orderButton.hidden=branch!=='egg'&&(branch==='care'||!!newborn||fork||dispatched||field.pending);
+      orderButton.title=branch==='egg'?'Change future laying only':'Control the next scout';
+      const action=branch==='egg'?(world.queen.laying?'Rest queen':'Resume eggs'):field.auto?'Hold scout':field.canSearch()?'Send scout':'Auto scout';
       if(orderButton.textContent!==action)orderButton.textContent=action;
     }else{
       const r=world.rooms[68];
@@ -270,7 +300,8 @@ function deepStory({piper,newborn,trace,world,focus,seek,scout,refresh}){
   for(const button of buttons)button.onclick=()=>{branch=button.dataset.product;update(true)};
   $('storyFocus').onclick=()=>update(true);
   $('storyOrder').onclick=()=>{
-    if(field)scout();
+    if(branch==='egg')world.laying(!world.queen.laying);
+    else if(field)scout();
     else world.prioritize(world.priority===68?-1:68);
     update();
   };
@@ -281,6 +312,7 @@ function deepStory({piper,newborn,trace,world,focus,seek,scout,refresh}){
     update(true);
   };
   return {
+    egg(){branch='egg';update(true);refresh()},
     piper(){branch='piper';update(true);refresh()},
     search(){branch='stands';update(true);refresh()},
     care(enabled){

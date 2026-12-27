@@ -53,6 +53,25 @@ function deepCamera(rooms){
       const focus=[cx,40,cz];
       return {eye,focus,crown:target,vp:deepProjection(eye,focus,aspect,aspect<.8?1.39:1.1,330)};
     }
+    if(target.cradle){
+      // The brood queue advances as older occupants leave. Look out
+      // from the aisle towards this egg's actual bank and current slot.
+      const {x:dx,z:dz}=target.cradle,cx=x+dx,cz=y+dz;
+      const angle=Math.atan2(-dz,-dx)+turn-.29;
+      const range=(aspect<.8?38:31)*zoom;
+      const eye=[cx+range*Math.cos(angle),14+height,cz+range*Math.sin(angle)];
+      const focus=[cx,3,cz];
+      return {eye,focus,cradle:true,vp:deepProjection(deepLift(eye),deepLift(focus),aspect,aspect<.8?1.23:.93,330)};
+    }
+    if(target.queen){
+      // Face the clutch just behind the queen. A tracked courier returns
+      // to normal pursuit geometry, including the narrow chamber exit.
+      const cx=x-.27*target.rx-8;
+      const range=(aspect<.8?58:43)*zoom,angle=1.782+turn;
+      const eye=[cx+range*Math.cos(angle),17+height,y+range*Math.sin(angle)];
+      const focus=[cx,4,y];
+      return {eye,focus,vp:deepProjection(deepLift(eye),deepLift(focus),aspect,aspect<.8?1.34:.84,330)};
+    }
     const digging=target.dig>=0;
     const light=grove?clamp((-y-4)/44,0,1):0;
     const radius=digging?19:chamber?Math.min(target.ry*.78,58):

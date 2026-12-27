@@ -1,3 +1,20 @@
+// A clutch keeps stable slots even while couriers collect eggs out of
+// the queue. Only eggs still present at the queen are shown here.
+function deepClutch(r,e,time){
+  const slot=e.slot??r.clutch.indexOf(e);
+  const lane=slot%4-1.5,row=Math.floor(slot/4)-1;
+  const t=Math.min(1,Math.max(0,(time-e.laidAt-.095*(slot%4))/1.12));
+  const slide=t*t*(3-2*t);
+  const x=-.27*r.rx-20+slide*(-8+lane*3.61+.17*Math.sin(slot*3.7));
+  const z=-.02*r.ry+2.4+slide*(2.6+row*6.37+.24*Math.sin(slot*1.76));
+  return {x,z,y:3.56*(1-slide),angle:Math.PI*.5+.181*Math.sin(4.3*slot)};
+}
+function deepLaying(r,time){
+  if(!r.queen||r.lastLaidAt==null)return 0;
+  const dt=time-r.lastLaidAt;
+  return dt>=0&&dt<2.2?Math.sin(Math.PI*dt/2.2)**2:0;
+}
+
 function deepDigPhase(a,phase){
   return a.job==='digger'&&!a.cargo&&!a.route&&a.src?.id===a.edge&&a.wait<3?
     (2-a.wait+phase)/3:-1;
@@ -26,12 +43,14 @@ function deepCradle(r,i,time){
   const x=rank*.181,arc=Math.sqrt(1-x*x);
   const phase=2.4*i+r.id;
   const age=r.hungrySince==null?0:Math.max(0,time-r.hungrySince);
-  const egg=i%3===1;
+  const record=r.eggs?.[i];
+  const ovum=record?.id>0&&record.meals<3;
+  const egg=record?.id>0?ovum:i%3===1;
   // After a missed feed, the head and front segments lift in short
   // asynchronous pulses. The next successful meal clears the signal.
   const reach=egg?0:Math.min(1,age/12)*(.5+.5*Math.sin(age*1.84+phase))**3;
   return {x:r.rx*x,z:side*r.ry*arc*(.644+.034*Math.sin(phase)),
-    angle:(side===1?0:Math.PI)-.19+.27*Math.sin(phase),egg,reach,
+    angle:(side===1?0:Math.PI)-.19+.27*Math.sin(phase),egg,ovum,reach,
     size:.88+.062*Math.cos(phase),mealX:r.rx*x+side*3,mealZ:side*r.ry*arc*(.38+.022*Math.cos(phase))};
 }
 
@@ -155,9 +174,12 @@ function deepLife(rooms){
   }
   function cradle(c,r,time,q){
     for(let i=0;i<r.brood;i++){
-      const {x,z,angle,egg,reach,size}=deepCradle(r,i,time);
+      const {x,z,angle,egg,ovum,reach,size}=deepCradle(r,i,time);
       c.save();c.translate(x,z);c.rotate(angle);c.scale(size,size);
-      if(egg){
+      if(ovum){
+        const k=(1+.47*r.eggs[i].meals)/size;
+        c.scale(k,k);pearlEgg(c);
+      }else if(egg){
         stamp(c,'egg'+q,20,13,q,b=>{
           wash(b,0,.9,9,5,'#140b09ec');
           for(let j=0;j<9;j++){
@@ -282,6 +304,10 @@ function deepLife(rooms){
         heap('brood',r.brood,1.15);
       }
       if(r===queen){
+        if(r.queen)for(const e of r.clutch){
+          const {x,z,y,angle}=deepClutch(r,e,time);
+          c.save();c.translate(x,z-y*.22);c.rotate(angle);pearlEgg(c);c.restore();
+        }
         c.save();c.translate(-.27*r.rx,-.02*r.ry);c.rotate(-.12);
         c.scale(3.3,3.3);worker(c,0,time,0,true);c.restore();
       }
@@ -315,7 +341,7 @@ function deepLife(rooms){
     c.restore();
   }
 
-  function shell(c,royal,bite,age=90){
+  function shell(c,royal,bite,age=90,lay=0){
     const abdomen=['#dd8754','#8e3d28','#3f1720','#200e18'];
     const copper=['#ffb664','#bf4a22','#69201b','#351521'];
     const chitin=['#fff0ad','#e96829','#9e301a','#491517'];
@@ -330,7 +356,7 @@ function deepLife(rooms){
     // Interlocking plates on the gaster.
     c.save();
     c.translate(-4.2,0);
-    if(royal)c.scale(1.68,1.52);
+    if(royal)c.scale(1.68-.14*lay,1.52+.12*lay);
     bead(c,0,0,2.24,1.59,abdomen);
     for(let i=0;i<3;i++){
       c.beginPath();
@@ -428,14 +454,33 @@ function deepLife(rooms){
     }else if(age<90){
       const stage=Math.round(age/3)*3;
       stamp(c,'callow'+stage,18,7,18,b=>shell(b,false,null,stage));
+    }else if(royal&&queen?.queen){
+      shell(c,true,null,90,deepLaying(queen,time));
     }else stamp(c,'worker'+royal,18,7,18,b=>shell(b,royal));
   }
 
   // At overview zoom the legs project to fractions of a pixel. Bake a
   // small moving silhouette including its load, keeping the same ID.
+  // One egg, in the worker's grip or in the royal nursery.
+  function pearlEgg(c){
+    stamp(c,'royalEgg',10,9,16,b=>{
+      wash(b,.16,.66,4.6,3.6,'#0f1218a3');
+      wash(b,0,0,4.77,3.18,'#fff1ab68');
+      bead(b,0,0,2.86,1.42,['#ffffff','#fff6d2','#efc18d','#768ba6']);
+      for(let j=-2;j<=2;j++){
+        b.beginPath();b.moveTo(-2.64,0);
+        b.bezierCurveTo(-1.36,j*.71,1.21,j*.92,2.64,0);
+        b.lineWidth=.064;b.strokeStyle='#fffefaa6';b.stroke();
+      }
+      oval(b,-.83,-.65,.78,.19,'#ffffffd6',-.15);
+    });
+  }
   function cargo(c,kind,n,t){
     c.save();
-    if(kind==='leaf'){
+    if(kind==='egg'){
+      c.translate(7.51,0);c.rotate(Math.PI/2+.037*Math.cos(t));
+      pearlEgg(c);
+    }else if(kind==='leaf'){
       c.translate(6.14,0);
       c.rotate(-.8+.14*Math.sin(t));
       c.translate(6.4,0);
@@ -460,8 +505,12 @@ function deepLife(rooms){
       c.lineCap='round';
       line(c,'#f7a963',w,-4.4,0,4.4,0);
       if(a.cargo){
-        const color={leaf:'#c3f367',food:'#ffdf91',waste:'#ea8d6d',soil:'#ffc381'}[a.cargo];
-        line(c,color,w*1.42,5,0,12,-3);
+        if(a.cargo==='egg'){
+          oval(c,7.51,0,Math.max(1.42,w*.64),Math.max(2.86,w*1.12),'#fff8da');
+        }else{
+          const color={leaf:'#c3f367',food:'#ffdf91',waste:'#ea8d6d',soil:'#ffc381'}[a.cargo];
+          line(c,color,w*1.42,5,0,12,-3);
+        }
       }
     }else if(a.age>=0&&a.age<90){
       const bite=!a.cargo&&a.dig>=0&&a.dig<=1?deepBite(a.dig):null;

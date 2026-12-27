@@ -162,6 +162,12 @@ function deepFurnish(gl,rooms){
       }else if(m<5.5){
         base*=.55+.62*pebble+.23*grit;
         polish=.13;
+      }else if(m>7.5){
+        // Cool grazing light through the clear chorion, warm centre.
+        float film=pow(.5+.5*cos(uvw.x*75.398+1.8*sin(8.*uvw.y)),9.);
+        base=mix(vec3(.74,.92,1.),vec3(1.,.82,.59),1.-rim);
+        base+=.14*film;
+        glow=.63;scatter=.63;polish=.57;
       }else if(m<6.5){
         glow=.26;scatter=.31;
       }else{
@@ -354,6 +360,11 @@ function deepFurnish(gl,rooms){
       [2.69*cos(a+.91),.63+.32*sin(i),1.5*sin(a+.91)],.105,[.88,.65,.39]);
   }
   const egg=batch();
+  let ovum;
+  if(rooms.some(r=>r.queen)){
+    pearl(0,1.41,0,2.86,1.41,1.41,[.96,.91,.81],8,20);
+    ovum=batch();
+  }
   // A single edible cluster from the top of the garden comb. These
   // low amber lobes contrast with the pale, smooth, much larger egg.
   let ration;
@@ -435,9 +446,18 @@ function deepFurnish(gl,rooms){
         put(husk,x+rnd()*3,z+2*rnd(),0,rnd()*tau,.51+.23*rnd(),.71,13,7);
       }
     }else if(r.type==='nursery'&&'hungrySince' in r){
+      if(r.queen)for(const e of r.clutch){
+        const {x,z,y,angle}=deepClutch(r,e,time);
+        put(ovum,x,z,y,angle,1,1,3.8,2.3);
+      }
+      // Picking up a sibling must not recolor the remaining brood.
+      seed=(Math.imul(r.id,9821)+117)>>>0;
       for(let i=0;i<r.brood;i++){
-        const {x,z,angle,size,egg:isEgg,reach}=deepCradle(r,i,time);
-        put(isEgg?egg:larva,x,z,0,angle,size,size,11,7,reach);
+        const {x,z,angle,size,egg:isEgg,ovum:fresh,reach}=deepCradle(r,i,time);
+        if(fresh){
+          const k=1+.47*r.eggs[i].meals;
+          put(ovum,x,z,0,angle,k,k,3.8,2.3);
+        }else put(isEgg?egg:larva,x,z,0,angle,size,size,11,7,reach);
         fibers.rows.push(r.x+x,0,r.y+z,i*1.23,.78,.63,.68,.46,1);
       }
       for(let i=0;i<r.stock;i++){
