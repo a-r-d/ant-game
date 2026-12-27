@@ -28,12 +28,12 @@ async function deepView(){
       return;
     }
   }else{
-    session=deepMemory({mode:['grove','trace','fork','emerge','range'].includes(mode)?mode:'nest',
+    session=deepMemory({mode:['grove','trace','fork','emerge','range','rain'].includes(mode)?mode:'nest',
       seed:mode==='trace'||mode==='emerge'?2027:Number(params.get('seed')??2027)>>>0,
-      manual:(mode==='grove'||mode==='range')&&params.has('manual')});
+      manual:(mode==='grove'||deepRangeMode(mode))&&params.has('manual')});
   }
   const {world,trace,view}=session,{rooms,ants,stats}=world;
-  const range=session.mode==='range',grove=!!world.grove,guided=session.mode==='trace',emerge=session.mode==='emerge';
+  const range=deepRangeMode(session.mode),ford=world.grove?.ford,grove=!!world.grove,guided=session.mode==='trace',emerge=session.mode==='emerge';
   const nest=grove?rooms.filter(r=>r.type!=='patch'):rooms;
   const mapHeight=range?4660:grove?3700:2860,mapTop=range?2000:grove?1040:200;
   if(!view){
@@ -85,6 +85,7 @@ async function deepView(){
       <small>On this device</small>
       <button id="expSave">Save expedition<em>One slot</em></button>
       <button id="expResume" hidden>Resume saved trip<em></em></button>
+      <a href="?deep=rain&amp;start=1274&amp;3d&amp;pause" target="_blank" rel="noopener">Race the rain ↗</a>
       <a href="?deep=range&amp;start=1274&amp;pause" target="_blank" rel="noopener">Beyond the grove ↗</a>
       <a href="?deep=fork&amp;start=217&amp;pause" target="_blank" rel="noopener">Choose the next trail ↗</a>
       <a href="?deep=grove&amp;start=480&amp;3d" target="_blank" rel="noopener">Ride into the nest ↗</a>
@@ -415,6 +416,9 @@ async function deepView(){
       mc.fillStyle=range&&r.type==='patch'?(r.exhaustedAt?'#a27852':'#b7ec56'):r.type==='junction'?'#dfac70':'#efd9a8';
       mc.beginPath();mc.ellipse(r.x,r.y,r.rx*.76,r.ry*.81,0,0,7);mc.fill();
     }
+    if(ford?.reportedAt&&!rooms[100].known){
+      mc.fillStyle='#8be6ff';mc.beginPath();mc.arc(ford.x,ford.y,67,0,7);mc.fill();
+    }
     mc.strokeStyle='#dcff89';mc.lineWidth=23;
     mc.strokeRect(x-w/(2*z),y-h/(2*z),w/z,h/z);
     mc.fillStyle='#e1ffa4';mc.beginPath();mc.arc(x,y,51,0,7);mc.fill();
@@ -433,9 +437,10 @@ async function deepView(){
     if(follow){
       const a=follow,r=rooms[a.edge||a.room],dest=rooms[a.target];
       const digging=a.job==='digger'&&!a.cargo&&!a.route&&a.src===r;
-      label=bankLabel(r)+'  ·  '+(r.type==='patch'&&a.room===r.id&&(!a.route||!a.moving)?'At the plant':a.moving?'On the trail':digging?'At the dig face':'In chamber');
+      label=bankLabel(r)+'  ·  '+(a.fordBlocked?(ford.turnedAt?'Returning':'At the ford'):r.type==='patch'&&a.room===r.id&&(!a.route||!a.moving)?'At the plant':a.moving?'On the trail':digging?'At the dig face':'In chamber');
       title=(jobs[a.job]||'Worker')+' #'+a.id;
-      detail=world.time-a.bornAt<4?'Emerging in '+name(rooms[a.nursery]):a.job==='scout'?(a.target===0?'Returning with a report':a.route?'Searching beyond the trail':'Surveying '+name(r)):
+      detail=a.fordBlocked?(ford.turnedAt?'Reporting a flooded ford':'Stopped by high water'):
+        world.time-a.bornAt<4?'Emerging in '+name(rooms[a.nursery]):a.job==='scout'?(a.target===0?'Returning with a report':a.route?'Searching beyond the trail':'Surveying '+name(r)):
         a.cargo?cargo[a.cargo]+' #'+a.cargoId+' → '+name(dest):
         world.time-a.lastDrop<=4?'Deposited #'+a.lastCargo+' · '+name(rooms[a.lastRoom]):
         digging?'Digging toward '+name(r):a.src?(a.route?'Heading to ':'Collecting at ')+name(dest):'Waiting at '+name(rooms[a.room]);
@@ -480,6 +485,7 @@ async function deepView(){
     ctx.setTransform(z*dpr,0,0,z*dpr,-left*z*dpr,-top*z*dpr);
     earth(ctx,{left,right,top,bottom,scale:z,targetScale:tz});
     if(groveArt&&top<0)groveArt(ctx,{left,right,top,bottom,scale:z,targetScale:tz});
+    if(ford&&top<0)deepRainMap(ctx,rooms,world.time+phase,z);
     spoil(ctx,{left,right,top,bottom,scale:z},poses,world.time+phase);
     const time=world.time+phase;
     for(const r of rooms){

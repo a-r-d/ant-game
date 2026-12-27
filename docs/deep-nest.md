@@ -6,6 +6,29 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## The flooded ford
+
+[Approach with scout #594](https://a-r-d.github.io/ant-game/?deep=rain&start=1383&3d) · [Pause at the ford](https://a-r-d.github.io/ant-game/?deep=rain&start=1387&3d&pause) · [Watch #531 retry](https://a-r-d.github.io/ant-game/?deep=rain&start=2152&3d)
+
+| Dry forest, 23:07 | Rainy season, 23:07 |
+| --- | --- |
+| [![Scout continuing towards Guava](../assets/scene/ford-dry.jpg)](https://a-r-d.github.io/ant-game/?deep=range&start=1387&3d&pause) | [![Scout stopped at high water](../assets/scene/ford-storm.jpg)](https://a-r-d.github.io/ant-game/?deep=rain&start=1387&3d&pause) |
+
+In dry weather #594 surveys Guava, comes home and takes the first cutting. In the rainy season, the same worker on the same seed meets a flooded trail. She stops at the bank, turns over four seconds and walks back through Piper. Choose **Next stop** to follow her report.
+
+| Seed 2027 | What the colony knows |
+| --- | --- |
+| 23:44 | #594 reports the ford blocked. Guava’s yield is still unknown. |
+| 23:45 | #119 sets out for Cassia. |
+| 29:01 | #119 reports 704 cuttings. Carriers can now book trips. |
+| 32:30 | The ford has drained. The colony is still harvesting Cassia. |
+| 35:52 | #531 takes the Guava trail. |
+| 39:59 | #531 reports all 640 Guava cuttings. |
+
+Rain changes access. The 11 stands still supply exactly 6,896 pieces. **Hold scout** suspends new searches. The colony still honors existing reservations. The rain follows one timed rise and fall in this expedition. Ripples and splashes use the same water level, with procedural reflections.
+
+Run `node web/check-monsoon.mjs` to compare the dry crossing, a held search and a late closure with loads already promised. The wet run checks every tick for three simulated hours.
+
 ## Beyond the grove
 
 [Start at Piper](https://a-r-d.github.io/ant-game/?deep=range&pause) · [Meet the fourth stand’s scout](https://a-r-d.github.io/ant-game/?deep=range&start=1274&pause) · [See all eleven trails](https://a-r-d.github.io/ant-game/?deep=range&start=7200&overview&pause)

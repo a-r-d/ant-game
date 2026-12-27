@@ -29,6 +29,8 @@ On the crossing, zoom in until you can see the claws. Watch the downhill feet re
 
 ## The deep nest
 
+[At the flooded ford](https://a-r-d.github.io/ant-game/?deep=rain&start=1387&3d&pause) · [Approach with #594](https://a-r-d.github.io/ant-game/?deep=rain&start=1383&3d) · [Compare the dry crossing](docs/deep-nest.md#the-flooded-ford)
+
 [![Guava forager on the outer trail](assets/scene/guava-trail.jpg)](https://a-r-d.github.io/ant-game/?deep=range&start=1501&3d)
 
 [Join the Guava scout](https://a-r-d.github.io/ant-game/?deep=range&start=1274&pause) · [See the 1,898-worker colony](https://a-r-d.github.io/ant-game/?deep=range&start=7200&overview&pause) · [Ride the last trail to Kapok](https://a-r-d.github.io/ant-game/?deep=range&start=7094&3d) · [How the eleven stands work](docs/deep-nest.md#beyond-the-grove)

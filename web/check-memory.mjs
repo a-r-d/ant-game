@@ -206,3 +206,18 @@ advance(pausedRange,2601);
 assert.equal(pausedRange.world.grove.scout.src.id,101);
 roundTrip(pausedRange,{...overview,wide:false,room:100,branch:'stands'});
 assert.throws(()=>pausedRange.save({...overview,wide:false,room:107}));
+
+// An interrupted survey is a route report only. Resume the return trip
+// with the next search held, then allow the colony to take the dry route.
+const monsoon=deepMemory({mode:'rain'});
+advance(monsoon,1391);
+assert.equal(monsoon.scout(),true);
+const rainReturn=roundTrip(monsoon,{...rider,ant:594});
+advance(rainReturn,1425);
+assert(!rainReturn.world.grove.scout);
+assert.equal(rainReturn.world.grove.reports.at(-1).blocked,true);
+assert(!rainReturn.world.rooms[100].known);
+assert.equal(rainReturn.scout(),true);
+advance(rainReturn,1426);
+assert.equal(rainReturn.world.grove.scout.src.id,101);
+roundTrip(rainReturn,overview);

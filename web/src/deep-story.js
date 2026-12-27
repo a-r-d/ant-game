@@ -6,7 +6,8 @@ function deepStory({newborn,trace,world,focus,seek,scout,refresh}){
   const fork=field?.fork,range=field?.range;
   const stands=world.rooms.filter(r=>r.type==='patch');
   const source=()=>range?stands[3]:newborn?world.rooms[trace.events[0].room]:fork?world.rooms[field.source]:inga;
-  const currentPatch=()=>world.rooms[field.reports.at(-1)?.room]||near;
+  const ford=field?.ford;
+  const currentPatch=()=>world.rooms[field.reports.findLast(r=>!r.blocked)?.room]||near;
   // Stable markers let the same seek loop observe real arrivals even when
   // several workers book jobs in the tick the scout reports.
   const stops={};
@@ -33,10 +34,24 @@ function deepStory({newborn,trace,world,focus,seek,scout,refresh}){
   // event identities so Next stop never invents a worker or a journey.
   function frontier(){
     const r=field.scout?.src||currentPatch();
+    if(ford){
+      const report=field.reports.at(-1);
+      if(field.scout?.fordBlocked){
+        const back=!!ford.turnedAt;
+        const kind=back?'turn':'ford';
+        return stops[kind]??={kind,t:back?ford.turnedAt:ford.blockedAt,ant:field.scout.id,
+          text:back?'Turning back':'Flooded ford',detail:back?'Report in transit':'Guava out of reach',
+          room:0,to:-1,branch:'leaf',patch:r};
+      }
+      if(!field.scout&&report?.blocked){
+        return stops.blocked??={kind:'blocked',t:report.t,ant:0,text:'Ford impassable',
+          detail:'No stock count',room:0,to:0,branch:'leaf',patch:r};
+      }
+    }
     const final=r===stands.at(-1);
     const kind=field.scout?(r.surveyedAt?'survey':'search'):r.exhaustedAt?(final?'end':'wait'):
       r.strippedAt?'bare':r.storedAt?'stored':r.gateAt?'crossed':r.cutAt?'first':r.reportedAt?'report':'start';
-    const key=r.id+kind;
+    const key=r.id+kind+(r.departedAt||0);
     if(!stops[key]){
       const [t,ant,text,detail]={
         start:[0,0,r.name,r.capacity+' cuttings'],
@@ -100,6 +115,12 @@ function deepStory({newborn,trace,world,focus,seek,scout,refresh}){
       following=false;
     };
   }
+  let weatherNote;
+  if(ford){
+    weatherNote=document.createElement('span');
+    weatherNote.id='trailReports';
+    panel.append(weatherNote);
+  }
   let toggle;
   if(range){
     toggle=document.createElement('button');
@@ -145,10 +166,19 @@ function deepStory({newborn,trace,world,focus,seek,scout,refresh}){
     const note=e.text?t+' · '+(e.detail||detail[e.kind]):t+(ahead==null?(carried?' → room '+e.to:''):' · '+ahead+' ahead');
     if(title.textContent!==text)title.textContent=text;
     if(queue.textContent!==note)queue.textContent=note;
-    $('storyNext').hidden=done||e.kind==='wait'&&!field.auto&&!field.pending;
+    $('storyNext').hidden=done||(e.kind==='wait'||e.kind==='blocked')&&!field.auto&&!field.pending;
     if(field){
-      const caption=range&&e.patch?'Forest range · '+(1+field.reports.length)+' / '+stands.length:newborn?'Worker #'+newborn.id+' · '+(trace.id?'leaf #'+trace.id:'nursery '+newborn.nursery):trace.id?source().name+' · cutting #'+trace.id:fork?'First search · seed '+field.seed:'Surface expedition';
+      const caption=range&&e.patch?(ford?'Rainy season':'Forest range')+' · '+stands.filter(r=>r.known).length+' / '+stands.length:newborn?'Worker #'+newborn.id+' · '+(trace.id?'leaf #'+trace.id:'nursery '+newborn.nursery):trace.id?source().name+' · cutting #'+trace.id:fork?'First search · seed '+field.seed:'Surface expedition';
       if(range){
+        if(ford){
+          const guava=stands[3];
+          const note=ford.reportedAt&&!guava.known?
+            'Guava blocked · '+clockTime(ford.reportedAt)+(field.scout?' / '+field.scout.src.name:''):
+            guava.known&&ford.reportedAt?'Guava reached · '+clockTime(guava.reportedAt):
+            world.time>=ford.start&&world.time<ford.end?'Rain over the forest':'';
+          weatherNote.hidden=!note;
+          if(weatherNote.textContent!==note)weatherNote.textContent=note;
+        }
         toggle.hidden=!trace.id;
         const action=branch==='stands'?'Trace Guava #'+trace.id:'Follow the frontier';
         if(toggle.textContent!==action)toggle.textContent=action;

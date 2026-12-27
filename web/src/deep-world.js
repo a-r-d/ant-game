@@ -1,7 +1,8 @@
 // The cutaway expedition has its own clock and never reads the free-play slot.
 // A task books both ends before departure. A piece can be waiting on a shelf,
 // promised to a worker, or actually on her back, but never in two places.
-function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false}={}){
+function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false}={}){
+  if(rain)range=true;
   if(range){grove=true;fork=false}
   if(fork)grove=true;
   const rooms=deepLayout(seed,grove,fork,range),ants=[],gate=rooms[0],fronts=[];
@@ -43,10 +44,18 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
   // The last carrier reports exhaustion on crossing the entrance. Merely
   // booking all remaining pieces prevents overcommitment but sends no scout.
   const patches=active.patch;
+  // A flooded crossing only affects dispatch after the scout has brought
+  // word home. Keep that route on the map and try it again after drainage.
+  const ford=rain?rooms[100]:null;
+  const water=rain?ford.ford={...deepPoint(ford,.48*ford.length),d:.48*ford.length,
+    stop:.48*ford.length-42,start:1220,crest:1320,drain:1850,end:1950,level:0,closed:false}:null;
+  function unexplored(r){
+    return !r.known&&(!water||!water.reportedAt||world.time>=water.end||!chains[r.id].includes(ford.id));
+  }
   function canSearch(){
     // Keep an empty report visible for its own tick before a retry.
-    if(fork&&field.reports.at(-1)?.t===world.time)return false;
-    return !field.scout&&!field.pending&&patches.some(r=>!r.known)&&
+    if((fork||rain&&field.reports.at(-1)?.blocked)&&field.reports.at(-1)?.t===world.time)return false;
+    return !field.scout&&!field.pending&&patches.some(unexplored)&&
       patches.every(r=>!r.known||r.exhaustedAt!=null);
   }
   function send(){
@@ -57,6 +66,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
   const field=grove?{reports:[],scout:null,auto:true,pending:false,send,canSearch,crossed:0}:null;
   if(field)world.grove=field;
   if(range)field.range=true;
+  if(rain)Object.assign(field,{rain:true,ford:water});
   if(fork){
     Object.assign(field,{seed,fork:true,choice:patches[1].id,first:null,source:null,
       choose(id){
@@ -66,9 +76,12 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       }});
   }
   function launch(a){
-    const r=fork&&field.first===null?rooms[field.choice]:patches.find(p=>!p.known);
+    const r=fork&&field.first===null?rooms[field.choice]:patches.find(unexplored);
     if(fork&&field.first===null)field.first=r.id;
-    if(fork)a.survey=null;
+    if(fork||rain)a.survey=null;
+    if(r===ford&&!water.departedAt){
+      water.scout=a.id;water.departedAt=world.time;
+    }
     field.pending=false;field.scout=a;
     r.departedAt=world.time;r.scout=a.id;
     a.job='scout';a.src=r;a.dst=gate;
@@ -128,7 +141,9 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     // A gallery under construction has no room at its far end yet.
     // Keep diggers within their lanes until the last soil load is home.
     const end=r.open?Math.max(0,1-(r.length-a.distance)/Math.min(r.rx,r.length*.4)):0;
-    const lane=a.lane*a.dir*(1-start-end);
+    // Retrace the last few steps in the same lane. Switching lanes at
+    // the turn would move the scout sideways by up to 30 world units.
+    const lane=a.lane*(a.fordBlocked&&r===ford?1:a.dir)*(1-start-end);
     const x=pos.x+(.72*a.u)*(start*p.rx+end*r.rx)-lane*Math.sin(pos.angle);
     const y=pos.y+(.72*a.v)*(start*p.ry+end*r.ry)+lane*Math.cos(pos.angle);
     a.angle=Math.atan2(y-a.y,x-a.x);a.x=x;a.y=y;
@@ -164,11 +179,19 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     if(a.job==='scout'){
       if(r===gate){
         const patch=a.src;
-        field.reports.push({t:world.time,ant:a.id,room:patch.id,stock:a.survey});
-        patch.known=true;patch.reportedAt=world.time;
-        if(fork){
-          if(a.survey===0)patch.exhaustedAt=world.time;
-          else if(field.source===null)field.source=patch.id;
+        if(a.fordBlocked){
+          // The scout never reached the leaves. Report a route condition,
+          // not a survey result or an exhausted plant.
+          field.reports.push({t:world.time,ant:a.id,room:patch.id,blocked:true});
+          water.reportedAt=world.time;a.fordBlocked=false;
+          delete patch.departedAt;delete patch.scout;
+        }else{
+          field.reports.push({t:world.time,ant:a.id,room:patch.id,stock:a.survey});
+          patch.known=true;patch.reportedAt=world.time;
+          if(fork){
+            if(a.survey===0)patch.exhaustedAt=world.time;
+            else if(field.source===null)field.source=patch.id;
+          }
         }
         field.scout=null;a.src=a.dst=null;a.job='resting';
       }else{
@@ -244,6 +267,16 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     go(a,a.dst.id);
   }
   function walk(a){
+    // Turn on the bank over four ticks. Start the return partway along
+    // the edge without calling enter(), which would start at the plant.
+    if(a.fordBlocked&&!water.turnedAt){
+      a.angle+=Math.PI/4;
+      if(world.time===water.blockedAt+4){
+        water.turnedAt=world.time;
+        a.target=gate.id;a.route=routes[ford.id][gate.id].edges;a.step=0;a.dir=-1;
+      }
+      return;
+    }
     let left=a.speed*(a.cargo ? .88 : 1);
     while(left>0&&a.route){
       const r=rooms[a.edge];
@@ -252,12 +285,17 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       if(a.dir>0&&!r.open){
         a.face=r.length*r.progress;
       }
-      const limit=a.dir<0?0:(r.open?r.length:a.face);
+      const stop=r===ford&&water.closed&&a.job==='scout'&&a.dir>0&&a.distance<=water.stop;
+      const limit=stop?water.stop:a.dir<0?0:(r.open?r.length:a.face);
       const remaining=Math.abs(limit-a.distance);
       const step=Math.min(left,remaining);
       a.distance+=a.dir*step;a.stride+=step;left-=step;
       if(step>0){place(a);a.moving=true}
       if(step===remaining){
+        if(stop){
+          water.blockedAt=world.time;a.fordBlocked=true;
+          return;
+        }
         if(++a.step<a.route.length){
           // A branch can pass through several spent stands before the gate.
           if(field&&a.cargo==='leaf'&&a.dir<0&&r.type==='patch'&&r.parent===gate.id)crossing(a);
@@ -284,7 +322,9 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     let src,dst;
     switch(role){
       case 0:
-        src=field?patches.find(r=>r.known&&r.stock>r.reserved):gate;
+        // Only new reservations are held. Existing trips keep both ends.
+        src=field?patches.find(r=>r.known&&r.stock>r.reserved&&
+          !(water?.closed&&chains[r.id].includes(ford.id))):gate;
         if(!src)return false;
         dst=select(active.store,0,r=>71-r.stock-r.incoming);
         break;
@@ -329,6 +369,11 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
   }
   function tick(){
     world.time++;
+    if(water){
+      const {start,crest,drain,end}=water;
+      water.level=Math.max(0,Math.min(1,(world.time-start)/(crest-start),(end-world.time)/(end-drain)));
+      water.closed=water.level>=.5;
+    }
     for(const r of active.waste)if(r.stock&&(world.time+r.id)%4===0){
       trace?.consume(r,world.time);
       r.stock--;stats.composted++;

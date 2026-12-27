@@ -122,6 +122,7 @@ function deepLens(canvas,rooms){
   const nest=rooms.filter(r=>r.type!=='patch'),grove=nest.length!==rooms.length;
   const camera=deepCamera(rooms),cave=deepCave(gl,nest,grove),props=deepFurnish(gl,nest);
   const spoil=deepSpoil(gl,nest),rig=deepRig(gl,nest,grove);
+  const weather=rooms[100]?.ford?deepWeather(gl,rooms):null;
   const outside=grove?[deepMouth(gl),deepLoam(gl,rooms),deepFlora(gl,rooms)]:[];
   let frame;
   function draw(target,ants,time,dt){
@@ -135,6 +136,7 @@ function deepLens(canvas,rooms){
     if(frame.eye[2]<310)for(const draw of outside)draw(frame);
     if(!grove||frame.eye[2]>-354){cave(frame);props(frame);spoil(frame)}
     rig(frame);
+    weather?.(frame);
   }
   function pick(clientX,clientY){
     if(!frame)return;

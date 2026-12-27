@@ -10,6 +10,7 @@ import './check-bridge.mjs';
 import './check-memory.mjs';
 import './check-fork.mjs';
 import './check-deep-range.mjs';
+import './check-monsoon.mjs';
 import './check-natal.mjs';
 import { trackWilds, checkWildViews } from './check-wilds.mjs';
 import { chartSurface, checkCanopyViews, checkCacaoTraffic } from './check-canopy.mjs';
