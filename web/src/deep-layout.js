@@ -1,6 +1,6 @@
 // Each excavated passage has one centerline, shared by the illustrator,
 // the route planner, the survey map and the pursuit camera.
-function deepLayout(seed=2027){
+function deepLayout(seed=2027,grove=false){
   let state=seed>>>0;
   function jitter(n){
     state=(Math.imul(state,1664525)+1013904223)>>>0;
@@ -17,10 +17,11 @@ function deepLayout(seed=2027){
       const meander=jitter(stem?72:60);
       const a=fan?(Math.abs(dx)>850 ? .51 : .18):stem?.18:.28;
       const b=fan?.94:stem?.8:.77;
-      const x1=u+dx*a+(stem&&!fan?meander:0);
-      const y1=v+dy*(fan?.02:.25)+(stem?0:meander);
+      const high=type==='patch'&&y<-700;
+      const x1=high?-100:u+dx*a+(stem&&!fan?meander:0);
+      const y1=high?-500:v+dy*(fan?.02:.25)+(stem?0:meander);
       const x2=u+dx*b-(stem&&!fan?meander*.8:0);
-      const y2=v+dy*(fan?.22:.78)-(stem?0:meander*.7);
+      const y2=high?-670:v+dy*(fan?.22:.78)-(stem?0:meander*.7);
       const count=Math.ceil(Math.hypot(dx,dy)/8);
       for(let i=0;i<=count;i++){
         const t=i/count,s=1-t,w=Math.sin(t*Math.PI);
@@ -50,6 +51,14 @@ function deepLayout(seed=2027){
           y+(i?1:-1)*(level%2?66:-65)+jitter(29));
         add(parent,level,type,xx,yy,124+jitter(20),69+jitter(13),level<=5);
       }
+    }
+  }
+  if(grove){
+    // The first two trails diverge at the mouth. The last runs high
+    // above Piper. Keep the original underground room indices stable.
+    for(const [name,x,y,capacity] of [['Piper',-420,-285,24],['Inga',650,-565,92],['Cacao',-890,-800,164]]){
+      const r=rooms[add(0,0,'patch',x,y,60,45,true)];
+      Object.assign(r,{name,capacity,known:name==='Piper',crossed:0});
     }
   }
   return rooms;

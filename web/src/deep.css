@@ -90,3 +90,9 @@ body.deep{background:#211912;--glow:#e1f5a7;--pad:clamp(14px,2.4vw,32px);font-va
   #leafStory{top:66px;padding:4px;left:auto;right:var(--pad)}
   #deepFrame:has(#leafStory) #deepActions{display:none}
 }
+#leafStory #groveStatus{grid-column:1/-1;height:24px;font-size:11px;color:var(--glow);background:#fff1}
+#leafStory:has(#storyNext[hidden]) #storyOrder{grid-column:1/-1}
+@media(max-width:690px){
+  #leafStory #groveStatus{font-size:10px}
+  #deepFrame:has(#groveStatus) #deepPop{top:268px}
+}

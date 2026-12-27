@@ -3,7 +3,7 @@
 // fungus portion and a pooled scrap. Attribute those two pools in FIFO order.
 // Neither product has a transport serial until a worker actually picks it up.
 function deepTrace(id){
-  if(!Number.isSafeInteger(id)||id<=0)throw RangeError('Invalid cutting ID');
+  if(!Number.isSafeInteger(id)||id<0)throw RangeError('Invalid cutting ID');
   const events=[];
   let shelf=null;
   const food={room:-1,rank:null,cargoId:0},waste={room:-1,rank:null,cargoId:0};
@@ -59,5 +59,6 @@ function deepTrace(id){
     events.push({kind:p===food?'meal':'compost',t,ant:0,cargoId:p.cargoId,
       branch:p===food?'food':'waste',room:r.id,to:r.id});
   }
-  return {id,events,ahead,pickup,deposit,consume};
+  function choose(value){if(!id)id=value}
+  return {get id(){return id},choose,events,ahead,pickup,deposit,consume};
 }

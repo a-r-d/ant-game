@@ -1,15 +1,15 @@
 // The cutaway expedition has its own clock and never reads the free-play slot.
 // A task books both ends before departure. A piece can be waiting on a shelf,
 // promised to a worker, or actually on her back, but never in two places.
-function deepWorld(seed=2027,{closed=[],trace}={}){
-  const rooms=deepLayout(seed),ants=[],gate=rooms[0],fronts=[];
-  const active={gate:[],junction:[],garden:[],store:[],nursery:[],waste:[]};
+function deepWorld(seed=2027,{closed=[],trace,grove=false}={}){
+  const rooms=deepLayout(seed,grove),ants=[],gate=rooms[0],fronts=[];
+  const active={gate:[],patch:[],junction:[],garden:[],store:[],nursery:[],waste:[]};
   const stats={harvested:0,delivered:0,processed:0,fed:0,born:0,composted:0,dug:0,opened:0,
     meals:0,dumped:0,initialLeaves:0,initialFood:0,initialWaste:0};
   let state=seed>>>0,serial=0;
   const random=()=>((state=Math.imul(1664525,state)+1013904223>>>0)/4294967296);
-  // Start the field clock after 143 seconds of actual foraging and digging.
-  const world={rooms,ants,stats,time:-143,priority:-1,tick,prioritize,block};
+  // The grove starts before the first harvest. Other expeditions have a 143 s head start.
+  const world={rooms,ants,stats,time:grove?0:-143,priority:-1,tick,prioritize,block};
   for(const r of rooms){
     r.need=r.open?0:Math.max(28,Math.round(r.length/9));
     r.work=r.crew=r.traffic=r.deliveries=r.spoil=r.reserved=r.incoming=r.removal=0;
@@ -19,8 +19,9 @@ function deepWorld(seed=2027,{closed=[],trace}={}){
     r.blocked=!r.open&&closed.includes(r.id);
     if(!r.open)continue;
     active[r.type].push(r);
+    if(r.type==='patch')r.stock=r.capacity;
     if(r.type==='store'){
-      r.stock=54;
+      r.stock=grove?2:54;
       stats.initialLeaves+=r.stock;
       for(let i=0;i<r.stock;i++)r.leaves.push(++serial);
     }
@@ -35,6 +36,34 @@ function deepWorld(seed=2027,{closed=[],trace}={}){
     if(r.type==='waste'){
       r.stock=18;stats.initialWaste+=r.stock;
     }
+  }
+  // The last carrier reports exhaustion on crossing the entrance. Merely
+  // booking all remaining pieces prevents overcommitment but sends no scout.
+  const patches=active.patch;
+  function canSearch(){
+    return !field.scout&&!field.pending&&patches.some(r=>!r.known)&&
+      patches.every(r=>!r.known||r.exhaustedAt!=null);
+  }
+  function send(){
+    if(!canSearch())return false;
+    field.pending=true;
+    return true;
+  }
+  const field=grove?{reports:[],scout:null,auto:true,pending:false,send,canSearch,crossed:0}:null;
+  if(field)world.grove=field;
+  function launch(a){
+    const r=patches.find(p=>!p.known);
+    field.pending=false;field.scout=a;
+    r.departedAt=world.time;r.scout=a.id;
+    a.job='scout';a.src=r;a.dst=gate;
+    go(a,r.id);
+  }
+  function crossing(a){
+    const r=a.src;
+    field.crossed++;r.crossed++;
+    a.lastGate=world.time;a.gateCargo=a.cargoId;
+    if(r.crossed===r.capacity)r.exhaustedAt=world.time;
+    if(a.cargoId===r.firstLeaf)r.gateAt=world.time;
   }
   // Signed child IDs encode direction. These are the same curved edges the
   // renderer cuts into the soil. A worker never shortcuts across a wall.
@@ -110,6 +139,17 @@ function deepWorld(seed=2027,{closed=[],trace}={}){
     const r=rooms[a.target];
     a.room=r.id;a.route=null;
     if(r.open)r.traffic++;
+    if(a.job==='scout'){
+      if(r===gate){
+        const patch=a.src;
+        field.reports.push({t:world.time,ant:a.id,room:patch.id,stock:a.survey});
+        patch.known=true;patch.reportedAt=world.time;
+        field.scout=null;a.src=a.dst=null;a.job='resting';
+      }else{
+        r.surveyedAt=world.time;a.survey=r.stock;a.wait=2;
+      }
+      return;
+    }
     if(!a.cargo){
       if(a.job==='digger')a.angle=deepPoint(r,a.face).angle;
       a.wait=a.job==='digger'?3:1;
@@ -139,6 +179,10 @@ function deepWorld(seed=2027,{closed=[],trace}={}){
   }
   function collect(a){
     const r=a.src;
+    if(a.job==='scout'){
+      go(a,gate.id);
+      return;
+    }
     if(a.job==='gardener'){
       r.stock--;r.reserved--;
       a.cargoId=r.leaves.shift();
@@ -146,7 +190,17 @@ function deepWorld(seed=2027,{closed=[],trace}={}){
       a.cargoId=++serial;
       if(a.job==='nurse'){r.stock--;r.reserved--}
       if(a.job==='cleaner'){r.waste--;r.removal--}
-      if(a.job==='forager')stats.harvested++;
+      if(a.job==='forager'){
+        stats.harvested++;
+        if(field){
+          r.stock--;r.reserved--;
+          if(!r.firstLeaf){
+            r.firstLeaf=a.cargoId;r.firstAnt=a.id;r.cutAt=world.time;
+            if(r===patches[1])trace?.choose?.(a.cargoId);
+          }
+          if(!r.stock){r.strippedAt=world.time;r.lastAnt=a.id}
+        }
+      }
     }
     a.cargo=['leaf','leaf','food','waste','soil'][jobs.indexOf(a.job)];
     trace?.pickup(a,world.time);
@@ -168,6 +222,7 @@ function deepWorld(seed=2027,{closed=[],trace}={}){
       if(step>0){place(a);a.moving=true}
       if(step===remaining){
         if(++a.step<a.route.length){
+          if(field&&a.cargo==='leaf'&&a.dir<0&&r.type==='patch')crossing(a);
           rooms[a.dir<0?r.parent:r.id].traffic++;
           enter(a);
         }
@@ -191,7 +246,8 @@ function deepWorld(seed=2027,{closed=[],trace}={}){
     let src,dst;
     switch(role){
       case 0:
-        src=gate;
+        src=field?patches.find(r=>r.known&&r.stock>r.reserved):gate;
+        if(!src)return false;
         dst=select(active.store,0,r=>71-r.stock-r.incoming);
         break;
       case 1:
@@ -221,6 +277,10 @@ function deepWorld(seed=2027,{closed=[],trace}={}){
       if(src.id===world.priority&&src.work+src.crew===src.need)world.priority=-1;
     }else{
       dst.incoming++;
+      if(role===0&&field){
+        src.reserved++;
+        if(!src.approach){src.approach=a.id;src.bookedAt=world.time}
+      }
       if(role===3)src.removal++;
       else if(role!==0)src.reserved++;
     }
@@ -250,6 +310,7 @@ function deepWorld(seed=2027,{closed=[],trace}={}){
       if(a.route)walk(a);
       else if(a.wait)a.wait--;
       else if(a.src)collect(a);
+      else if(field&&(field.pending||field.auto&&canSearch()))launch(a);
       else if(!book(a,a.role)){
         // Finished crews can work elsewhere without moving any loads that
         // were already booked to other chambers.
@@ -260,7 +321,7 @@ function deepWorld(seed=2027,{closed=[],trace}={}){
     }
   }
   refresh();
-  const open=rooms.filter(r=>r.open),deep=active.junction.filter(r=>r.level===6);
+  const open=rooms.filter(r=>r.open&&r.type!=='patch'),deep=active.junction.filter(r=>r.level===6);
   for(let i=0;i<1200;i++){
     const role=i%20<7?0:i%20<10?1:i%20<13?2:i%20<16?3:4;
     const room=role===4?deep[i%deep.length]:

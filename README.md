@@ -29,6 +29,10 @@ On the crossing, zoom in until you can see the claws. Watch the downhill feet re
 
 ## The deep nest
 
+[Forage above ground](https://a-r-d.github.io/ant-game/?deep=grove&pause). Strip the nearby Piper, send a scout into the forest, and ride the first Inga cutting through the entrance. Try **Hold scout** before the Piper runs out to see what the colony can do on its remaining stores.
+
+[<img src="assets/scene/inga-cutting.jpg" alt="Forager 1089 at the Inga stand" width="280">](https://a-r-d.github.io/ant-game/?deep=grove&start=476&pause)
+
 [Trace one cutting](https://a-r-d.github.io/ant-game/?deep=trace&pause) from a forager’s jaws to a nursery meal and a compost pile. Choose **Next stop** to advance the whole colony, or [watch a digger pry soil from the wall](https://a-r-d.github.io/ant-game/?deep=ant&id=217&3d).
 
 [Walk the east gallery in 3D](https://a-r-d.github.io/ant-game/?deep=ant&id=81&start=350&3d). Drag around the gardener and tap another worker to follow her. Choose **2D** to see the same worker on the cutaway.

@@ -4,6 +4,7 @@ import './check-deep.mjs';
 import './check-lens.mjs';
 import './check-trace.mjs';
 import './check-dig.mjs';
+import './check-grove.mjs';
 import { trackWilds, checkWildViews } from './check-wilds.mjs';
 import { chartSurface, checkCanopyViews, checkCacaoTraffic } from './check-canopy.mjs';
 import { trackBrood, checkNurses } from './check-brood.mjs';

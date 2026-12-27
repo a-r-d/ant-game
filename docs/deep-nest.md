@@ -6,6 +6,25 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## Beyond the entrance
+
+[Start at Piper](https://a-r-d.github.io/ant-game/?deep=grove&pause) · [Join the scout](https://a-r-d.github.io/ant-game/?deep=grove&start=367&pause) · [Pick up the first Inga cutting](https://a-r-d.github.io/ant-game/?deep=grove&start=476&pause) · [Descend in 3D](https://a-r-d.github.io/ant-game/?deep=grove&start=570&3d)
+
+[![Scout 616 surveys Inga before the colony learns of the stand](../assets/scene/inga-scout.jpg)](https://a-r-d.github.io/ant-game/?deep=grove&start=367&pause)
+
+This optional expedition starts before any harvest, with two leaves in each of ten stores. **Next stop** advances the whole colony to an event and pauses. Play through a leg to stay on the worker as she moves. Tap the supply line to visit the active stand or scout. Tap the card title to rejoin the tour.
+
+1. Piper has 24 cuttings. At 03:37 the plant is bare, but three loads are still on the trail. At 04:12 the final carrier crosses the entrance and the colony can send a scout.
+2. Scout #616 reaches Inga at 06:07. Only her return at 06:51 unlocks the 92 cuttings there. The map records reported plants. You can see the landscape before the colony learns about it.
+3. At 07:56 forager #1089 takes cutting #981. She crosses the entrance at 08:39 and delivers it to store 81 at 10:45. Gardener #1051 collects that same cutting at 13:17 and processes it in garden 83 at 14:03.
+4. **Food** follows the oldest-first portion to nursery 84. **Scrap** follows the waste to vault 86. While that happens another scout reports Cacao at 15:12, adding 164 available cuttings. All three plants stay depleted once stripped.
+
+[Hold scouting until 08:20](https://a-r-d.github.io/ant-game/?deep=grove&manual&start=500&pause). All 24 Piper loads have arrived, and no workers are harvesting. Choose **Send scout**, then **Next stop**. Later searches run automatically. Dispatch time changes which workers are available, so the numbers above describe the default run only.
+
+The cutaway camera follows workers across the surface and below. **3D** is available underground. Crossing out to the forest returns to the cutaway. Foliage shows the remaining fraction in 24 steps. Counts and assignments are exact. The three search destinations have a fixed order. There is no regrowth or off-map resupply.
+
+Run `node web/check-grove.mjs` for a 35-minute inventory and cargo audit, an independent run without the tracker, and a control that holds back the first scout. On seed 2027 the last of 300 leaves, including the 20 already in storage, is processed at 31:15.
+
 ## At worker height
 
 [Walk the east gallery](https://a-r-d.github.io/ant-game/?deep=ant&id=81&start=350&3d) · [Turn beneath a root](https://a-r-d.github.io/ant-game/?deep=ant&id=44&start=85&3d) · [Watch the nursery](https://a-r-d.github.io/ant-game/?deep=room&id=5&3d)
@@ -62,6 +81,6 @@ The default seed starts with 1,200 founders and runs 143 seconds before the cloc
 
 The deepest network has four main shafts, eight levels and 97 open spaces. All 64 service chambers receive deliveries during the 50-minute test. By then the colony has removed 1,160 loads of soil and processed 3,240 cuttings.
 
-This is an independent, accelerated expedition. Leaf imports at the entrance are unlimited, and nursery capacity bounds new workers. Ants travel in directional lanes and can overlap in crowds. The 2D cutaway uses Canvas. Opening it leaves the creek simulation's save untouched. The expedition does not save progress. A link replays from the seed up to the chosen second without player orders.
+This is an independent, accelerated expedition. Outside the surface expedition, leaf imports at the entrance are unlimited, and nursery capacity bounds new workers. Ants travel in directional lanes and can overlap in crowds. The 2D cutaway uses Canvas. Opening it leaves the creek simulation's save untouched. The expedition does not save progress. A link replays from the seed up to the chosen second without player orders.
 
 Run `node web/check-deep.mjs` to check inventory balance, delivery and cargo identity, repeatability, permanent openings and a targeted closure. Closing junction 67 at the start keeps its five descendants inactive. Once released, diggers open it and workers use it.

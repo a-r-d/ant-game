@@ -1,10 +1,15 @@
 // A self-contained expedition. No writes to the crossing's saved colony.
 function deepView(){
   const params=new URLSearchParams(location.search);
+  const grove=params.get('deep')==='grove';
   const guided=params.get('deep')==='trace';
   const seed=guided?2027:Number(params.get('seed')??2027)>>>0;
-  const trace=guided?deepTrace(2575):null;
-  const world=deepWorld(seed,{trace}),{rooms,ants,stats}=world;
+  const trace=guided?deepTrace(2575):grove?deepTrace(0):null;
+  const world=deepWorld(seed,{trace,grove}),{rooms,ants,stats}=world;
+  const nest=grove?rooms.filter(r=>r.type!=='patch'):rooms;
+  const mapHeight=grove?3700:2860,mapTop=grove?1040:200;
+  // The optional hold applies only to the first search.
+  if(grove&&params.has('manual'))world.grove.auto=false;
   const start=Math.min(3600,Math.max(guided?310:0,Number(params.get('start'))|0));
   while(world.time<start)world.tick();
   const sprig=document.querySelector('.sprig').outerHTML;
@@ -35,6 +40,7 @@ function deepView(){
       <i></i><button id="deepZoomOut" aria-label="Zoom out">−</button><button id="deepZoomIn" aria-label="Zoom in">+</button>
     </div>
     <div id="deepList" class="glass" hidden>
+      ${grove?'<button data-room="patch">Surface stands<em></em></button>':'<a href="?deep=grove&amp;pause" target="_blank" rel="noopener">Forage above ground ↗</a>'}
       <a href="?deep=trace&amp;pause" target="_blank" rel="noopener">Trace a cutting ↗</a>
       <small>Follow a worker</small>
       <button data-job="forager">Leaf carrier<em></em></button>
@@ -49,12 +55,13 @@ function deepView(){
     </div>
   </main>`;
   const canvas=$('soil'),ctx=canvas.getContext('2d',{alpha:false}),mini=$('deepMap'),mc=mini.getContext('2d');
-  const earth=deepEarth(rooms),life=deepLife(rooms),spoil=deepFace(rooms);
+  const groveArt=grove?deepGrove(rooms):null;
+  const earth=deepEarth(nest),life=deepLife(rooms),spoil=deepFace(rooms);
   const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n));
   const types={gate:'Entrance',store:'Leaf store',garden:'Fungus garden',nursery:'Nursery',waste:'Waste vault',junction:'Gallery'};
-  const jobs={forager:'Forager',gardener:'Gardener',digger:'Digger',cleaner:'Waste carrier',nurse:'Nurse'};
+  const jobs={scout:'Scout',forager:'Forager',gardener:'Gardener',digger:'Digger',cleaner:'Waste carrier',nurse:'Nurse'};
   const cargo={leaf:'Leaf',soil:'Soil',waste:'Scrap',food:'Fungus'};
-  const name=r=>types[r.type]+(r.id?' '+r.id:'');
+  const name=r=>r.type==='patch'?r.name:types[r.type]+(r.id?' '+r.id:'');
   const bankLabel=r=>r.level?'Level '+r.level+'  /  '+['West','Inner west','Inner east','East'][Math.floor((r.id-1)/24)]:'Surface';
   let w,h,dpr,fit,x,y,z,tx,ty,tz,follow,room,wide,paused=false,rate=1,toast=0;
   let prev=0,phase=0,dirty=true;
@@ -68,18 +75,21 @@ function deepView(){
     $('deepMode').title=on?'Back to cutaway (V)':'Worker height (V)';
     dirty=true;
   }
+  const outside=()=>room?.type==='patch'||follow&&rooms[follow.edge]?.type==='patch';
   function toggleView(){
     if(inside)return perspective(false);
+    if(outside())return message('3D opens below the entrance');
     try{
       if(!lens){
-        lens=deepLens(tunnel,rooms);
+        lens=deepLens(tunnel,nest);
         lens.ready.then(()=>{dirty=true});
       }
       if(!follow&&(!room||!room.open)){
         if(room)findWorkerAt(room);
         else findWorker('forager');
       }
-      if(follow||room?.open)perspective(true);
+      if(outside())message('3D opens below the entrance');
+      else if(follow||room?.open)perspective(true);
     }catch(error){
       console.warn(error);
       message('3D needs WebGL 2 · Cutaway active');
@@ -112,7 +122,7 @@ function deepView(){
     $('deepJump').setAttribute('aria-expanded',String(open));
     if(open){
       for(const b of document.querySelectorAll('[data-room]'))
-        b.lastElementChild.textContent=rooms.filter(r=>r.open&&r.type===b.dataset.room).length+' open';
+        b.lastElementChild.textContent=rooms.filter(r=>r.open&&r.known!==false&&r.type===b.dataset.room).length+(b.dataset.room==='patch'?' known':' open');
       for(const b of document.querySelectorAll('[data-job]')){
         const n=ants.filter(a=>a.job===b.dataset.job&&a.moving).length;
         b.lastElementChild.textContent=n+' moving';
@@ -125,15 +135,16 @@ function deepView(){
     $('deepPop').hidden=false;toast=performance.now()+3000;
   }
   function aim(px,py,zoom){
-    tx=clamp(px,-2170,2170);ty=clamp(py,-100,2570);tz=clamp(zoom,fit,9);
+    tx=clamp(px,-2170,2170);ty=clamp(py,grove?-990:-100,2570);tz=clamp(zoom,fit,9);
     menu(false);dirty=true;
   }
   function free(){story?.release();follow=room=null;wide=false;dirty=true}
   function overview(){
     perspective(false);free();wide=true;
     const bottom=Math.max(...rooms.filter(r=>r.open||r.progress).map(r=>r.y+r.ry))+55;
-    const scale=Math.min((w-48)/3990,(h-194)/(bottom+115));
-    aim(0,(bottom-115)/2+(w<690?55:18/scale),scale);
+    const top=grove?960:115;
+    const scale=Math.min((w-48)/3990,(h-194)/(bottom+top));
+    aim(0,(bottom-top)/2+(w<690?55:18/scale),scale);
   }
   function face(r){
     if(r.open)return r;
@@ -141,7 +152,7 @@ function deepView(){
   }
   function visit(r){
     if(!r)return;
-    if(!r.open)perspective(false);
+    if(!r.open||r.type==='patch')perspective(false);
     free();room=r;
     const p=face(r);
     aim(p.x,p.y,r.open?Math.min(3.6,w/295,h/235):Math.min(5,w/130));
@@ -203,7 +214,7 @@ function deepView(){
     if(selected)ride(selected);else message('Awaiting a digging crew');
   }
   for(const b of document.querySelectorAll('[data-job]'))b.onclick=()=>findWorker(b.dataset.job);
-  for(const b of document.querySelectorAll('[data-room]'))b.onclick=()=>visit(next(rooms.filter(r=>r.open&&r.type===b.dataset.room),room));
+  for(const b of document.querySelectorAll('[data-room]'))b.onclick=()=>visit(next(rooms.filter(r=>r.open&&r.known!==false&&r.type===b.dataset.room),room));
   for(const b of document.querySelectorAll('[data-rate]'))b.onclick=()=>speed(+b.dataset.rate);
   $('deepPause').onclick=()=>speed(paused?rate:0);
   function zoom(k,px=w/2,py=h/2){
@@ -253,7 +264,7 @@ function deepView(){
       const a=ants.reduce((best,a)=>dist(poses[a.id])<dist(poses[best.id])?a:best);
       if(dist(poses[a.id])<Math.max(10,18/z))return ride(a);
     }
-    const candidates=rooms.filter(r=>r.open||r.progress);
+    const candidates=rooms.filter(r=>r.known!==false&&(r.open||r.progress));
     const closest=candidates.sort((a,b)=>dist(face(a))-dist(face(b)))[0];
     if(dist(face(closest))<Math.max(28/z,closest.rx))visit(closest);
     else{free();aim(px,py,Math.max(z,1.2))}
@@ -267,7 +278,7 @@ function deepView(){
   mini.onclick=e=>{
     perspective(false);
     const box=mini.getBoundingClientRect();
-    free();aim((e.clientX-box.left)/box.width*4400-2200,(e.clientY-box.top)/box.height*2860-200,Math.max(.68,z*.7));
+    free();aim((e.clientX-box.left)/box.width*4400-2200,(e.clientY-box.top)/box.height*mapHeight-mapTop,Math.max(.68,z*.7));
   };
   addEventListener('resize',size);
   addEventListener('keydown',e=>{
@@ -292,15 +303,15 @@ function deepView(){
     mini.hidden=wide||!$('deepList').hidden;
     if(mini.hidden)return;
     mc.setTransform(1,0,0,1,0,0);mc.clearRect(0,0,400,260);
-    mc.setTransform(1/11,0,0,1/11,200,200/11);
+    mc.setTransform(1/11,0,0,260/mapHeight,200,260*mapTop/mapHeight);
     mc.strokeStyle='#e7c68c86';mc.lineWidth=23;
     mc.beginPath();
-    for(const r of rooms)if(r.open){
+    for(const r of rooms)if(r.open&&r.known!==false){
       mc.moveTo(r.points[0].x,r.points[0].y);
       for(const p of r.points)mc.lineTo(p.x,p.y);
     }
     mc.stroke();
-    for(const r of rooms)if(r.open){
+    for(const r of rooms)if(r.open&&r.known!==false){
       mc.fillStyle=r.type==='junction'?'#dfac70':'#efd9a8';
       mc.beginPath();mc.ellipse(r.x,r.y,r.rx*.76,r.ry*.81,0,0,7);mc.fill();
     }
@@ -322,22 +333,24 @@ function deepView(){
     if(follow){
       const a=follow,r=rooms[a.edge||a.room],dest=rooms[a.target];
       const digging=a.job==='digger'&&!a.cargo&&!a.route&&a.src===r;
-      label=bankLabel(r)+'  ·  '+(a.moving?'On the trail':digging?'At the dig face':'In chamber');
+      label=bankLabel(r)+'  ·  '+(r.type==='patch'&&a.room===r.id&&(!a.route||!a.moving)?'At the plant':a.moving?'On the trail':digging?'At the dig face':'In chamber');
       title=(jobs[a.job]||'Worker')+' #'+a.id;
-      detail=a.cargo?cargo[a.cargo]+' #'+a.cargoId+' → '+name(dest):
+      detail=a.job==='scout'?(a.target===0?'Returning with a report':a.route?'Searching beyond the trail':'Surveying '+name(r)):
+        a.cargo?cargo[a.cargo]+' #'+a.cargoId+' → '+name(dest):
         world.time-a.lastDrop<=4?'Deposited #'+a.lastCargo+' · '+name(rooms[a.lastRoom]):
         digging?'Digging toward '+name(r):a.src?(a.route?'Heading to ':'Collecting at ')+name(dest):'Waiting at '+name(rooms[a.room]);
     }else if(room){
       const r=room;
       label=bankLabel(r);
       title=name(r);
-      detail=site?r.work+' / '+r.need+' soil loads removed · '+r.crew+' assigned':
+      detail=r.type==='patch'?(r.known?r.stock+' left · '+r.reserved+' claimed · '+r.crossed+' at gate':'Awaiting scout report'):
+        site?r.work+' / '+r.need+' soil loads removed · '+r.crew+' assigned':
         ({garden:r.stock+' fungus portions · '+r.waste+' scraps',store:r.stock+' stored leaves',
           waste:r.stock+' scraps · '+r.spoil+' soil loads',nursery:r.brood+' brood · '+r.stock+(r.stock===1?' meal':' meals'),
-          gate:stats.harvested+' leaves gathered',junction:r.traffic+' journeys'})[r.type]+
+          gate:grove?world.grove.crossed+' cuttings through the gate':stats.harvested+' leaves gathered',junction:r.traffic+' journeys'})[r.type]+
           (r.type==='junction'||!r.id?'':' · '+r.deliveries+' deliveries');
     }else{
-      label=deepest+' levels  /  '+rooms.filter(r=>r.open&&r.type!=='gate'&&r.type!=='junction').length+' chambers';
+      label=deepest+' levels  /  '+nest.filter(r=>r.open&&r.type!=='gate'&&r.type!=='junction').length+' chambers';
       title=ants.length.toLocaleString('en-US')+' workers';
       detail=moving+' moving · '+ants.filter(a=>a.cargo).length+' carrying · '+stats.born+' emerged';
     }
@@ -346,6 +359,7 @@ function deepView(){
   function draw(dt){
     if(follow){tx=poses[follow.id].x;ty=poses[follow.id].y}
     else if(room){const p=face(room);tx=p.x;ty=p.y}
+    if(inside&&outside())perspective(false);
     if(inside){
       x=tx;y=ty;z=tz;
       try{
@@ -366,10 +380,11 @@ function deepView(){
     const left=x-w/(2*z),right=x+w/(2*z),top=y-h/(2*z),bottom=y+h/(2*z);
     ctx.setTransform(z*dpr,0,0,z*dpr,-left*z*dpr,-top*z*dpr);
     earth(ctx,{left,right,top,bottom,scale:z,targetScale:tz});
+    if(groveArt&&top<0)groveArt(ctx,{left,right,top,bottom,scale:z,targetScale:tz});
     spoil(ctx,{left,right,top,bottom,scale:z},poses,world.time+phase);
     const time=world.time+phase;
     for(const r of rooms){
-      if(!r.open||r.x+r.rx*2<left||r.x-r.rx*2>right||r.y+r.ry*2<top||r.y-r.ry*2>bottom)continue;
+      if(!r.open||r.type==='patch'||r.x+r.rx*2<left||r.x-r.rx*2>right||r.y+r.ry*2<top||r.y-r.ry*2>bottom)continue;
       life.room(ctx,r,time,z);
     }
     for(const a of ants){
@@ -422,7 +437,7 @@ function deepView(){
     wide=false;
     aim(0,ty+130,Math.min(w/1850,(h-180)/(ty*2+130)));
   }
-  if(guided){
+  if(guided||grove){
     story=deepStory({world,trace,focus:(worker,dest)=>worker?ride(worker):visit(dest),
       seek:stop=>{
         speed(0);
@@ -432,6 +447,7 @@ function deepView(){
       }});
     story.update(true);
   }
+  if(grove&&params.has('id'))ride(ants[Number(params.get('id'))-1]);
   if(mode==='dig')dig();
   if(mode==='follow')findWorker('forager');
   if(mode==='room'||mode==='ant'){
