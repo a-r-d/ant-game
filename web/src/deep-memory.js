@@ -413,7 +413,7 @@ function deepMemory({mode='nest',seed=2027,manual=false}={}){
 
 // Validate the entire small envelope before spending time stepping a world.
 // Never apply imported orders to the current session.
-function* deepReplay(raw){
+function deepEnvelope(raw){
   deepRequire(typeof raw==='string'&&raw.length<=16384);
   const data=JSON.parse(raw);
   const fields=['version','mode','seed','manual','time','orders','view','state','check'];
@@ -459,6 +459,10 @@ function* deepReplay(raw){
   deepCheckView(view,mode);
   deepRequire(deepCheck({version,mode,seed,manual,time,orders,view,state,...(pinned?{pins}:{})})===check,
     'Damaged expedition save');
+  return data;
+}
+function* deepReplay(raw){
+  const {mode,seed,manual,time,orders,view,state,pins}=deepEnvelope(raw);
   const session=deepMemory({mode,seed,manual});
   const {world,trace}=session;
   let next=0;
@@ -496,7 +500,7 @@ function* deepReplay(raw){
   deepRequire(deepLedger(world,trace)===state,'Expedition replay no longer matches this save');
   // New adults are allocated during replay. Reject stars for workers
   // who never emerged in this colony before the saved time.
-  if(pinned)for(const id of pins)deepRequire(session.togglePin(id));
+  if(pins)for(const id of pins)deepRequire(session.togglePin(id));
   session.view=view;
   return session;
 }

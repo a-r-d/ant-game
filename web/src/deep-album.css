@@ -1,0 +1,54 @@
+#fieldAlbum{
+ width:min(892px,96vw);max-width:none;margin:auto;max-height:94dvh;
+ background:linear-gradient(135deg,#253529,#131916);color:#fff8e8;
+ border:1px solid #c9d19b44;border-radius:24px;padding:clamp(12px,3vw,25px);
+ box-shadow:0 16px 90px #080e09aa;font:14px/1.38 system-ui;overflow:hidden
+}
+#fieldAlbum[open]{display:flex;flex-direction:column;gap:12px}
+#fieldAlbum::backdrop{background:#08110dd6}
+#fieldAlbum header,#fieldAlbum form,#fieldAlbum article div{
+ position:static;display:flex;align-items:center;gap:6px;flex-wrap:wrap;pointer-events:auto
+}
+#fieldAlbum header{justify-content:space-between}
+#fieldAlbum h2,#fieldAlbum h3,#fieldAlbum p{margin:0}
+#fieldAlbum h2{font:32px Georgia,serif;letter-spacing:-.035em}
+#fieldAlbum p{color:#e2d9c0}
+#fieldAlbum small{color:#cdd9af}
+#fieldAlbum header small{font-size:10px;text-transform:uppercase;letter-spacing:.14em}
+#fieldAlbum :is(button,a,input),#journeyAlbum{
+ display:inline-flex;align-items:center;justify-content:center;padding:6px 12px;
+ min-height:35px;border:1px solid #c8dd9540;border-radius:24px;
+ background:#354235;color:#fff9e9;text-decoration:none;font:600 12px system-ui;cursor:pointer
+}
+#fieldAlbum header button{font-size:21px;width:40px;height:40px}
+#fieldAlbum :is(a,.albumHot){background:#dfefa3;color:#182219}
+#fieldAlbum :is(button,a):hover,#journeyAlbum:hover{background:#efefc7;color:#182219}
+#fieldAlbum :focus-visible,#journeyAlbum:focus-visible{outline:2px solid #e3f4a9;outline-offset:1px}
+#fieldAlbum .albumGrid{
+ display:grid;gap:12px;grid-template-columns:repeat(3,minmax(0,1fr));
+ overflow:auto;overscroll-behavior:contain;padding:2px
+}
+#fieldAlbum article{
+ display:flex;flex-direction:column;gap:5px;padding:12px;background:#0d150f77;
+ border:1px solid #c9d19b30;border-radius:16px;min-width:0
+}
+#fieldAlbum article h3{overflow-wrap:anywhere;font:21px Georgia,serif}
+#fieldAlbum article p{font-size:13px}
+#fieldAlbum article div{margin-top:auto;padding-top:6px}
+#fieldAlbum article canvas{
+ display:block;position:static;width:calc(100% + 24px);height:clamp(100px,16vh,148px);
+ margin:-12px -12px 6px;order:-1;border-radius:15px 15px 0 0
+}
+#fieldAlbum form[hidden],#fieldAlbum [role=status]:empty{display:none}
+#fieldAlbum label{display:flex;flex:1;align-items:center;gap:9px;min-width:min(260px,100%)}
+#fieldAlbum input{flex:1;min-width:0;cursor:text;font-size:16px;background:#111b15}
+#fieldAlbum [role=status]{color:#f2dc9c}
+#journeyAlbum{margin-left:auto}
+@media(max-width:800px){#fieldAlbum .albumGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:540px){
+ #fieldAlbum .albumGrid{grid-template-columns:minmax(0,1fr)}
+ #fieldAlbum h2{font-size:27px}
+ #fieldAlbum article canvas{height:155px}
+ #fieldAlbum[open]{gap:8px}
+ #journeyAlbum{margin-left:0}
+}

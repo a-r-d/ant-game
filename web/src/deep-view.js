@@ -13,7 +13,8 @@ async function deepView(){
       <span></span><a href="?deep">Return to the nest</a></main>`;
     const loading=document.querySelector('.expLoad');
     try{
-      const raw=localStorage.getItem(key);
+      const archive=deepArchive();
+      const raw=params.has('slot')?archive.read(archive.slot(params)):localStorage.getItem(key);
       if(!raw)throw Error('Missing save');
       session=await deepResumeAsync(raw,async (second,total)=>{
         loading.querySelector('progress').value=second/total;
@@ -143,6 +144,7 @@ async function deepView(){
       <button id="startFilm">Live colony tour<em>C</em></button>
       <small>On this device</small>
       <button id="pinBrowse">Worker book<em>K</em></button>
+      <button id="expArchive">Archive<em>Six slots</em></button>
       <button id="expSave">Save expedition<em>One slot</em></button>
       <button id="expResume" hidden>Resume saved trip<em></em></button>
       ${world.renewal?'<button id="watchShift">Follow the next generation</button>':'<a href="?deep=renewal&amp;start=47&amp;3d&amp;pause" target="_blank" rel="noopener">Follow the next generation ↗</a>'}
@@ -445,12 +447,21 @@ async function deepView(){
     dirty=true;
   }
   $('expResume').onclick=()=>location.assign('?deep=resume');
+  function snapshot(){
+    return session.save({ant:follow?.id??0,room:room?.id??-1,wide:!!wide||sectionOn,
+      inside,branch:story?.branch??'food',following:story?.following??false});
+  }
+  $('expArchive').onclick=()=>{
+    menu(false);film?.stop();
+    const previous=paused?0:rate;
+    speed(0);
+    deepAlbum({save:snapshot,close:()=>speed(previous)});
+  };
   $('expSave').onclick=()=>{
     menu(false);
     let record;
     try{
-      record=session.save({ant:follow?.id??0,room:room?.id??-1,wide:!!wide||sectionOn,
-        inside,branch:story?.branch??'food',following:story?.following??false});
+      record=snapshot();
     }catch(error){message(error.message);return}
     try{
       if(localStorage.getItem(key)&&!confirm('Replace the saved expedition on this device?'))return;
@@ -648,7 +659,7 @@ async function deepView(){
   $('atlasOpen').onclick=openAtlas;
   addEventListener('resize',size);
   addEventListener('keydown',e=>{
-    if(e.defaultPrevented||$('pinPanel')?.open||$('cityPanel')?.open||$('basins')?.open||$('cistern')?.open||$('farm')?.open||$('district')?.open||$('court')?.open||$('relief')?.open||$('paths')?.open||$('preparation')?.open||$('seasonSeek')?.open||$('deepAtlas')?.open||e.metaKey||e.altKey||e.ctrlKey)return;
+    if(e.defaultPrevented||$('fieldAlbum')?.open||$('pinPanel')?.open||$('cityPanel')?.open||$('basins')?.open||$('cistern')?.open||$('farm')?.open||$('district')?.open||$('court')?.open||$('relief')?.open||$('paths')?.open||$('preparation')?.open||$('seasonSeek')?.open||$('deepAtlas')?.open||e.metaKey||e.altKey||e.ctrlKey)return;
     if(e.key.toLowerCase()==='k'&&!e.repeat&&!walking){$('pinOpen').click();return}
     if(walking){
       walkUI.key(e);
@@ -1139,7 +1150,7 @@ async function deepView(){
     });
     $('cityOpen').onclick=projects;
     $('deepList').querySelectorAll('a[href^="?deep="]:not([href="?deep=explore"])').forEach(n=>n.remove());
-    $('deepList').prepend($('pinBrowse'),$('expSave'),$('expResume'),$('strataOpen'),$('startFilm'),$('startWalk'));
+    $('deepList').prepend($('pinBrowse'),$('expSave'),$('expArchive'),$('expResume'),$('strataOpen'),$('startFilm'),$('startWalk'));
     if(!view&&!enterEarly&&!walking&&!film?.on&&!document.querySelector('dialog[open]')&&params.has('projects'))projects();
   }
   const openBook=deepPins(session,{

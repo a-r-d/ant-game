@@ -12,6 +12,7 @@ function deepJourneys(){
       </div>
       <div class="journeyHeading">
         <h1 id="journeyTitle">Colony expeditions</h1>
+        <button id="journeyAlbum">Archive</button>
         <a hidden id="journeyResume" href="?deep=resume">Resume expedition <time></time>${arrow}</a>
         <span hidden id="journeyNotice"></span>
       </div>
@@ -116,6 +117,8 @@ function deepJourneys(){
       </div>
       <p class="journeyNote">Save a trip in Explore → Save expedition. Starting another trip leaves your checkpoint intact.</p>
     </main>`;
+  document.getElementById('journeyAlbum').onclick=()=>deepAlbum();
+  if(new URLSearchParams(location.search).has('archive'))deepAlbum();
   const slot='leafcutters.expedition.v1';
   const resume=document.getElementById('journeyResume'),notice=document.getElementById('journeyNotice');
   function bookmark(){

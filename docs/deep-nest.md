@@ -2,6 +2,16 @@
 
 [Choose a colony expedition](https://a-r-d.github.io/ant-game/?deep=explore) or select the Leafcutters title at the creek. Each preview is a frame from the game. Choose a walk, ride with a worker, or resume your last saved expedition. Opening the menu leaves the existing checkpoint untouched.
 
+## Colony archive
+
+[Browse your archive](https://a-r-d.github.io/ant-game/?deep=explore&archive). During a walk, choose Leave first. Then **Explore → Archive → Save here** keeps a named snapshot without replacing the regular expedition save. Close the archive and continue playing. Make a second snapshot after changing your orders to compare the two runs later.
+
+![Two named expeditions in the colony archive](../assets/scene/colony-archive.jpg)
+
+Each of six slots stores the expedition's seed, whole second, orders, guide, selection and pinned workers on this browser and site. The little covers are illustrations. Resume replays the saved history and checks it before opening the colony. A late settlement may take minutes. A link such as `?deep=resume&slot=2` selects whoever occupies slot 2 on the current device. It does not carry the save with it.
+
+Replacing or deleting a snapshot asks for confirmation. Avoid editing the same slot simultaneously in two tabs. Clearing site data removes all local slots. The existing time and order limits apply. Run `node web/check-archive.mjs` for isolation, compatibility and storage failure checks.
+
 ## Bring back Piper
 
 [Choose a bed target](https://a-r-d.github.io/ant-game/?deep=city&shoots=0&projects&strata&pause) · [Follow four pairs from the beginning](https://a-r-d.github.io/ant-game/?deep=city&shoots=4&3d&pause) · [Ride with the water](https://a-r-d.github.io/ant-game/?deep=city&shoots=4&start=1217&3d&pause) · [See the sprouts in the rain](https://a-r-d.github.io/ant-game/?deep=city&shoots=4&start=1342&3d&pause)
