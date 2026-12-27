@@ -371,3 +371,61 @@ const wetRaw=wetReplay.save(wetReplay.view);
 assert.deepEqual(JSON.parse(wetRaw).orders,[[0,'reserve'],[0,'rest'],[0,'share']]);
 assert.throws(()=>deepResume(reseal({orders:[[0,'reserve'],[0,'rest']]},wetRaw)),/no longer matches/);
 assert.throws(()=>deepResume(reseal({orders:[[0,'share']]},wetRaw)),/no longer possible/);
+
+// A pre-project 5b2343b checkpoint keeps the old ledger and the original
+// expedition mode even when it follows a worker on the new project's map.
+const sustainCheckpoint='{"version":1,"mode":"rangeSustain","seed":2027,"manual":false,"time":43,"orders":[[43,"reserve"]],"view":{"ant":1097,"room":-1,"inside":true,"branch":"diner","following":true,"wide":false},"state":1581900003,"check":527401245}';
+const oldMeal=deepResume(sustainCheckpoint);
+assert.equal(oldMeal.save(oldMeal.view),sustainCheckpoint);
+assert(!oldMeal.world.works);
+assert.throws(()=>oldMeal.save({...oldMeal.view,branch:'works'}));
+assert.throws(()=>deepResume(reseal({orders:[[0,'project']]},sustainCheckpoint)),/Invalid expedition/);
+
+// Stop dispatching crews while a real soil load is in flight. The digger
+// retains her booking and still credits the dig only at the waste vault.
+const project=deepMemory({mode:'rangeWorks'});
+const pw=project.world;
+assert(pw.sustain&&pw.history&&!pw.works.enabled);
+for(const invalid of [false,null,1,'project'])assert(!pw.setProject(invalid));
+assert(pw.setProject(true));
+assert(!pw.setProject(true)&&!pw.prioritize(100));
+while(!pw.works.sites[0].pickup&&pw.time<900)pw.tick();
+const load=pw.works.sites[0].pickup;
+assert(load&&!load.deliveredAt);
+const projectView={...rider,ant:load.ant,branch:'works'};
+const activeWorks=roundTrip(project,projectView);
+assert.deepEqual(activeWorks.world.works,pw.works);
+assert(activeWorks.world.works.enabled);
+for(const {world:w} of [project,activeWorks]){
+  const a=w.ants[load.ant-1];
+  assert.equal(a.cargo,'soil');
+  assert.equal(a.cargoId,load.cargoId);
+  assert(w.setProject(false));
+  assert(!w.setProject(false));
+  assert.equal(a.src.id,100);
+  assert.equal(a.dst.id,load.to);
+}
+const disbanded=roundTrip(activeWorks,projectView);
+assert(!disbanded.world.works.enabled);
+assert.deepEqual(JSON.parse(disbanded.save(projectView)).orders,[[0,'project'],[load.pickupAt,'disband']]);
+for(const {world:w} of [project,disbanded]){
+  const a=w.ants[load.ant-1],site=w.works.sites[0];
+  while(!site.pickup.deliveredAt&&w.time<load.pickupAt+900)w.tick();
+  assert.equal(a.lastCargo,load.cargoId);
+  assert.equal(a.lastRoom,load.to);
+  assert.equal(site.pickup.deliveredAt,w.time);
+  assert(w.rooms[100].work>0);
+}
+same(project,disbanded);
+assert.deepEqual(disbanded.world.works,pw.works);
+assert.deepEqual(disbanded.world.history.samples,pw.history.samples);
+
+const wetWorks=deepMemory({mode:'rainWorks'});
+assert(wetWorks.world.grove.ford&&wetWorks.world.setProject(true));
+const projectRaw=wetWorks.save({...overview,branch:'works'});
+for(const orders of [[[0,'disband']],[[0,'project'],[0,'project']],[[0,'project'],[0,100]]]){
+  assert.throws(()=>deepResume(reseal({orders},projectRaw)),/no longer possible/);
+}
+assert.throws(()=>deepResume(reseal({orders:[[0,'projects']]},projectRaw)),/Invalid expedition/);
+assert.throws(()=>deepResume(reseal({orders:[]},projectRaw)),/no longer matches/);
+roundTrip(wetWorks,{...overview,branch:'works'});

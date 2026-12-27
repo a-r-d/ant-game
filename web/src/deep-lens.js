@@ -77,6 +77,11 @@ function deepCamera(rooms){
       const focus=[cx,40,cz];
       return {eye,focus,crown:target,vp:deepProjection(eye,focus,aspect,aspect<.8?1.39:1.1,330)};
     }
+    if(target.comb){
+      const [u,v]=target.comb;
+      return bankView(x+u+2,y+v+2,Math.atan2(-v,-u)+turn-.32,
+        zoom*(aspect<.8?47:39),15,6,aspect<.8?1.32:1.02);
+    }
     if(target.cradle){
       // The brood queue advances as older occupants leave. Look out
       // from the aisle towards this egg's actual bank and current slot.

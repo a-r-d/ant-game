@@ -14,6 +14,7 @@ import './check-sustain.mjs';
 import './check-history.mjs';
 import './check-geode.mjs';
 import './check-walk.mjs';
+import './check-works.mjs';
 import './check-fork.mjs';
 import './check-deep-range.mjs';
 import './check-monsoon.mjs';

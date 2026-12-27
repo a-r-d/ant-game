@@ -6,6 +6,33 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## Dig toward level 12
+
+[Choose whether to prioritize](https://a-r-d.github.io/ant-game/?deep=works&pause) · [Join the first crew](https://a-r-d.github.io/ant-game/?deep=works&project&start=2&3d&pause) · [Ride the first garden cutting](https://a-r-d.github.io/ant-game/?deep=works&project&start=2701&3d&pause)
+
+From the forest choose **Controls → Dig toward level 12**. Press **Prioritize** at the start to favor the inner west route to garden 108. **Next stop** follows the crew, the soil, each breakthrough and the new garden's first incoming load. The four bars count soil actually deposited. Tap the load count to find a digger at the current site. **Explore → Follow the excavation** returns to the guide after a detour.
+
+Priority starts with crews within 1,400 route units of each approach, then includes more distant crews after three simulated minutes. It replaces any manual priority. **Release crew** lets ordinary assignments resume. Workers finish their existing bookings. Each passage opens on delivery of its last soil load. **Walk the galleries** can then take you inside.
+
+| On seed 2027 | [Prioritize from the start](https://a-r-d.github.io/ant-game/?deep=works&project&start=2796&3d&pause) | [Ordinary assignments](https://a-r-d.github.io/ant-game/?deep=works&start=3914&3d&pause) |
+| --- | --- | --- |
+| Garden 108 opens | 44:50 | 01:02:13 |
+| First leaf processed there | 46:36 | 01:05:14 |
+| New rooms by 50:00 | 51 | 48 |
+| Workers emerged by 50:00 | 304 | 323 |
+
+Digger #99 takes soil #62 to vault 93 at 01:08. Another worker gets there first at 00:55. The route opens one gallery at a time at 01:29, 15:07 and 30:46. After the garden opens, #2229 picks up cutting #9783 in store 95 at 45:01. It becomes one fungus portion and one scrap at 46:36.
+
+<img src="../assets/scene/new-comb.jpg" width="300" alt="First comb in the new level-twelve garden">
+
+[Watch worker #1260](https://a-r-d.github.io/ant-game/?deep=queen&start=62&id=1260&3d&pause) on another work face at 01:02. The slate and ironstone bank follows actual excavation progress. A strike makes a temporary hollow at the jaws. The bank retreats when the soil reaches a vault.
+
+| Before | After |
+| --- | --- |
+| ![Worker at the former rounded tunnel cap](../assets/scene/digold.jpg) | ![A hollow under the mineral seam](../assets/scene/dignew.jpg) |
+
+Run `node web/check-works.mjs --long` for both policies, intermediate stops, soil bookkeeping and the independent cutting trace. The saved trip checks include live cargo before and after cancelling a priority.
+
 ## Walk the galleries
 
 [Walk to the crystal nursery](https://a-r-d.github.io/ant-game/?deep=queen&walk=22&to=23&start=86) · [Descend from the entrance](https://a-r-d.github.io/ant-game/?deep=queen&walk=0&to=23&start=600) · [Walk a mature colony](https://a-r-d.github.io/ant-game/?deep=range&giant&walk=34&to=1&start=5400)

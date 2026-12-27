@@ -1,3 +1,13 @@
+// Shared between stock rendering and the first-comb camera.
+function deepStockSlot(r,i,count,radius){
+  const side=i%2?-1:1;
+  const index=Math.floor(i/2);
+  const f=((index*5)%count+.5)/count;
+  const x=1.24*(f-.5);
+  const z=side*radius*Math.sqrt(1-x*x);
+  return [x*r.rx,z*r.ry];
+}
+
 // One tapered sightline for complete props, workers, loads and shadows.
 // All clearances are in ground units. Sample the center of the worker
 // and her moving grip, so a turn never leaves the leaf unprotected.
@@ -425,14 +435,7 @@ function deepFurnish(gl,rooms){
       if(b===larva)b.rows.push(reach);
       if(y<1)shade.rows.push(px,.21,pz,angle,shadowX*size,1,shadowZ*size,phase,alpha);
     }
-    function slot(i,count,radius){
-      const side=i%2?-1:1;
-      const index=Math.floor(i/2);
-      const f=((index*5)%count+.5)/count;
-      const x=1.24*(f-.5);
-      const z=side*radius*Math.sqrt(1-x*x);
-      return [x*r.rx,z*r.ry];
-    }
+    const slot=(i,count,radius)=>deepStockSlot(r,i,count,radius);
     if(r.type==='garden'){
       for(let i=0;i<r.stock;i++){
         const [x,z]=slot(i,12,i%24<12 ? .58 : .73);

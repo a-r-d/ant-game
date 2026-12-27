@@ -76,11 +76,12 @@ function deepClay(rooms){
         width*(.34+.13*cos(theta))*(1-.57*lift),-theta,.49+.32*pry);
     }
   }
-  return (poses,visible,paint,cutaway)=>{
+  return (poses,visible,paint,cutaway,bank)=>{
     for(const room of rooms){
       if(room.open||room.progress<=0)continue;
       const {p,stones}=ridge(room);
       if(!visible(p.x,p.y))continue;
+      if(stones.length)bank?.(room,p);
       for(const piece of stones)paint(...piece);
     }
     for(const a of poses){
@@ -120,7 +121,140 @@ function deepFace(rooms){
   };
 }
 
+// The tunnel end is a rounded vault. Inset a working face at the reach
+// of the mandibles. Its world position changes only when a real load
+// is delivered. A worker may still be finishing a cut on the old floor.
+function deepCutMarks(ants,r,p){
+  const c=Math.cos(p.angle),s=Math.sin(p.angle),marks=[];
+  for(const a of ants){
+    if(a?.edge!==r.id||a.cargo||!(a.dig>=0&&a.dig<=1))continue;
+    const x=a.x-p.x,z=a.y-p.y;
+    if(Math.abs(c*x+s*z)>2.6||Math.cos(a.angle-p.angle)<.83)continue;
+    const t=a.dig,reach=(11.6+.21*(a.id%5))*.706;
+    const lane=c*z-s*x+reach*Math.sin(a.angle-p.angle);
+    marks.push(lane,t);
+  }
+  return marks;
+}
+
+function deepWorkBank(gl){
+  const vs=`#version 300 es
+    layout(location=0) in vec2 plane;
+    uniform vec4 face;
+    uniform vec2 marks[24];
+    uniform int count;
+    uniform mat4 vp;
+    ${deepRamp}
+    out vec3 p;
+    out vec2 cut;
+    void main(){
+      float w=plane.x,h=plane.y;
+      float grain=sin(w*1.48+h*3.43)+.53*sin(w*3.47-h*4.57);
+      float layer=sin(h*1.74+w*.26+.57*sin(w*.64));
+      float bank=8.58+.22*h+.157*grain+.31*layer+.88*sin(.49*w+.18*h)*smoothstep(0.,7.,h);
+      cut=vec2(0.);
+      for(int i=0;i<count;i++){
+        float t=marks[i].y;
+        float first=smoothstep(.10,.28,t),second=smoothstep(.41,.61,t);
+        // The lower lip loosens first. The second strike breaks through
+        // the crust above it, then the sides slump as the clod lifts out.
+        float collapse=1.-smoothstep(.75,1.,t);
+        float d=length(vec2(w-marks[i].x,(h-1.12)*1.16))+.21*grain;
+        float crater=1.-smoothstep(1.06,2.95+second*1.35,d);
+        float rim=1.-smoothstep(.2,.84,abs(d-2.6-second*1.23));
+        cut=max(cut,vec2(crater*(first*.47+second*.53),rim*first)*collapse);
+      }
+      bank+=2.75*cut.x-.54*cut.y;
+      p=vec3(face.x+face.z*bank-face.w*w,h,face.y+face.w*bank+face.z*w);
+      gl_Position=vp*vec4(liftPoint(p),1.);
+    }`;
+  const fs=`#version 300 es
+    precision highp float;
+    ${deepRamp}
+    uniform vec3 eye;
+    uniform vec4 face;
+    in vec3 p;
+    in vec2 cut;
+    out vec4 color;
+    float hash(vec3 q){
+      q=fract(q*.1031);q+=dot(q,q.yzx+33.33);
+      return fract((q.x+q.y)*q.z);
+    }
+    void main(){
+      vec3 pos=liftPoint(p),toEye=liftPoint(eye)-pos;
+      vec3 n=normalize(cross(dFdx(pos),dFdy(pos)));
+      vec3 bank=normalize(liftNormal(vec3(-face.z,.22,-face.w),p.z));
+      n=normalize(mix(n,bank,.42-.26*cut.x));
+      vec3 v=normalize(toEye);
+      vec3 sun=normalize(v+vec3(-.23,1.3,.17));
+      // Limonite ribbons and wet slate continue obliquely through the
+      // cut. Use graded world coordinates so a new face reveals new rock.
+      float phase=pos.y*.67+.08*p.x-.14*p.z;
+      float chip=hash(floor(pos*3.8)),sand=hash(floor(pos*16.));
+      float seam=phase+.31*sin(.46*p.x-.24*p.z)+.09*chip;
+      float band=sin(seam)+.31*sin(3.65*seam);
+      float mineral=1.-smoothstep(.023,.11,abs(band-.76));
+      float rust=smoothstep(.05,.78,band);
+      float split=abs(sin(.37*p.x+.48*p.z+.14*sin(phase*3.)+.06*sand));
+      float crack=1.-smoothstep(.022,.064,split);
+      vec3 clay=mix(vec3(.44,.218,.144),vec3(.246,.275,.335),smoothstep(1280.,2540.,p.z));
+      vec3 rock=mix(clay,vec3(.67,.309,.124),rust*.78);
+      rock+=mineral*vec3(.23,.22,.149);
+      rock*=.74+.26*chip+.23*sand-.46*crack;
+      rock=mix(rock,vec3(.83,.407,.172),.61*cut.y+.28*cut.x);
+      float gleam=pow(max(0.,dot(n,normalize(v+sun))),26.);
+      vec3 lit=rock*(.39+.83*max(0.,dot(n,sun)));
+      lit+=vec3(.56,.67,.68)*gleam*(.12+.44*mineral+.27*cut.x);
+      lit*=(.48+.52*smoothstep(-.23,3.4,p.y))*(1.-.49*cut.x);
+      lit*=1.-.59*smoothstep(14.,29.,p.y);
+      color=vec4(mix(lit,vec3(.066,.038,.029),smoothstep(55.,190.,length(toEye))),1.);
+    }`;
+  const program=gl.createProgram();
+  for(const [type,src] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){
+    const shader=gl.createShader(type);
+    gl.shaderSource(shader,src);gl.compileShader(shader);
+    if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader));
+    gl.attachShader(program,shader);gl.deleteShader(shader);
+  }
+  gl.linkProgram(program);
+  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+  const points=[],indices=[];
+  // Sample the lip densely, easing out to larger facets near the arch.
+  for(let j=0;j<=44;j++)for(let i=0;i<=96;i++){
+    const k=points.length/2;
+    const dx=.135*Math.sin(17*i+31*j+k*k);
+    const dy=.087*Math.sin(71*k+9*i*i);
+    points.push(i*.5-24+dx,-.9+j*.34+.011*j*j+dy);
+    if(i&&j)indices.push(k-98,k-1,k,k-98,k,k-97);
+  }
+  const vao=gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(points),gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(indices),gl.STATIC_DRAW);
+  gl.bindVertexArray(null);gl.bindBuffer(gl.ARRAY_BUFFER,null);
+  const loc=name=>gl.getUniformLocation(program,name);
+  const matrix=loc('vp'),camera=loc('eye'),face=loc('face'),marks=loc('marks[0]'),count=loc('count');
+  return (vp,eye,ants,r,p)=>{
+    const c=Math.cos(p.angle),s=Math.sin(p.angle);
+    // Looking back out from inside the rounded cap must not place the
+    // camera in the bank or hide the worker on the other side of it.
+    if((eye[0]-p.x)*c+(eye[2]-p.y)*s>5)return;
+    const active=deepCutMarks(ants,r,p).slice(0,48);
+    gl.useProgram(program);gl.bindVertexArray(vao);
+    gl.uniformMatrix4fv(matrix,false,vp);gl.uniform3fv(camera,eye);
+    gl.uniform4f(face,p.x,p.y,c,s);gl.uniform1i(count,active.length/2);
+    if(active.length)gl.uniform2fv(marks,active);
+    gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);
+    gl.drawElements(gl.TRIANGLES,indices.length,gl.UNSIGNED_SHORT,0);
+    gl.bindVertexArray(null);gl.useProgram(null);
+  };
+}
+
 function deepSpoil(gl,rooms){
+  const bank=deepWorkBank(gl);
   const clay=deepClay(rooms);
   const program=gl.createProgram();
   function add(type,source){
@@ -232,7 +366,7 @@ function deepSpoil(gl,rooms){
     const visible=(x,z)=>Math.hypot(x-eye[0],z-eye[2])<218;
     clay(ants,visible,(x,y,z,r,angle,v)=>{
       if(r>.015)rows.push(x,y,z,r,angle,v);
-    },false);
+    },false,(r,p)=>bank(vp,eye,ants,r,p));
     if(!rows.length)return;
     gl.useProgram(program);gl.bindVertexArray(vao);
     gl.uniformMatrix4fv(matrix,false,vp);gl.uniform3fv(camera,eye);

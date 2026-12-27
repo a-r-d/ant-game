@@ -28,8 +28,8 @@ async function deepView(){
       return;
     }
   }else{
-    const expedition=mode==='queen'||mode==='sustain'?'range':['grove','trace','fork','emerge','range','rain'].includes(mode)?mode:'nest';
-    const variant=mode==='sustain'||params.has('sustain')?'Sustain':mode==='queen'||params.has('queen')?'Queen':params.has('season')?'Season':params.has('wild')?'Wild':params.has('giant')?'XL':'';
+    const expedition=['queen','sustain','works'].includes(mode)?'range':['grove','trace','fork','emerge','range','rain'].includes(mode)?mode:'nest';
+    const variant=mode==='works'||params.has('works')?'Works':mode==='sustain'||params.has('sustain')?'Sustain':mode==='queen'||params.has('queen')?'Queen':params.has('season')?'Season':params.has('wild')?'Wild':params.has('giant')?'XL':'';
     session=deepMemory({mode:deepRangeMode(expedition)?expedition+variant:expedition,
       seed:mode==='trace'||mode==='emerge'?2027:Number(params.get('seed')??2027)>>>0,
       manual:(mode==='grove'||deepRangeMode(mode))&&params.has('manual')});
@@ -40,6 +40,7 @@ async function deepView(){
   const giant=world.giant,mapWidth=giant?6480:4400;
   const mapHeight=giant?5900:range?4660:grove?3700:2860,mapTop=range?2000:grove?1040:200;
   if(!view){
+    if(world.works&&params.has('project'))world.setProject(true);
     if(world.sustain&&params.has('reserve'))world.setReserveBrood(true);
     if(world.queen&&params.has('rest'))world.laying(false);
     if(world.wild&&params.has('late'))world.relay(false);
@@ -70,7 +71,7 @@ async function deepView(){
   <canvas id="soil" aria-label="Living ant colony. Tap a chamber or a worker. Drag to explore."></canvas>
   <canvas id="tunnel" hidden aria-label="Worker height camera. Drag to look around."></canvas>
   <main id="deepFrame">
-    <div id="deepBrand">${sprig}<div><h1>Leafcutters</h1><small>${world.sustain?'Worker meals':world.queen?'The queen’s chamber':world.season?'Leaf season':world.wild?'Wild colony':giant?'Giant colony':'The deep nest'}</small></div></div>
+    <div id="deepBrand">${sprig}<div><h1>Leafcutters</h1><small>${world.works?'The twelfth level':world.sustain?'Worker meals':world.queen?'The queen’s chamber':world.season?'Leaf season':world.wild?'Wild colony':giant?'Giant colony':'The deep nest'}</small></div></div>
     <div class="glass" id="deepNav">
       <button id="deepMode" title="Worker height (V)" aria-pressed="false">3D</button>
       <button id="deepHome" title="Overview (Esc)" aria-label="Overview">${icon('M3 9V4h6m6 0h6v5M3 15v5h6m6 0h6v-5M8 12h8m-4-4v8')}<span>Overview</span></button>
@@ -95,6 +96,7 @@ async function deepView(){
       <small>On this device</small>
       <button id="expSave">Save expedition<em>One slot</em></button>
       <button id="expResume" hidden>Resume saved trip<em></em></button>
+      ${world.works?'<button id="watchWorks">Follow the excavation</button>':'<a href="?deep=works&amp;pause" target="_blank" rel="noopener">Dig toward level 12 ↗</a>'}
       ${world.sustain?`<small>Worker meals</small>
       <button id="mealHistory">Colony history</button>
       <button id="watchMeal">Follow the first meal trip</button>
@@ -288,6 +290,7 @@ async function deepView(){
   }
   const frontier=()=>rooms.filter(r=>!r.open&&rooms[r.parent].open&&!r.blocked);
   function dig(){
+    if(world.works?.enabled){story.works();message('Release the project before choosing another site');return}
     if(!emerge&&room&&!room.open&&room.work+room.crew<room.need){
       const cancel=world.priority===room.id;
       if(world.prioritize(cancel?-1:room.id))message(cancel?'Crews choose again':'Next crews favor '+name(room));
@@ -328,6 +331,7 @@ async function deepView(){
       message('Expedition saved · '+clockTime(world.time));
     }catch{message('Cannot save · Check browser storage')}
   };
+  if(world.works)$('watchWorks').onclick=()=>{menu(false);story.works()};
   if(world.sustain){
     $('mealHistory').onclick=()=>openAtlas(true);
     $('watchMeal').onclick=()=>{menu(false);story.diner()};
@@ -364,7 +368,7 @@ async function deepView(){
   };
   function findWorkerAt(r){
     const crew=ants.filter(a=>a.src===r&&a.job==='digger');
-    const selected=crew.find(a=>a.edge===r.id)||crew[0];
+    const selected=crew.find(a=>deepDigPhase(a,0)>=0)||crew.find(a=>a.edge===r.id)||crew[0];
     if(selected)ride(selected);else message('Awaiting a digging crew');
   }
   for(const b of document.querySelectorAll('[data-job]'))b.onclick=()=>findWorker(b.dataset.job);
@@ -580,7 +584,7 @@ async function deepView(){
     const site=room&&!room.open;
     put('deepTime',clockTime(world.time));
     put('deepRide',follow?'Release #'+follow.id:site?'Follow digger':'Follow a leaf');
-    put('deepDig',site?(emerge||room.work+room.crew>=room.need?'Next site':world.priority===room.id?'Clear priority':'Prioritize'):(count===rooms.length?'New chambers':'Excavation'));
+    put('deepDig',world.works?.enabled?'Project':site?(emerge||room.work+room.crew>=room.need?'Next site':world.priority===room.id?'Clear priority':'Prioritize'):(count===rooms.length?'New chambers':'Excavation'));
     let title,detail,label;
     if(follow){
       const a=follow,r=rooms[a.edge||a.room],dest=rooms[a.target];
@@ -602,10 +606,10 @@ async function deepView(){
       detail=r.queen?r.clutch.length+' eggs in clutch · '+world.queen.laid+' laid · '+world.queen.delivered+' delivered':r.type==='patch'?(r.flush&&!r.flush.reportedAt?'Awaiting fresh report · '+r.crossed+' at gate':
           r.nextFlushAt?'Resting · Recheck after '+clockTime(r.nextFlushAt):r.known?r.stock+' left · '+r.reserved+' claimed · '+r.crossed+' at gate':'Awaiting scout report'):
         site?r.work+' / '+r.need+' soil loads removed · '+r.crew+' assigned':
-        ({garden:r.stock+' fungus portions · '+r.waste+' scraps',store:r.stock+(r.stock===1?' stored leaf':' stored leaves'),
+        ({garden:r.stock+(r.stock===1?' fungus portion':' fungus portions')+' · '+r.waste+(r.waste===1?' scrap':' scraps'),store:r.stock+(r.stock===1?' stored leaf':' stored leaves'),
           waste:r.stock+' scraps · '+r.spoil+' soil loads',nursery:r.brood+' brood · '+r.stock+(r.stock===1?' meal':' meals'),
           gate:grove?world.grove.crossed+' cuttings through the gate':stats.harvested+' leaves gathered',junction:r.traffic+' journeys'})[r.type]+
-          (r.type==='nursery'?(r.hungrySince!=null?' · waiting '+clockTime(world.time-r.hungrySince):' · '+r.emerged+' emerged'):r.type==='junction'||!r.id?'':' · '+r.deliveries+' deliveries');
+          (r.type==='nursery'?(r.hungrySince!=null?' · waiting '+clockTime(world.time-r.hungrySince):' · '+r.emerged+' emerged'):r.type==='junction'||!r.id?'':' · '+r.deliveries+(r.deliveries===1?' delivery':' deliveries'));
     }else{
       label=deepest+' levels  /  '+nest.filter(r=>r.open&&r.type!=='gate'&&r.type!=='junction').length+' chambers';
       title=ants.length.toLocaleString('en-US')+' workers';
@@ -624,6 +628,9 @@ async function deepView(){
           return;
         }
         let subject=follow?poses[follow.id]:room;
+        if(!film?.on&&!follow&&story?.branch==='works'&&room?.id===108&&room.stock){
+          subject={...room,comb:deepStockSlot(room,0,12,.58)};
+        }
         const egg=world.queen?.first;
         if(!film?.on&&!follow&&story?.branch==='egg'&&egg?.deliveredAt&&!egg.bornAt&&room?.id===egg.room){
           const index=room.eggs.indexOf(egg);
@@ -693,7 +700,7 @@ async function deepView(){
   async function seekHarvest(stop){
     const panel=document.createElement('dialog');
     panel.id='seasonSeek';panel.className='glass expLoad';
-    panel.innerHTML='<h2>'+(story?.branch==='diner'?'Following the worker':'Following Piper')+'</h2><span role="status"></span><button>Stop here</button>';
+    panel.innerHTML='<h2>'+(story?.branch==='works'?'Excavating level 12':story?.branch==='diner'?'Following the worker':'Following Piper')+'</h2><span role="status"></span><button>Stop here</button>';
     document.body.append(panel);
     const stamp=panel.querySelector('span'),start=world.time;
     panel.querySelector('button').onclick=()=>panel.close();

@@ -116,3 +116,7 @@ body.deep{background:#211912;--glow:#e1f5a7;--pad:clamp(14px,2.4vw,32px);font-va
 
 @media(max-width:900px){#deepNav #atlasOpen span{display:none}}
 @media(max-width:350px){.deep #deepBrand h1{font-size:18px}.deep #deepNav{gap:0}}
+
+#worksProgress{display:grid;grid-column:1/-1;grid-template-columns:1fr 1fr 1fr 1.35fr;gap:4px;padding:0 5px 5px}
+#worksProgress span{padding:3px 0 6px;color:#e8d1ad;text-align:center;font:600 10px system-ui;background:linear-gradient(to right,#f6a968 var(--dug),#ffffff29 var(--dug)) bottom / 100% 3px no-repeat}
+#worksProgress span.open{color:var(--glow);background-image:linear-gradient(var(--glow),var(--glow))}

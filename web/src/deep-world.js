@@ -1,7 +1,8 @@
 // The cutaway expedition has its own clock and never reads the free-play slot.
 // A task books both ends before departure. A piece can be waiting on a shelf,
 // promised to a worker, or actually on her back, but never in two places.
-function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false,season=false,queen=false,sustain=false}={}){
+function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false,season=false,queen=false,sustain=false,works=false}={}){
+  if(works)sustain=true;
   if(sustain)queen=true;
   if(queen)season=true;
   if(season)wild=true;
@@ -195,6 +196,21 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     const edges=a.slice(0,i).map(n=>-n).concat(b.slice(0,j).reverse());
     return {edges,length:edges.reduce((n,e)=>n+rooms[Math.abs(e)].length,0)};
   }));
+  // One player-directed branch, using the same fronts, diggers and spoil
+  // trips as ordinary excavation. Its history also records unaided work.
+  const project=works?world.works={enabled:false,stage:100,since:null,
+    sites:[100,103,106,108].map(room=>({room,first:null,arrival:null,pickup:null,soil:null,final:null})),
+    leaf:null,deposit:null}:null;
+  if(project){
+    world.setProject=enabled=>{
+      if(typeof enabled!=='boolean'||project.enabled===enabled||project.stage===-1)return false;
+      if(enabled)world.priority=-1;
+      project.enabled=enabled;
+      project.since=enabled?world.time:null;
+      return true;
+    };
+  }
+  const siteFor=id=>project?.sites.find(site=>site.room===id);
   function refresh(){
     fronts.length=0;
     for(const r of rooms)if(!r.open&&!r.blocked&&rooms[r.parent].open)fronts.push(r);
@@ -208,6 +224,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     return true;
   }
   function prioritize(id){
+    if(project?.enabled)return false;
     const r=rooms[id];
     if(id!==-1&&(!fronts.includes(r)||r.work+r.crew>=r.need))return false;
     world.priority=id;
@@ -217,6 +234,11 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     r.open=true;r.openedAt=world.time;
     active[r.type].push(r);
     stats.opened++;
+    if(r.id===project?.stage){
+      project.stage=project.sites.find(site=>!rooms[site.room].open)?.room??-1;
+      if(project.stage===-1)project.enabled=false;
+      project.since=project.enabled?world.time:null;
+    }
     if(world.priority===r.id)world.priority=-1;
     refresh();
   }
@@ -332,7 +354,11 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       return;
     }
     if(!a.cargo){
-      if(a.job==='digger')a.angle=deepPoint(r,a.face).angle;
+      if(a.job==='digger'){
+        a.angle=deepPoint(r,a.face).angle;
+        const site=siteFor(r.id);
+        if(site)site.arrival??={ant:a.id,t:world.time,to:a.dst.id};
+      }
       a.wait=a.job==='digger'?3:1;
       return;
     }
@@ -354,6 +380,12 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       }
       case 'gardener':
         r.incoming--;r.stock++;r.waste++;stats.processed++;
+        if(project&&r.id===108){
+          // A short route can overtake the first gardener. Record both
+          // the first processing and the fate of the first cutting lifted.
+          project.deposit??={ant:a.id,from:a.src.id,to:r.id,cargoId:a.cargoId,deliveredAt:world.time};
+          if(project.leaf.cargoId===a.cargoId)project.leaf.deliveredAt=world.time;
+        }
         if(sustain)noMealsAt=-1;
         break;
       case 'cleaner':
@@ -373,6 +405,13 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
         const face=a.src;
         r.spoil++;stats.dug++;
         face.crew--;face.work++;face.progress=face.work/face.need;
+        const site=siteFor(face.id);
+        if(site){
+          const load={ant:a.id,cargoId:a.cargoId,to:r.id,deliveredAt:world.time};
+          if(site.pickup.cargoId===a.cargoId)site.pickup.deliveredAt=world.time;
+          site.soil??=load;
+          if(face.work===face.need)site.final=load;
+        }
         if(face.work===face.need)expose(face);
         break;
       }
@@ -427,6 +466,14 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       if(trip?.ant===a.id&&trip.ateAt&&!trip.cargoId){
         trip.cargoId=a.cargoId;trip.pickupAt=world.time;trip.destination=a.dst.id;
       }
+    }
+    if(project){
+      if(a.job==='digger'){
+        const site=siteFor(a.src.id);
+        if(site)site.pickup??={ant:a.id,cargoId:a.cargoId,pickupAt:world.time,to:a.dst.id};
+      }
+      if(a.job==='gardener'&&a.dst.id===108)
+        project.leaf??={ant:a.id,cargoId:a.cargoId,pickupAt:world.time,from:a.src.id,to:a.dst.id};
     }
     trace?.pickup(a,world.time);
     go(a,a.dst.id);
@@ -538,7 +585,12 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
         break;
       case 4:
         src=select(fronts,a.room,r=>{
-          const preferred=r.id===world.priority;
+          // Start the next priority on the tick after breakthrough.
+          // Give local crews three minutes before admitting distant ones.
+          // Otherwise a remote booking can lock the last bite for minutes.
+          const local=project?.enabled&&r.id===project.stage&&world.time>project.since;
+          if(local&&world.time-project.since<=180&&routes[a.room][r.parent].length>1400)return -1;
+          const preferred=local||r.id===world.priority;
           if(r.work+r.crew>=r.need||r.crew>=(preferred?34:20))return -1;
           return (preferred?200:0)+48-r.crew;
         });
@@ -548,6 +600,8 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     if(!dst)return false;
     if(role===4){
       src.crew++;
+      const site=siteFor(src.id);
+      if(site)site.first??={ant:a.id,bookedAt:world.time,to:dst.id};
       if(src.id===world.priority&&src.work+src.crew===src.need)world.priority=-1;
     }else{
       dst.incoming++;
