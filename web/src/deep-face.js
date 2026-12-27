@@ -133,6 +133,7 @@ function deepSpoil(gl,rooms){
   layout(location=0) in vec3 position;
   layout(location=1) in vec4 center;
   layout(location=2) in vec2 turn;
+  ${deepRamp}
   uniform mat4 vp;
   uniform vec3 eye;
   uniform bool shadow;
@@ -156,10 +157,12 @@ function deepSpoil(gl,rooms){
     }else{
       world=center.xyz+p*scale;
     }
-    gl_Position=vp*vec4(world,1.);
+    normal=liftNormal(normal,world.z);
+    gl_Position=vp*vec4(liftPoint(world),1.);
   }`);
   add(gl.FRAGMENT_SHADER,`#version 300 es
   precision highp float;
+  ${deepRamp}
   in vec3 world;
   in vec3 normal;
   in vec3 local;
@@ -173,14 +176,14 @@ function deepSpoil(gl,rooms){
     return fract((p.x+p.y)*p.z);
   }
   void main(){
-    vec3 delta=eye-world;
+    vec3 delta=liftPoint(eye)-liftPoint(world);
     float fog=smoothstep(55.,190.,length(delta));
     if(shadow){
       float a=.58*(1.-smoothstep(.15,1.,length(local.xz)));
       color=vec4(.074,.027,.011,a*(1.-fog));
       return;
     }
-    vec3 facet=normalize(cross(dFdx(world),dFdy(world)));
+    vec3 facet=normalize(cross(dFdx(liftPoint(world)),dFdy(liftPoint(world))));
     vec3 n=normalize(mix(normalize(normal),facet,.59));
     vec3 key=normalize(vec3(-.43,.83,-.25));
     vec3 sun=mix(key,normalize(delta),.28);

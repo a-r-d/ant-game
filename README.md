@@ -29,6 +29,8 @@ On the crossing, zoom in until you can see the claws. Watch the downhill feet re
 
 ## The deep nest
 
+[Descend five levels with #44](https://a-r-d.github.io/ant-game/?deep=ant&id=44&start=72&3d) · [Walk into a working fungus garden](https://a-r-d.github.io/ant-game/?deep=room&id=3&start=145&3d) · [See the gallery comparison](docs/deep-nest.md#down-the-west-ramp)
+
 [Watch worker #1210 emerge in 3D](https://a-r-d.github.io/ant-game/?deep=emerge&3d&pause). Press play for four seconds, then **Next stop** to jump to her first assignment. [Follow her first cutting back to her birth nursery](docs/deep-nest.md#from-pupa-to-forager).
 
 [Choose the next trail](https://a-r-d.github.io/ant-game/?deep=fork&start=217&pause). Piper is bare. Send the scout to nearby Inga or the more distant Cacao, then follow the first usable cutting to a meal. [Compare the same seed and two routes](docs/deep-nest.md#which-trail-first).

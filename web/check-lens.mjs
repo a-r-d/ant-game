@@ -4,8 +4,8 @@ import {readFileSync} from 'node:fs';
 
 const source=['layout','world','lens'].map(name=>
   readFileSync(new URL('./src/deep-'+name+'.js',import.meta.url),'utf8')).join('\n');
-const {deepWorld,deepCamera,deepPoint}=new Function(source+
-  '\nreturn {deepWorld,deepCamera,deepPoint};')();
+const {deepWorld,deepCamera,deepGrade,deepLift,deepPoint}=new Function(source+
+  '\nreturn {deepWorld,deepCamera,deepGrade,deepLift,deepPoint};')();
 const w=deepWorld(),{ants,rooms}=w;
 
 function navigable(x,y){
@@ -25,7 +25,7 @@ function check(camera,a,aspect){
     const x=eye[0]+t*(a.x-eye[0]),z=eye[2]+t*(a.y-eye[2]);
     assert(navigable(x,z),'Camera outside a passage at '+[w.time,a.id,x,z]);
   }
-  const projected=[0,1,2,3].map(i=>vp[i+12]+focus.reduce((s,v,j)=>s+v*vp[4*j+i],0));
+  const projected=[0,1,2,3].map(i=>vp[i+12]+deepLift(focus).reduce((s,v,j)=>s+v*vp[4*j+i],0));
   assert(projected[3]>0);
   for(const v of projected.slice(0,2))assert(Math.abs(v/projected[3])<.001);
 }

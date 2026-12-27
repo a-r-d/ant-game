@@ -8,6 +8,7 @@ function deepCave(gl,rooms,grove=false){
   layout(location=2) in vec3 tint;
   layout(location=3) in float surface;
   layout(location=4) in float edge;
+  ${deepRamp}
   uniform mat4 vp;
   out vec3 p,n,light;
   out float margin;
@@ -18,7 +19,8 @@ function deepCave(gl,rooms,grove=false){
     light=tint;
     kind=int(surface);
     margin=edge;
-    gl_Position=vp*vec4(position,1.);
+    n=liftNormal(n,position.z);
+    gl_Position=vp*vec4(liftPoint(position),1.);
   }`;
   const frag=`#version 300 es
   precision highp float;
@@ -26,6 +28,7 @@ function deepCave(gl,rooms,grove=false){
   in vec3 p,n,light;
   in float margin;
   flat in int kind;
+  ${deepRamp}
   uniform vec3 eye;
   uniform float clock;
   uniform sampler3D dust;
@@ -34,7 +37,7 @@ function deepCave(gl,rooms,grove=false){
   const vec3 haze=vec3(.066,.038,.029);
   void main(){
     ${grove?'if(p.z< -24.)discard;':''}
-    vec3 ray=p-eye;
+    vec3 ray=liftPoint(p)-liftPoint(eye);
     float dist=length(ray);
     vec3 view=-ray/max(.001,dist);
     vec3 N=normalize(n);
@@ -63,7 +66,7 @@ function deepCave(gl,rooms,grove=false){
       relief*=1.28-.42*wear;
       shine+=.1*smoothstep(.48,.72,bed.a);
     }else if(kind==1){
-      float seam=.47*p.y+.105*p.x-.074*p.z+5.2*bed.a+1.2*soil.a;
+      float seam=.47*liftPoint(p).y+.105*p.x-.074*p.z+5.2*bed.a+1.2*soil.a;
       float clay=sin(seam)+.34*sin(seam*3.27+.45);
       base=loam*(.83+.145*clay);
       base+=vec3(.15,.12,.068)*smoothstep(.78,1.21,clay);
@@ -425,8 +428,8 @@ function deepCave(gl,rooms,grove=false){
     const u=x+width/2,v=z+width/2;
     for(let i=0;i<3;i++)for(let s=-1;s<=1;s+=2){
       const a=vp[3]+s*vp[i],b=vp[7]+s*vp[i+4],c=vp[11]+s*vp[i+8],d=vp[15]+s*vp[i+12];
-      const r=(width/2+18)*(Math.abs(a)+Math.abs(c))+33*Math.abs(b);
-      if(a*u+b*26+c*v+d< -r)return false;
+      const r=(width/2+18)*(Math.abs(a)+Math.abs(c))+(33+.3*(width/2+18))*Math.abs(b);
+      if(a*u+b*(26+deepGrade(v))+c*v+d< -r)return false;
     }
     return true;
   }

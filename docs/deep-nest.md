@@ -6,6 +6,19 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## Down the west ramp
+
+[Ride behind #44 at the crest](https://a-r-d.github.io/ant-game/?deep=ant&id=44&start=72&3d) · [Enter garden 3](https://a-r-d.github.io/ant-game/?deep=room&id=3&start=145&3d) · [See the brood beds](https://a-r-d.github.io/ant-game/?deep=room&id=84&start=145&3d)
+
+Watch the worker on the left disappear over the lip. Then follow #44 downhill with leaf #1233. At 02:23 she delivers it to store 14. The worn floor, ceiling, ants, loads, shadows and picking all use the same slope, easing into a landing every 25 worker lengths. Each descent drops about four body lengths with a maximum grade of 30%. The cutaway still shows the route in plan. Elevation changes the view and keeps the original trip timings. Carrying uphill costs no extra energy.
+
+| Previous floor and chamber meshes (ce63eae) | Graded galleries and working beds |
+| --- | --- |
+| ![West gallery with a flat floor](../assets/scene/flat-slope.jpg) | ![Same forager at the lip of a ramp](../assets/scene/ramp-slope.jpg) |
+| ![Garden at 02:25](../assets/scene/flat-garden.jpg) | ![Folds and pale feeding tips on live combs](../assets/scene/ramp-garden.jpg) |
+
+The matched garden views show the same 25 fungus portions and 13 scraps. Look for torn leaf veins in the waste, and bristles and woven fibres around the brood. Individual buds and fibres are scenery. Inventory still determines which piles appear.
+
 ## From pupa to forager
 
 [Watch the nursery in 3D](https://a-r-d.github.io/ant-game/?deep=emerge&3d&pause) · [Start just before dispatch](https://a-r-d.github.io/ant-game/?deep=emerge&start=907&3d) · [Ride the first cutting](https://a-r-d.github.io/ant-game/?deep=emerge&start=1096&3d)
@@ -90,7 +103,7 @@ These are matched views from the previous build (`764a0fa`) and the 3D journey, 
 
 [![Through the same entrance at worker height, 08:33](../assets/scene/root-arch.jpg)](https://a-r-d.github.io/ant-game/?deep=grove&start=513&3d&pause)
 
-The world uses one route network, clock and group of workers. The canopy and cave share a depth buffer. The surface and underground floor meet on a level plane, so the descent is represented by the enclosing bank, lighting and layer map. Nearby leaves and nestmates can be hidden to clear the view. Wet patches, dew and litter are scenery. Plant fullness reflects real stock.
+The world uses one route network, clock and group of workers. The canopy and cave share a depth buffer. The surface meets a level entrance. Beyond the roots, the floor drops toward eight landings. Nearby leaves and nestmates can be hidden to clear the view. Wet patches, dew and litter are scenery. Plant fullness reflects real stock.
 
 Run `node web/check-bridge.mjs` to follow the scout both ways, follow the carrier to deposit, and compare with a simulation running without a camera.
 

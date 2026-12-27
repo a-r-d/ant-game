@@ -13,6 +13,7 @@ function deepRig(gl,rooms=[],grove=false){
     layout(location=6) in vec4 walk;
     layout(location=7) in vec4 bite; // reach, neck pitch, jaw spread, lift
     layout(location=8) in float age;
+    ${deepRamp}
     uniform mat4 vp;
     uniform highp sampler2D bones;
     uniform highp int kind;
@@ -211,12 +212,14 @@ function deepRig(gl,rooms=[],grove=false){
       p.xz=heading*p.xz;n.xz=heading*n.xz;
       P=p*walk.z+vec3(place.x,0.,place.y);
       N=n;
-      gl_Position=vp*vec4(P,1.);
+      N=liftNormal(N,P.z);
+      gl_Position=vp*vec4(liftPoint(P),1.);
     }`;
   const fs=`#version 300 es
     precision highp float;
     uniform sampler2D blade;
     uniform vec4 crop;
+    ${deepRamp}
     uniform vec3 eye;
     uniform highp int kind;
     in vec3 P,N,albedo,local;
@@ -230,7 +233,7 @@ function deepRig(gl,rooms=[],grove=false){
         pixel=vec4(.034,.013,.008,albedo.x*(1.-fog)*(1.-smoothstep(.03,1.,r2)));
         return;
       }
-      vec3 n=normalize(N),v=normalize(eye-P);
+      vec3 n=normalize(N),v=normalize(liftPoint(eye)-liftPoint(P));
       if(dot(n,v)<0.)n=-n;
       vec3 key=normalize(vec3(-.56,.88,-.46)),cool=normalize(vec3(.65,.4,.89));
       float incidence=clamp(dot(n,v),0.,1.);

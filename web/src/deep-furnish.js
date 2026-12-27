@@ -8,6 +8,7 @@ function deepFurnish(gl,rooms){
     layout(location=3) in vec3 uvKind;
     layout(location=4) in vec4 origin;
     layout(location=5) in vec4 shape;
+    ${deepRamp}
     uniform mat4 vp;
     uniform float time;
     out vec3 world,normal,color,uvw;
@@ -27,13 +28,15 @@ function deepFurnish(gl,rooms){
       normal=turn*(n/scale);
       color=albedo*(.88+.21*phase);
       uvw=uvKind;
-      gl_Position=vp*vec4(world,1.);
+      normal=liftNormal(normal,world.z);
+      gl_Position=vp*vec4(liftPoint(world),1.);
     }`;
   const fragment=`#version 300 es
     precision highp float;
     in vec3 world,normal,color,uvw;
     in float phase;
-    uniform vec3 eye;
+    ${deepRamp}
+  uniform vec3 eye;
     out vec4 outColor;
     float hash(vec2 k){
       vec3 a=fract(k.xyx*vec3(.1031,.11369,.13787));
@@ -59,7 +62,7 @@ function deepFurnish(gl,rooms){
         outColor=vec4(.047,.018,.013,.7*(1.-fog)*shade);
         return;
       }
-      vec3 v=normalize(eye-world),n=normalize(normal);
+      vec3 v=normalize(liftPoint(eye)-liftPoint(world)),n=normalize(normal);
       if(dot(n,v)<0.)n=-n;
       vec3 key=normalize(vec3(-.56,.88,-.46));
       vec3 sky=normalize(vec3(.65,.4,.89));
@@ -80,25 +83,48 @@ function deepFurnish(gl,rooms){
         base*=.79+.37*pebble+.14*grit;
         base+=vec3(.32,.28,.09)*(mainRib+.61*rib+.52*edge);
         base*=1.-.39*smoothstep(.76,.94,pebble);
-        if(m>1.5)base*=.8+.23*sin(uv.y*18.+uv.x*7.);
+        if(m>1.5){
+          // Decay eats through the lamina first. The ribs remain intact.
+          float rot=grain(uv*vec2(14.,6.)+phase*17.);
+          float eaten=rot+.24*grit+.13*y-.48*(mainRib+rib);
+          if(eaten>.96)discard;
+          float margin=smoothstep(.77,.96,eaten);
+          base*=mix(vec3(.51,.51,.47),vec3(1.15,.95,.76),rot);
+          base+=vec3(.39,.24,.066)*(margin+.41*rib+.76*mainRib);
+          glow=.22;polish=.05;
+          base+=vec3(.29,.13,.04)*(edge+rib);
+        }
         else{
           base*=mix(vec3(.74,1.,.76),vec3(1.24,1.,.84),phase);
           polish=.27;scatter=.29;
         }
       }else if(m<3.5){
         // Thin pearl skin, amber core and a cooler grazing reflection.
-        base*=.96+.05*pebble;
+        float equator=1.-smoothstep(.04,.83,abs(uvw.y));
+        float core=equator*(1.-rim);
+        base*=mix(vec3(.86,1.,1.14),vec3(1.15,.83,.56),core);
+        base*=.91+.05*pebble+.08*grit;
+        float filaments=line(abs(fract(uvw.x*21.+.14*pebble)-.5),.04);
+        base+=vec3(.09,.074,.052)*filaments*equator;
         scatter=.27;polish=.26;glow=.26;
       }else if(m<4.5){
-        float pores=smoothstep(.55,.89,grit);
-        base*=.74+.36*pebble-.34*pores;
-        glow=.31+.05*grit;
-        scatter=.28;polish=.18;
+        // Frilled fungus lobes have dark pits and a dusty pale growing edge.
+        float network=grain(st*2.6+.24*pebble);
+        float pores=smoothstep(.45,.82,network+.12*grit);
+        float down=line(abs(network-.36),.036);
+        base*=.79+.28*pebble-.42*pores+.17*grit;
+        base+=vec3(.22,.223,.17)*down;
+        glow=.43-.1*pores;
+        scatter=.28;polish=.11;
       }else if(m<5.5){
         base*=.55+.62*pebble+.23*grit;
         polish=.13;
-      }else{
+      }else if(m<6.5){
         glow=.26;scatter=.31;
+      }else{
+        // The edible, swollen hyphal tips catch the coolest highlights.
+        glow=.37;scatter=.44;polish=.38;
+        base*=.78+.24*grit+.13*pebble;
       }
       float lit=max(dot(n,key),0.);
       float fill=max(dot(n,sky),0.);
@@ -161,10 +187,10 @@ function deepFurnish(gl,rooms){
       return [x+rx*cos(a)*cos(b)*f,y+ry*sin(b)*f,z+rz*sin(a)*cos(b)*f];
     },tint,kind);
   }
-  function thread(from,to,bow,radius,color){
+  function thread(from,to,bow,radius,color,kind=6){
     const axis=unit(sub(to,from)),p=unit(cross(axis,[.19,0,1])),q=cross(axis,p);
     surface(5,5,(u,v)=>from.map((x,i)=>x*(1-u)+to[i]*u+4*u*(1-u)*bow[i]+
-      radius*(cos(v*tau)*p[i]+sin(v*tau)*q[i])),color,6);
+      radius*(cos(v*tau)*p[i]+sin(v*tau)*q[i])),color,kind);
   }
   function batch(){
     const vao=gl.createVertexArray();
@@ -202,6 +228,13 @@ function deepFurnish(gl,rooms){
         a*width+1.2*sin(u*4)];
     },dry?[.83,.37,.12]:[.42,.78,.16],dry?2:1);
     if(dry){
+      // A curled midrib and finer side veins stick out of the eaten margins.
+      thread([-8.9,.38,0],[9,4.7,-.9],[0,-1.45,1.59],.19,[.89,.54,.21],5);
+      for(const side of [-1,1])for(let i=0;i<4;i++){
+        const u=.18+.18*i,x=18*u-9,y=.52+4.3*u**3,z=1.2*sin(u*4);
+        thread([x,y,z],[x+1.95,y+3.23+side*sin(5*u),z+side*4.6],
+          [.37,-.62,.26*side],.108,[.83,.44,.12],5);
+      }
       for(let i=0;i<6;i++)pearl(rnd()*8-4,1+rnd(),rnd()*5-2.5,
         1.3,.83,.95,[.48,.23,.14],5,7,.19);
     }else{
@@ -218,11 +251,23 @@ function deepFurnish(gl,rooms){
     const t=i/20,a=2.4*i,d=6.4*Math.sqrt(1-t);
     const x=cos(a)*d,z=sin(a)*d*.84,y=2.5+6*t+rnd();
     const s=2.2+rnd()*1.35;
-    pearl(x,y,z,s,s*.88,s,[.96,.43+t*.32,.13+.27*t],4,11,.07);
+    // Corrugated folds over the chewed substrate form dark open recesses.
+    surface(18,11,(u,v)=>{
+      const phi=u*tau,b=(v-.5)*3.137;
+      const r=s*cos(b)*(1+.11*cos(5*phi+2*b+i)+.065*sin(3*phi-5*b));
+      return [x+r*cos(phi),y+s*.88*sin(b)+r*.11*sin(phi*3+i),z+r*sin(phi)];
+    },[.79+.19*t,.39+.46*t,.12+.48*t],4);
     if(i%2){
       const tip=[x+cos(a)*1.8,y+3.6+rnd()*2,z+sin(a)*1.8];
       thread([x,y,z],tip,[.42,0,-.27],.16,[1,.85,.48]);
-      pearl(...tip,.67,.76,.68,[1,.83,.54],4,10,.04);
+      // A cluster of gongylidia crowns each of the selected growing tips.
+      for(let k=0;k<5;k++){
+        const f=k*2.4+a,d=k===4?0:.68;
+        const bud=[tip[0]+cos(f)*d,tip[1]+(k===4?.72:.18*sin(k*3+a)),tip[2]+sin(f)*d];
+        if(k!==4)thread([tip[0],tip[1]-.98,tip[2]],bud,
+          [.12*cos(f),.04,.12*sin(f)],.088,[.92,.81,.54]);
+        pearl(...bud,.46,.56,.46,[.97,.98,.82],7,6,.048);
+      }
     }
     if(i<9)thread([x*1.66,.19,z*1.75],[x,y,z],[.6,1.35,.83],.082,[.88,.66,.39]);
   }
@@ -232,7 +277,14 @@ function deepFurnish(gl,rooms){
   for(let i=0;i<10;i++){
     const a=i*.306-1.38,x=sin(a)*7.4,z=cos(a)*6-3,s=1.38+1.89*cos(a);
     pearl(x,s*.95,z,2.38,s,s*.91,silk,3,13);
-    pearl(x,s*1.22,z+s*.85,.18,.15,.15,[.57,.27,.12],5,6);
+    for(const side of [-1,1]){
+      const dx=side*sin(a),dz=side*cos(a);
+      pearl(x+s*.91*dx,s*1.22,z+s*.85*dz,.18,.15,.15,[.57,.27,.12],5,6);
+      // The short dorsal bristles sweep back along the curled body.
+      thread([x+dx*s*.48,1.72*s,z+dz*s*.42],
+        [x+dx*s*.58-cos(a)*.45,1.95*s+.52,z+dz*s*.56+sin(a)*.45],
+        [.12,.07,.09],.039,[1,.82,.57]);
+    }
   }
   pearl(7.25,1.87,-3.76,1.64,1.52,1.64,[.92,.55,.23],3);
   for(const sign of [-1,1])thread([7.25+sign,.9,-4.2],[7.25+.26*sign,.66,-5.85],
@@ -242,6 +294,12 @@ function deepFurnish(gl,rooms){
   for(let i=0;i<12;i++){
     const a=i*.52;
     thread([-6.2,3.1,0],[6,3.4,0],[0,3.52*cos(a),3.54*sin(a)],.065,silk);
+  }
+  // Pale cradle of plant fibres tucked under a single brood item.
+  for(let i=0;i<14;i++){
+    const a=i*2.4,b=a+1.82,h=.32+.24*sin(a*4);
+    thread([7.5*cos(a),h,4.2*sin(a)],[7.5*cos(b),.29,4.2*sin(b)],
+      [2.69*cos(a+.91),.63+.32*sin(i),1.5*sin(a+.91)],.105,[.88,.65,.39]);
   }
   const egg=batch();
   // Fine hyphae bridge the lips of the bed. Each patch belongs to an

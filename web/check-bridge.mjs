@@ -5,8 +5,8 @@ import {readFileSync} from 'node:fs';
 
 const src=['layout','world','trace','lens'].map(name=>
   readFileSync(new URL('./src/deep-'+name+'.js',import.meta.url),'utf8')).join('\n');
-const {deepWorld,deepCamera,deepTrace}=new Function(src+
-  '\nreturn {deepWorld,deepCamera,deepTrace}')();
+const {deepWorld,deepCamera,deepGrade,deepLift,deepTrace}=new Function(src+
+  '\nreturn {deepWorld,deepCamera,deepGrade,deepLift,deepTrace}')();
 const trace=deepTrace(0),world=deepWorld(2027,{grove:true,trace});
 const control=deepWorld(2027,{grove:true});
 const views=[390/844,1152/768].map(aspect=>({aspect,camera:deepCamera(world.rooms)}));
@@ -18,7 +18,7 @@ function frame(view,a){
   assert.equal(focus[2],a.y);
   assert(eye[1]>0);
   // Project the thorax, not just the optical target above it.
-  const axis=k=>vp[k]*a.x+vp[4+k]*2.1+vp[8+k]*a.y+vp[12+k];
+  const axis=k=>vp[k]*a.x+vp[4+k]*(2.1+deepGrade(a.y))+vp[8+k]*a.y+vp[12+k];
   assert(axis(3)>0&&Math.abs(axis(2))<axis(3));
   for(const k of [0,1])assert(Math.abs(axis(k)/axis(3))<.4);
   // A sightline through the soil boundary must pass through the portal.

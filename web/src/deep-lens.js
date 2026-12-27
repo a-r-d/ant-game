@@ -1,3 +1,23 @@
+// A common vertical profile for all columns keeps crossing branches joined.
+// The slope eases from zero on each landing to 30% mid-descent. All local
+// y values remain heights above the floor until the projection step.
+function deepGrade(z){
+  const a=Math.max(0,z-16)*Math.PI/150;
+  return 45*(Math.sin(a)-a)/(2*Math.PI);
+}
+function deepLift([x,y,z]){return [x,y+deepGrade(z),z]}
+const deepRamp=`
+  float gradePhase(float z){return max(0.,z-16.)*.020943951024;}
+  vec3 liftPoint(vec3 p){
+    float a=gradePhase(p.z);
+    p.y+=7.161972439*(sin(a)-a);
+    return p;
+  }
+  vec3 liftNormal(vec3 n,float z){
+    n.z+=.15*(1.-cos(gradePhase(z)))*n.y;
+    return n;
+  }`;
+
 // Camera positions and collision tests are in the cutaway's units, with
 // its positive Y axis running into +Z and a vertical Y axis in the tunnel.
 function deepCamera(rooms){
@@ -74,7 +94,7 @@ function deepCamera(rooms){
     const eye=[x+Math.cos(heading)*range,clamp((chamber?16:10-2.5*light)+height,5,17),y+Math.sin(heading)*range];
     const focus=[x,chamber?5:target.cargo==='leaf'?6-light:3.4,y];
     const fov=aspect<.8?1.42:1.12;
-    return {eye,focus,vp:deepProjection(eye,focus,aspect,fov,grove?330:210)};
+    return {eye,focus,vp:deepProjection(deepLift(eye),deepLift(focus),aspect,fov,grove?330:210)};
   }
   return {frame,orbit,zoom:k=>{zoom=clamp(zoom/k,.56,1.48)}};
 }
@@ -122,7 +142,7 @@ function deepLens(canvas,rooms){
     let best=Infinity,id;
     for(const a of rig.visible){
       // Project the rendered thorax, ignoring ants behind the camera.
-      const point=[a.x,2.1,a.y,1];
+      const point=[a.x,2.1+deepGrade(a.y),a.y,1];
       const axis=j=>point.reduce((s,x,i)=>s+x*vp[4*i+j],0);
       const depth=axis(3);
       if(depth<1||depth>148)continue;
