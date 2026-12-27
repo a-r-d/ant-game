@@ -1,0 +1,49 @@
+#deepAtlas{position:fixed;inset:0;margin:auto;width:100vw;height:100dvh;max-width:100vw;max-height:100dvh;border:0;border-radius:0;padding:clamp(11px,2vw,32px);padding-bottom:max(env(safe-area-inset-bottom),14px);background:linear-gradient(129deg,#20251afc,#141713f9);color:#fff9eb;overflow:hidden}
+#deepAtlas[open]{display:grid;grid-template-columns:minmax(0,1fr) clamp(252px,23vw,332px);grid-template-rows:auto minmax(0,1fr);gap:clamp(12px,2vw,30px)}
+#deepAtlas .atlasBar{grid-column:1/-1;display:flex;gap:clamp(8px,2vw,28px);align-items:center}
+#deepAtlas h2{margin:0 auto 0 0;font:normal clamp(25px,3.2vw,48px)/1 Georgia,serif;letter-spacing:-.04em}
+#deepAtlas button{border-radius:40px;padding:0 14px;min-height:40px;background:#fdf0c410;border:1px solid #fcf6d325}
+#deepAtlas button:enabled:hover,#deepAtlas select:hover{background-color:#ffffff22}
+#deepAtlas button:disabled{opacity:.46;cursor:default}
+#deepAtlas #atlasExit{font:normal 24px/1 system-ui;width:40px;padding:0}
+#deepAtlas #atlasLeaf{color:var(--glow)}
+#atlasLeaf:before,#atlasGuide button:before{content:"";display:inline-block;width:.79em;height:.79em;border-radius:50%;background:var(--ink,#ceff5c);margin-right:6px}
+#atlasLeaf:before{border-radius:100% 0}
+#deepAtlas .atlasField{position:relative;min-height:0;min-width:0}
+#deepAtlas canvas{position:absolute;inset:0;width:100%;height:100%;border-radius:22px;cursor:crosshair;box-shadow:0 0 0 1px #f9f2cf2b}
+#deepAtlas canvas:focus-visible{outline:1px solid #d8ecad85;outline-offset:2px}
+#deepAtlas .atlasTools{min-height:0;display:flex;flex-direction:column;justify-content:center;gap:20px;overflow:auto;padding:5px}
+#deepAtlas #atlasGuide{display:flex;gap:6px;flex-wrap:wrap}
+#deepAtlas #atlasGuide button{font-size:12px;padding:0 10px;min-height:34px}
+#deepAtlas .atlasDetails{border-block:1px solid #dfdcbb29;padding:22px 0;line-height:1.7}
+#deepAtlas small{margin:0}
+#deepAtlas select{display:block;width:100%;margin:7px 0 10px;background-color:transparent;padding:4px 0;font:normal clamp(20px,1.7vw,28px) Georgia,serif;text-overflow:ellipsis}
+#deepAtlas option{font:14px system-ui;color:#fff6dc;background:#1c231c}
+#atlasTransit,#atlasPopulation,#deepAtlas .atlasHint{color:#cdc5af;font-size:13px}
+#deepAtlas .atlasGo{display:flex;gap:8px}
+#deepAtlas .atlasGo button{flex:1}
+#deepAtlas #atlasVisit{background:var(--glow);color:#1b2b18}
+#deepAtlas #atlasVisit:hover{background:#f3ffd2}
+#deepAtlas .atlasHint{line-height:1.6}
+@media(max-width:770px) and (orientation:portrait){
+  #deepAtlas[open]{grid-template-columns:1fr;grid-template-rows:auto minmax(0,1fr) auto;gap:10px}
+  #deepAtlas .atlasTools{gap:7px;overflow:visible;padding:0}
+  #deepAtlas .atlasHint,#atlasPopulation{display:none}
+  #deepAtlas #atlasGuide{flex-wrap:nowrap;justify-content:space-between;gap:0}
+  #deepAtlas #atlasGuide button{font-size:clamp(10px,2.77vw,13px);padding:0 3px;min-height:31px;border:0;background:none}
+  #atlasGuide button:before{margin-right:3px}
+  #deepAtlas .atlasDetails{display:grid;grid-template-columns:1fr auto;align-items:center;border-bottom:0;padding:5px 0;font-size:13px}
+  #deepAtlas select{grid-row:1;grid-column:1/-1;font-size:21px;margin:0 0 3px}
+  #deepAtlas small{display:none}
+  #deepAtlas #atlasTransit{font-size:11px}
+  #deepAtlas #atlasLeaf{font-size:11px;padding:0 9px}
+}
+@media(max-height:510px) and (orientation:landscape){
+  #deepAtlas[open]{grid-template-columns:minmax(0,1fr) 224px;gap:10px}
+  #deepAtlas .atlasHint,#atlasPopulation{display:none}
+  #deepAtlas .atlasTools{gap:8px;justify-content:flex-start}
+  #deepAtlas .atlasDetails{padding:5px 0;font-size:12px}
+  #deepAtlas #atlasGuide{gap:3px}
+  #deepAtlas #atlasGuide button{font-size:11px;min-height:26px;padding:0 6px}
+  #deepAtlas select{font-size:17px;margin:3px 0}
+}

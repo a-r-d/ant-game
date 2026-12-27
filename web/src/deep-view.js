@@ -68,6 +68,7 @@ async function deepView(){
     <div class="glass" id="deepNav">
       <button id="deepMode" title="Worker height (V)" aria-pressed="false">3D</button>
       <button id="deepHome" title="Overview (Esc)" aria-label="Overview">${icon('M3 9V4h6m6 0h6v5M3 15v5h6m6 0h6v-5M8 12h8m-4-4v8')}<span>Overview</span></button>
+      <button id="atlasOpen" aria-label="Atlas" aria-haspopup="dialog" title="Colony atlas (A)">${icon('M3 5l6-2 6 2 6-2v16l-6 2-6-2-6 2zM9 3v16m6-14v16')}<span>Atlas</span></button>
       <button id="deepJump" aria-expanded="false" aria-controls="deepList">${icon('M3 5h18M12 5v13m0-9H6v5m6-2h6v4M4 15h4m8 2h4m-10 3h4')}Explore</button>
       <a href="?" title="Return to the forest" aria-label="Return to the forest">${icon('M12 20V4m-7 7 7-7 7 7M3 20h18')}<span>Forest</span></a>
     </div>
@@ -372,9 +373,18 @@ async function deepView(){
     }
     free();aim((e.clientX-box.left)/box.width*4400-2200,(e.clientY-box.top)/box.height*mapHeight-mapTop,Math.max(.68,z*.7));
   };
+  let atlas;
+  function openAtlas(){
+    menu(false);
+    atlas??=deepAtlas({world,rooms,visit,ride,close:()=>{dirty=true}});
+    const place=room||follow&&rooms[follow.edge||follow.room];
+    atlas.open(place?.known===false?rooms[0]:place||rooms[0]);
+  }
+  $('atlasOpen').onclick=openAtlas;
   addEventListener('resize',size);
   addEventListener('keydown',e=>{
-    if(e.metaKey||e.altKey||e.ctrlKey)return;
+    if(e.defaultPrevented||$('deepAtlas')?.open||e.metaKey||e.altKey||e.ctrlKey)return;
+    if(e.key==='a')return openAtlas();
     if(e.key==='Escape'||e.key==='Home')overview();
     if(e.key===' '&&e.target.tagName!=='BUTTON'){e.preventDefault();speed(paused?rate:0)}
     if(e.key==='+'||e.key==='=')zoom(1.7);
@@ -555,6 +565,7 @@ async function deepView(){
     if(dirty||Math.hypot(tx-x,ty-y)*z>.05||Math.abs(tz-z)>.0001){
       draw(dt);dirty=false;
     }
+    if($('deepAtlas')?.open)atlas.draw();
     if(toast<now)$('deepPop').hidden=true;
     requestAnimationFrame(run);
   }
@@ -592,5 +603,6 @@ async function deepView(){
   x=tx;y=ty;z=tz;
   if(view?view.inside:params.has('3d'))toggleView();
   speed(view||params.has('pause')?0:1);
+  if(!view&&params.has('atlas'))openAtlas();
   requestAnimationFrame(run);
 }

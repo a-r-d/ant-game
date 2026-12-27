@@ -111,3 +111,6 @@ body.deep{background:#211912;--glow:#e1f5a7;--pad:clamp(14px,2.4vw,32px);font-va
 @media(max-width:410px){#trailReports{font-size:10px}}
 
 #leafStory #rangeSwitch{grid-column:1/-1;height:26px;background:#b9df7624;color:var(--glow)}
+
+@media(max-width:900px){#deepNav #atlasOpen span{display:none}}
+@media(max-width:350px){.deep #deepBrand h1{font-size:18px}.deep #deepNav{gap:0}}

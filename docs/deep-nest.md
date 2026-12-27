@@ -6,6 +6,19 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## Field atlas
+
+[Open at the first Guava cutting](https://a-r-d.github.io/ant-game/?deep=range&start=1501&pause&atlas) · [Explore the full network](https://a-r-d.github.io/ant-game/?deep=range&start=7200&pause&atlas) · [Watch supplies in the rain](https://a-r-d.github.io/ant-game/?deep=rain&start=1424&pause&atlas)
+
+[<img src="../assets/scene/field-atlas.jpg" width="68%" alt="Explore known trails, stocks and incoming deliveries">](https://a-r-d.github.io/ant-game/?deep=range&start=1501&pause&atlas) [<img src="../assets/scene/pocket-atlas.jpg" width="21%" alt="Portrait atlas after the blocked crossing">](https://a-r-d.github.io/ant-game/?deep=rain&start=1424&pause&atlas)
+
+From the forest, open **Controls → Open the colony atlas**. In any expedition, tap the folded map or press **A**. The atlas shares the expedition clock. Open it while paused to inspect a single moment. While running, the map updates each simulated second as workers deliver cargo, new chambers open and scouts report.
+
+- Tap a chamber, cycle through a type or choose a destination from the list. The lit path leads back to the entrance. A chamber’s number is its current stock. Green dots are loaded leaf carriers. A red dot marks a nursery still waiting after missing a meal.
+- Select **Visit** to go there. **Ride** follows a worker carrying a delivery to the chamber or a cutting back from a stand. If nobody is carrying a load on that route, the button stays disabled. Tap **3D** to move to worker height.
+- Tap the leaf counter for the next room expecting a cutting. At 25:01 in the dry forest, Guava and store 14 both lead to worker #594 with leaf #2112.
+- With the map focused, use the arrows to preview neighboring rooms, **Home** to select the entrance and **Enter** to visit. **Esc** closes the atlas. Press it again to return to the overview.
+
 ## Who gets the next meal?
 
 [Turn on triage in the dry forest](https://a-r-d.github.io/ant-game/?deep=range&start=500&pause) · [Follow the nurse](https://a-r-d.github.io/ant-game/?deep=range&care&start=554&3d) · [Visit Nursery 84](https://a-r-d.github.io/ant-game/?deep=range&care&start=650&3d&pause)
