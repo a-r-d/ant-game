@@ -50,6 +50,10 @@ function deepJourneys(){
           <span class="journeyType">Live tour</span>
           <div><h2>From the queen’s chamber</h2><p>Let the camera follow the colony, or stay with one worker.</p></div>${arrow}
         </a>
+        <a id="journeyPassage" href="?deep=passage&amp;start=94&amp;3d&amp;pause">
+          <svg class="journeySymbol" viewBox="0 0 32 32" aria-hidden="true"><path d="M6 3v26M26 3v26M6 17c7-8 13 8 20 0M21 15l5 2-1 5"/></svg>
+          <div><h2>The crosscut</h2><p>Dig between two shafts, then follow the first load assigned to the shortcut.</p></div>${arrow}
+        </a>
         <a id="journeyRoutes" href="?deep=district&amp;start=7&amp;3d&amp;pause&amp;routes">
           <svg class="journeySymbol" viewBox="0 0 32 32" aria-hidden="true"><path d="M7 8h14a5 5 0 0 1 0 10H10a4 4 0 0 0 0 8h14m-4-4 4 4-4 4"/><circle cx="5" cy="8" r="3"/></svg>
           <div><h2>Supply routes</h2><p>Choose how far workers travel for food and see the route they take.</p></div>${arrow}

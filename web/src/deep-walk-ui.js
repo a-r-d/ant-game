@@ -64,8 +64,8 @@ function deepWalkUI({world,walker,leave,atlas,home,recenter,paused,toggleTime,re
         held?'Ford flooded · Resume to wait, or reverse':'Ford flooded · Waiting for the water to fall';
     }else if(p.moving){
       if(p.fordClosed)text='Ford closed ahead';
-      else if(rooms[p.edge].type==='patch'){
-        const edge=rooms[p.edge],from=rooms[p.dir>0?edge.parent:edge.id];
+      else if(rooms[p.edge].type==='patch'||rooms[p.edge].join!=null){
+        const edge=rooms[p.edge],from=rooms[p.dir>0?edge.parent:(edge.join??edge.id)];
         text=name(from)+' → '+name(next);
       }
     }else if(here.type==='patch'){
@@ -94,13 +94,13 @@ function deepWalkUI({world,walker,leave,atlas,home,recenter,paused,toggleTime,re
     if(p.moving){
       // The active edge is identified by its child, also on a return trip.
       const edge=rooms[p.edge],dest=rooms[p.destination];
-      reverse.disabled=walker.canGo?.(p.dir>0?edge.parent:edge.id)===false;
+      reverse.disabled=walker.canGo?.(p.dir>0?edge.parent:(edge.join??edge.id))===false;
       const fraction=Math.min(1,Math.max(0,p.distance/Math.max(edge.length,1)));
       fill.style.transform='scaleX('+(p.dir>0?fraction:1-fraction)+')';
       const heading=p.flooded?'At the ford':rooms[p.edge].type==='patch'?'Forest trail':depth(next);
       put(level,(held?'Holding · ':'')+heading);
       put(place,'To '+name(next));
-      const origin=rooms[p.dir>0?edge.parent:edge.id];
+      const origin=rooms[p.dir>0?edge.parent:(edge.join??edge.id)];
       put(target,next===dest?'From '+name(origin):'Goal · '+name(dest));
       trip.title=target.textContent;
       choices='';
@@ -120,7 +120,7 @@ function deepWalkUI({world,walker,leave,atlas,home,recenter,paused,toggleTime,re
           options.find(r=>r.id!==p.previous&&r.type==='junction'&&r.level>here.level)||
           options.find(r=>r.id!==p.previous)||options[0];
         choice.replaceChildren(...options.map(r=>{
-          const note=r.type==='patch'?(r.id===here.parent?' · Back':' · Trail'):r.level?' · L'+r.level+(here.id===0?' '+deepBankName(r,world.giant):''):'';
+          const note=r.parent!==here.id&&here.parent!==r.id?' · Shortcut':r.type==='patch'?(r.id===here.parent?' · Back':' · Trail'):r.level?' · L'+r.level+(here.id===0?' '+deepBankName(r,world.giant):''):'';
           return new Option(name(r)+note,r.id);
         }));
         if(preferred)choice.value=preferred.id;

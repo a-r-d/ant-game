@@ -89,7 +89,7 @@ def package():
         validation, load("local-slot.js"), load("saves.js"),
         load("webgpu.js"), load("webgl.js"), load("trails.js"), load("territory.js"), load("forest.js"),
         load("benchmark.js"), load("provisions.js"), load("journal-data.js"), load("journal.js"),
-        load("deep-layout.js"), load("deep-world.js"), load("deep-earth.js"), load("deep-grove.js"),
+        load("deep-layout.js"), load("deep-link.js"), load("deep-world.js"), load("deep-earth.js"), load("deep-grove.js"),
         load("deep-life.js"), load("deep-face.js"), load("deep-trace.js"), load("deep-memory.js"), load("deep-works.js"), load("deep-story.js"),
         load("deep-canopy.js"), load("deep-mouth.js"), load("deep-loam.js"), load("deep-deadwood.js"), load("deep-flora.js"), load("deep-weather.js"),
         load("deep-cave.js"), load("deep-furnish.js"),

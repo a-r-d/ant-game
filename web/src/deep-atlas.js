@@ -111,7 +111,7 @@ function deepAtlas({rooms,world,visit,ride,close,policyChanged,walkable}){
     const w=map.clientWidth,h=map.clientHeight;
     if(!w||!h||lastTime===world.time&&w===lastWidth&&h===lastHeight)return;
     lastTime=world.time;lastWidth=w;lastHeight=h;
-    const shown=rooms.filter(visible);
+    const shown=rooms.filter(r=>r.join==null&&visible(r));
     if(shown.length!==sites.length){
       sites=shown;
       select.replaceChildren(...sites.map(r=>new Option(title(r)+(r.level?' · '+bank(r)+' L'+r.level:''),r.id)));
@@ -156,6 +156,12 @@ function deepAtlas({rooms,world,visit,ride,close,policyChanged,walkable}){
       g.lineWidth=radius*.48+2;g.strokeStyle='#120e0b9c';g.stroke();
       g.lineWidth=path.has(r)?3:1.6;
       g.strokeStyle=path.has(r)?'#f1f9b4':r.type==='patch'?'#76b899':'#bd9374a0';g.stroke();
+    }
+    const cut=rooms[world.link?.room];
+    if(cut?.progress){
+      g.beginPath();
+      for(const p of cut.points)if(cut.open||p.d<=cut.progress*cut.length)g.lineTo(X(p.x),Y(p.y));
+      g.lineWidth=3;g.strokeStyle=cut.open?'#8ceada':'#ffa866';g.stroke();
     }
     function dot(x,y,d,ink){
       g.beginPath();g.arc(x,y,d,0,Math.PI*2);g.fillStyle=ink;g.fill();

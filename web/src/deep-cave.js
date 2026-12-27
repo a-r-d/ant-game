@@ -34,6 +34,8 @@ function deepTaproot(rooms){
 function deepCave(gl,rooms,grove=false){
   const deep=rooms.some(r=>r.level>8);
   const taproot=deep?deepTaproot(rooms):null;
+  const cut=rooms.find(r=>r.join!=null);
+  const middle=cut&&deepPoint(cut,cut.length*.5);
   const vert=`#version 300 es
   layout(location=0) in vec3 position;
   layout(location=1) in vec3 normal;
@@ -247,6 +249,42 @@ function deepCave(gl,rooms,grove=false){
         rgb=glass+.095*vein*height;
       }
     }`:''}
+    ${cut?`
+    if(kind==1&&bank>.001){
+      // A tilted agate lens through the gallery. Its nested bands pinch
+      // over the roof; copper-green cores grade into iron-rich amber
+      // toward the east. Use the actual cut, even at a live dig face.
+      float x=p.x-(${middle.x.toFixed(4)});
+      float h=p.y-14.;
+      float drift=x-.48*h+5.7*sin(h*.17+.8)+15.*(bed.a-.5);
+      float grainy=soil.a-.5+.37*(grit.a-.5);
+      float boundary=drift+2.6*grainy;
+      float shape=length(vec2(boundary*.142,h*.243));
+      float plume=shape+.48*sin(2.7*shape+soil.a*3.)+.28*grainy;
+      float layers=shape*4.24+.4*sin(h*.74)+2.*grainy;
+      float band=cos(layers+.67*sin(1.66*layers)+.57*sin(layers*.37));
+      float micro=.5+.5*sin(4.3*layers+grit.a*3.)*(1.-smoothstep(29.,88.,dist));
+      float glass=smoothstep(-.6,.85,band);
+      float lace=smoothstep(.78,.99,band);
+      float core=1.-smoothstep(.7,2.1,plume);
+      float east=smoothstep(-11.,13.,boundary+.56*h);
+      vec3 dark=mix(vec3(.029,.125,.134),vec3(.29,.073,.028),east);
+      vec3 gem=mix(vec3(.097,.689,.609),vec3(.92,.483,.119),east);
+      vec3 milk=mix(vec3(.71,.981,.848),vec3(1.,.861,.486),east);
+      vec3 rock=mix(dark,gem,(.21+.64*glass)*(.62+.49*micro));
+      rock=mix(rock,milk,.63*lace+.12*micro);
+      rock=mix(rock,dark*.51+.29*gem,core);
+      // Relief grazes each terrace of silica. Keep the wet foot
+      // of the wall darker, where it disappears into loose earth.
+      float bevel=sin(layers+.67*sin(1.66*layers)+.57*sin(layers*.37));
+      float bright=(.31+.87*bounce+.11*edge+.13*bevel)*
+        (.59+.41*smoothstep(.2,7.,p.y));
+      vec3 stone=rock*bright*(.76+.38*grit.a+.21*(soil.a-.5));
+      stone+=milk*(.45*glint+.11*edge*edge+.28*mineral);
+      float fracture=abs(sin(.064*p.x+.26*p.y-.21*p.z+soil.a*1.56));
+      stone+=milk*.47*(1.-smoothstep(.01,.08,fracture));
+      rgb=mix(rgb,stone,bank*(.52+.34*smoothstep(0.,7.,p.y+4.*grainy)-.27*smoothstep(62.,142.,dist)));
+    }`:''}
     // Sun flecks at the entrance are strongest directly under the mouth.
     float opening=1.-smoothstep(9.,46.,length(p.xz-vec2(.19,-.22)*p.y));
     rgb+=opening*vec3(.74,.59,.33)*(.74+.25*N.y)*(1.+.04*sin(clock*.7+bed.a*6.));
@@ -332,6 +370,7 @@ function deepCave(gl,rooms,grove=false){
     const edges=new Float32Array(size).fill(-30),heights=new Float32Array(size).fill(-6);
     const glow=new Float32Array(size),type=new Array(size);
     const banks=new Float32Array(size),traffic=new Float32Array(size);
+    const lode=cut&&new Float32Array(size);
     function stamp(left,right,top,bottom,sample){
       const l=Math.max(0,Math.ceil((left-x0)/pitch)+1),h=Math.min(row-1,Math.floor((right-x0)/pitch)+1);
       const t=Math.max(0,Math.ceil((top-z0)/pitch)+1),b=Math.min(row-1,Math.floor((bottom-z0)/pitch)+1);
@@ -347,7 +386,9 @@ function deepCave(gl,rooms,grove=false){
       if(y>heights[k])heights[k]=y;
     }
     for(const r of local){
-      if(r.open){
+      // A crosscut extends the vault only. The receiving room owns
+      // its existing ellipse, illumination and ant-height work banks.
+      if(r.open&&r.join==null){
         const {x,y,rx,ry}=r;
         stamp(x-rx-26,x+rx+26,y-ry-26,y+ry+26,(u,v,k)=>{
           const a=(u-x)/rx,b=(v-y)/ry,radius=sqrt(a*a+b*b);
@@ -375,6 +416,14 @@ function deepCave(gl,rooms,grove=false){
             const a=x-p.x,b=z-p.y;
             const f=clamp((a*dx+b*dz)/len);
             const d=23-sqrt((a-f*dx)**2+(b-f*dz)**2);
+            // The nearest exposed crosscut segment owns the mineral.
+            // Stamp only the excavated span, never across unopened soil.
+            if(r===cut&&d>=edges[k]){
+              const along=p.d+f*((q.d??limit)-p.d);
+              const gap=Math.abs(along-r.length*.5);
+              const t=clamp((r.length/6-gap)/24);
+              lode[k]=.99*t*t*(3-2*t);
+            }
             vault(k,d,23,33);
             traffic[k]=Math.max(traffic[k],clamp((d+2.)/6.));
           });
@@ -390,7 +439,7 @@ function deepCave(gl,rooms,grove=false){
       const x=x0+((k%row)-1)*pitch,z=z0+((k/row|0)-1)*pitch;
       heights[k]+=warp(x,z)*.84+.94*sin(.087*x+.072*z);
     }
-    return {edges,heights,glow,type,banks,traffic};
+    return {edges,heights,glow,type,banks,traffic,lode};
   }
   function luminance(x,z,mix,tint){
     const wave=.5+.5*sin(.083*x+.067*z+sin(.028*x-.083*z)*2.);
@@ -407,7 +456,7 @@ function deepCave(gl,rooms,grove=false){
     return normalize(a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]);
   }
   function mesh(x0,z0,local){
-    const {edges,heights,glow,type,banks,traffic}=terrain(x0,z0,local);
+    const {edges,heights,glow,type,banks,traffic,lode}=terrain(x0,z0,local);
     const vertices=[],indices=[];
     function vertex(x,y,z,n,tint,kind,margin){
       const i=vertices.length/11;
@@ -426,8 +475,16 @@ function deepCave(gl,rooms,grove=false){
       // Material zero is the floor. Its unused fractional part carries
       // a continuous bank weight without changing the vertex layout.
       const work=.99*banks[k]*(1-traffic[k]);
+      // Reflected colour falls away across the edge of the road.
+      if(lode?.[k]){
+        const blue=clamp(.5+(middle.x-x)/39);
+        const spill=lode[k]*clamp(1-edges[k]/17);
+        light[0]*=1+spill*(.43-.81*blue);
+        light[1]*=1+spill*(.06+.52*blue);
+        light[2]*=1+spill*(.69*blue-.29);
+      }
       const i=vertex(x,grove&&z===-24?0:warp(x,z)*.03,z,[0,1,0],light,work,edges[k]);
-      vertex(x,heights[k],z,n,light,1,edges[k]);
+      vertex(x,heights[k],z,n,light,1+(lode?lode[k]:0),edges[k]);
       corners[k]=i;
       return i;
     }
@@ -731,8 +788,8 @@ function deepCave(gl,rooms,grove=false){
       const key=ix+','+iz;
       let tile=tiles.get(key);
       if(!tile){
-        const relevant=rooms.filter(r=>{
-          const b=bounds[r.id];
+        const relevant=rooms.filter((r,i)=>{
+          const b=bounds[i];
           return b.l<=x+width+3&&b.h>=x-3&&b.t<=z+width+3&&b.b>=z-3;
         });
         tile={key,relevant};

@@ -21,6 +21,7 @@ function deepDirector(world){
       if(score>best){best=score;pick={kind,subject,make}}
     }
     for(const r of rooms){
+      if(r.join!=null)continue;
       if(!r.open||r.type==='patch')continue;
       const chamber=(kind,weight,title,detail,active=()=>true)=>{
         offer(kind,weight,r,()=>[0,r.id,title,detail,12,()=>r.open&&active()]);

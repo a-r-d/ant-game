@@ -284,7 +284,7 @@ function deepEarth(rooms){
       path.moveTo(-28-offset,-66);path.lineTo(27+offset,-66);
       path.lineTo(20+offset,0);path.lineTo(-24-offset,0);path.closePath();
     }
-    if(room.open){
+    if(room.open&&room.join==null){
       const n=Math.ceil(rx*.76);
       for(let i=0;i<n;i++){
         const a=i*tau/n,s=1+.049*sin(3*a+id)+.047*sin(5*a-id)+.028*cos(9*a+id)+.018*cos(17*a-id)+.012*sin(39*a);
@@ -340,21 +340,23 @@ function deepEarth(rooms){
       const r=(j%2?-1:1)*(25+3*sin(d*.163));
       shelf(p.x+r*sin(p.angle),p.y-r*cos(p.angle),p.angle+(j%2?Math.PI:0),j);
     }
-    if(!room.open)return;
+    if(!room.open||room.join!=null)return;
     for(let j=0;j<room.rx*.83;j++){
       const a=j*tau/(room.rx*.83);
       const s=1+.049*sin(3*a+room.id)+.047*sin(5*a-room.id)+.028*cos(9*a+room.id);
       shelf(room.x+(room.rx*s+3)*cos(a),room.y+(room.ry*s+3)*sin(a),a+Math.PI/2,j+250);
     }
   }
-  const boxes=rooms.map(extent);
+  // Filtered forest stands leave a gap before the crosscut ID.
+  const boxes=[];
+  for(const r of rooms)boxes[r.id]=extent(r);
   function galleries(ctx,b,active){
     const floor=new Path2D(),rough=new Path2D(),inside=[];
     for(const room of active){
       const limit=room.open?room.length:room.progress*room.length;
       floor.addPath(carve(room,0,limit));
       rough.addPath(carve(room,-6,limit));
-      if(room.open)inside.push(room);
+      if(room.open&&room.join==null)inside.push(room);
     }
     const depth=(...colors)=>gradient(ctx.createLinearGradient(0,45,0,2350),...colors);
     // One continuous raised lip and undercut shadow across the whole network.
@@ -467,7 +469,8 @@ function deepEarth(rooms){
     // Repaint its face from undisturbed soil without rebuilding the tree.
     if(!stages){
       repaint(b);
-      stages=rooms.map(r=>r.open?Infinity:r.progress*r.length);
+      stages=[];
+      for(const r of rooms)stages[r.id]=r.open?Infinity:r.progress*r.length;
     }else for(const room of active){
       const last=stages[room.id],next=room.open?Infinity:room.progress*room.length;
       if(last===next||Math.abs(last-next)*b.scale<.4)continue;

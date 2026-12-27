@@ -8,6 +8,10 @@ function deepClay(rooms){
     s=(Math.imul(1664525,s)+1013904223)>>>0;
     return s/4294967296;
   };
+  // The WebGL room list omits the surface stands. Resolve digging by
+  // worker edge ID even on the far side of that gap in the list.
+  const byId=[];
+  for(const r of rooms)byId[r.id]=r;
   const edges=new Map();
   function ridge(r){
     const previous=edges.get(r.id);
@@ -17,7 +21,7 @@ function deepClay(rooms){
     edges.set(r.id,record);
     // At the very start a digger may be inside a working junction. No
     // material wall until the face has left the parent chamber.
-    const parent=rooms[r.parent];
+    const parent=byId[r.parent];
     if(((p.x-parent.x)/parent.rx)**2+((p.y-parent.y)/parent.ry)**2<1)return record;
     const rand=seed(Math.imul(r.id,689741));
     const stone=(a,d,h,w,tilt,v)=>{
@@ -86,7 +90,7 @@ function deepClay(rooms){
     }
     for(const a of poses){
       if(!Number.isFinite(a?.dig)||a.dig<0||a.dig>1||a.cargo||!visible(a.x,a.y))continue;
-      const r=rooms[a.edge];
+      const r=byId[a.edge];
       if(r&&!r.open)dig(a,paint,cutaway);
     }
   };

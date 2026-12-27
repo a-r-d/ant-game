@@ -4,7 +4,7 @@ const deepDistrictNames=['Usual routes','Whole trip','Local first'];
 // Shared segments retain the solid color of the selected route.
 function deepDistrictMap(canvas,rooms,trip){
   const g=canvas.getContext('2d');
-  function leg(from,to){
+  function tree(from,to){
     const chain=id=>{
       const a=[];
       while(id>0){a.push(id);id=rooms[id].parent}
@@ -13,6 +13,14 @@ function deepDistrictMap(canvas,rooms,trip){
     const a=chain(from),b=chain(to);
     while(a.length&&a.at(-1)===b.at(-1)){a.pop();b.pop()}
     return a.concat(b.reverse());
+  }
+  const cut=rooms.find(r=>r.join!=null&&r.open&&r.openedAt<=trip.bookedAt);
+  function leg(from,to){
+    const direct=tree(from,to);
+    if(!cut)return direct;
+    const via=(a,b)=>tree(from,a).concat(cut.id,tree(b,to));
+    const length=path=>path.reduce((d,id)=>d+rooms[id].length,0);
+    return [direct,via(cut.parent,cut.join),via(cut.join,cut.parent)].sort((a,b)=>length(a)-length(b))[0];
   }
   const path=(src,dst)=>leg(trip.from,src).concat(leg(src,dst));
   const chosen=path(trip.source,trip.room),usual=path(trip.ordinarySource,trip.ordinaryRoom);

@@ -10,6 +10,22 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## The crosscut
+
+[At the dig face](https://a-r-d.github.io/ant-game/?deep=passage&start=431&3d&pause) · [Ride through the seam](https://a-r-d.github.io/ant-game/?deep=passage&start=1099&3d&pause) · [Walk from the garden](https://a-r-d.github.io/ant-game/?deep=passage&walk=84&to=122&start=954&pause) · [Leave the passage closed](https://a-r-d.github.io/ant-game/?deep=passage&closed&start=1211&overview&pause)
+
+Open **Colony expeditions → The crosscut**. The two inner shafts have a long detour between them. On seed 2027, connecting garden 84 and waste vault 122 cuts the distance between them from 4,496 to 445 units. The crew works from the west. Agate becomes visible as the diggers expose the wall. The tint changes from teal to amber as you head east.
+
+**Pause dig** stops new assignments. Everyone already booked finishes their load. The level twelve project and the crosscut share a crew priority, so release one to start the other. At 07:11, #1297 reaches the seam with 24 of 49 loads home. The last 25 are already assigned. At 15:54, #1817 deposits soil #3867 in vault 81 and the gallery opens. Trips in progress finish their current legs along the original paths. New assignments compare both directions through the shortcut with the old route.
+
+**Next stop** follows the first loaded trip assigned to the shortcut. At 16:34 gardener #2818 lifts leaf #2431 from store 129. She enters the passage at 18:03, clears it at 18:35 and plants the leaf in garden 78 at 20:11. Her trip saves 1,023 units. Cleaner #2171 gets there first, carrying scrap #4561 straight from garden 84 to vault 122 at 17:09–17:31. By 20:11 workers have completed 101 crossings, 12 with cargo. Keeping the passage closed gives zero crossings while 18 ordinary openings and 1,677 leaf deliveries still go ahead.
+
+| Exposing the wall | After breakthrough |
+| --- | --- |
+| ![Digger 1297 reaches agate](../assets/scene/crosscut-face.jpg) | ![Worker 2818 inside the new passage](../assets/scene/crosscut-leaf.jpg) |
+
+**Walk across** starts a first-person walk in WebGL 2. The cutaway shows the same traffic and the atlas marks the passage in turquoise. Other seeds may connect different rooms. The crew skips a crosscut if no safe alignment fits.
+
 ## The fungus harvest
 
 [Join the garden tender](https://a-r-d.github.io/ant-game/?deep=mature&start=105&3d&pause) · [Watch the fruit grow](https://a-r-d.github.io/ant-game/?deep=mature&start=113&3d) · [See the colony](https://a-r-d.github.io/ant-game/?deep=mature&start=1200&overview&pause) · [Turn off tending at dawn](https://a-r-d.github.io/ant-game/?deep=mature&tending=0&farm&pause)
@@ -25,6 +41,8 @@ At 01:45, #509 is tending leaf #45 on the far east bank of garden 200. **Next st
 **Tending** sets a limit of zero, one or two additional portions per new cutting. Existing beds keep their orders. Each garden holds at most 32 live beds beside its shelves. An unclaimed round expires after 120 seconds. Every round requires an actual worker visit and a 40-second growth period. Ripe fruit waits if all 48 shelf places are occupied or promised. Once harvested, it can feed an adult directly or travel with a nurse. The original portion and scrap still count exactly once.
 
 At 20:00 on seed 2027, 6,059 adults were active, 161 had emerged and workers had harvested 617 extra portions. Peak movement sampled every ten seconds was 2,899. After an hour with two harvests, 6,171 adults were active, compared with 5,811 in the same colony without tending. Large time jumps replay every second and may take minutes to load.
+
+After three simulated hours, the same seed with tending had 6,494 active adults from 6,000 founders, 2,615 births and 2,121 retirements. Of those adults, 3,513 were moving. The ten-second samples peaked at 3,767 moving. Tenders added 17,965 portions. With tending off, 5,010 adults were active and the colony missed 77,007 nursery feeds compared with 41,177 with tending.
 
 ## Supply routes
 

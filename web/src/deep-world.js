@@ -1,7 +1,8 @@
 // The cutaway expedition has its own clock and never reads the free-play slot.
 // A task books both ends before departure. A piece can be waiting on a shelf,
 // promised to a worker, or actually on her back, but never in two places.
-function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false,season=false,queen=false,sustain=false,works=false,renewal=false,crossing=false,expedition=false,balance=false,shuttle=false,district=false,mature=false}={}){
+function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false,season=false,queen=false,sustain=false,works=false,renewal=false,crossing=false,expedition=false,balance=false,shuttle=false,district=false,mature=false,link=false}={}){
+  if(link)mature=true;
   if(mature)district=true;
   if(district)shuttle=true;
   if(shuttle)balance=true;
@@ -18,6 +19,8 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
   if(range){grove=true;fork=false}
   if(fork)grove=true;
   const rooms=deepLayout(seed,grove,fork,range,giant,wild),ants=[],gate=rooms[0],fronts=[];
+  const cut=link?deepLink(rooms):null;
+  if(cut)rooms.push(cut);
   const active={gate:[],patch:[],junction:[],garden:[],store:[],nursery:[],waste:[]};
   const stats={harvested:0,delivered:0,processed:0,fed:0,born:0,composted:0,dug:0,opened:0,
     meals:0,dumped:0,initialLeaves:0,initialFood:0,initialWaste:0};
@@ -373,7 +376,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     while(r.parent!==-1){chain.push(r.id);r=rooms[r.parent]}
     return chain;
   });
-  const routes=chains.map(a=>chains.map(b=>{
+  let routes=chains.map(a=>chains.map(b=>{
     let i=a.length,j=b.length;
     while(i&&j&&a[i-1]===b[j-1]){i--;j--}
     const edges=a.slice(0,i).map(n=>-n).concat(b.slice(0,j).reverse());
@@ -387,27 +390,59 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
   if(project){
     world.setProject=enabled=>{
       if(typeof enabled!=='boolean'||project.enabled===enabled||project.stage===-1)return false;
+      if(enabled&&passage?.enabled)return false;
       if(enabled)world.priority=-1;
       project.enabled=enabled;
       project.since=enabled?world.time:null;
       return true;
     };
   }
-  const siteFor=id=>project?.sites.find(site=>site.room===id);
+  const passage=cut?world.link={room:cut.id,enabled:false,since:null,excavated:null,planned:0,crossings:0,loaded:0,
+    site:{room:cut.id,first:null,arrival:null,pickup:null,soil:null,final:null},
+    departure:null,first:null}:null;
+  if(link&&!cut)world.link=null;
+  if(passage)world.setLink=enabled=>{
+    if(typeof enabled!=='boolean'||passage.enabled===enabled||cut.open)return false;
+    if(enabled&&(project.enabled||world.priority!==-1||cut.blocked||
+        !rooms[cut.parent].open||!rooms[cut.join].open||cut.work+cut.crew>=cut.need))return false;
+    passage.enabled=enabled;
+    if(enabled)passage.since=world.time;
+    refresh();
+    return true;
+  };
+  // The original passages form a tree. With one new edge every shortest
+  // route either uses that edge just once or keeps the old tree path.
+  // Build from the untouched table. Workers already walking hold their
+  // original edge arrays until they actually reach their destinations.
+  function connect(){
+    passage.enabled=false;passage.excavated=world.time;
+    const {parent:left,join:right,id,length}=cut,tree=routes;
+    routes=tree.map((row,i)=>row.map((direct,j)=>{
+      if(i===id||j===id)return direct;
+      const across=row[left].length+length+tree[right][j].length;
+      const back=row[right].length+length+tree[left][j].length;
+      if(Math.min(across,back)>=direct.length)return direct;
+      const [u,v,edge]=across<=back?[left,right,id]:[right,left,-id];
+      return {edges:[...row[u].edges,edge,...tree[v][j].edges],length:Math.min(across,back),
+        oldLength:direct.length,dir:Math.sign(edge)};
+    }));
+    revision++;
+  }
+  const siteFor=id=>id===cut?.id?passage.site:project?.sites.find(site=>site.room===id);
   function refresh(){
     fronts.length=0;
-    for(const r of rooms)if(!r.open&&!r.blocked&&rooms[r.parent].open)fronts.push(r);
+    for(const r of rooms)if(!r.open&&!r.blocked&&rooms[r.parent].open&&(r!==cut||passage.enabled))fronts.push(r);
   }
   function block(id,closed=true){
     const r=rooms[id];
-    if(!r||r.open||r.crew)return false;
+    if(!r||r===cut||r.open||r.crew)return false;
     r.blocked=closed;
     if(closed&&world.priority===id)world.priority=-1;
     refresh();
     return true;
   }
   function prioritize(id){
-    if(project?.enabled)return false;
+    if(project?.enabled||passage?.enabled||id===cut?.id)return false;
     const r=rooms[id];
     if(id!==-1&&(!fronts.includes(r)||r.work+r.crew>=r.need))return false;
     world.priority=id;
@@ -415,7 +450,8 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
   }
   function expose(r){
     r.open=true;r.openedAt=world.time;
-    active[r.type].push(r);
+    if(r===cut)connect();
+    else active[r.type].push(r);
     stats.opened++;
     if(r.id===project?.stage){
       project.stage=project.sites.find(site=>!rooms[site.room].open)?.room??-1;
@@ -471,7 +507,13 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       a.firstSource=a.src.id;a.firstDestination=a.dst.id;
     }
     if(a.waitLocal!=null)a.waitLocal=null;
-    a.target=id;a.route=routes[a.room][id].edges;a.step=0;
+    const path=routes[a.room][id];
+    if(path.dir&&a.cargo&&a.cargo!=='soil'){
+      a.linkTrip={ant:a.id,from:a.room,to:id,cargo:a.cargo,cargoId:a.cargoId,pickupAt:world.time,
+        oldLength:Math.round(path.oldLength),length:Math.round(path.length),dir:path.dir};
+      passage.planned++;passage.departure??=a.linkTrip;
+    }
+    a.target=id;a.route=path.edges;a.step=0;
     if(a.route.length)enter(a);
   }
   function enter(a){
@@ -575,6 +617,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       if(a.job==='digger'){
         a.angle=deepPoint(r,a.face).angle;
         const site=siteFor(r.id);
+        if(r===cut&&r.progress>=.42)site.seam??={ant:a.id,t:world.time};
         if(site)site.arrival??={ant:a.id,t:world.time,to:a.dst.id};
       }
       a.wait=a.job==='digger'?3:1;
@@ -584,6 +627,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       const trip=world.sustain.first;
       if(trip?.ant===a.id&&trip.cargoId===a.cargoId&&!trip.deliveredAt)trip.deliveredAt=world.time;
     }
+    if(a.linkTrip){a.linkTrip.deliveredAt=world.time;a.linkTrip=null}
     if(beds)revision++;
     trace?.deposit(a,world.time);
     r.deliveries++;
@@ -636,6 +680,12 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
         const face=a.src;
         r.spoil++;stats.dug++;
         face.crew--;face.work++;face.progress=face.work/face.need;
+        // Only the solid span between the two existing chambers is
+        // excavated. Keep a visible plug until the final load is home.
+        if(face===cut&&face.work<face.need){
+          const start=rooms[face.parent].rx-16,end=face.length-rooms[face.join].rx-36;
+          face.progress=(start+(end-start)*face.progress)/face.length;
+        }
         const site=siteFor(face.id);
         if(site){
           const load={ant:a.id,cargoId:a.cargoId,to:r.id,deliveredAt:world.time};
@@ -787,6 +837,10 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       const step=Math.min(left,remaining);
       a.distance+=a.dir*step;a.stride+=step;left-=step;
       if(step>0){
+        if(r===cut&&r.open&&a.linkTrip&&!a.linkTrip.enteredAt){
+          a.linkTrip.enteredAt=world.time;
+          passage.first??=a.linkTrip;
+        }
         let lateral=a.lane;
         if(line&&step===remaining){
           // Stagger four abreast at the bank. Bound the last sidestep
@@ -808,10 +862,14 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
           water.blockedAt=world.time;a.fordBlocked=true;
           return;
         }
+        if(r===cut&&r.open){
+          passage.crossings++;r.traffic++;
+          if(a.linkTrip){a.linkTrip.exitedAt=world.time;passage.loaded++}
+        }
         if(++a.step<a.route.length){
           // A branch can pass through several spent stands before the gate.
           if(field&&a.cargo==='leaf'&&a.dir<0&&r.type==='patch'&&r.parent===gate.id)atGate(a);
-          rooms[a.dir<0?r.parent:r.id].traffic++;
+          rooms[a.dir<0?r.parent:(r.join??r.id)].traffic++;
           enter(a);
         }
         else arrive(a);
@@ -948,7 +1006,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
           // Otherwise a remote booking can lock the last bite for minutes.
           const local=project?.enabled&&r.id===project.stage&&world.time>project.since;
           if(local&&world.time-project.since<=180&&routes[a.room][r.parent].length>1400)return -1;
-          const preferred=local||r.id===world.priority;
+          const preferred=local||r===cut||r.id===world.priority;
           if(r.work+r.crew>=r.need||r.crew>=(preferred?34:20))return -1;
           return (preferred?200:0)+48-r.crew;
         });

@@ -24,6 +24,8 @@ import './check-balance.mjs';
 import './check-shuttle.mjs';
 import './check-district.mjs';
 import './check-mature.mjs';
+import './check-link.mjs';
+import './check-link-walk.mjs';
 import './check-fork.mjs';
 import './check-deep-range.mjs';
 import './check-monsoon.mjs';

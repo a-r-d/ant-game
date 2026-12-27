@@ -28,8 +28,8 @@ async function deepView(){
       return;
     }
   }else{
-    const expedition=mode==='living'||mode==='ford'||mode==='paths'||mode==='balance'||mode==='shuttle'||mode==='district'||mode==='mature'?'rain':['queen','sustain','works','renewal'].includes(mode)?'range':['grove','trace','fork','emerge','range','rain'].includes(mode)?mode:'nest';
-    const variant=mode==='mature'?'Mature':mode==='district'?'District':mode==='shuttle'?'Shuttle':mode==='balance'?'Balance':mode==='paths'?'Paths':mode==='ford'?'Crossing':mode==='living'?'Living':mode==='renewal'||params.has('renewal')?'Renewal':mode==='works'||params.has('works')?'Works':mode==='sustain'||params.has('sustain')?'Sustain':mode==='queen'||params.has('queen')?'Queen':params.has('season')?'Season':params.has('wild')?'Wild':params.has('giant')?'XL':'';
+    const expedition=mode==='living'||mode==='ford'||mode==='paths'||mode==='balance'||mode==='shuttle'||mode==='district'||mode==='mature'||mode==='passage'?'rain':['queen','sustain','works','renewal'].includes(mode)?'range':['grove','trace','fork','emerge','range','rain'].includes(mode)?mode:'nest';
+    const variant=mode==='passage'?'Passage':mode==='mature'?'Mature':mode==='district'?'District':mode==='shuttle'?'Shuttle':mode==='balance'?'Balance':mode==='paths'?'Paths':mode==='ford'?'Crossing':mode==='living'?'Living':mode==='renewal'||params.has('renewal')?'Renewal':mode==='works'||params.has('works')?'Works':mode==='sustain'||params.has('sustain')?'Sustain':mode==='queen'||params.has('queen')?'Queen':params.has('season')?'Season':params.has('wild')?'Wild':params.has('giant')?'XL':'';
     session=deepMemory({mode:deepRangeMode(expedition)?expedition+variant:expedition,
       seed:mode==='trace'||mode==='emerge'?2027:Number(params.get('seed')??(mode==='ford'?1:2027))>>>0,
       manual:(mode==='grove'||deepRangeMode(mode))&&params.has('manual')});
@@ -46,6 +46,7 @@ async function deepView(){
     if(world.mature)world.setTending(Number(params.get('tending')??2));
     if(world.expedition&&params.has('via'))world.expedition.mark(Number(params.get('via')));
     if(world.works&&params.has('project'))world.setProject(true);
+    if(world.link&&!params.has('closed'))world.setLink(true);
     if(world.sustain&&params.has('reserve'))world.setReserveBrood(true);
     if(world.queen&&params.has('rest'))world.laying(false);
     if(world.wild&&params.has('late'))world.relay(false);
@@ -76,7 +77,7 @@ async function deepView(){
   <canvas id="soil" aria-label="Living ant colony. Tap a chamber or a worker. Drag to explore."></canvas>
   <canvas id="tunnel" hidden aria-label="Worker height camera. Drag to look around."></canvas>
   <main id="deepFrame">
-    <div id="deepBrand">${sprig}<div><h1>Leafcutters</h1><small>${world.mature?'Fungus harvest':world.district?'Supply routes':world.shuttle?'Queen’s couriers':world.balance?'Nursery relief':world.expedition?'Scout routes':world.crossing?'Two banks':world.preparation?'Before the rain':world.renewal?'Changing shifts':world.works?'The twelfth level':world.sustain?'Worker meals':world.queen?'The queen’s chamber':world.season?'Leaf season':world.wild?'Wild colony':giant?'Giant colony':'The deep nest'}</small></div></div>
+    <div id="deepBrand">${sprig}<div><h1>Leafcutters</h1><small>${world.link?'The crosscut':world.mature?'Fungus harvest':world.district?'Supply routes':world.shuttle?'Queen’s couriers':world.balance?'Nursery relief':world.expedition?'Scout routes':world.crossing?'Two banks':world.preparation?'Before the rain':world.renewal?'Changing shifts':world.works?'The twelfth level':world.sustain?'Worker meals':world.queen?'The queen’s chamber':world.season?'Leaf season':world.wild?'Wild colony':giant?'Giant colony':'The deep nest'}</small></div></div>
     <div class="glass" id="deepNav">
       <button id="deepMode" title="Worker height (V)" aria-pressed="false">3D</button>
       <button id="deepHome" title="Overview (Esc)" aria-label="Overview">${icon('M3 9V4h6m6 0h6v5M3 15v5h6m6 0h6v-5M8 12h8m-4-4v8')}<span>Overview</span></button>
@@ -97,6 +98,7 @@ async function deepView(){
     </div>
     <div id="deepList" class="glass" hidden>
       ${world.preparation?'<button id="prepOpen">Before the rain<em>Goals</em></button>':''}
+      ${world.link?'<button id="watchLink">The crosscut</button>':world.link===null?'No clear crosscut on this seed':'<a href="?deep=passage&amp;start=94&amp;3d&amp;pause" target="_blank" rel="noopener">Dig between shafts ↗</a>'}
       ${world.mature?'<button id="farmOrder">Fungus harvest</button><button data-job="tender">Garden tender<em></em></button>':'<a href="?deep=mature&amp;3d&amp;pause" target="_blank" rel="noopener">Grow a second harvest ↗</a>'}
       ${world.district?'<button id="dispatchOrder">Supply routes</button>':'<a href="?deep=district&amp;start=7&amp;3d&amp;pause" target="_blank" rel="noopener">Plan supply routes ↗</a>'}
       ${world.shuttle?'<button id="staffQueen">Queen’s couriers</button>':'<a href="?deep=shuttle&amp;3d&amp;pause" target="_blank" rel="noopener">Queen’s couriers ↗</a>'}
@@ -160,8 +162,8 @@ async function deepView(){
   const types={gate:'Entrance',store:'Leaf store',garden:'Fungus garden',nursery:'Nursery',waste:'Waste vault',junction:'Gallery'};
   const jobs={tender:'Garden tender',returning:'Returning courier',retired:'Retired worker',diner:'Hungry worker',courier:'Egg courier',scout:'Scout',forager:'Forager',gardener:'Gardener',digger:'Digger',cleaner:'Waste carrier',nurse:'Nurse'};
   const cargo={egg:'Egg',leaf:'Leaf',soil:'Soil',waste:'Scrap',food:'Fungus'};
-  const name=r=>giant&&r.id===76?'Taproot gallery':r.queen?'Queen’s nursery':r.type==='patch'?(world.expedition&&!r.known?'a new stand':r.name):types[r.type]+(r.id?' '+r.id:'');
-  const bankLabel=r=>r.level?'Level '+r.level+'  /  '+deepBankName(r,giant):'Surface';
+  const name=r=>r.join!=null?'Crosscut':giant&&r.id===76?'Taproot gallery':r.queen?'Queen’s nursery':r.type==='patch'?(world.expedition&&!r.known?'a new stand':r.name):types[r.type]+(r.id?' '+r.id:'');
+  const bankLabel=r=>r.join!=null?'Crosscut · '+r.parent+' ↔ '+r.join:r.level?'Level '+r.level+'  /  '+deepBankName(r,giant):'Surface';
   let w,h,dpr,fit,x,y,z,tx,ty,tz,follow,room,wide,paused=false,rate=1,toast=0;
   let prev=0,phase=0,dirty=true;
   let lens,inside=false,story,film,walker,walkUI,walking=false;
@@ -285,6 +287,7 @@ async function deepView(){
     return deepPoint(r,r.length*r.progress);
   }
   function visit(r){
+    if(r?.join!=null)r=rooms[r.parent];
     if(!r||world.expedition&&r.type==='patch'&&!r.known)return;
     if(!r.open)perspective(false);
     free();room=r;
@@ -307,8 +310,9 @@ async function deepView(){
     if(pick)ride(pick);
     else message('No '+jobs[job].toLowerCase()+' on the trail');
   }
-  const frontier=()=>rooms.filter(r=>!r.open&&rooms[r.parent].open&&!r.blocked);
+  const frontier=()=>rooms.filter(r=>r.join==null&&!r.open&&rooms[r.parent].open&&!r.blocked);
   function dig(){
+    if(world.link?.enabled){story.passage();message('Pause the crosscut before choosing another site');return}
     if(world.works?.enabled){story.works();message('Release the project before choosing another site');return}
     if(!emerge&&room&&!room.open&&room.work+room.crew<room.need){
       const cancel=world.priority===room.id;
@@ -317,7 +321,7 @@ async function deepView(){
     }else{
       const sites=frontier().sort((a,b)=>Number(b.work+b.crew<b.need)-Number(a.work+a.crew<a.need)||b.progress-a.progress);
       if(sites.length)visit(next(sites,room));
-      else visit(next(rooms.filter(r=>r.openedAt!==undefined),room));
+      else visit(next(rooms.filter(r=>r.join==null&&r.openedAt!==undefined),room));
     }
   }
   function size(){
@@ -352,6 +356,7 @@ async function deepView(){
   };
   if(world.renewal)$('watchShift').onclick=()=>{menu(false);story.renewal()};
   if(world.crossing)$('watchBanks').onclick=()=>{menu(false);story.banks()};
+  if(world.link)$('watchLink').onclick=()=>{menu(false);story.passage()};
   if(world.works)$('watchWorks').onclick=()=>{menu(false);story.works()};
   if(world.sustain){
     $('mealHistory').onclick=()=>openAtlas(true);
@@ -456,7 +461,7 @@ async function deepView(){
       const a=ants.reduce((best,a)=>dist(poses[a.id])<dist(poses[best.id])?a:best);
       if(dist(poses[a.id])<Math.max(10,18/z))return ride(a);
     }
-    const candidates=rooms.filter(r=>r.known!==false&&(r.open||r.progress));
+    const candidates=rooms.filter(r=>r.join==null&&r.known!==false&&(r.open||r.progress));
     const closest=candidates.sort((a,b)=>dist(face(a))-dist(face(b)))[0];
     if(dist(face(closest))<Math.max(28/z,closest.rx))visit(closest);
     else{free();aim(px,py,Math.max(z,1.2))}
@@ -491,7 +496,9 @@ async function deepView(){
     if(walking)return;
     menu(false);film?.stop();
     walker??=deepWalk(rooms,world.grove);
-    const from=rooms[id]||room||rooms[follow?.room];
+    const edge=rooms[follow?.edge];
+    const source=rooms[id]||room||(edge?.join!=null?edge:rooms[follow?.room]);
+    const from=source?.join!=null?rooms[source.parent]:source;
     if(!walker.start(from?.id??0))walker.start(0);
     visit(rooms[walker.room]);
     if(!inside)toggleView();
@@ -519,7 +526,7 @@ async function deepView(){
     atlas??=deepAtlas({world,rooms,visit:atlasVisit,walkable:id=>!walking||walker.canGo(id),ride,policyChanged:()=>{story.update();dirty=true},close:()=>{dirty=true}});
     const place=walking?rooms[walker.room]:room||follow&&rooms[follow.edge||follow.room];
     $('atlasVisit').dataset.walking=walking?'1':'0';
-    atlas.open(place?.known===false?rooms[0]:place||rooms[0],history===true&&!!world.history);
+    atlas.open(place?.join!=null?rooms[place.parent]:place?.known===false?rooms[0]:place||rooms[0],history===true&&!!world.history);
   }
   $('atlasOpen').onclick=openAtlas;
   addEventListener('resize',size);
@@ -586,6 +593,7 @@ async function deepView(){
     }
     mc.stroke();
     for(const r of rooms)if(r.open&&r.known!==false){
+      if(r.join!=null)continue;
       mc.fillStyle=range&&r.type==='patch'?((r.flush||r).exhaustedAt||r.flush&&!r.flush.reportedAt?'#a27852':'#b7ec56'):r.type==='junction'?'#dfac70':'#efd9a8';
       if(world.triage&&r.hungrySince!=null)mc.fillStyle=world.time-r.hungrySince>=120?'#ff8050':'#ffdc6b';
       mc.beginPath();mc.ellipse(r.x,r.y,r.rx*.76,r.ry*.81,0,0,7);mc.fill();
@@ -629,7 +637,7 @@ async function deepView(){
     const site=room&&!room.open;
     put('deepTime',clockTime(world.time));
     put('deepRide',follow?'Release #'+follow.id:site?'Follow digger':'Follow a leaf');
-    put('deepDig',world.works?.enabled?'Project':site?(emerge||room.work+room.crew>=room.need?'Next site':world.priority===room.id?'Clear priority':'Prioritize'):(count===rooms.length?'New chambers':'Excavation'));
+    put('deepDig',world.link?.enabled?'Crosscut':world.works?.enabled?'Project':site?(emerge||room.work+room.crew>=room.need?'Next site':world.priority===room.id?'Clear priority':'Prioritize'):(count===rooms.length?'New chambers':'Excavation'));
     let title,detail,label;
     if(follow){
       const a=follow,r=rooms[a.edge||a.room],dest=rooms[a.target];
@@ -756,7 +764,7 @@ async function deepView(){
   async function seekHarvest(stop,challenge=false){
     const panel=document.createElement('dialog');
     panel.id='seasonSeek';panel.className='glass expLoad';
-    panel.innerHTML='<h2>'+(challenge?'Before the rain':story?.branch==='mature'?'Following a harvest':story?.branch==='district'?'Following a nurse':story?.branch==='shuttle'?'Following a courier':story?.branch==='balance'?'Following relief':story?.branch==='paths'?'Following a scout':world.crossing&&['inbound','outbound'].includes(story?.branch)?'Waiting at the ford':story?.branch==='renewal'?'Changing shifts':story?.branch==='works'?'Excavating level 12':story?.branch==='diner'?'Following the worker':'Following Piper')+'</h2><span role="status"></span><button>Stop here</button>';
+    panel.innerHTML='<h2>'+(challenge?'Before the rain':story?.branch==='passage'?'The crosscut':story?.branch==='mature'?'Following a harvest':story?.branch==='district'?'Following a nurse':story?.branch==='shuttle'?'Following a courier':story?.branch==='balance'?'Following relief':story?.branch==='paths'?'Following a scout':world.crossing&&['inbound','outbound'].includes(story?.branch)?'Waiting at the ford':story?.branch==='renewal'?'Changing shifts':story?.branch==='works'?'Excavating level 12':story?.branch==='diner'?'Following the worker':'Following Piper')+'</h2><span role="status"></span><button>Stop here</button>';
     document.body.append(panel);
     const stamp=panel.querySelector('span'),start=world.time;
     panel.querySelector('button').onclick=()=>panel.close();
@@ -814,7 +822,7 @@ async function deepView(){
     aim(0,ty+130,Math.min(w/1850,(h-180)/(ty*2+130)));
   }
   if(guided||grove){
-    story=deepStory({world,trace,farm:()=>$('farmOrder').click(),dispatch:()=>$('dispatchOrder').click(),court:()=>$('staffQueen').click(),relief:()=>$('relieve').click(),plan:()=>$('planRoutes').click(),line:params.has('line'),outbound:params.has('outbound'),ration:world.sustain&&params.has('ration'),piper:world.season&&params.has('piper'),newborn:emerge?ants[1209]:null,scout:session.scout,refresh:()=>{dirty=true},focus:(worker,dest)=>worker?ride(worker):visit(dest),
+    story=deepStory({world,trace,walkPassage:r=>startWalk(r.parent,r.join),farm:()=>$('farmOrder').click(),dispatch:()=>$('dispatchOrder').click(),court:()=>$('staffQueen').click(),relief:()=>$('relieve').click(),plan:()=>$('planRoutes').click(),line:params.has('line'),outbound:params.has('outbound'),ration:world.sustain&&params.has('ration'),piper:world.season&&params.has('piper'),newborn:emerge?ants[1209]:null,scout:session.scout,refresh:()=>{dirty=true},focus:(worker,dest)=>worker?ride(worker):visit(dest),
       seek:(stop,harvest)=>{
         speed(0);
         if(harvest)return seekHarvest(stop);
