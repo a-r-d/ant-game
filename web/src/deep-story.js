@@ -1,6 +1,6 @@
 // A guided trip observes one real cutting. Seeking steps the whole world,
 // including diggers and any earlier priorities, until the selected event.
-function deepStory({trace,world,focus,seek}){
+function deepStory({trace,world,focus,seek,scout}){
   const field=world.grove;
   const [near,far,lastPatch]=world.rooms.filter(r=>r.type==='patch');
   // Stable markers let the same seek loop observe real arrivals even when
@@ -108,10 +108,8 @@ function deepStory({trace,world,focus,seek}){
   for(const button of buttons)button.onclick=()=>{branch=button.dataset.product;update(true)};
   $('storyFocus').onclick=()=>update(true);
   $('storyOrder').onclick=()=>{
-    if(field){
-      if(!field.auto&&field.canSearch())field.send();
-      field.auto=!field.auto;
-    }else world.prioritize(world.priority===68?-1:68);
+    if(field)scout();
+    else world.prioritize(world.priority===68?-1:68);
     update();
   };
   $('storyNext').onclick=()=>{
@@ -119,5 +117,14 @@ function deepStory({trace,world,focus,seek}){
     seek(()=>before!==current());
     update(true);
   };
-  return {update,release(){following=false}};
+  return {
+    update,release(){following=false},
+    get branch(){return branch},get following(){return following},
+    restore(view){
+      branch=view.branch;
+      // Preserve the exact selection even if the worker has since
+      // finished her leg. The next event can still take over normally.
+      following=false;update();following=view.following;
+    }
+  };
 }

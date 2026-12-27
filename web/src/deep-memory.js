@@ -1,0 +1,159 @@
+// One expedition is the seed and the player's orders in simulation order.
+// The UI owns storage. Nothing in this module reads or writes a browser slot.
+const deepReplayLimit=7200,deepOrderLimit=512;
+function deepRequire(ok,message='Invalid expedition save'){
+  if(!ok)throw Error(message);
+}
+function deepInt(n,min,max){
+  return Number.isSafeInteger(n)&&n>=min&&n<=max;
+}
+function deepShape(value,fields){
+  return value!==null&&typeof value==='object'&&!Array.isArray(value)&&
+    Object.keys(value).length===fields.length&&fields.every(k=>Object.hasOwn(value,k));
+}
+function deepOptions(seed,mode,manual){
+  deepRequire(deepInt(seed,0,0xffffffff)&&['nest','trace','grove'].includes(mode));
+  deepRequire(mode!=='trace'||seed===2027);
+  deepRequire(typeof manual==='boolean'&&(!manual||mode==='grove'));
+}
+function deepCheckView(view,mode,world,trace){
+  deepRequire(deepShape(view,['ant','room','inside','branch','following','wide']));
+  const {ant,room,inside,branch,following,wide}=view;
+  deepRequire(deepInt(ant,0,1968)&&deepInt(room,-1,mode==='grove'?99:96));
+  deepRequire([wide,inside,following].every(x=>typeof x==='boolean'));
+  deepRequire(branch==='food'||branch==='waste'&&mode!=='nest');
+  const selected=ant>0||room>=0;
+  deepRequire(!(ant&&room>=0)&&!(wide&&selected)&&(!inside||selected));
+  deepRequire(!following||mode!=='nest'&&selected);
+  if(!world)return;
+  deepRequire(ant<=world.ants.length);
+  if(room>=0){
+    const r=world.rooms[room];
+    deepRequire(r&&r.known!==false&&(r.open||!inside&&!r.blocked&&world.rooms[r.parent].open));
+  }
+  if(branch==='waste')deepRequire(trace.events.some(e=>e.kind==='process'));
+}
+
+// Match the creek save's accidental-corruption check. Replay also has to
+// reproduce the inventory, each worker's assignment and all trace events.
+function deepCheck(value){
+  const text=JSON.stringify(value);
+  let hash=2166136261;
+  for(let i=0;i<text.length;i++)hash=Math.imul(hash^text.charCodeAt(i),16777619);
+  return hash>>>0;
+}
+function deepLedger(world,trace){
+  const {rooms,ants,grove,stats,time,priority}=world;
+  const ledger=rooms.map(r=>[r.id,r.type,r.open,r.openedAt,r.blocked,r.work,r.need,r.crew,
+    r.traffic,r.deliveries,r.spoil,r.reserved,r.incoming,r.removal,r.stock,r.brood,r.waste,
+    r.meals,r.leaves,r.capacity,r.known,r.crossed,r.exhaustedAt,r.strippedAt,r.scout,
+    r.surveyedAt,r.reportedAt,r.departedAt,r.firstLeaf,r.firstAnt,r.cutAt,r.gateAt]);
+  // Quantize only for comparison. Positions and route lengths can differ
+  // by the last few bits of trigonometry between browsers.
+  const workers=ants.map(a=>[a.id,a.role,a.job,a.room,a.edge,a.step,a.dir,a.target,a.route,
+    a.src?.id,a.dst?.id,a.wait,a.moving,a.cargo,a.cargoId,a.lastCargo,a.lastRoom,a.lastDrop,
+    a.lastGate,a.gateCargo,a.survey,Math.round(a.x*1000),Math.round(a.y*1000),
+    Math.round(a.distance*1000),Math.round(a.face*1000)]);
+  return deepCheck([time,priority,stats,ledger,workers,
+    grove&&[grove.auto,grove.pending,grove.crossed,grove.scout?.id,grove.reports],
+    trace&&[trace.id,trace.events,trace.ahead('leaf'),trace.ahead('food'),trace.ahead('waste')]]);
+}
+
+function deepMemory({mode='nest',seed=2027,manual=false}={}){
+  deepOptions(seed,mode,manual);
+  const grove=mode==='grove';
+  const trace=grove?deepTrace(0):mode==='trace'?deepTrace(2575):null;
+  const world=deepWorld(seed,{grove,trace});
+  const field=world.grove,orders=[];
+  if(manual)field.auto=false;
+  function record(action){
+    // Keep one overflow marker. A long game stays playable and cannot
+    // overwrite a good slot with a silently truncated replay.
+    if(orders.length<=deepOrderLimit)orders.push([world.time,action]);
+  }
+  const prioritize=world.prioritize;
+  world.prioritize=id=>{
+    if(!deepInt(id,-1,96)||!prioritize(id))return false;
+    record(id);
+    return true;
+  };
+  function scout(){
+    if(!field||field.pending||world.rooms[98].departedAt!=null)return false;
+    if(!field.auto&&field.canSearch()&&!field.send())return false;
+    field.auto=!field.auto;
+    record(field.auto?'resume':'hold');
+    return true;
+  }
+  function save({ant=0,room=-1,inside=false,branch='food',following=false,wide=false}={}){
+    deepRequire(deepInt(world.time,mode==='trace'?310:0,deepReplayLimit),
+      'Expedition saves cover the first two simulated hours');
+    deepRequire(orders.length<=deepOrderLimit,'Too many orders to save this expedition');
+    const view={ant,room,inside,branch,following,wide};
+    deepCheckView(view,mode,world,trace);
+    const data={version:1,mode,seed,manual,time:world.time,orders,view,state:deepLedger(world,trace)};
+    return JSON.stringify({...data,check:deepCheck(data)});
+  }
+  return {mode,seed,manual,world,trace,view:null,scout,save};
+}
+
+// Validate the entire small envelope before spending time stepping a world.
+// Never apply imported orders to the current session.
+function* deepReplay(raw){
+  deepRequire(typeof raw==='string'&&raw.length<=16384);
+  const data=JSON.parse(raw);
+  deepRequire(deepShape(data,['version','mode','seed','manual','time','orders','view','state','check']));
+  const {version,mode,seed,manual,time,orders,view,state,check}=data;
+  deepRequire(version===1,'Unsupported expedition save version');
+  deepOptions(seed,mode,manual);
+  const start=mode==='trace'?310:0;
+  deepRequire(deepInt(time,start,deepReplayLimit)&&deepInt(state,0,0xffffffff));
+  deepRequire(Array.isArray(orders)&&orders.length<=deepOrderLimit);
+  let previous=start,auto=!manual;
+  for(const order of orders){
+    deepRequire(Array.isArray(order)&&order.length===2&&deepInt(order[0],previous,time));
+    const [second,action]=order;
+    if(!deepInt(action,-1,96)){
+      deepRequire(mode==='grove'&&action===(auto?'hold':'resume'));
+      auto=!auto;
+    }
+    previous=second;
+  }
+  deepCheckView(view,mode);
+  deepRequire(deepCheck({version,mode,seed,manual,time,orders,view,state})===check,
+    'Damaged expedition save');
+  const session=deepMemory({mode,seed,manual});
+  const {world,trace}=session;
+  let next=0;
+  for(;;){
+    while(next<orders.length&&orders[next][0]===world.time){
+      const action=orders[next++][1];
+      deepRequire(typeof action==='number'?world.prioritize(action):session.scout(),
+        'Order no longer possible in this expedition');
+    }
+    if(world.time===time)break;
+    world.tick();
+    if(world.time%8===0)yield [world.time,time];
+  }
+  deepCheckView(view,mode,world,trace);
+  deepRequire(deepLedger(world,trace)===state,'Expedition replay no longer matches this save');
+  session.view=view;
+  return session;
+}
+function deepResume(raw){
+  const steps=deepReplay(raw);
+  let step=steps.next();
+  while(!step.done)step=steps.next();
+  return step.value;
+}
+async function deepResumeAsync(raw,breathe){
+  const steps=deepReplay(raw);
+  let start=performance.now();
+  for(;;){
+    const step=steps.next();
+    if(step.done)return step.value;
+    if(performance.now()-start>=35){
+      await breathe(...step.value);
+      start=performance.now();
+    }
+  }
+}

@@ -930,6 +930,9 @@ async function boot(){
     if(guide.open)return guide.close();
     const section=ride?'rider':atFork?'root':focusBed||'crossing';
     for(const name of ['crossing','root','rider','cuttings','garden','nursery','queen','waste','annex'])$(name+'Guide').hidden=name!==section;
+    const resume=$('resumeExpedition');
+    try{resume.hidden=!localStorage.getItem('leafcutters.expedition.v1')}
+    catch{resume.hidden=true}
     guide.showModal();
   };
   $('help').onclick=help;$('close').onclick=help;

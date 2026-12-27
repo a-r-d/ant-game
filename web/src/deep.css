@@ -96,3 +96,9 @@ body.deep{background:#211912;--glow:#e1f5a7;--pad:clamp(14px,2.4vw,32px);font-va
   #leafStory #groveStatus{font-size:10px}
   #deepFrame:has(#groveStatus) #deepPop{top:268px}
 }
+
+.deep .expLoad{position:fixed;inset:0;margin:auto;display:flex;flex-direction:column;gap:15px;width:min(360px,92vw);height:max-content;text-align:center;padding:24px;color:#fff4da}
+.expLoad svg{width:36px;height:42px;color:var(--glow)}
+.expLoad progress{accent-color:var(--glow);width:85%}
+.expLoad span{font:14px/1.5 system-ui}
+.deep .expLoad a{color:var(--glow)}

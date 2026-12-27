@@ -1,18 +1,45 @@
 // A self-contained expedition. No writes to the crossing's saved colony.
-function deepView(){
+async function deepView(){
   const params=new URLSearchParams(location.search);
-  const grove=params.get('deep')==='grove';
-  const guided=params.get('deep')==='trace';
-  const seed=guided?2027:Number(params.get('seed')??2027)>>>0;
-  const trace=guided?deepTrace(2575):grove?deepTrace(0):null;
-  const world=deepWorld(seed,{trace,grove}),{rooms,ants,stats}=world;
+  const mode=params.get('deep');
+  const key='leafcutters.expedition.v1';
+  const sprig=document.querySelector('.sprig').outerHTML;
+  let session;
+  if(mode==='resume'){
+    document.body.className='deep';
+    document.body.innerHTML=`<main class="expLoad glass" role="status">
+      ${sprig}<small>Leafcutters · Expedition</small>
+      <h1>Replaying your orders</h1><progress max="1"></progress>
+      <span></span><a href="?deep">Return to the nest</a></main>`;
+    const loading=document.querySelector('.expLoad');
+    try{
+      const raw=localStorage.getItem(key);
+      if(!raw)throw Error('Missing save');
+      session=await deepResumeAsync(raw,async (second,total)=>{
+        loading.querySelector('progress').value=second/total;
+        loading.querySelector('span').textContent=clockTime(second)+' / '+clockTime(total);
+        await new Promise(resolve=>setTimeout(resolve,0));
+      });
+    }catch(error){
+      loading.id='resumeError';
+      loading.querySelector('h1').textContent='Cannot open expedition';
+      loading.querySelector('progress').hidden=true;
+      loading.querySelector('span').textContent='The save is missing, unavailable or incompatible. Nothing was overwritten.';
+      return;
+    }
+  }else{
+    session=deepMemory({mode:mode==='grove'||mode==='trace'?mode:'nest',
+      seed:mode==='trace'?2027:Number(params.get('seed')??2027)>>>0,
+      manual:mode==='grove'&&params.has('manual')});
+  }
+  const {world,trace,view}=session,{rooms,ants,stats}=world;
+  const grove=session.mode==='grove',guided=session.mode==='trace';
   const nest=grove?rooms.filter(r=>r.type!=='patch'):rooms;
   const mapHeight=grove?3700:2860,mapTop=grove?1040:200;
-  // The optional hold applies only to the first search.
-  if(grove&&params.has('manual'))world.grove.auto=false;
-  const start=Math.min(3600,Math.max(guided?310:0,Number(params.get('start'))|0));
-  while(world.time<start)world.tick();
-  const sprig=document.querySelector('.sprig').outerHTML;
+  if(!view){
+    const start=Math.min(3600,Math.max(guided?310:0,Number(params.get('start'))|0));
+    while(world.time<start)world.tick();
+  }
   const icon=d=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"/></svg>';
   document.title='The deep nest · Leafcutters';
   document.body.className='deep';
@@ -40,6 +67,9 @@ function deepView(){
       <i></i><button id="deepZoomOut" aria-label="Zoom out">−</button><button id="deepZoomIn" aria-label="Zoom in">+</button>
     </div>
     <div id="deepList" class="glass" hidden>
+      <small>On this device</small>
+      <button id="expSave">Save expedition<em>One slot</em></button>
+      <button id="expResume" hidden>Resume saved trip<em></em></button>
       <a href="?deep=grove&amp;start=480&amp;3d" target="_blank" rel="noopener">Ride into the nest ↗</a>
       ${grove?'<button data-room="patch">Surface stands<em></em></button>':'<a href="?deep=grove&amp;pause" target="_blank" rel="noopener">Forage above ground ↗</a>'}
       <a href="?deep=trace&amp;pause" target="_blank" rel="noopener">Trace a cutting ↗</a>
@@ -52,7 +82,7 @@ function deepView(){
       <button data-room="garden">Fungus garden<em></em></button><button data-room="nursery">Nursery<em></em></button>
       <button data-room="waste">Waste vault<em></em></button>
       <p>Tap a worker to follow her. Use V for 3D. Drag to roam or orbit. Pinch or scroll to zoom. Esc returns to the overview.</p>
-      <p>This expedition runs separately from your save.</p>
+      <p>Save up to two simulated hours and 512 orders. Your creek save stays separate.</p>
     </div>
   </main>`;
   const canvas=$('soil'),ctx=canvas.getContext('2d',{alpha:false}),mini=$('deepMap'),mc=mini.getContext('2d');
@@ -119,6 +149,18 @@ function deepView(){
     $('deepList').hidden=!open;
     $('deepJump').setAttribute('aria-expanded',String(open));
     if(open){
+      let raw;
+      try{raw=localStorage.getItem(key)}catch{}
+      $('expResume').hidden=!raw;
+      $('expSave').lastElementChild.textContent=raw?'Replace…':'One slot';
+      if(raw){
+        let label='';
+        try{
+          const record=raw.length<=16384?JSON.parse(raw):{};
+          if(Number.isSafeInteger(record.time))label=clockTime(record.time);
+        }catch{}
+        $('expResume').lastElementChild.textContent=label;
+      }
       for(const b of document.querySelectorAll('[data-room]'))
         b.lastElementChild.textContent=rooms.filter(r=>r.open&&r.known!==false&&r.type===b.dataset.room).length+(b.dataset.room==='patch'?' known':' open');
       for(const b of document.querySelectorAll('[data-job]')){
@@ -198,6 +240,20 @@ function deepView(){
     for(const b of document.querySelectorAll('[data-rate]'))b.setAttribute('aria-pressed',String(n===+b.dataset.rate));
     dirty=true;
   }
+  $('expResume').onclick=()=>location.assign('?deep=resume');
+  $('expSave').onclick=()=>{
+    menu(false);
+    let record;
+    try{
+      record=session.save({ant:follow?.id??0,room:room?.id??-1,wide:!!wide,
+        inside,branch:story?.branch??'food',following:story?.following??false});
+    }catch(error){message(error.message);return}
+    try{
+      if(localStorage.getItem(key)&&!confirm('Replace the saved expedition on this device?'))return;
+      localStorage.setItem(key,record);
+      message('Expedition saved · '+clockTime(world.time));
+    }catch{message('Cannot save · Check browser storage')}
+  };
   $('deepJump').onclick=()=>menu($('deepList').hidden);
   $('deepHome').onclick=overview;
   $('deepDig').onclick=dig;
@@ -427,7 +483,6 @@ function deepView(){
     requestAnimationFrame(run);
   }
   size();overview();
-  const mode=params.get('deep');
   // Start between the inner shafts on narrow screens. The locator shows
   // both outer shafts and the overview control still fits all four.
   if(!mode&&h>w*1.35){
@@ -435,16 +490,21 @@ function deepView(){
     aim(0,ty+130,Math.min(w/1850,(h-180)/(ty*2+130)));
   }
   if(guided||grove){
-    story=deepStory({world,trace,focus:(worker,dest)=>worker?ride(worker):visit(dest),
+    story=deepStory({world,trace,scout:session.scout,focus:(worker,dest)=>worker?ride(worker):visit(dest),
       seek:stop=>{
         speed(0);
         for(let i=0;i<900&&!stop();i++)world.tick();
         phase=0;savePoses();interpolate();
         if(!stop())message('Still waiting · Advanced 15 minutes');
       }});
-    story.update(true);
+    if(!view)story.update(true);
   }
-  if(grove&&params.has('id'))ride(ants[Number(params.get('id'))-1]);
+  if(view){
+    if(view.ant)ride(ants[view.ant-1]);
+    else if(view.room>=0)visit(rooms[view.room]);
+    story?.restore(view);
+  }
+  if(!view&&grove&&params.has('id'))ride(ants[Number(params.get('id'))-1]);
   if(mode==='dig')dig();
   if(mode==='follow')findWorker('forager');
   if(mode==='room'||mode==='ant'){
@@ -453,7 +513,7 @@ function deepView(){
     else if(rooms[id]?.open||frontier().includes(rooms[id]))visit(rooms[id]);
   }
   x=tx;y=ty;z=tz;
-  if(params.has('3d'))toggleView();
-  speed(params.has('pause')?0:1);
+  if(view?view.inside:params.has('3d'))toggleView();
+  speed(view||params.has('pause')?0:1);
   requestAnimationFrame(run);
 }

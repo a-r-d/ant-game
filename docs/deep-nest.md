@@ -6,6 +6,14 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## Save an expedition
+
+Choose **Explore → Save expedition** to record a checkpoint in this browser. **Resume saved trip** opens it paused. You can also [return to your checkpoint](https://a-r-d.github.io/ant-game/?deep=resume) directly. Saving again asks before replacing the one expedition slot. The creek’s free-play slot stays separate.
+
+Try [holding the scout](https://a-r-d.github.io/ant-game/?deep=grove&manual&start=500&pause), sending her, then advancing four stops and saving the first Inga carrier. Resume and choose **Next stop**. The same worker should cross the gate with the same leaf. The saved choice of food or scrap, selected worker or chamber, camera mode and excavation orders survive a reload. A freely panned view returns to the overview. The precise orbit, zoom, playback speed and partial second are not saved.
+
+The checkpoint stores the seed and timed player orders. A progress bar shows the replay while the game checks that inventories, assignments, reports and cutting history match. A damaged or incompatible checkpoint is left in place. The limit is two simulated hours and 512 successful orders. The game continues beyond those limits, but a later checkpoint cannot replace the earlier one. Clearing browser storage removes local saves. Run `node web/check-memory.mjs` to test replay and rejection of invalid checkpoints.
+
 ## Beyond the entrance
 
 [Start at Piper](https://a-r-d.github.io/ant-game/?deep=grove&pause) · [Join the scout](https://a-r-d.github.io/ant-game/?deep=grove&start=367&pause) · [Pick up the first Inga cutting](https://a-r-d.github.io/ant-game/?deep=grove&start=476&pause) · [Descend in 3D](https://a-r-d.github.io/ant-game/?deep=grove&start=570&3d)
@@ -101,6 +109,6 @@ The default seed starts with 1,200 founders and runs 143 seconds before the cloc
 
 The deepest network has four main shafts, eight levels and 97 open spaces. All 64 service chambers receive deliveries during the 50-minute test. By then the colony has removed 1,160 loads of soil and processed 3,240 cuttings.
 
-This is an independent, accelerated expedition. Outside the surface expedition, leaf imports at the entrance are unlimited, and nursery capacity bounds new workers. Ants travel in directional lanes and can overlap in crowds. The 2D cutaway uses Canvas. Opening it leaves the creek simulation's save untouched. The expedition does not save progress. A link replays from the seed up to the chosen second without player orders.
+This is an independent, accelerated expedition. Outside the surface expedition, leaf imports at the entrance are unlimited, and nursery capacity bounds new workers. Ants travel in directional lanes and can overlap in crowds. The 2D cutaway uses Canvas. Opening it leaves the creek simulation's save untouched. Ordinary links replay from the seed up to the chosen second without player orders. The resume link uses the saved checkpoint.
 
 Run `node web/check-deep.mjs` to check inventory balance, delivery and cargo identity, repeatability, permanent openings and a targeted closure. Closing junction 67 at the start keeps its five descendants inactive. Once released, diggers open it and workers use it.

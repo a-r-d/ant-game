@@ -29,6 +29,8 @@ On the crossing, zoom in until you can see the claws. Watch the downhill feet re
 
 ## The deep nest
 
+Choose **Explore → Save expedition** to keep a local checkpoint, then [resume your trip](https://a-r-d.github.io/ant-game/?deep=resume) in the same browser. The [save guide](docs/deep-nest.md#save-an-expedition) explains the two-hour limit and what carries over.
+
 [Ride from the rainforest into the nest in 3D](https://a-r-d.github.io/ant-game/?deep=grove&start=480&3d). Follow #1089 beneath the leaves, through the root arch and down the east gallery. [Start at the entrance](https://a-r-d.github.io/ant-game/?deep=grove&start=513&3d&pause) or [see the matched cutaway and 3D views](docs/deep-nest.md#under-the-root-arch).
 
 [![Carrier 1089 at the root arch](assets/scene/root-arch.jpg)](https://a-r-d.github.io/ant-game/?deep=grove&start=513&3d)
