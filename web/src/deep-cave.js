@@ -1,7 +1,7 @@
 // This cutaway uses the very same polyline distances as the simulation.
 // The floor and the vaulted shell are tessellated in 128-unit tiles. Taking
 // the union *before* meshing leaves real openings between adjacent galleries.
-function deepCave(gl,rooms){
+function deepCave(gl,rooms,grove=false){
   const vert=`#version 300 es
   layout(location=0) in vec3 position;
   layout(location=1) in vec3 normal;
@@ -30,8 +30,10 @@ function deepCave(gl,rooms){
   uniform float clock;
   uniform sampler3D dust;
   out vec4 color;
+  ${grove?deepSill:''}
   const vec3 haze=vec3(.066,.038,.029);
   void main(){
+    ${grove?'if(p.z< -24.)discard;':''}
     vec3 ray=p-eye;
     float dist=length(ray);
     vec3 view=-ray/max(.001,dist);
@@ -124,6 +126,8 @@ function deepCave(gl,rooms){
     // A soft shoulder keeps illuminated red clay from turning solid orange.
     rgb/=1.+.38*max(vec3(0.),rgb-.58);
     rgb=mix(rgb,haze,smoothstep(55.,190.,dist));
+    ${grove?'rgb=mix(rgb,vec3(.54,.65,.47),smoothstep(75.,300.,-eye.z));':''}
+    ${grove?'if(kind==0)rgb=threshold(rgb,p,eye);':''}
     color=vec4(rgb,1.);
   }`;
   function compile(type,source){
@@ -230,6 +234,11 @@ function deepCave(gl,rooms){
           });
       }
     }
+    // Flare the lip where the trail fans across the entrance. The
+    // highest lateral scatter at the boundary is about 95 units.
+    if(grove)stamp(-114,114,-32,0,(x,z,k)=>{
+      vault(k,110-Math.abs(x)+Math.min(0,-z-17)*.8,35,42);
+    });
     for(let k=0;k<size;k++){
       if(edges[k]<-5)continue;
       const x=x0+((k%row)-1)*pitch,z=z0+((k/row|0)-1)*pitch;
@@ -268,7 +277,7 @@ function deepCave(gl,rooms){
       const x=x0+(k%row-1)*pitch,z=z0+((k/row|0)-1)*pitch;
       const n=normalize(heights[k+1]-heights[k-1],-pitch*2,heights[k+row]-heights[k-row]);
       const light=luminance(x,z,glow[k],type[k]);
-      const i=vertex(x,warp(x,z)*.03,z,[0,1,0],light,0,edges[k]);
+      const i=vertex(x,grove&&z===-24?0:warp(x,z)*.03,z,[0,1,0],light,0,edges[k]);
       vertex(x,heights[k],z,n,light,1,edges[k]);
       corners[k]=i;
       return i;

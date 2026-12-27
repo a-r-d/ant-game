@@ -86,6 +86,7 @@ def package():
         load("benchmark.js"), load("provisions.js"), load("journal-data.js"), load("journal.js"),
         load("deep-layout.js"), load("deep-world.js"), load("deep-earth.js"), load("deep-grove.js"),
         load("deep-life.js"), load("deep-face.js"), load("deep-trace.js"), load("deep-story.js"),
+        load("deep-mouth.js"), load("deep-loam.js"), load("deep-flora.js"),
         load("deep-cave.js"), load("deep-furnish.js"),
         load("deep-rig.js"), load("deep-lens.js"), load("deep-view.js"), load("main.js")])
     html = load("index.html").replace("/*STYLE*/", load("style.css") + "\n" + load("deep.css")).replace("/*BUNDLE*/", script)

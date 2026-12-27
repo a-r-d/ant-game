@@ -40,6 +40,7 @@ function deepView(){
       <i></i><button id="deepZoomOut" aria-label="Zoom out">−</button><button id="deepZoomIn" aria-label="Zoom in">+</button>
     </div>
     <div id="deepList" class="glass" hidden>
+      <a href="?deep=grove&amp;start=480&amp;3d" target="_blank" rel="noopener">Ride into the nest ↗</a>
       ${grove?'<button data-room="patch">Surface stands<em></em></button>':'<a href="?deep=grove&amp;pause" target="_blank" rel="noopener">Forage above ground ↗</a>'}
       <a href="?deep=trace&amp;pause" target="_blank" rel="noopener">Trace a cutting ↗</a>
       <small>Follow a worker</small>
@@ -75,21 +76,18 @@ function deepView(){
     $('deepMode').title=on?'Back to cutaway (V)':'Worker height (V)';
     dirty=true;
   }
-  const outside=()=>room?.type==='patch'||follow&&rooms[follow.edge]?.type==='patch';
   function toggleView(){
     if(inside)return perspective(false);
-    if(outside())return message('3D opens below the entrance');
     try{
       if(!lens){
-        lens=deepLens(tunnel,nest);
+        lens=deepLens(tunnel,rooms);
         lens.ready.then(()=>{dirty=true});
       }
       if(!follow&&(!room||!room.open)){
         if(room)findWorkerAt(room);
         else findWorker('forager');
       }
-      if(outside())message('3D opens below the entrance');
-      else if(follow||room?.open)perspective(true);
+      if(follow||room?.open)perspective(true);
     }catch(error){
       console.warn(error);
       message('3D needs WebGL 2 · Cutaway active');
@@ -112,7 +110,7 @@ function deepView(){
       const turn=a.angle-p.a0;
       p.angle=p.a0+Math.atan2(Math.sin(turn),Math.cos(turn))*phase;
       p.stride=p.s0+(a.stride-p.s0)*phase;
-      p.job=a.job;p.cargo=a.cargo;p.moving=a.moving;p.edge=a.edge;
+      p.job=a.job;p.cargo=a.cargo;p.cargoId=a.cargoId;p.moving=a.moving;p.edge=a.edge;
       p.dig=deepDigPhase(a,phase);
     }
   }
@@ -152,7 +150,7 @@ function deepView(){
   }
   function visit(r){
     if(!r)return;
-    if(!r.open||r.type==='patch')perspective(false);
+    if(!r.open)perspective(false);
     free();room=r;
     const p=face(r);
     aim(p.x,p.y,r.open?Math.min(3.6,w/295,h/235):Math.min(5,w/130));
@@ -359,7 +357,6 @@ function deepView(){
   function draw(dt){
     if(follow){tx=poses[follow.id].x;ty=poses[follow.id].y}
     else if(room){const p=face(room);tx=p.x;ty=p.y}
-    if(inside&&outside())perspective(false);
     if(inside){
       x=tx;y=ty;z=tz;
       try{

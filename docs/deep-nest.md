@@ -21,9 +21,29 @@ This optional expedition starts before any harvest, with two leaves in each of t
 
 [Hold scouting until 08:20](https://a-r-d.github.io/ant-game/?deep=grove&manual&start=500&pause). All 24 Piper loads have arrived, and no workers are harvesting. Choose **Send scout**, then **Next stop**. Later searches run automatically. Dispatch time changes which workers are available, so the numbers above describe the default run only.
 
-The cutaway camera follows workers across the surface and below. **3D** is available underground. Crossing out to the forest returns to the cutaway. Foliage shows the remaining fraction in 24 steps. Counts and assignments are exact. The three search destinations have a fixed order. There is no regrowth or off-map resupply.
+Both cameras follow workers across the surface and below. Press **V** or use the **3D** and **2D** controls to change perspective. Foliage shows the remaining fraction in 24 steps. Counts and assignments are exact. The three search destinations have a fixed order. There is no regrowth or off-map resupply.
 
 Run `node web/check-grove.mjs` for a 35-minute inventory and cargo audit, an independent run without the tracker, and a control that holds back the first scout. On seed 2027 the last of 300 leaves, including the 20 already in storage, is processed at 31:15.
+
+## Under the root arch
+
+[Ride the full approach](https://a-r-d.github.io/ant-game/?deep=grove&start=480&3d) · [Pause at the arch](https://a-r-d.github.io/ant-game/?deep=grove&start=513&3d&pause) · [Cross the threshold](https://a-r-d.github.io/ant-game/?deep=grove&start=515&3d&pause)
+
+Stay on #1089 at 1× through the entrance. Drag to orbit. The trail darkens under the roots before the colony counts leaf #981 at 08:39. She turns east and keeps the same cutting until she deposits it at 10:45. If you change subjects, tap the cutting card to return to its latest handoff.
+
+These are matched views from the previous build (`764a0fa`) and the 3D journey, at the same seed, viewport and second. The older build fell back to the cutaway above ground.
+
+| 08:00 · leaving Inga | 08:00 · among the leaves |
+| --- | --- |
+| [<img src="../assets/scene/inga-before.jpg" width="265" alt="Cutaway at 480 seconds">](https://a-r-d.github.io/ant-game/?deep=grove&start=480&pause) | [<img src="../assets/scene/inga-ride.jpg" width="265" alt="Worker height at 480 seconds">](https://a-r-d.github.io/ant-game/?deep=grove&start=480&3d&pause) |
+
+[![Above the entrance, 08:33](../assets/scene/arch-before.jpg)](https://a-r-d.github.io/ant-game/?deep=grove&start=513&pause)
+
+[![Through the same entrance at worker height, 08:33](../assets/scene/root-arch.jpg)](https://a-r-d.github.io/ant-game/?deep=grove&start=513&3d&pause)
+
+The world uses one route network, clock and group of workers. The canopy and cave share a depth buffer. The surface and underground floor meet on a level plane, so the descent is represented by the enclosing bank, lighting and layer map. Nearby leaves and nestmates can be hidden to clear the view. Wet patches, dew and litter are scenery. Plant fullness reflects real stock.
+
+Run `node web/check-bridge.mjs` to follow the scout both ways, follow the carrier to deposit, and compare with a simulation running without a camera.
 
 ## At worker height
 

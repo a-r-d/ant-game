@@ -1,6 +1,6 @@
 // Third-person view of the same workers used by the cutaway. One instance
 // describes both the body pose and its load, including the animated grip.
-function deepRig(gl,rooms=[]){
+function deepRig(gl,rooms=[],grove=false){
   const queen=rooms.find(r=>r.type==='nursery'&&r.open);
   const vs=`#version 300 es
     precision highp float;
@@ -222,7 +222,15 @@ function deepRig(gl,rooms=[]){
         color+=vec3(.11,.055,.011)+.15*pow(glint,9.);
       }
       vec3 display=sqrt(max(color,vec3(0.))/(.87+.52*max(color,vec3(0.))));
-      pixel=vec4(mix(display,vec3(.066,.038,.029),fog),1.);
+      vec3 mist=vec3(.066,.038,.029);
+      ${grove?`
+      float day=1.-smoothstep(-68.,-6.,P.z);
+      float sunspot=.5+.25*sin(.19*P.x+.09*P.z)+.25*sin(.43*P.z-.12*P.x);
+      display*=mix(vec3(1.),vec3(1.09,1.08,.98)*(.87+.28*sunspot),day);
+      display+=day*rim*vec3(.12,.155,.068);
+      mist=mix(mist,vec3(.54,.65,.47),day);
+      fog=mix(fog,smoothstep(62.,295.,dist),day);`:''}
+      pixel=vec4(mix(display,mist,fog),1.);
     }`;
 
   const program=gl.createProgram();
@@ -397,10 +405,10 @@ function deepRig(gl,rooms=[]){
       const row=[a.x,a.y,Math.cos(a.angle),Math.sin(a.angle),phase,loaded?24:0,size,.86+.036*(a.id%8),
         ...(digging?deepBite(a.dig):idle)];
       (followed||dist2<40*40?near:far).instances.push(...row);
-      // Hash worker identity so a cutting stays attached through seeks
-      // and LOD changes even when the visible worker list is reordered.
+      // Preserve the legacy blade choices. In the grove even a handoff
+      // keeps the cutting's original outline.
       if(a.cargo==='leaf'){
-        const index=(Math.imul(a.id,2654435761)>>>30)^2;
+        const index=(Math.imul(grove?a.cargoId:a.id,2654435761)>>>30)^2;
         cuttings[index].batch.instances.push(...row);
       }else if(loaded)loads[a.cargo].instances.push(...row);
       if(dist2<112*112)shadow.instances.push(...row);

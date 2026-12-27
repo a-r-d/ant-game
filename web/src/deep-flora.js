@@ -1,0 +1,297 @@
+// Living surface botany. One parametric grid per detail tier, with the
+// same instance data for a leaf blade and its projected shadow.
+function deepFlora(gl,rooms){
+  const sites=rooms.filter(r=>r.type==='patch');
+  const program=gl.createProgram();
+  function shader(type,source){
+    const s=gl.createShader(type);
+    gl.shaderSource(s,source);gl.compileShader(s);
+    if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));
+    gl.attachShader(program,s);gl.deleteShader(s);
+  }
+  shader(gl.VERTEX_SHADER,`#version 300 es
+    layout(location=0) in vec2 uv;
+    layout(location=1) in vec4 base;
+    layout(location=2) in vec4 stem;
+    layout(location=3) in vec4 tint;
+    layout(location=4) in vec4 curve;
+    uniform mat4 vp;
+    uniform bool shade;
+    uniform float clock;
+    out vec3 p;
+    out vec2 st;
+    flat out vec4 pigment;
+    flat out float kind;
+    const float pi=3.14159265;
+    void main(){
+      float t=uv.x,v=uv.y*2.-1.,wave=sin(pi*t);
+      st=vec2(t,v);kind=base.w;pigment=tint;
+      vec3 along=normalize(stem.xyz),side=normalize(vec3(-along.z,0.,along.x)),up=cross(side,along);
+      float r=stem.w;
+      p=base.xyz+stem.xyz*t;
+      p.y+=curve.x*wave;
+      if(kind==0.){
+        // Folds either side of a raised midrib, asymmetric margins,
+        // a rolling tip and small scallops in silhouette.
+        float roll=curve.y*(t-.27)+.11*sin(6.*t+tint.w);
+        float profile=pow(max(.0001,wave),.69)*(1.17-.39*t);
+        float scallop=1.+.039*sin(t*63.+v*1.4)+.045*sin(t*16.+tint.w);
+        float d=v*profile*scallop;
+        float fold=.24*abs(v)-.46*v*v+.08*sin(t*22.+v*3.)*v*v;
+        p+=r*(side*(d*cos(roll)+wave*.14)+up*(d*sin(roll)+profile*fold));
+        p.y+=t*t*r*.048*sin(.78*clock+tint.w);
+      }else{
+        float a=uv.y*2.*pi;
+        float radial=kind==1.?1.-.36*t:pow(max(.00001,wave),.56);
+        if(kind==3.)radial*=1.+.12*sin(10.*a);
+        p+=radial*r*(side*cos(a)+up*sin(a));
+      }
+      if(shade){
+        p.xz+=p.y*vec2(.52,.3);p.y=.047;
+      }
+      gl_Position=vp*vec4(p,1.);
+    }`);
+  shader(gl.FRAGMENT_SHADER,`#version 300 es
+    precision highp float;
+    uniform vec3 eye,focus;
+    uniform bool shade;
+    in vec3 p;
+    in vec2 st;
+    flat in vec4 pigment;
+    flat in float kind;
+    out vec4 color;
+    float ridge(float x,float width,float aa){
+      return 1.-smoothstep(width,width+max(.0001,aa),abs(x));
+    }
+    void main(){
+      vec3 ray=eye-p;
+      float d=length(ray);
+      if(shade){
+        color=vec4(.027,.046,.015,.097*(1.-smoothstep(28.,100.,d)));
+        return;
+      }
+      vec3 V=normalize(ray),N=normalize(cross(dFdx(p),dFdy(p)));
+      if(dot(V,N)<0.)N=-N;
+      if(d<1.)discard;
+      const vec3 sun=vec3(-.43,.83,-.25);
+      float diffuse=dot(N,sun);
+      float glow=max(0.,-diffuse);
+      float glint=max(0.,dot(N,normalize(V+sun)));
+      float fleck=.5+.24*sin(dot(p,vec3(.17,.048,.095)))+.26*sin(dot(p,vec3(-.05,.091,.12)));
+      float light=.66+.46*smoothstep(.3,.72,fleck);
+      vec3 rgb=pigment.xyz;
+      if(kind==0.){
+        float t=st.x,v=abs(st.y);
+        float phase=t*9.2-1.5*v-.35*v*v+.12*sin(v*5.+pigment.w);
+        float edge=abs(fract(phase+.5)-.5);
+        float aa=fwidth(phase);
+        float vein=ridge(edge,.016,aa)*(1.-smoothstep(.35,.97,v));
+        float rib=ridge(v,.024*(1.25-t),fwidth(st.y));
+        float cells=sin(phase*19.+sin(v*35.))*sin(v*95.-phase*8.);
+        float lip=smoothstep(.92,.995,v);
+        float spot=sin(st.y*23.+pigment.w)*sin(t*41.);
+        rgb*=.86+.15*t+.1*cos(phase*6.28)+.053*cells+.065*spot;
+        rgb=mix(rgb,vec3(.86,.92,.39),.58*rib+.32*vein+.43*lip);
+        rgb*=vec3(.56,.63,.58)+vec3(.66,.63,.41)*max(diffuse,0.)+vec3(1.05,.72,.24)*glow;
+        rgb+=vec3(.8,.95,.7)*(.13*pow(glint,8.)+.33*pow(glint,62.));
+        rgb+=vec3(.46,.57,.13)*pow(max(0.,dot(-V,sun)),4.)*(.5+.5*v);
+      }else if(kind==2.){
+        float rim=pow(1.-max(0.,dot(V,N)),2.);
+        rgb=mix(vec3(.14,.28,.11),vec3(.8,.96,.94),rim)
+          +vec3(.32,.51,.42)*max(0.,N.y)+1.8*pow(glint,30.);
+      }else{
+        float bark=sin(33.*st.y+sin(st.x*8.)+.23*sin(4.*p.y));
+        rgb*=.72+.14*bark+.64*max(0.,diffuse)+.25*glow;
+        if(kind==3.)rgb+=vec3(.8,.45,.18)*pow(glint,16.)*.45;
+      }
+      rgb*=light*(.62+.38*smoothstep(0.,14.,p.y));
+      float fog=smoothstep(22.,300.,d);
+      color=vec4(mix(rgb,vec3(.54,.65,.47),fog),1.);
+    }`);
+  gl.linkProgram(program);
+  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+  const loc=name=>gl.getUniformLocation(program,name);
+  const vpLoc=loc('vp'),eyeLoc=loc('eye'),focusLoc=loc('focus'),shadeLoc=loc('shade'),clockLoc=loc('clock');
+  function grid(m,n){
+    const vao=gl.createVertexArray(),verts=[],indices=[];
+    for(let i=0;i<=m;i++)for(let j=0;j<=n;j++){
+      verts.push(i/m,j/n);
+      if(i<m&&j<n){
+        const k=i*(n+1)+j;
+        indices.push(k,k+1,k+n+1,k+1,k+n+1,k+n+2);
+      }
+    }
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(verts),gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(indices),gl.STATIC_DRAW);
+    const stream=gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER,stream);
+    for(let i=1;i<=4;i++){
+      gl.enableVertexAttribArray(i);gl.vertexAttribDivisor(i,1);
+      gl.vertexAttribPointer(i,4,gl.FLOAT,false,64,16*(i-1));
+    }
+    const rows=[];
+    function paint(){
+      if(!rows.length)return;
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER,stream);
+      gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(rows),gl.STREAM_DRAW);
+      gl.drawElementsInstanced(gl.TRIANGLES,indices.length,gl.UNSIGNED_SHORT,0,rows.length/16);
+      rows.length=0;
+    }
+    return {rows,paint};
+  }
+  const small=grid(5,4),fine=grid(17,8),shade=grid(5,2);
+  gl.bindVertexArray(null);
+  const {cos,sin}=Math;
+  let seed=904631;
+  const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  const shapes=[];
+  const olive=[.38,.53,.087],teal=[.11,.38,.18],moss=[.23,.47,.114],lime=[.56,.72,.115];
+  const timber=[.31,.204,.108],reed=[.46,.49,.14],cream=[1.,.9,.53],ruby=[.83,.205,.038];
+  function add(kind,p,a,l,h,r,color,arch=0,roll=0,patch=null,rank=0){
+    const dx=l*cos(a),dz=l*sin(a);
+    const x=p[0]+.5*dx,z=p[2]+.5*dz;
+    const radius=Math.hypot(l,h)*.5+r+Math.abs(arch);
+    if(z+Math.abs(dz)*.5+r>-60)return;
+    const y=p[1]+h*.5;
+    shapes.push({x,y,z,radius,patch,rank,
+      data:[...p,kind,dx,h,dz,r,...color,rand()*6.28,arch,roll,0,0]});
+  }
+  function blade(p,a,l,h,w,color,arch,patch,rank){
+    add(0,p,a,l,h,w,color,arch,rand()*1.7-.85,patch,rank);
+    if(l>22&&rand()<.29){
+      // Keep dew on the shallow fold near the midrib.
+      const s=.22+rand()*.51,b=Math.sin(s*Math.PI);
+      const r=.42+rand()*.71;
+      const offset=.14*w*b;
+      add(2,[p[0]+s*l*cos(a)-sin(a)*offset,p[1]+s*h+b*arch-r*.55,
+        p[2]+s*l*sin(a)+cos(a)*offset],a,.001,1.8*r,r,cream,0,0,patch,rank);
+    }
+  }
+  function fan(x,z,size,low){
+    const leaves=low?6:8;
+    for(let i=0;i<leaves;i++){
+      const a=i*2.4+rand()*.5,l=size*(.4+rand()*.63),h=size*(.12+rand()*.7);
+      const p=[x,0,z];
+      const c=[teal,moss,olive,lime][Math.floor(rand()*4)];
+      blade(p,a,l,h,l*(.084+rand()*.2),c,.37*l);
+    }
+  }
+  function fern(x,z,a,l){
+    const h=.42*l;
+    add(1,[x,0,z],a,l,h,.48,reed,.39*l);
+    for(let j=1;j<=9;j++){
+      const s=j*.098;
+      const p=[x+l*s*cos(a),h*s+.39*l*sin(Math.PI*s),z+l*s*sin(a)];
+      for(const side of [-1,1]){
+        const span=l*(.06+.19*sin(Math.PI*s));
+        blade(p,a+side*(1.21-.57*s),span,.2*span,.125*span,j<6?moss:olive,.19*span);
+      }
+    }
+  }
+  for(const [site,r] of sites.entries()){
+    const yaw=Math.atan2(r.y,r.x);
+    const x=r.x+56*cos(yaw),z=r.y+56*sin(yaw);
+    add(1,[x,0,z],yaw,3,105,4,timber);
+    // Keep petioles in place as each of the 24 canopy portions is clipped.
+    for(let j=0;j<24;j++){
+      const a=yaw+j*2.4,len=6+rand()*23,h=11+rand()*57;
+      add(1,[x,0,z],a,len,h,.99,reed,6);
+      const p=[x+len*cos(a),h,z+len*sin(a)];
+      const color=site===0?lime:site===1?teal:j%4===0?ruby:olive;
+      const size=38+rand()*34;
+      blade(p,a,size,rand()*22-9,size*[.35,.22,.31][site],color,12,r,j);
+    }
+    for(let i=0;i<4;i++){
+      const a=yaw+1.3+i*1.23,h=9+rand()*20;
+      const p=[x+19*cos(a),h,z+19*sin(a)];
+      add(1,[x,0,z],a,19,h,.75,reed,4);
+      if(site===2)add(3,p,a,2,-h*.88,5.4,ruby);
+      if(site===0){
+        for(let j=0;j<17;j++)add(3,[p[0]+cos(a)*j*.37,h+j*.79,p[2]+sin(a)*j*.37],a,.23,1.35,1.9-j*.056,cream);
+      }
+      if(site===1){
+        for(let j=0;j<42;j++){
+          const b=rand()*6.28,l=rand()*12,dy=7+rand()*10;
+          add(1,p,b,l,dy,.125,cream,1.6);
+          add(3,[p[0]+l*cos(b),h+dy,p[2]+l*sin(b)],b,.03,.64,.31,cream);
+        }
+      }
+    }
+    for(let j=9;j<r.points.length;j+=3){
+      const p=r.points[j],q=r.points[j-1];
+      const a=Math.atan2(p.y-q.y,p.x-q.x);
+      for(const side of [-1,1]){
+        const off=side*(23+rand()*21),x=p.x-off*sin(a),z=p.y+off*cos(a);
+        if(z>-71)continue;
+        if(rand()<.25)fern(x,z,a+.5*side,18+rand()*25);
+        else fan(x,z,6+rand()*18,true);
+        if(j%2===1)fan(x-off*sin(a),z+off*cos(a),37+rand()*56,false);
+      }
+    }
+  }
+  // Keep tree trunks away from every sampled trail, including the fork.
+  const paths=sites.flatMap(r=>r.points);
+  for(let ix=-11;ix<=9;ix++)for(let iz=-10;iz<0;iz++){
+    const x=ix*106+rand()*80,z=iz*106+rand()*80;
+    let dist=Infinity;
+    for(const p of paths)dist=Math.min(dist,(p.x-x)**2+(p.y-z)**2);
+    if(dist>335**2||dist<54**2||z>-85)continue;
+    const h=130+rand()*178;
+    add(1,[x,0,z],rand()*6,rand()*42+.1,h,7+rand()*17,timber);
+    fan(x,z,53+rand()*62,false);
+    for(let i=0;i<8;i++){
+      const a=i*2.4+rand();
+      blade([x,47+rand()*61,z],a,72+rand()*60,rand()*37-20,22+rand()*19,i%2?olive:teal,31);
+    }
+  }
+  return ({vp,eye,focus,time})=>{
+    if(eye[2]>145)return;
+    // Cull an entire occluding blade, including its bead of dew. Cutting
+    // a circular hole in a leaf makes the portal look like a flat mask.
+    const dx=focus[0]-eye[0],dy=focus[1]-eye[1],dz=focus[2]-eye[2];
+    const length2=dx*dx+dy*dy+dz*dz;
+    function blocks(a){
+      for(let i=0;i<=8;i++){
+        const t=i/8,s=Math.sin(t*Math.PI);
+        const x=a[0]+t*a[4]-eye[0],y=a[1]+t*a[5]+s*a[12]-eye[1],z=a[2]+t*a[6]-eye[2];
+        const u=Math.max(0,Math.min(1,(x*dx+y*dy+z*dz)/length2));
+        const width=a[7]*(a[3]===0?s**.69:1);
+        if((x-u*dx)**2+(y-u*dy)**2+(z-u*dz)**2<(width+3+u*6)**2)return true;
+      }
+      return false;
+    }
+    let hiddenBlade=false;
+    for(const item of shapes){
+      const {x,y,z,radius,patch,rank,data}=item;
+      if(data[3]===2&&hiddenBlade)continue;
+      hiddenBlade=false;
+      if(patch&&rank>=Math.ceil(24*patch.stock/patch.capacity))continue;
+      const d2=(eye[0]-x)**2+(eye[2]-z)**2+(eye[1]-y)**2;
+      if(d2>(292+radius)**2)continue;
+      const depth=vp[3]*x+vp[7]*y+vp[11]*z+vp[15];
+      if(depth< -radius)continue;
+      if(d2<80**2&&y<31&&data[3]===0)shade.rows.push(...data);
+      if(d2<(radius+60)**2&&blocks(data)){
+        hiddenBlade=data[3]===0;
+        continue;
+      }
+      const tier=d2<(38+.6*radius)**2&&data[7]>.42?fine:small;
+      tier.rows.push(...data);
+    }
+    gl.useProgram(program);
+    gl.uniformMatrix4fv(vpLoc,false,vp);
+    gl.uniform3fv(eyeLoc,eye);gl.uniform3fv(focusLoc,focus);gl.uniform1f(clockLoc,time);
+    gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);
+    gl.depthMask(false);gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);
+    gl.uniform1i(shadeLoc,1);shade.paint();
+    gl.depthMask(true);gl.disable(gl.BLEND);gl.uniform1i(shadeLoc,0);
+    small.paint();fine.paint();
+    gl.bindVertexArray(null);gl.useProgram(null);
+  };
+}
