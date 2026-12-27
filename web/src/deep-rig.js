@@ -11,6 +11,7 @@ function deepRig(gl,rooms=[]){
     layout(location=4) in float joint;
     layout(location=5) in vec4 place;
     layout(location=6) in vec4 walk;
+    layout(location=7) in vec4 bite; // reach, neck pitch, jaw spread, lift
     uniform mat4 vp;
     uniform highp sampler2D bones;
     uniform highp int kind;
@@ -40,8 +41,41 @@ function deepRig(gl,rooms=[]){
       if(kind==0){
         // The worker has 27 rigid bones, including three links per leg.
         mat4 m=skin(int(joint));
-        p=(m*vec4(vertex,1.)).xyz;
-        n=mat3(m)*normal;
+        if(bite.w>=0.){
+          bool head=joint>=2.&&joint<=8.;
+          if(head){
+            // Hinge both mandibles in rest coordinates, then bring the
+            // complete head assembly into the loaded grip at pickup.
+            m=pose(0,int(joint))*(1.-bite.w)+pose(24,int(joint))*bite.w;
+            if(joint==3.||joint==6.){
+              float side=joint==3.?-1.:1.;
+              vec2 socket=vec2(side*.065,.353);
+              mat2 spread=turn(-side*.61*bite.z);
+              p.xz=socket+spread*(p.xz-socket);
+              n.xz=spread*n.xz;
+            }else if(joint>3.){
+              float side=joint<6.?-1.:1.;
+              vec2 socket=vec2(side*.06,.334);
+              mat2 sweep=turn(-side*(.23*bite.z+.88*bite.y));
+              p.xz=socket+sweep*(p.xz-socket);
+              n.xz=sweep*n.xz;
+            }
+          }
+          p=(m*vec4(p,1.)).xyz;
+          n=mat3(m)*n;
+          if(head){
+            mat2 nod=turn(bite.y);
+            vec2 neck=vec2(.217,.119);
+            p.yz=neck+nod*(p.yz-neck);
+            n.yz=nod*n.yz;
+          }
+          // A sheared leg advances the hips above six fixed tarsi.
+          float brace=joint<9.?1.:smoothstep(.027,.18,vertex.y);
+          p.z+=brace*bite.x/12.;
+        }else{
+          p=(m*vec4(vertex,1.)).xyz;
+          n=mat3(m)*normal;
+        }
       }else if(kind==5){
         // Soft contact ellipses. Each foot's center follows its ankle,
         // and the contact fades as the foot clears the ground.
@@ -60,6 +94,7 @@ function deepRig(gl,rooms=[]){
             albedo.x*=1.-smoothstep(.006,.042,foot.y);
           }
         }
+        if(joint<0.)p.z+=bite.x/12.;
         p.y=.008;
       }else if(kind==6){
         // As on the nest cutaway, six stationary feet support a slowly
@@ -252,8 +287,8 @@ function deepRig(gl,rooms=[]){
     upload(gl.ARRAY_BUFFER,v,gl.STATIC_DRAW);
     [3,3,3,2,1].forEach((width,k)=>attr(k,width,48,[0,12,24,36,44][k]));
     const stream=upload(gl.ARRAY_BUFFER,0,gl.STREAM_DRAW);
-    for(let k=0;k<2;k++){
-      attr(5+k,4,32,k*16);gl.vertexAttribDivisor(5+k,1);
+    for(let k=0;k<3;k++){
+      attr(5+k,4,48,k*16);gl.vertexAttribDivisor(5+k,1);
     }
     const instances=[];
     function draw(){
@@ -262,7 +297,7 @@ function deepRig(gl,rooms=[]){
       gl.bindVertexArray(vao);
       gl.bindBuffer(gl.ARRAY_BUFFER,stream);
       gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(instances),gl.STREAM_DRAW);
-      gl.drawElementsInstanced(gl.TRIANGLES,i.length,gl.UNSIGNED_INT,0,instances.length/8);
+      gl.drawElementsInstanced(gl.TRIANGLES,i.length,gl.UNSIGNED_INT,0,instances.length/12);
       instances.length=0;
     }
     return {draw,instances};
@@ -322,6 +357,7 @@ function deepRig(gl,rooms=[]){
   }
   release();
 
+  const idle=[0,0,0,-1];
   function draw({vp,eye,focus,tracked,ants,time}){
     gl.useProgram(program);
     gl.uniformMatrix4fv(vpLoc,false,vp);gl.uniform3fv(eyeLoc,eye);
@@ -354,8 +390,12 @@ function deepRig(gl,rooms=[]){
       const size=11.6+.21*(a.id%5),loaded=!!a.cargo;
       // Keep the planted tarsus still over a flat floor. The two baked
       // cycles advance by 0.22 and 0.165 model lengths respectively.
-      const phase=24*((a.stride/(size*(loaded?.165:.22))+a.id*.371)%1);
-      const row=[a.x,a.y,Math.cos(a.angle),Math.sin(a.angle),phase,loaded?24:0,size,.86+.036*(a.id%8)];
+      const digging=!loaded&&a.dig>=0&&a.dig<=1;
+      // Remain on the loaded socket for the pickup tick, until she steps.
+      const brace=digging||(a.cargo==='soil'&&a.moving===false);
+      const phase=brace?0:24*((a.stride/(size*(loaded?.165:.22))+a.id*.371)%1);
+      const row=[a.x,a.y,Math.cos(a.angle),Math.sin(a.angle),phase,loaded?24:0,size,.86+.036*(a.id%8),
+        ...(digging?deepBite(a.dig):idle)];
       (followed||dist2<40*40?near:far).instances.push(...row);
       // Hash worker identity so a cutting stays attached through seeks
       // and LOD changes even when the visible worker list is reordered.
@@ -367,10 +407,10 @@ function deepRig(gl,rooms=[]){
     }
     if(queen&&Math.hypot(queen.x-eye[0],queen.y-eye[2])<210){
       const x=queen.x-.27*queen.rx,z=queen.y-.02*queen.ry;
-      const row=[x,z,Math.cos(-.12),Math.sin(-.12),0,0,14,1];
+      const row=[x,z,Math.cos(-.12),Math.sin(-.12),0,0,14,1,...idle];
       royal.instances.push(...row);
       // A broad soft pool under the much larger queen.
-      shadow.instances.push(x,z,row[2],row[3],0,0,34,1);
+      shadow.instances.push(x,z,row[2],row[3],0,0,34,1,...idle);
     }
     gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);
     gl.depthMask(false);gl.enable(gl.BLEND);

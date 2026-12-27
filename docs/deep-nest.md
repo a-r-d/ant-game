@@ -27,6 +27,26 @@ The WebGL 2 camera uses the same workers and clock as the cutaway. It joins the 
 [<img src="../assets/scene/deep-carrier.jpg" alt="Forager 44 carrying a real cutting" width="290">](https://a-r-d.github.io/ant-game/?deep=ant&id=44)
 [<img src="../assets/scene/deep-digger.jpg" alt="A digger at the end of the vault tunnel" width="290">](https://a-r-d.github.io/ant-game/?deep=room&id=41&pause)
 
+## Where one leaf goes
+
+[Start with cutting #2575](https://a-r-d.github.io/ant-game/?deep=trace&pause) or choose **Explore → Trace a cutting**. You join forager #464 at 05:10 on seed 2027. Press play to travel in real time, or **Next stop** to run the colony until the next handoff. If you wander off, tap the cutting number to rejoin it.
+
+The leaf keeps its number in store 42 and in gardener #648’s jaws. At 10:01 garden 26 converts it into food and scrap. Choose **Food** to follow nurse #14 to nursery 27, or **Scrap** to join cleaner #654 on the way to vault 29. Switching products shows the latest event for that product without rewinding time.
+
+The garden mixes its products into shared stores. The tracker counts older units ahead of each portion and assumes workers take the oldest first. Each transported load gets its own number at pickup. The meal and compost times are actual stock changes under that accounting convention.
+
+[Try the same trip again](https://a-r-d.github.io/ant-game/?deep=trace&pause) and select **Dig #68 first** before advancing. Giving the nursery priority leaves the forager’s delivery intact. This time gardener #567 takes the cutting to garden 32, and the meal reaches a different brood. The nursery consumes it at 16:00 instead of 13:49.
+
+[<img src="../assets/scene/deep-trace.jpg" alt="Cutting 2575 processed in garden 32 after a nursery order" width="300">](https://a-r-d.github.io/ant-game/?deep=trace&pause)
+
+## At the dig face
+
+[![Digger 217 loosening clay at the end of the west gallery](../assets/scene/deep-bite.jpg)](https://a-r-d.github.io/ant-game/?deep=ant&id=217&3d)
+
+[Join #217](https://a-r-d.github.io/ant-game/?deep=ant&id=217&3d) at the face of vault 18. Two bites loosen the plug. The flying grit is decorative. The load she picks up at 00:04 is soil #1531. Only when she drops it in vault 12 at 01:23 does her work advance the dig.
+
+Run `node web/check-dig.mjs` to check the pickup and deposit and `node web/check-trace.mjs` to compare both choices with an unobserved replay.
+
 ## What the counts mean
 
 The default seed starts with 1,200 founders and runs 143 seconds before the clock reads zero. Workers, their jobs, cargo, dig assignments, and food inventories are simulated. Moving means a worker advanced in the last tick. A loaded worker can also be moving. The queen illustration, pebbles, surface plants and roots are scenery. The piles illustrate stock. A patch of eggs represents a brood unit.

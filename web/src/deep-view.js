@@ -1,9 +1,11 @@
 // A self-contained expedition. No writes to the crossing's saved colony.
 function deepView(){
   const params=new URLSearchParams(location.search);
-  const seed=Number(params.get('seed')??2027)>>>0;
-  const world=deepWorld(seed),{rooms,ants,stats}=world;
-  const start=Math.min(3600,Math.max(0,Number(params.get('start'))|0));
+  const guided=params.get('deep')==='trace';
+  const seed=guided?2027:Number(params.get('seed')??2027)>>>0;
+  const trace=guided?deepTrace(2575):null;
+  const world=deepWorld(seed,{trace}),{rooms,ants,stats}=world;
+  const start=Math.min(3600,Math.max(guided?310:0,Number(params.get('start'))|0));
   while(world.time<start)world.tick();
   const sprig=document.querySelector('.sprig').outerHTML;
   const icon=d=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"/></svg>';
@@ -33,6 +35,7 @@ function deepView(){
       <i></i><button id="deepZoomOut" aria-label="Zoom out">−</button><button id="deepZoomIn" aria-label="Zoom in">+</button>
     </div>
     <div id="deepList" class="glass" hidden>
+      <a href="?deep=trace&amp;pause" target="_blank" rel="noopener">Trace a cutting ↗</a>
       <small>Follow a worker</small>
       <button data-job="forager">Leaf carrier<em></em></button>
       <button data-job="gardener">Gardener<em></em></button><button data-job="nurse">Nurse<em></em></button>
@@ -46,7 +49,7 @@ function deepView(){
     </div>
   </main>`;
   const canvas=$('soil'),ctx=canvas.getContext('2d',{alpha:false}),mini=$('deepMap'),mc=mini.getContext('2d');
-  const earth=deepEarth(rooms),life=deepLife(rooms);
+  const earth=deepEarth(rooms),life=deepLife(rooms),spoil=deepFace(rooms);
   const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n));
   const types={gate:'Entrance',store:'Leaf store',garden:'Fungus garden',nursery:'Nursery',waste:'Waste vault',junction:'Gallery'};
   const jobs={forager:'Forager',gardener:'Gardener',digger:'Digger',cleaner:'Waste carrier',nurse:'Nurse'};
@@ -55,7 +58,7 @@ function deepView(){
   const bankLabel=r=>r.level?'Level '+r.level+'  /  '+['West','Inner west','Inner east','East'][Math.floor((r.id-1)/24)]:'Surface';
   let w,h,dpr,fit,x,y,z,tx,ty,tz,follow,room,wide,paused=false,rate=1,toast=0;
   let prev=0,phase=0,dirty=true;
-  let lens,inside=false;
+  let lens,inside=false,story;
   const tunnel=$('tunnel');
   function perspective(on){
     inside=on;
@@ -99,7 +102,8 @@ function deepView(){
       const turn=a.angle-p.a0;
       p.angle=p.a0+Math.atan2(Math.sin(turn),Math.cos(turn))*phase;
       p.stride=p.s0+(a.stride-p.s0)*phase;
-      p.job=a.job;p.cargo=a.cargo;p.moving=a.moving;
+      p.job=a.job;p.cargo=a.cargo;p.moving=a.moving;p.edge=a.edge;
+      p.dig=deepDigPhase(a,phase);
     }
   }
   savePoses();interpolate();
@@ -124,7 +128,7 @@ function deepView(){
     tx=clamp(px,-2170,2170);ty=clamp(py,-100,2570);tz=clamp(zoom,fit,9);
     menu(false);dirty=true;
   }
-  function free(){follow=room=null;wide=false;dirty=true}
+  function free(){story?.release();follow=room=null;wide=false;dirty=true}
   function overview(){
     perspective(false);free();wide=true;
     const bottom=Math.max(...rooms.filter(r=>r.open||r.progress).map(r=>r.y+r.ry))+55;
@@ -362,6 +366,7 @@ function deepView(){
     const left=x-w/(2*z),right=x+w/(2*z),top=y-h/(2*z),bottom=y+h/(2*z);
     ctx.setTransform(z*dpr,0,0,z*dpr,-left*z*dpr,-top*z*dpr);
     earth(ctx,{left,right,top,bottom,scale:z,targetScale:tz});
+    spoil(ctx,{left,right,top,bottom,scale:z},poses,world.time+phase);
     const time=world.time+phase;
     for(const r of rooms){
       if(!r.open||r.x+r.rx*2<left||r.x-r.rx*2>right||r.y+r.ry*2<top||r.y-r.ry*2>bottom)continue;
@@ -401,7 +406,7 @@ function deepView(){
         message(name(newest)+' opened');
         if(wide&&$('deepList').hidden)overview();
       }
-      interpolate();dirty=true;
+      interpolate();story?.update();dirty=true;
     }
     if(dirty||Math.hypot(tx-x,ty-y)*z>.05||Math.abs(tz-z)>.0001){
       draw(dt);dirty=false;
@@ -416,6 +421,16 @@ function deepView(){
   if(!mode&&h>w*1.35){
     wide=false;
     aim(0,ty+130,Math.min(w/1850,(h-180)/(ty*2+130)));
+  }
+  if(guided){
+    story=deepStory({world,trace,focus:(worker,dest)=>worker?ride(worker):visit(dest),
+      seek:stop=>{
+        speed(0);
+        for(let i=0;i<900&&!stop();i++)world.tick();
+        phase=0;savePoses();interpolate();
+        if(!stop())message('Still waiting · Advanced 15 minutes');
+      }});
+    story.update(true);
   }
   if(mode==='dig')dig();
   if(mode==='follow')findWorker('forager');

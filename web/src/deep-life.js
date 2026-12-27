@@ -1,3 +1,23 @@
+function deepDigPhase(a,phase){
+  return a.job==='digger'&&!a.cargo&&!a.route&&a.src?.id===a.edge&&a.wait<3?
+    (2-a.wait+phase)/3:-1;
+}
+
+// Match deepClay's two strikes at .10 and .41, then lift the loosened
+// plug into the loaded jaw socket. The dig clock belongs to the worker.
+function deepBite(t){
+  const ramp=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
+  const pry=.42*ramp((t-.1)*4)+.58*ramp((t-.43)*4);
+  const lift=ramp((t-.63)/.37);
+  const first=ramp(t/.1)*(1-ramp((t-.14)/.18));
+  const second=ramp((t-.29)/.12)*(1-ramp((t-.47)/.19));
+  const open=ramp(t/.07)*(1-ramp((t-.075)/.064))+
+    ramp((t-.29)/.10)*(1-ramp((t-.39)/.066));
+  const reach=ramp(t/.094)*2.1*(1-pry)-.21*Math.sin(Math.PI*lift);
+  const pitch=.205*first+.154*second+.062*pry*(1-lift);
+  return [reach,pitch,open,lift];
+}
+
 // Self-contained botanical plates for the cutaway. Keep visual variation
 // independent of the colony RNG, including when the user changes zoom.
 function deepLife(rooms){
@@ -204,7 +224,7 @@ function deepLife(rooms){
     c.restore();
   }
 
-  function shell(c,royal){
+  function shell(c,royal,bite){
     const abdomen=['#dd8754','#8e3d28','#3f1720','#200e18'];
     const copper=['#ffb664','#bf4a22','#69201b','#351521'];
     const chitin=['#fff0ad','#e96829','#9e301a','#491517'];
@@ -229,8 +249,20 @@ function deepLife(rooms){
         line(c,'#e89249',.21,x,.61*s,x-.46,(1.44+i*.09)*s);
         line(c,'#773523',.24,x,.58*s,x-.3,1.2*s);
       }
+    }
+    c.save();
+    if(bite){
+      // Foreshorten the bowed head and draw the lower plates apart.
+      c.translate(2,-.19*bite[3]);c.scale(Math.cos(bite[1]),1);c.translate(-2,0);
+    }
+    for(const s of [-1,1]){
+      if(bite){
+        c.save();c.translate(4.76,s*.72);
+        c.rotate(s*.7*bite[2]);c.translate(-4.76,-s*.72);
+      }
       line(c,'#2d1012',.52,4.76,s*.72,5.84,s*.66,6.21,s*.17);
       line(c,'#ee873c',.13,4.86,s*.89,5.83,s*.77,6.21,s*.19);
+      if(bite)c.restore();
     }
     bead(c,-.42,0,1,.94,copper);
     bead(c,.88,0,1.15,1.11,chitin);
@@ -247,17 +279,19 @@ function deepLife(rooms){
     }
     bead(c,4.56,0,1.07,.96,chitin);
     line(c,'#ffba567a',.1,3.74,0,4.26,0,5.06,-.1);
+    c.restore();
   }
-  function worker(c,id,time,phase,royal=false){
-    oval(c,-.38,.74,6.45,2.06,'#0e0709a8');
+  function worker(c,id,time,phase,royal=false,bite=null){
+    const push=bite?bite[0]:0;
+    oval(c,push-.38,.74,6.45,2.06,'#0e0709a8');
     c.lineCap=c.lineJoin='round';
     for(const s of [-1,1]){
       // Alternating tripod. Opposite knees advance a half cycle apart.
       for(let leg=-1;leg<=1;leg++){
         const t=phase+((leg===0)===(s>0)?Math.PI:0);
         const stride=1.41*Math.sin(t),lift=Math.max(0,Math.cos(t));
-        const hip=.25+leg*.89;
-        const knee=.14+leg*2+.56*stride;
+        const hip=.25+leg*.89+push;
+        const knee=.14+leg*2+.56*stride+.63*push;
         const toe=.34+leg*4.16+stride;
         const spread=s*(4.82-.76*Math.abs(leg)-.45*lift);
         const tip=toe+(leg||-.35)*1.15;
@@ -270,12 +304,16 @@ function deepLife(rooms){
         oval(c,knee,s*2.55,.18,.15,'#ffd68a');
       }
       const wave=Math.sin(id+time*4.1+s*2);
-      const bend=s*(3.11+.45*wave);
+      const bend=s*(3.11+.45*wave+(bite ? .92*bite[2]+bite[1]*2 : 0));
+      if(bite){c.save();c.translate(push,-.19*bite[3])}
       line(c,'#713122',.28,4.92,s*.77,6.68,bend,9.29,bend+s*wave);
       line(c,'#ffc576',.13,4.92,s*.77,6.68,bend,9.29,bend+s*wave);
       oval(c,9.29,bend+s*wave,.28,.13,'#eb9a4e');
+      if(bite)c.restore();
     }
-    stamp(c,'worker'+royal,18,7,18,b=>shell(b,royal));
+    if(bite){
+      c.save();c.translate(push,0);shell(c,false,bite);c.restore();
+    }else stamp(c,'worker'+royal,18,7,18,b=>shell(b,royal));
   }
 
   // At overview zoom the legs project to fractions of a pixel. Bake a
@@ -310,6 +348,8 @@ function deepLife(rooms){
         const color={leaf:'#c3f367',food:'#ffdf91',waste:'#ea8d6d',soil:'#ffc381'}[a.cargo];
         line(c,color,w*1.42,5,0,12,-3);
       }
+    }else if(!a.cargo&&a.dig>=0&&a.dig<=1){
+      worker(c,a.id,time,0,false,deepBite(a.dig));
     }else if(scale<2){
       const pose=Math.floor(phase*8/tau)&7;
       stamp(c,'march'+a.cargo+pose,38,30,2.5,b=>{

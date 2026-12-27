@@ -66,3 +66,27 @@ body.deep{background:#211912;--glow:#e1f5a7;--pad:clamp(14px,2.4vw,32px);font-va
   #deepInfo{bottom:14px;max-width:44vw}
   #deepControls{left:auto;right:var(--pad);transform:none}
 }
+#leafStory{top:calc(var(--pad) + 65px);left:var(--pad);border-radius:18px;display:grid;grid-template-columns:1fr 1fr;padding:9px;gap:4px;width:237px}
+#leafStory #storyFocus{display:block;text-align:left;height:auto;grid-column:1/-1;padding:5px 7px;border-radius:10px}
+#storyFocus strong{display:block;font:normal 19px/1.4 Georgia,serif}
+#storyFocus span{font-size:12px;font-weight:500;color:#f8e7c9}
+#leafStory #storySplit{grid-column:1/-1;display:flex;gap:3px;align-items:center}
+#storySplit small{font-size:9px;letter-spacing:.06em;color:#f6ddb8}
+#leafStory button{font-size:12px;padding:0 7px;height:32px}
+#leafStory #storyNext:last-of-type,#leafStory:has(#storyOrder[hidden]) #storyNext{grid-column:1/-1}
+@media(max-width:690px){
+  #leafStory{top:66px;width:min(214px,100vw - 148px);padding:6px}
+  #storyFocus strong{font-size:16px}
+  #leafStory button{font-size:11px;height:28px;padding:0 4px}
+  #deepFrame:has(#leafStory) #deepPop{top:235px}
+}
+@media(max-width:365px){
+  #leafStory{width:190px}
+  #deepFrame:has(#leafStory) #deepMap{width:80px}
+  #deepNav :is(button,a){font-size:10px;min-width:26px}
+  .deep h1{font-size:21px}
+}
+@media(max-height:500px){
+  #leafStory{top:66px;padding:4px;left:auto;right:var(--pad)}
+  #deepFrame:has(#leafStory) #deepActions{display:none}
+}

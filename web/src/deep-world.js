@@ -1,7 +1,7 @@
 // The cutaway expedition has its own clock and never reads the free-play slot.
 // A task books both ends before departure. A piece can be waiting on a shelf,
 // promised to a worker, or actually on her back, but never in two places.
-function deepWorld(seed=2027,{closed=[]}={}){
+function deepWorld(seed=2027,{closed=[],trace}={}){
   const rooms=deepLayout(seed),ants=[],gate=rooms[0],fronts=[];
   const active={gate:[],junction:[],garden:[],store:[],nursery:[],waste:[]};
   const stats={harvested:0,delivered:0,processed:0,fed:0,born:0,composted:0,dug:0,opened:0,
@@ -115,6 +115,7 @@ function deepWorld(seed=2027,{closed=[]}={}){
       a.wait=a.job==='digger'?3:1;
       return;
     }
+    trace?.deposit(a,world.time);
     r.deliveries++;
     switch(a.job){
       case 'forager':
@@ -148,6 +149,7 @@ function deepWorld(seed=2027,{closed=[]}={}){
       if(a.job==='forager')stats.harvested++;
     }
     a.cargo=['leaf','leaf','food','waste','soil'][jobs.indexOf(a.job)];
+    trace?.pickup(a,world.time);
     go(a,a.dst.id);
   }
   function walk(a){
@@ -230,11 +232,13 @@ function deepWorld(seed=2027,{closed=[]}={}){
   function tick(){
     world.time++;
     for(const r of active.waste)if(r.stock&&(world.time+r.id)%4===0){
+      trace?.consume(r,world.time);
       r.stock--;stats.composted++;
     }
     // Fungus carried to a nursery sustains its brood. Each nursery supports
     // a bounded cohort. At capacity the workers continue feeding the colony.
     for(const r of active.nursery)if(r.stock&&(world.time+r.id)%4===0){
+      trace?.consume(r,world.time);
       r.stock--;r.meals++;stats.meals++;
       if(r.meals%2===1&&r.brood<16)r.brood++;
       if(r.meals%8===0&&r.brood&&stats.born<48*active.nursery.length){

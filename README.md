@@ -29,6 +29,8 @@ On the crossing, zoom in until you can see the claws. Watch the downhill feet re
 
 ## The deep nest
 
+[Trace one cutting](https://a-r-d.github.io/ant-game/?deep=trace&pause) from a forager’s jaws to a nursery meal and a compost pile. Choose **Next stop** to advance the whole colony, or [watch a digger pry soil from the wall](https://a-r-d.github.io/ant-game/?deep=ant&id=217&3d).
+
 [Walk the east gallery in 3D](https://a-r-d.github.io/ant-game/?deep=ant&id=81&start=350&3d). Drag around the gardener and tap another worker to follow her. Choose **2D** to see the same worker on the cutaway.
 
 [![A leaf on its way to a fungus garden](assets/scene/at-worker-height.jpg)](https://a-r-d.github.io/ant-game/?deep=ant&id=81&start=350&3d)

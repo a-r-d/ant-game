@@ -10,6 +10,7 @@ function deepCamera(rooms){
   let heading,zoom=1,turn=0,height=0,lastId;
   function orbit(dx,dy){
     turn+=dx;
+    if(heading!=null)heading+=dx;
     height=clamp(height+dy,-5,5);
   }
   function frame(target,aspect,dt){
@@ -17,7 +18,8 @@ function deepCamera(rooms){
     const {x,y}=target;
     const id=chamber?-target.id-1:target.id;
     if(lastId!==id){heading=null;turn=height=0;zoom=1;lastId=id}
-    const radius=chamber?Math.min(target.ry*.78,58):aspect<.8?35:28;
+    const digging=target.dig>=0;
+    const radius=digging?19:chamber?Math.min(target.ry*.78,58):aspect<.8?35:28;
     const wanted=zoom*radius;
     const near=rooms.filter(r=>r.open&&Math.abs(r.x-x)<r.rx+95&&Math.abs(r.y-y)<r.ry+95);
     const line=samples.filter(({p,r})=>Math.abs(p.x-x)<105&&Math.abs(p.y-y)<105&&
@@ -32,14 +34,14 @@ function deepCamera(rooms){
       for(let d=2;d<=wanted;d+=2)if(!clear(x+d*u,y+d*v))return d-2;
       return wanted;
     }
-    const ideal=(chamber?Math.PI*.56:target.angle+Math.PI+.6)+turn;
+    const ideal=(chamber?Math.PI*.56:target.angle+Math.PI+(digging?-1.32:.6))+turn;
     // Prefer a clear three-quarter view. On a bend, slide towards the
     // passage center instead of letting the camera pass through the bank.
     let best=-Infinity,aim=ideal;
     for(let i=-12;i<12;i++){
       const yaw=ideal+tau*i/24;
       const range=reach(yaw);
-      const score=range-1.05*Math.abs(i)-(heading==null?0:5*Math.abs(difference(yaw,heading)));
+      const score=range-1.05*Math.abs(i)-(heading==null?0:1.6*Math.abs(difference(yaw,heading)));
       if(score>best){best=score;aim=yaw}
     }
     if(heading==null)heading=aim;
@@ -74,7 +76,7 @@ function deepProjection(eye,focus,aspect,fov){
 function deepLens(canvas,rooms){
   const gl=canvas.getContext('webgl2',{alpha:false,antialias:true});
   if(!gl)throw Error('WebGL 2 unavailable');
-  const camera=deepCamera(rooms),cave=deepCave(gl,rooms),props=deepFurnish(gl,rooms),rig=deepRig(gl,rooms);
+  const camera=deepCamera(rooms),cave=deepCave(gl,rooms),props=deepFurnish(gl,rooms),spoil=deepSpoil(gl,rooms),rig=deepRig(gl,rooms);
   let frame;
   function draw(target,ants,time,dt){
     const w=canvas.width,h=canvas.height;
@@ -83,7 +85,7 @@ function deepLens(canvas,rooms){
     gl.clearColor(.066,.038,.029,1);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);
-    cave(frame);props(frame);rig(frame);
+    cave(frame);props(frame);spoil(frame);rig(frame);
   }
   function pick(clientX,clientY){
     if(!frame)return;
