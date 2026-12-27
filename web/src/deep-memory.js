@@ -12,14 +12,14 @@ function deepShape(value,fields){
     Object.keys(value).length===fields.length&&fields.every(k=>Object.hasOwn(value,k));
 }
 function deepOptions(seed,mode,manual){
-  deepRequire(deepInt(seed,0,0xffffffff)&&['nest','trace','grove'].includes(mode));
+  deepRequire(deepInt(seed,0,0xffffffff)&&['nest','trace','grove','fork'].includes(mode));
   deepRequire(mode!=='trace'||seed===2027);
   deepRequire(typeof manual==='boolean'&&(!manual||mode==='grove'));
 }
 function deepCheckView(view,mode,world,trace){
   deepRequire(deepShape(view,['ant','room','inside','branch','following','wide']));
   const {ant,room,inside,branch,following,wide}=view;
-  deepRequire(deepInt(ant,0,1968)&&deepInt(room,-1,mode==='grove'?99:96));
+  deepRequire(deepInt(ant,0,1968)&&deepInt(room,-1,mode==='grove'||mode==='fork'?99:96));
   deepRequire([wide,inside,following].every(x=>typeof x==='boolean'));
   deepRequire(branch==='food'||branch==='waste'&&mode!=='nest');
   const selected=ant>0||room>=0;
@@ -55,15 +55,16 @@ function deepLedger(world,trace){
     a.lastGate,a.gateCargo,a.survey,Math.round(a.x*1000),Math.round(a.y*1000),
     Math.round(a.distance*1000),Math.round(a.face*1000)]);
   return deepCheck([time,priority,stats,ledger,workers,
-    grove&&[grove.auto,grove.pending,grove.crossed,grove.scout?.id,grove.reports],
+    grove&&[grove.auto,grove.pending,grove.crossed,grove.scout?.id,grove.reports,
+      ...(grove.fork?[grove.choice,grove.first,grove.source]:[])],
     trace&&[trace.id,trace.events,trace.ahead('leaf'),trace.ahead('food'),trace.ahead('waste')]]);
 }
 
 function deepMemory({mode='nest',seed=2027,manual=false}={}){
   deepOptions(seed,mode,manual);
-  const grove=mode==='grove';
+  const fork=mode==='fork',grove=mode==='grove'||fork;
   const trace=grove?deepTrace(0):mode==='trace'?deepTrace(2575):null;
-  const world=deepWorld(seed,{grove,trace});
+  const world=deepWorld(seed,{grove,trace,fork});
   const field=world.grove,orders=[];
   if(manual)field.auto=false;
   function record(action){
@@ -77,7 +78,16 @@ function deepMemory({mode='nest',seed=2027,manual=false}={}){
     record(id);
     return true;
   };
+  if(fork){
+    const choose=field.choose;
+    field.choose=id=>{
+      if(!choose(id))return false;
+      record(id);
+      return true;
+    };
+  }
   function scout(){
+    if(fork)return false;
     if(!field||field.pending||world.rooms[98].departedAt!=null)return false;
     if(!field.auto&&field.canSearch()&&!field.send())return false;
     field.auto=!field.auto;
@@ -112,11 +122,12 @@ function* deepReplay(raw){
   for(const order of orders){
     deepRequire(Array.isArray(order)&&order.length===2&&deepInt(order[0],previous,time));
     const [second,action]=order;
+    previous=second;
+    if(mode==='fork'&&(action===98||action===99))continue;
     if(!deepInt(action,-1,96)){
       deepRequire(mode==='grove'&&action===(auto?'hold':'resume'));
       auto=!auto;
     }
-    previous=second;
   }
   deepCheckView(view,mode);
   deepRequire(deepCheck({version,mode,seed,manual,time,orders,view,state})===check,
@@ -127,13 +138,16 @@ function* deepReplay(raw){
   for(;;){
     while(next<orders.length&&orders[next][0]===world.time){
       const action=orders[next++][1];
-      deepRequire(typeof action==='number'?world.prioritize(action):session.scout(),
+      const accepted=typeof action!=='number'?session.scout():
+        action>96?world.grove.choose(action):world.prioritize(action);
+      deepRequire(accepted,
         'Order no longer possible in this expedition');
     }
     if(world.time===time)break;
     world.tick();
     if(world.time%8===0)yield [world.time,time];
   }
+  deepRequire(next===orders.length,'Unapplied expedition order');
   deepCheckView(view,mode,world,trace);
   deepRequire(deepLedger(world,trace)===state,'Expedition replay no longer matches this save');
   session.view=view;

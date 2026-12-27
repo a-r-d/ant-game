@@ -28,15 +28,16 @@ async function deepView(){
       return;
     }
   }else{
-    session=deepMemory({mode:mode==='grove'||mode==='trace'?mode:'nest',
+    session=deepMemory({mode:['grove','trace','fork'].includes(mode)?mode:'nest',
       seed:mode==='trace'?2027:Number(params.get('seed')??2027)>>>0,
       manual:mode==='grove'&&params.has('manual')});
   }
   const {world,trace,view}=session,{rooms,ants,stats}=world;
-  const grove=session.mode==='grove',guided=session.mode==='trace';
+  const grove=!!world.grove,guided=session.mode==='trace';
   const nest=grove?rooms.filter(r=>r.type!=='patch'):rooms;
   const mapHeight=grove?3700:2860,mapTop=grove?1040:200;
   if(!view){
+    if(world.grove?.fork&&params.get('route')==='cacao')world.grove.choose(99);
     const start=Math.min(3600,Math.max(guided?310:0,Number(params.get('start'))|0));
     while(world.time<start)world.tick();
   }
@@ -70,6 +71,7 @@ async function deepView(){
       <small>On this device</small>
       <button id="expSave">Save expedition<em>One slot</em></button>
       <button id="expResume" hidden>Resume saved trip<em></em></button>
+      <a href="?deep=fork&amp;start=217&amp;pause" target="_blank" rel="noopener">Choose the next trail ↗</a>
       <a href="?deep=grove&amp;start=480&amp;3d" target="_blank" rel="noopener">Ride into the nest ↗</a>
       ${grove?'<button data-room="patch">Surface stands<em></em></button>':'<a href="?deep=grove&amp;pause" target="_blank" rel="noopener">Forage above ground ↗</a>'}
       <a href="?deep=trace&amp;pause" target="_blank" rel="noopener">Trace a cutting ↗</a>
@@ -329,9 +331,15 @@ async function deepView(){
     fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
     dragged=fingers.size>1;
   };
+  const choosing=()=>world.grove?.fork&&world.grove.first===null;
   mini.onclick=e=>{
-    perspective(false);
+    if(!choosing())perspective(false);
     const box=mini.getBoundingClientRect();
+    if(choosing()){
+      world.grove.choose((e.clientX-box.left)/box.width<.5?99:98);
+      story.update();dirty=true;
+      return;
+    }
     free();aim((e.clientX-box.left)/box.width*4400-2200,(e.clientY-box.top)/box.height*mapHeight-mapTop,Math.max(.68,z*.7));
   };
   addEventListener('resize',size);
@@ -357,6 +365,27 @@ async function deepView(){
     mini.hidden=wide||!$('deepList').hidden;
     if(mini.hidden)return;
     mc.setTransform(1,0,0,1,0,0);mc.clearRect(0,0,400,260);
+    if(choosing()){
+      // Plot both candidate trails before the first search. Mark only
+      // distance and direction. Yields await a returning scout.
+      mini.setAttribute('aria-label','Choose Cacao on the left or Inga on the right');
+      mc.save();
+      mc.font='600 34px system-ui';mc.textAlign='center';mc.lineCap='round';
+      for(const r of [rooms[99],rooms[98]]){
+        const chosen=world.grove.choice===r.id;
+        const ink=chosen?'#dcff89':'#f8ebc7';
+        mc.strokeStyle=mc.fillStyle=ink;mc.lineWidth=chosen?10:5;
+        mc.setLineDash(chosen?[]:[9,14]);mc.beginPath();mc.moveTo(216,223);
+        for(const p of r.points)mc.lineTo(216+p.x*.16,223+p.y*.17);
+        mc.stroke();
+        const u=216+r.x*.16,v=223+r.y*.17;
+        mc.beginPath();mc.arc(u,v,chosen?16:11,0,2*Math.PI);mc.fill();
+        mc.fillText(r.name,u,v-30);
+      }
+      mc.fillStyle='#f4a560';mc.beginPath();mc.ellipse(216,223,27,14,0,0,2*Math.PI);mc.fill();
+      mc.restore();return;
+    }
+    mini.setAttribute('aria-label','Locator map, tap to travel');
     mc.setTransform(1/11,0,0,260/mapHeight,200,260*mapTop/mapHeight);
     mc.strokeStyle='#e7c68c86';mc.lineWidth=23;
     mc.beginPath();
@@ -490,7 +519,7 @@ async function deepView(){
     aim(0,ty+130,Math.min(w/1850,(h-180)/(ty*2+130)));
   }
   if(guided||grove){
-    story=deepStory({world,trace,scout:session.scout,focus:(worker,dest)=>worker?ride(worker):visit(dest),
+    story=deepStory({world,trace,scout:session.scout,refresh:()=>{dirty=true},focus:(worker,dest)=>worker?ride(worker):visit(dest),
       seek:stop=>{
         speed(0);
         for(let i=0;i<900&&!stop();i++)world.tick();

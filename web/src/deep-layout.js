@@ -1,6 +1,6 @@
 // Each excavated passage has one centerline, shared by the illustrator,
 // the route planner, the survey map and the pursuit camera.
-function deepLayout(seed=2027,grove=false){
+function deepLayout(seed=2027,grove=false,fork=false){
   let state=seed>>>0;
   function jitter(n){
     state=(Math.imul(state,1664525)+1013904223)>>>0;
@@ -58,10 +58,26 @@ function deepLayout(seed=2027,grove=false){
     // above Piper. Keep the original underground room indices stable.
     for(const [name,x,y,capacity] of [['Piper',-420,-285,24],['Inga',650,-565,92],['Cacao',-890,-800,164]]){
       const r=rooms[add(0,0,'patch',x,y,60,45,true)];
-      Object.assign(r,{name,capacity,known:name==='Piper',crossed:0});
+      const known=name==='Piper';
+      Object.assign(r,{name,capacity:fork&&!known?null:capacity,known,crossed:0});
     }
   }
   return rooms;
+}
+
+// A survey reads a fixed stand, independent of dispatch order, elapsed
+// time or the colony's random stream. Disjoint dry ranges leave at least
+// one viable stand. null means unseen, while a reported zero is final.
+function deepPatchYield(seed,room){
+  const season=Math.imul(seed,0x9e3779b9)>>>24;
+  if(room.name==='Inga')return season>=192?0:1+((Math.imul(seed,0x85ebca6b)>>>0)%112);
+  return season<48?0:116+((Math.imul(seed,0x27d4eb2d)>>>0)%104);
+}
+
+// Before a survey the canopy is unexplored. A stripped plant keeps
+// its woody scaffold. The worker’s count becomes public only at home.
+function deepCrown(r){
+  return r.capacity===null?24:r.capacity?Math.ceil(24*r.stock/r.capacity):0;
 }
 
 function deepPoint(room,distance){

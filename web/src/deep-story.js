@@ -1,14 +1,19 @@
 // A guided trip observes one real cutting. Seeking steps the whole world,
 // including diggers and any earlier priorities, until the selected event.
-function deepStory({trace,world,focus,seek,scout}){
+function deepStory({trace,world,focus,seek,scout,refresh}){
   const field=world.grove;
-  const [near,far,lastPatch]=world.rooms.filter(r=>r.type==='patch');
+  const [near,inga,cacao]=world.rooms.filter(r=>r.type==='patch');
+  const fork=field?.fork;
+  const source=()=>fork?world.rooms[field.source]:inga;
+  const currentPatch=()=>world.rooms[field.reports.at(-1)?.room]||near;
   // Stable markers let the same seek loop observe real arrivals even when
   // several workers book jobs in the tick the scout reports.
   const stops={};
   function expedition(){
-    const key=far.reportedAt?'report':far.surveyedAt?'survey':far.departedAt?'search':
+    const far=fork?field.scout?.src||world.rooms[field.reports.at(-1)?.room]||inga:inga;
+    const kind=far.reportedAt?'report':far.surveyedAt?'survey':far.departedAt?'search':
       near.exhaustedAt?'wait':near.strippedAt?'bare':near.cutAt?'first':'start';
+    const key=kind+far.id;
     if(!stops[key]){
       const [t,ant,room,text]={
         start:[0,0,near.id,'Piper · near the nest'],
@@ -16,10 +21,10 @@ function deepStory({trace,world,focus,seek,scout}){
         bare:[near.strippedAt,near.lastAnt,near.id,'Last Piper cutting'],
         wait:[near.exhaustedAt,0,0,'Piper exhausted'],
         search:[far.departedAt,far.scout,0,'Scout #'+far.scout+' sent'],
-        survey:[far.surveyedAt,far.scout,far.id,'Inga found · returning'],
-        report:[far.reportedAt,0,0,'Scout #'+far.scout+' returned'],
-      }[key];
-      stops[key]={kind:key,t,ant,room,text,branch:'leaf',to:ant?-1:room};
+        survey:[far.surveyedAt,far.scout,far.id,'Surveying '+far.name],
+        report:[far.reportedAt,0,0,far.capacity===0?far.name+' is empty':'Scout #'+far.scout+' returned'],
+      }[kind];
+      stops[key]={kind,t,ant,room,text,patch:far,branch:'leaf',to:ant?-1:room};
     }
     return stops[key];
   }
@@ -41,14 +46,30 @@ function deepStory({trace,world,focus,seek,scout}){
   const buttons=panel.querySelectorAll('[data-product]');
   const badge=panel.querySelector('small');
   const orderButton=$('storyOrder');
-  let status;
+  let status,decision,reports;
+  if(fork){
+    decision=document.createElement('div');
+    decision.id='trailChoice';
+    decision.innerHTML='<small>Search first · ant lengths</small>';
+    for(const patch of [inga,cacao]){
+      const button=document.createElement('button');
+      button.id='route'+patch.name;
+      button.textContent=patch.name+' · '+Math.round(patch.length/12);
+      button.onclick=()=>{field.choose(patch.id);update();refresh()};
+      decision.append(button);
+    }
+    reports=document.createElement('span');
+    reports.id='trailReports';
+    panel.insertBefore(decision,$('storyNext'));
+    panel.append(reports);
+  }
   if(field){
     status=document.createElement('button');
     status.id='groveStatus';panel.append(status);
     orderButton.title='Control the next search after Piper runs out';
     status.onclick=()=>{
       const scout=field.scout;
-      focus(scout,scout?null:!far.known?near:!lastPatch.known?far:lastPatch);
+      focus(scout,scout?null:currentPatch());
       following=false;
     };
   }
@@ -59,8 +80,8 @@ function deepStory({trace,world,focus,seek,scout}){
   function current(){
     const e=trace.events.findLast(e=>e.branch==='leaf'||e.branch===branch);
     if(field&&!e)return expedition();
-    if(field&&e.kind==='harvest'&&far.gateAt)
-      return stops.gate??={...e,kind:'gate',room:0,t:far.gateAt};
+    if(field&&e.kind==='harvest'&&source().gateAt)
+      return stops.gate??={...e,kind:'gate',room:0,t:source().gateAt};
     return e;
   }
   function update(force=false){
@@ -76,21 +97,28 @@ function deepStory({trace,world,focus,seek,scout}){
     const suffix=' · #'+(carried?e.ant:e.room);
     const text=e.text||phrases[e.kind]+suffix;
     const detail={start:near?.capacity+' cuttings',first:'Heading underground',bare:'Waiting for gate count',
-      wait:field?.pending?'Dispatch queued':'Send a scout to resume',search:'Piper exhausted',survey:'No recruitment yet',
-      report:field?.reports[0]?.stock+' cuttings at Inga'};
+      wait:field?.pending?'Dispatch queued':'Send a scout to resume',search:'To '+e.patch?.name,survey:'No recruitment yet',
+      report:e.patch?.capacity===0?'Switching trails':e.patch?.capacity+' at '+e.patch?.name};
     const note=e.text?t+' · '+detail[e.kind]:t+(ahead==null?(carried?' → room '+e.to:''):' · '+ahead+' ahead');
     if(title.textContent!==text)title.textContent=text;
     if(queue.textContent!==note)queue.textContent=note;
     $('storyNext').hidden=done||e.kind==='wait'&&!field.auto&&!field.pending;
     if(field){
-      const caption=trace.id?'Inga · cutting #'+trace.id:'Surface expedition';
+      const caption=trace.id?source().name+' · cutting #'+trace.id:fork?'First search · seed '+field.seed:'Surface expedition';
+      if(fork){
+        decision.hidden=field.first!==null;
+        for(const patch of [inga,cacao])$('route'+patch.name).setAttribute('aria-pressed',String(field.choice===patch.id));
+        const journal=field.reports.map(r=>world.rooms[r.room].name+' '+r.stock+' · '+clockTime(r.t)).join(' / ');
+        reports.hidden=!journal;
+        if(reports.textContent!==journal)reports.textContent=journal;
+      }
       if(badge.textContent!==caption)badge.textContent=caption;
-      const active=lastPatch.known?lastPatch:far.known?far:near;
+      const active=currentPatch();
       const remaining=active.stock;
       const supply=field.scout?'Follow scout #'+field.scout.id:
         active.name+' · '+remaining+' left · '+field.crossed+' through gate';
       if(status.textContent!==supply)status.textContent=supply;
-      orderButton.hidden=!!far.departedAt||field.pending;
+      orderButton.hidden=fork||!!inga.departedAt||field.pending;
       const action=field.auto?'Hold scout':field.canSearch()?'Send scout':'Auto scout';
       if(orderButton.textContent!==action)orderButton.textContent=action;
     }else{

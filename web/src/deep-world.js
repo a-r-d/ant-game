@@ -1,8 +1,9 @@
 // The cutaway expedition has its own clock and never reads the free-play slot.
 // A task books both ends before departure. A piece can be waiting on a shelf,
 // promised to a worker, or actually on her back, but never in two places.
-function deepWorld(seed=2027,{closed=[],trace,grove=false}={}){
-  const rooms=deepLayout(seed,grove),ants=[],gate=rooms[0],fronts=[];
+function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false}={}){
+  if(fork)grove=true;
+  const rooms=deepLayout(seed,grove,fork),ants=[],gate=rooms[0],fronts=[];
   const active={gate:[],patch:[],junction:[],garden:[],store:[],nursery:[],waste:[]};
   const stats={harvested:0,delivered:0,processed:0,fed:0,born:0,composted:0,dug:0,opened:0,
     meals:0,dumped:0,initialLeaves:0,initialFood:0,initialWaste:0};
@@ -41,6 +42,8 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false}={}){
   // booking all remaining pieces prevents overcommitment but sends no scout.
   const patches=active.patch;
   function canSearch(){
+    // Keep an empty report visible for its own tick before a retry.
+    if(fork&&field.reports.at(-1)?.t===world.time)return false;
     return !field.scout&&!field.pending&&patches.some(r=>!r.known)&&
       patches.every(r=>!r.known||r.exhaustedAt!=null);
   }
@@ -51,8 +54,18 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false}={}){
   }
   const field=grove?{reports:[],scout:null,auto:true,pending:false,send,canSearch,crossed:0}:null;
   if(field)world.grove=field;
+  if(fork){
+    Object.assign(field,{seed,fork:true,choice:patches[1].id,first:null,source:null,
+      choose(id){
+        if(field.first!==null||field.choice===id||!patches.some(r=>r.id===id&&!r.known))return false;
+        field.choice=id;
+        return true;
+      }});
+  }
   function launch(a){
-    const r=patches.find(p=>!p.known);
+    const r=fork&&field.first===null?rooms[field.choice]:patches.find(p=>!p.known);
+    if(fork&&field.first===null)field.first=r.id;
+    if(fork)a.survey=null;
     field.pending=false;field.scout=a;
     r.departedAt=world.time;r.scout=a.id;
     a.job='scout';a.src=r;a.dst=gate;
@@ -144,8 +157,13 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false}={}){
         const patch=a.src;
         field.reports.push({t:world.time,ant:a.id,room:patch.id,stock:a.survey});
         patch.known=true;patch.reportedAt=world.time;
+        if(fork){
+          if(a.survey===0)patch.exhaustedAt=world.time;
+          else if(field.source===null)field.source=patch.id;
+        }
         field.scout=null;a.src=a.dst=null;a.job='resting';
       }else{
+        if(fork&&r.capacity===null)r.capacity=r.stock=deepPatchYield(seed,r);
         r.surveyedAt=world.time;a.survey=r.stock;a.wait=2;
       }
       return;
@@ -196,7 +214,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false}={}){
           r.stock--;r.reserved--;
           if(!r.firstLeaf){
             r.firstLeaf=a.cargoId;r.firstAnt=a.id;r.cutAt=world.time;
-            if(r===patches[1])trace?.choose?.(a.cargoId);
+            if(fork?r.id===field.source:r===patches[1])trace?.choose?.(a.cargoId);
           }
           if(!r.stock){r.strippedAt=world.time;r.lastAnt=a.id}
         }

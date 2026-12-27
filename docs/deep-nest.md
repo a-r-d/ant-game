@@ -6,6 +6,25 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## Which trail first?
+
+[Decide at the end of the Piper harvest](https://a-r-d.github.io/ant-game/?deep=fork&start=217&pause) · [Start with Cacao selected](https://a-r-d.github.io/ant-game/?deep=fork&route=cacao&start=217&pause) · [Ride back from Cacao in 3D](https://a-r-d.github.io/ant-game/?deep=fork&route=cacao&start=509&3d)
+
+[<img src="../assets/scene/scout-choice.jpg" width="270" alt="Choose Inga or Cacao while three loads remain outside">](https://a-r-d.github.io/ant-game/?deep=fork&start=217&pause)
+
+Tap a route on the small map or choose its name. The numbers are approximate trail lengths in worker bodies. You can change the selection until the scout sets out. Use **Next stop** to move to each real event. A scout can return empty. Her report sends another worker down the other trail. Food and scrap follow the first successful cutting, even if a second search is still in progress.
+
+On seed 2027 three Piper cuttings are still outside when you make the decision. The final load crosses the gate at 04:12. The two possible searches then play out differently.
+
+| First choice | First report | Cacao report | First Cacao cutting | Meal from that cutting |
+| --- | --- | --- | --- | --- |
+| Inga | Empty at 06:51 | 179 at 12:15 | #1329 at 13:28 | Nursery 11 at 24:57 |
+| Cacao | 179 at 07:28 | 179 at 07:28 | #1009 at 08:24 | Nursery 62 at 15:10 |
+
+On [seed 2026](https://a-r-d.github.io/ant-game/?deep=fork&seed=2026&route=cacao&pause) Cacao is empty. On [seed 2028](https://a-r-d.github.io/ant-game/?deep=fork&seed=2028&pause) both plants have stock. The seed fixes the yields, so waiting longer never creates food. At least one of the two routes has a viable stand. Before the survey the distant crowns are placeholders. Workers can book trips only once the scout brings the count home.
+
+`node web/check-fork.mjs` compares search order, empty reports, real bookings, the delivery chain and meal times. `node web/check-memory.mjs` also reloads an earlier expedition save and validates the new route orders.
+
 ## Save an expedition
 
 Choose **Explore → Save expedition** to record a checkpoint in this browser. **Resume saved trip** opens it paused. You can also [return to your checkpoint](https://a-r-d.github.io/ant-game/?deep=resume) directly. Saving again asks before replacing the one expedition slot. The creek’s free-play slot stays separate.
@@ -29,7 +48,7 @@ This optional expedition starts before any harvest, with two leaves in each of t
 
 [Hold scouting until 08:20](https://a-r-d.github.io/ant-game/?deep=grove&manual&start=500&pause). All 24 Piper loads have arrived, and no workers are harvesting. Choose **Send scout**, then **Next stop**. Later searches run automatically. Dispatch time changes which workers are available, so the numbers above describe the default run only.
 
-Both cameras follow workers across the surface and below. Press **V** or use the **3D** and **2D** controls to change perspective. Foliage shows the remaining fraction in 24 steps. Counts and assignments are exact. The three search destinations have a fixed order. There is no regrowth or off-map resupply.
+Both cameras follow workers across the surface and below. Press **V** or use the **3D** and **2D** controls to change perspective. Foliage shows the remaining fraction in 24 steps. Counts and assignments are exact. The original grove follows a fixed search order. The optional trail choice changes it. There is no regrowth or off-map resupply.
 
 Run `node web/check-grove.mjs` for a 35-minute inventory and cargo audit, an independent run without the tracker, and a control that holds back the first scout. On seed 2027 the last of 300 leaves, including the 20 already in storage, is processed at 31:15.
 

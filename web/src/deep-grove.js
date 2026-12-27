@@ -275,7 +275,7 @@ function deepGrove(rooms){
     c.drawImage(floor.canvas,-1200,-1100,2400,1100);
     for(const [i,r] of sites.entries()){
       if(r.x<left-170||r.x>right+170||r.y<top-170||r.y>bottom+170)continue;
-      const n=Math.ceil(24*r.stock/r.capacity);
+      const n=deepCrown(r);
       const brush=foliage.get(r)??sheet(960,960);
       if(brush.level!==n){
         brush.resetTransform();brush.clearRect(0,0,960,960);

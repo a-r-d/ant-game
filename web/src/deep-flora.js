@@ -270,7 +270,7 @@ function deepFlora(gl,rooms){
       const {x,y,z,radius,patch,rank,data}=item;
       if(data[3]===2&&hiddenBlade)continue;
       hiddenBlade=false;
-      if(patch&&rank>=Math.ceil(24*patch.stock/patch.capacity))continue;
+      if(patch&&rank>=deepCrown(patch))continue;
       const d2=(eye[0]-x)**2+(eye[2]-z)**2+(eye[1]-y)**2;
       if(d2>(292+radius)**2)continue;
       const depth=vp[3]*x+vp[7]*y+vp[11]*z+vp[15];
