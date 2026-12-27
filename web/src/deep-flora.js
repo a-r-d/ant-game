@@ -102,6 +102,7 @@ function deepFlora(gl,rooms,logs=[],raised=false){
   shader(gl.FRAGMENT_SHADER,`#version 300 es
     precision highp float;
     ${deepCanopyLight()}
+    ${deepNight}
     ${deepSun}
     uniform vec3 eye,focus;
     uniform bool shade;
@@ -230,7 +231,8 @@ function deepFlora(gl,rooms,logs=[],raised=false){
       }
       rgb*=light*(.62+.38*smoothstep(0.,14.,p.y));
       float fog=smoothstep(22.,300.,d);
-      vec3 haze=vec3(.54,.65,.47);
+      rgb=nightGrade(rgb,1.)+flySpill(p,N)*(.27+rgb);
+      vec3 haze=nightHaze();
       if(d>140.)haze=mix(haze,canopyLight(-V,eye),smoothstep(140.,260.,d));
       color=vec4(mix(rgb,haze,fog),1.);
     }`);

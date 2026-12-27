@@ -45,6 +45,7 @@ function deepRoot(gl,rooms){
   shader(gl.FRAGMENT_SHADER,`#version 300 es
     precision highp float;
     ${deepCanopyLight()}
+    ${deepNight}
     ${deepSun}
     uniform vec3 eye;
     in vec3 p,st;
@@ -95,7 +96,8 @@ function deepRoot(gl,rooms){
       rgb*=sunTint(gap)*(.51+.29*gap+key*(.36+.53*gap));
       rgb+=vec3(.82,.89,.76)*(.16+.44*uSunlight.y)*(.31+.69*gap)*(1.-moss)*pow(glint,19.);
       rgb*=mix(.62,1.,smoothstep(0.,6.,p.y));
-      vec3 haze=vec3(.54,.65,.47);
+      rgb=nightGrade(rgb,1.)+flySpill(p,N)*(.27+rgb);
+      vec3 haze=nightHaze();
       if(d>140.)haze=mix(haze,canopyLight(-V,eye),smoothstep(140.,260.,d));
       color=vec4(mix(rgb,haze,smoothstep(22.,300.,d)),1.);
     }`);

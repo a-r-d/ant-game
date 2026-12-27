@@ -123,6 +123,7 @@ function deepForestFloor(gl,{vertices,indices,pieces}){
       gl_Position=vp*vec4(p,1.);
     }`],[gl.FRAGMENT_SHADER,`#version 300 es
     precision highp float;
+    ${deepNight}
     uniform vec3 eye;
     in vec3 p;
     in vec2 st;
@@ -193,7 +194,7 @@ function deepForestFloor(gl,{vertices,indices,pieces}){
         lit*=occlusion*(.78+.22*damp+.09*grit);
       }
       lit*=.52+.48*smoothstep(.08,6.,p.y);
-      color=vec4(mix(lit,vec3(.54,.65,.47),smoothstep(35.,298.,distance(p,eye))),1.);
+      color=vec4(mix(nightGrade(lit,1.),nightHaze(),smoothstep(35.,298.,distance(p,eye))),1.);
     }`]]){
     const s=gl.createShader(type);
     gl.shaderSource(s,src);gl.compileShader(s);
@@ -210,9 +211,10 @@ function deepForestFloor(gl,{vertices,indices,pieces}){
   gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,28,0);
   gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,4,gl.FLOAT,false,28,12);
   gl.bindVertexArray(null);gl.bindBuffer(gl.ARRAY_BUFFER,null);
-  return ({vp,eye,focus})=>{
+  const twilightLight=deepNightBinding(gl,program);
+  return ({vp,eye,focus,twilight})=>{
     if(eye[2]>170)return;
-    gl.useProgram(program);gl.bindVertexArray(vao);
+    gl.useProgram(program);twilightLight(twilight);gl.bindVertexArray(vao);
     gl.uniformMatrix4fv(matrix,false,vp);gl.uniform3fv(camera,eye);
     gl.disable(gl.CULL_FACE);gl.enable(gl.DEPTH_TEST);
     for(const {x,z,u,v,first,count} of pieces){

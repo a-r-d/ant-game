@@ -114,6 +114,7 @@ function deepSprouts(gl,rooms){
     }`);
   shader(gl.FRAGMENT_SHADER,`#version 300 es
     precision highp float;
+    ${deepNight}
     ${deepSun}
     uniform vec3 eye,growth;
     uniform float opacity;
@@ -155,7 +156,7 @@ function deepSprouts(gl,rooms){
       ink*=sunTint(gap)*(.81+.36*gap);
       float d=length(eye-p);
       if(d>156.)discard;
-      color=vec4(mix(ink,vec3(.54,.65,.47),smoothstep(24.,300.,d)),
+      color=vec4(mix(nightGrade(ink,1.),nightHaze(),smoothstep(24.,300.,d)),
         (kind>=4.?opacity:1.)*(1.-smoothstep(112.,156.,d)));
     }`);
   gl.linkProgram(program);

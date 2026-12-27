@@ -20,7 +20,10 @@ const deepSill=`
     vec3 road=vec3(.34,.187,.105)*grain+smoothstep(.63,.86,crumb)*.063;
     road+=vec3(.12,.095,.077)*smoothstep(.72,.86,dust);
     road*=.74+.38*smoothstep(-40.,-3.,p.z);
-    road=mix(road,vec3(.54,.65,.47),smoothstep(65.,300.,distance(p,eye)));
+    // The shared sill is applied after both floor shaders. Give the
+    // strip its own exposure, identical on either side of the join.
+    road=nightGrade(road,1.-smoothstep(-24.,77.,p.z));
+    road=mix(road,nightHaze(),smoothstep(65.,300.,distance(p,eye)));
     return mix(road,rgb,edge);
   }`;
 
@@ -166,6 +169,7 @@ function deepMouth(gl,east){
       coord=uvk;
     }`],[gl.FRAGMENT_SHADER,`#version 300 es
     precision highp float;
+    ${deepNight}
     in vec3 p;
     in vec3 coord;
     uniform vec3 eye;
@@ -181,7 +185,7 @@ function deepMouth(gl,east){
         mix(hash(a+vec2(0,1)),hash(a+1.),b.x),b.y);
     }
     void main(){
-      vec3 haze=vec3(.54,.65,.47),sun=normalize(vec3(-.43,.83,-.25));
+      vec3 haze=nightHaze(),sun=normalize(vec3(-.43,.83,-.25));
       vec3 N=normalize(cross(dFdx(p),dFdy(p)));
       vec2 v=coord.xy;
       bool wood=coord.z>.5;
@@ -206,7 +210,9 @@ function deepMouth(gl,east){
         rgb=cap*(.83+.17*dot(sun,N)+.064*flutes);
         rgb+=vec3(.51,.26,.12)*pow(max(0.,dot(reflect(-sun,N),normalize(eye-p))),15.);
       }
-      col=vec4(mix(rgb,haze,smoothstep(72.,300.,distance(eye,p))),1.);
+      // The exposed bank curls back above the arch, even at positive z.
+      float sky=max(smoothstep(20.,42.,p.y),1.-smoothstep(-24.,34.,p.z));
+      col=vec4(mix(nightGrade(rgb,sky),haze,smoothstep(72.,300.,distance(eye,p))),1.);
     }`]]){
     const shader=gl.createShader(type);
     gl.shaderSource(shader,src);gl.compileShader(shader);
@@ -228,8 +234,9 @@ function deepMouth(gl,east){
   }
   gl.bindVertexArray(null);
   const count=faces.length;
-  return ({vp,eye})=>{
-    gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.useProgram(program);
+  const twilightLight=deepNightBinding(gl,program);
+  return ({vp,eye,twilight})=>{
+    gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.useProgram(program);twilightLight(twilight);
     gl.uniformMatrix4fv(matrix,false,vp);gl.uniform3fv(camera,eye);
     gl.bindVertexArray(vao);
     if(eye[2]>-410&&eye[2]<205){

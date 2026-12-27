@@ -99,8 +99,10 @@ function deepSunMask(gl){
 function deepSunBinding(gl,program){
   const mask=gl.getUniformLocation(program,'uCanopyMask');
   const state=gl.getUniformLocation(program,'uSunlight');
+  const twilightLight=deepNightBinding(gl,program);
   const indoors=[0,0,0,0];
   return sunlight=>{
+    twilightLight(sunlight?.twilight);
     gl.uniform1i(mask,6);
     gl.uniform4fv(state,sunlight||indoors);
   };
@@ -512,6 +514,7 @@ function deepLens(canvas,rooms,packed=false,cistern=null,split=null,raised=false
   const spoil=deepSpoil(gl,nest),rig=deepRig(gl,nest,grove,packed,ford,raised);
   const weather=rooms.some(r=>r.ford)?deepWeather(gl,rooms):null;
   const geode=deepGeode(gl,nest),veil=raised?deepVeil(gl,nest):null;
+  let fireflies;
   const logs=grove?deepDeadwood(rooms):null;
   const outside=grove?[deepCanopy(gl,rooms),deepMouth(gl,nest.find(r=>r.east)),deepLoam(gl,rooms,split),deepForestFloor(gl,logs),deepFlora(gl,rooms,logs.pieces,raised)]:[];
   if(raised)outside.push(deepRoot(gl,rooms));
@@ -521,11 +524,17 @@ function deepLens(canvas,rooms,packed=false,cistern=null,split=null,raised=false
   const rain=rooms.find(r=>r.ford)?.ford,east=nest.find(r=>r.east);
   const observer=deepWalkEye(rooms,raised);
   let frame,active=camera;
-  function draw(target,ants,time,dt,cinema=0,walking=false){
+  function draw(target,ants,time,dt,cinema=0,walking=false,sky='day'){
     const w=canvas.width,h=canvas.height;
     active=walking?observer:camera;
     frame={...active.frame(target,w/h,dt,cinema),time,ants,culture:target.culture||(target.working?target.bed:null),tracked:walking?0:target.type?null:target.id};
     frame.sunlight=[time,rain?.level||0,east?.open?east.x:0,grove?1:0];
+    frame.twilight=frame.sunlight.twilight=deepTwilight(sky,time);
+    const glowing=grove&&frame.eye[2]<110&&(frame.twilight[0]||frame.twilight[1]);
+    if(glowing){
+      fireflies??=deepFireflies(gl,rooms);
+      fireflies.light?.(frame);
+    }
     gl.viewport(0,0,w,h);
     gl.clearColor(.066,.038,.029,1);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
@@ -536,6 +545,7 @@ function deepLens(canvas,rooms,packed=false,cistern=null,split=null,raised=false
     else if(cistern)props(frame);
     bridge?.(frame);rig(frame);geode(frame);veil?.(frame);
     weather?.(frame);
+    if(glowing)fireflies(frame);
   }
   function pick(clientX,clientY){
     if(!frame)return;

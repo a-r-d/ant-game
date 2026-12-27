@@ -61,7 +61,8 @@ function deepLoam(gl,rooms,split=null){
   uniform vec3 eye;
   ${road?'uniform vec3 lanes[3];':''}
   out vec4 color;
-  ${deepSill}
+  ${deepNight}
+    ${deepSill}
   ${deepSun}
   void main(){
     vec3 view=eye-p;
@@ -206,7 +207,7 @@ function deepLoam(gl,rooms,split=null){
     lit+=spec*(vec3(1.,.91,.73)*gleam*light+vec3(.45,.66,.78)*rim*.61);
     lit*=mix(vec3(.51,.434,.39),vec3(1.),gate);
     lit*=sunTint(dapple);
-    lit=mix(lit,vec3(.54,.65,.47),fog);
+    lit=mix(nightGrade(lit,sunExposure(p))+flySpill(p,N)*(.43+lit),nightHaze(),fog);
     color=vec4(kind==0?threshold(lit,p,eye):lit,1.);
   }`);
   gl.linkProgram(program);

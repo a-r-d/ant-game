@@ -84,6 +84,7 @@ function deepFurnish(gl,rooms,cistern=null,source=null,sources=null){
     }`;
   const fragment=`#version 300 es
     precision highp float;
+    ${deepNight}
     in vec3 world,normal,color,uvw;
     in float phase;
     ${deepRamp}
@@ -265,7 +266,16 @@ function deepFurnish(gl,rooms,cistern=null,source=null,sources=null){
       // Roll off the bright tops of the comb and the pearl highlights.
       vec3 hot=max(light-.72,vec3(0.));
       light=min(light,vec3(.72))+.28*hot/(hot+.28);
-      outColor=vec4(mix(light,vec3(.066,.038,.029),fog),${aa?'coverage':'1.0'});
+      // Only catchment cups sit in the open. Garden reservoirs, stores
+      // and brood retain the same warm light and short gallery haze.
+      vec3 mist=vec3(.066,.038,.029);
+      if(world.z< -24.&&max(uTwilight.x,uTwilight.y)>0.){
+        float skyAccess=smoothstep(24.,64.,-world.z);
+        light=nightGrade(light,skyAccess);
+        float air=skyAccess*min(1.,uTwilight.x+uTwilight.y);
+        mist=mix(mist,nightHaze(),air);
+      }
+      outColor=vec4(mix(light,mist,fog),${aa?'coverage':'1.0'});
     }`;
   const program=gl.createProgram();
   for(const [kind,source] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]){
@@ -722,7 +732,8 @@ function deepFurnish(gl,rooms,cistern=null,source=null,sources=null){
       }
     }
   }
-  function draw({vp,eye,focus,time=0,tracked,ants,culture}){
+  const twilightLight=deepNightBinding(gl,program);
+  function draw({vp,eye,focus,time=0,tracked,ants,culture,twilight}){
     const near=deepClearance(eye,focus,tracked,ants);
     // Keep the chosen culture visible past the intervening stock while
     // also retaining clearance around a real tender on the inner lip.
@@ -741,7 +752,7 @@ function deepFurnish(gl,rooms,cistern=null,source=null,sources=null){
     if(!batches.some(b=>b.rows.length))return;
     gl.enable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
-    gl.useProgram(program);
+    gl.useProgram(program);twilightLight(twilight);
     gl.uniformMatrix4fv(vpLoc,false,vp);
     gl.uniform3fv(eyeLoc,eye);
     gl.uniform1f(clock,time);

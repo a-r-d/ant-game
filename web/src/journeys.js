@@ -27,6 +27,11 @@ function deepJourneys(){
           <span class="journeyType">Live tour</span>
           <div><h2>A city in motion</h2><p>Fly above the rainforest. Ride with the crew and see six shafts working together.</p></div>${arrow}
         </a>
+        <a id="journeyMoon" href="?deep=city&amp;walk=0&amp;to=217&amp;steps=160&amp;sky=night&amp;start=115">
+          <img src="__JOURNEY_MOON__" alt="">
+          <span class="journeyType">Night walk</span>
+          <div><h2>Under the fireflies</h2><p>Walk the Piper trail by moonlight. Tap a leaf carrier to ride back underground.</p></div>${arrow}
+        </a>
         <a id="journeyStrata" href="?deep=cistern&amp;start=1550&amp;strata">
           <img src="__JOURNEY_STRATA__" alt="">
           <span class="journeyType">Six shafts</span>

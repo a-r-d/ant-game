@@ -2,6 +2,22 @@
 
 [Choose a colony expedition](https://a-r-d.github.io/ant-game/?deep=explore) or select the Leafcutters title at the creek. Each preview is a frame from the game. Choose a walk, ride with a worker, or resume your last saved expedition. Opening the menu leaves the existing checkpoint untouched.
 
+## Under the fireflies
+
+[Walk beneath the moon](https://a-r-d.github.io/ant-game/?deep=city&walk=0&to=217&steps=160&sky=night&start=115) · [Ride into the entrance](https://a-r-d.github.io/ant-game/?deep=grove&start=480&sky=night&3d) · [Watch a sunset](https://a-r-d.github.io/ant-game/?deep=city&start=205&overlook&sky=cycle)
+
+![Piper trail at worker height](../assets/scene/journey-moon.jpg)
+
+Use **Explore → Forest light** in a surface expedition to cycle through daylight, dusk, night and a 20-minute day. In the timed mode, the simulation clock controls dawn and dusk. Step out of a walk with Leave to change the light. The sky is a local view setting and the fireflies are scenery. Neither affects the colony or enters the save. WebGL 2 is required for these views. The cutaway stays readable at all hours.
+
+Here is worker #1089 and Inga cutting #981 at 08:00 with three different settings. Nearby fireflies light the ground and workers as they pulse. The sky and reflections change above ground while chambers keep their own light.
+
+| [Day](https://a-r-d.github.io/ant-game/?deep=grove&start=480&3d&pause) | [Dusk](https://a-r-d.github.io/ant-game/?deep=grove&start=480&sky=dusk&3d&pause) | [Night](https://a-r-d.github.io/ant-game/?deep=grove&start=480&sky=night&3d&pause) |
+|---|---|---|
+| ![Day](../assets/scene/firefly-day.jpg) | ![Dusk](../assets/scene/firefly-dusk.jpg) | ![Night](../assets/scene/firefly-night.jpg) |
+
+A walking link can advance the visitor along an open route by up to 1,200 trail units with `steps`. It obeys the same flood barriers and leaves workers and the clock untouched.
+
 ## The smallest workers
 
 [See the first small nurse emerge](https://a-r-d.github.io/ant-game/?deep=city&minims&start=20&3d) · [Follow portion #993](https://a-r-d.github.io/ant-game/?deep=city&minims&start=70&3d&pause) · [Compare regular workers](https://a-r-d.github.io/ant-game/?deep=city&minims=0&projects&pause)

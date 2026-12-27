@@ -154,6 +154,7 @@ function deepHusk(gl,rooms){
     }`;
   const fs=`#version 300 es
     precision highp float;
+    ${deepNight}
     ${deepSun}
     uniform vec3 eye;
     in vec3 p;
@@ -180,7 +181,7 @@ function deepHusk(gl,rooms){
         float alpha=smoothstep(0.,.13,min(t,1.-t))*(1.-smoothstep(.59,.99,side+.21*(grit-.5)));
         vec3 clay=mix(vec3(.47,.198,.086),vec3(.87,.49,.217),grit);
         clay*=.82+.35*gap+.23*smoothstep(.59,.73,side);
-        color=vec4(clay*sunTint(gap),alpha*.68*(1.-fog));
+        color=vec4(nightGrade(clay*sunTint(gap),1.),alpha*.68*(1.-fog));
         return;
       }
       vec3 N=normalize(cross(dFdx(p),dFdy(p)));
@@ -219,7 +220,7 @@ function deepHusk(gl,rooms){
       ink+=vec3(1.,.85,.614)*(.24*rim*rim+spec*(.34*pow(glint,8.)+.77*pow(glint,37.)));
       ink*=sunTint(gap)*smoothstep(-1.6,2.61,p.y);
       if(d>182.)discard;
-      color=vec4(mix(ink,vec3(.54,.65,.47),fog),smoothstep(.35,4.5,d)*(1.-smoothstep(143.,182.,d)));
+      color=vec4(mix(nightGrade(ink,1.),nightHaze(),fog),smoothstep(.35,4.5,d)*(1.-smoothstep(143.,182.,d)));
     }`;
   for(const [type,source] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){
     const s=gl.createShader(type);

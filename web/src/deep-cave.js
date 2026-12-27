@@ -70,6 +70,7 @@ function deepCave(gl,rooms,grove=false){
   uniform float eastX;
   uniform sampler3D dust;
   out vec4 color;
+  ${deepNight}
   ${grove?deepSill:''}
   ${deepSun}
   const vec3 haze=vec3(.066,.038,.029);
@@ -295,6 +296,9 @@ function deepCave(gl,rooms,grove=false){
     vec2 portal=vec2(eye.x>eastX*.5?eastX:0.,0.);
     vec3 axis=mix(vec3(.19,1.,-.22),sunDirection()/sunDirection().y,uSunlight.w);
     float opening=1.-smoothstep(9.,46.,length(p.xz-portal-axis.xz*p.y));
+    // Grade the surface fill only once. The narrow shaft crossing a
+    // sightline can catch moonlight even when it ends on a dark wall.
+    float moon=uTwilight.x*uSunlight.w;
     float beam=1.;
     if(access>0.){
       float gap=sunGap(p);
@@ -302,9 +306,9 @@ function deepCave(gl,rooms,grove=false){
       // Cool fill stays legible in rain. Warm clay bounce penetrates
       // only as far as the nearest portal, never along the whole fan.
       rgb*=mix(vec3(1.),sunTint(gap),.68*access);
-      rgb+=access*base*light*vec3(.42,.283,.116)*(.25+.92*gap)*(.62+.38*entering);
+      rgb+=access*base*light*mix(vec3(.42,.283,.116),vec3(.127,.24,.355),moon)*(.25+.92*gap)*(.62+.38*entering);
     }
-    rgb+=opening*vec3(.74,.59,.33)*(.74+.25*N.y)*(1.+.04*sin(clock*.7+bed.a*6.))*beam;
+    rgb+=opening*mix(vec3(.74,.59,.33),vec3(.28,.51,.76),moon)*(.74+.25*N.y)*(1.+.04*sin(clock*.7+bed.a*6.))*beam;
     // Soft atmospheric shaft, confined to the upper mouth. Integrate an
     // approximate light cone along this sightline and stop at the wall.
     if(length(eye.xz-portal)<190.){
@@ -313,7 +317,7 @@ function deepCave(gl,rooms,grove=false){
       float u=clamp(-dot(offset,drift)/max(.001,dot(drift,drift)),0.,1.);
       float radial=length(offset+drift*u);
       float strength=(1.-smoothstep(4.,35.,radial))*(1.-exp(-dist*.023));
-      rgb+=vec3(.24,.16,.074)*strength*(1.-.63*uSunlight.y);
+      rgb+=mix(vec3(.24,.16,.074),vec3(.052,.112,.198),moon)*strength*(1.-.63*uSunlight.y);
     }
     // A soft shoulder keeps illuminated red clay from turning solid orange.
     rgb/=1.+.38*max(vec3(0.),rgb-.58);
@@ -326,10 +330,11 @@ function deepCave(gl,rooms,grove=false){
     float mouth=1.-smoothstep(-22.,58.,p.z);
     vec3 bounced=vec3(.16,.109,.059)*(.37+.88*stain)*(.42+.58*edge);
     rgb+=day*mouth*(bounced+.28*base*light*grain);
+    if(access>0.)rgb=nightGrade(rgb,access);
     float fog=mix(smoothstep(55.,190.,dist),smoothstep(89.,342.,dist),day);
     rgb=mix(rgb,haze,fog);
     float air=max(smoothstep(75.,300.,-eye.z),day*mouth*smoothstep(76.,296.,dist)*.81);
-    rgb=mix(rgb,vec3(.54,.65,.47),air);
+    rgb=mix(rgb,nightHaze(),air);
     `:'rgb=mix(rgb,haze,smoothstep(55.,190.,dist));'}
     ${grove?'if(kind==0)rgb=threshold(rgb,p,eye);':''}
     color=vec4(rgb,1.);

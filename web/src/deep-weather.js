@@ -234,6 +234,7 @@ function deepWeather(gl,rooms){
     }`);
   compile(gl.FRAGMENT_SHADER,`#version 300 es
     precision highp float;
+    ${deepNight}
     uniform highp int kind;
     uniform vec3 eye;
     uniform float clock,level,storm;
@@ -258,7 +259,7 @@ function deepWeather(gl,rooms){
     }
     void main(){
       if(kind==0){
-        color=vec4(.017,.087,.135,storm*(.267+.068*uv.y));
+        color=vec4(.017,.087,.135,storm*(.267+.068*uv.y)*(1.-.46*uTwilight.x));
       }else if(kind==6){
         // Intermittent rivulets catch canopy light between the grains.
         // This is a thin wet film, never a second flooded crossing.
@@ -284,7 +285,8 @@ function deepWeather(gl,rooms){
         float glint=pow(max(0.,dot(ray,normalize(vec3(-.59,.34,-.76)))),38.);
         float fresnel=pow(1.-clamp(dot(n,v),0.,1.),3.);
         vec3 sky=canopyLight(ray,eye);
-        vec3 mud=vec3(.137,.071,.038)*(.56+.83*grit);
+        // The reflected panorama is already graded. Only tint the bed.
+        vec3 mud=nightGrade(vec3(.137,.071,.038)*(.56+.83*grit),1.);
         vec3 reflection=sky*vec3(.79,.96,1.07)+vec3(.032,.085,.104);
         vec3 film=mix(mud,reflection,.27+.68*fresnel);
         film+=vec3(.74,.92,1.)*(glint*.72+lip*light*(.063+.28*fresnel));
@@ -299,11 +301,11 @@ function deepWeather(gl,rooms){
         weight*=smoothstep(.16,.88,veil)*smoothstep(24.,57.,-world.z);
         // A high overview must still resolve workers below the haze.
         weight*=smoothstep(24.+eye.y*.96,54.+eye.y*1.52,distance(eye,world));
-        color=vec4(mix(vec3(.23,.41,.46),vec3(.79,.94,.83),shape),storm*alpha*weight*.28);
+        color=vec4(nightGrade(mix(vec3(.23,.41,.46),vec3(.79,.94,.83),shape),1.),storm*alpha*weight*.28);
       }else if(kind==8){
         float rim=smoothstep(.62,.99,uv.y);
         float shine=uv.x*uv.y;
-        color=vec4(mix(vec3(.27,.603,.727),vec3(.86,1.,1.),rim+.15*shine),
+        color=vec4(nightGrade(mix(vec3(.27,.603,.727),vec3(.86,1.,1.),rim+.15*shine),.55),
           storm*alpha*(.27+.57*rim+.16*shine));
       }else if(kind==5){
         vec3 n=normalize(cross(dFdx(world),dFdy(world)));
@@ -338,7 +340,7 @@ function deepWeather(gl,rooms){
         rgb*=1.-.46*wet-.17*storm;
         rgb+=vec3(.69,.88,.95)*(.09+.79*wet+.13*storm)*(spec+.36*edge*edge);
         rgb*=.6+.4*smoothstep(.07,2.6,world.y);
-        color=vec4(mix(rgb,vec3(.54,.65,.47),smoothstep(60.,290.,distance(eye,world))),1.);
+        color=vec4(mix(nightGrade(rgb,1.),nightHaze(),smoothstep(60.,290.,distance(eye,world))),1.);
       }else if(kind==1){
         float width=3.+36.*level;
         float distanceIn=(1.-shore(uv))*width;
@@ -368,9 +370,10 @@ function deepWeather(gl,rooms){
         vec3 canopy=canopyLight(ray,eye);
         vec3 reflected=canopy*vec3(.62,.82,.87)+vec3(.013,.059,.081);
         vec3 bed=mix(vec3(.235,.122,.049),vec3(.031,.139,.122),channel);
-        vec3 water=mix(bed,reflected,.31+.65*fresnel);
+        vec3 water=mix(nightGrade(bed,1.),reflected,.31+.65*fresnel);
         float glint=pow(max(0.,dot(ray,normalize(vec3(-.81,.39,-.44)))),89.);
-        float sky=smoothstep(.53,.91,canopy.g);
+        float sky=smoothstep(.53-.27*uTwilight.x,.91-.38*uTwilight.x,canopy.g);
+        sky*=1.-.55*uTwilight.x;
         water+=vec3(.79,.96,1.)*(.62*glint+sky*(.08+.48*fresnel));
         // Uneven strings of trapped air at the moving front. A broad
         // dark apron lies on the soil *outside* the actual flood.
@@ -381,7 +384,7 @@ function deepWeather(gl,rooms){
         float lace=(1.-smoothstep(.11,.47,abs(line-1.21-1.14*curl)))*
           smoothstep(.32,.79,curl*.46+fleck*.54);
         float foam=(.63*lip+.49*lace)*smoothstep(.09,.77,curl+.31*fleck);
-        water+=foam*vec3(.79,.929,.834);
+        water+=foam*nightGrade(vec3(.79,.929,.834),.62);
         ${ford.timber?`
         // Capillary froth curls around the exposed ends of the paid raft.
         vec2 deck=uv*vec2(width,128.);
@@ -389,12 +392,12 @@ function deepWeather(gl,rooms){
         float crosspiece=smoothstep(-42.,-40.,deck.x)*(1.-smoothstep(front-2.,front,deck.x));
         float wake=abs(rim-1.-1.14*curl-.76*sin(deck.x*.91));
         water*=1.-.38*crosspiece*(1.-smoothstep(-1.,4.,rim));
-        water+=vec3(.74,.86,.88)*crosspiece*channel*smoothstep(.2,.79,fleck+.34*curl)*
+        water+=nightGrade(vec3(.74,.86,.88),.62)*crosspiece*channel*smoothstep(.2,.79,fleck+.34*curl)*
           (1.-smoothstep(.06,.67,wake));`:''}
         vec3 damp=vec3(.059,.037,.023)+vec3(.34,.51,.53)*sky*(.12+.24*fleck);
         float stain=wet*(.43+.27*fleck);
         float opacity=mix(stain,.46+.33*fresnel+.12*level,pool);
-        color=vec4(mix(damp,water,pool),opacity*smoothstep(0.,.23,level)*
+        color=vec4(mix(nightGrade(damp,1.),water,pool),opacity*smoothstep(0.,.23,level)*
           (1.-smoothstep(115.,265.,distance(eye,world))));
       }else{
         float glow;
@@ -418,7 +421,7 @@ function deepWeather(gl,rooms){
           float d=min(length(a),min(length(b),length(c)));
           glow=1.-smoothstep(.036,.107+min(.09,fwidth(d)),d);
         }
-        color=vec4(.78,.94,1.,alpha*glow*storm);
+        color=vec4(.78,.94,1.,alpha*glow*storm*(1.-.31*uTwilight.x));
       }
     }`);
   gl.linkProgram(program);
@@ -437,11 +440,12 @@ function deepWeather(gl,rooms){
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW);
   gl.bindVertexArray(null);gl.bindBuffer(gl.ARRAY_BUFFER,null);
-  return ({vp,eye,time})=>{
+  const twilightLight=deepNightBinding(gl,program);
+  return ({vp,eye,time,twilight})=>{
     if(eye[2]>-24)return;
     const nearby=Math.hypot(eye[0]-ford.x,eye[2]-ford.y)<392;
     if(!ford.level&&!nearby)return;
-    gl.useProgram(program);
+    gl.useProgram(program);twilightLight(twilight);
     gl.uniformMatrix4fv(vpLoc,false,vp);gl.uniform3fv(eyeLoc,eye);
     gl.uniform4f(bank,ford.x,ford.y,Math.cos(ford.angle),Math.sin(ford.angle));
     gl.uniform1f(clock,time);gl.uniform1f(level,ford.level);

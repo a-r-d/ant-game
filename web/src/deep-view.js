@@ -37,6 +37,9 @@ async function deepView(){
   }
   const {world,trace,view}=session,{rooms,ants,stats}=world;
   const range=deepRangeMode(session.mode),ford=world.grove?.ford,grove=!!world.grove,guided=session.mode==='trace',emerge=session.mode==='emerge';
+  const skies=['day','dusk','night','cycle'];
+  let sky=grove&&skies.includes(params.get('sky'))?params.get('sky'):'day';
+  const skyName=()=>({day:'Day',dusk:'Dusk',night:'Night',cycle:'20 min cycle'})[sky];
   const nest=grove?rooms.filter(r=>r.type!=='patch'&&!r.spur):rooms;
   const giant=world.giant,mapWidth=giant?6480:4400;
   const mapHeight=giant?5900:range?4660:grove?3700:2860,mapTop=range?2000:grove?1040:200;
@@ -144,6 +147,7 @@ async function deepView(){
       ${world.city?'<button id="visitVeil">Hanging garden<em>Level 2</em></button>':''}
       ${giant?'<button id="visitRoot">Taproot gallery<em>Level 2</em></button>':''}
       <button id="startWalk">Walk the galleries<em>W</em></button>
+      ${grove?'<button id="deepSky">Forest light<em>'+skyName()+'</em></button>':''}
       <button id="startFilm">Live colony tour<em>C</em></button>
       <small>On this device</small>
       <button id="pinBrowse">Worker book<em>K</em></button>
@@ -536,6 +540,12 @@ async function deepView(){
       }});
     film.start();
   }
+  if(grove)$('deepSky').onclick=()=>{
+    sky=skies[(skies.indexOf(sky)+1)%skies.length];
+    $('deepSky').lastElementChild.textContent=skyName();
+    if(!inside)toggleView();
+    dirty=true;
+  };
   $('startFilm').onclick=startFilm;
   function zoom(k,px=w/2,py=h/2){
     film?.stop();
@@ -624,7 +634,7 @@ async function deepView(){
     visit(rooms[walker.room]);
   }
   function centerWalk(){lens.centerWalk();dirty=true}
-  function startWalk(id,to){
+  function startWalk(id,to,steps=0){
     if(walking)return;
     menu(false);film?.stop();
     walker??=deepWalk(rooms,world.grove);
@@ -642,6 +652,9 @@ async function deepView(){
     walkUI??=deepWalkUI({world,walker,leave:leaveWalk,home:overview,
       atlas:openAtlas,recenter:centerWalk,paused:()=>paused,toggleTime:()=>speed(paused?rate:0),refresh:()=>{dirty=true}});
     if(!note&&to!==undefined&&to!==walker.room&&!walker.go(to))note='Route unavailable';
+    // A preview may start along the same open trail. Advance only the
+    // visitor on that route, respecting flooded banks and the destination.
+    if(!note&&Number.isInteger(steps)&&steps>0&&steps<=1200&&walker.pose().moving)walker.update(steps/20,20);
     walker.update(1/60,0);centerWalk();walkUI.show(note);
   }
   function atlasVisit(r){
@@ -876,7 +889,7 @@ async function deepView(){
       x=tx;y=ty;z=tz;
       try{
         if(walking){
-          lens.draw(walker.pose(),poses.slice(1),world.time+phase,dt,0,true);
+          lens.draw(walker.pose(),poses.slice(1),world.time+phase,dt,0,true,sky);
           return;
         }
         let subject=follow?poses[follow.id]:room;
@@ -908,7 +921,7 @@ async function deepView(){
           const index=room.eggs.indexOf(egg);
           if(index>=0)subject={...room,cradle:deepCradle(room,index,world.time+phase)};
         }
-        lens.draw(subject,poses.slice(1),world.time+phase,paused&&!film?.on?1:dt,film?.motion||0);
+        lens.draw(subject,poses.slice(1),world.time+phase,paused&&!film?.on?1:dt,film?.motion||0,false,sky);
         locator();describe();return;
       }catch(error){
         console.warn(error);perspective(false);message('3D interrupted · Cutaway active');
@@ -1074,7 +1087,7 @@ async function deepView(){
   x=tx;y=ty;z=tz;
   if(view?view.inside:params.has('3d'))toggleView();
   speed(view||params.has('pause')?0:1);
-  if(!view&&params.has('walk'))startWalk(Number(params.get('walk')),params.has('to')?Number(params.get('to')):undefined);
+  if(!view&&params.has('walk'))startWalk(Number(params.get('walk')),params.has('to')?Number(params.get('to')):undefined,Number(params.get('steps')));
   if(!view&&(params.has('atlas')||world.history&&params.has('history')))openAtlas(params.has('history'));
   else if(!view&&!walking&&params.has('cinema')){
     startFilm();
@@ -1175,7 +1188,7 @@ async function deepView(){
     });
     $('cityOpen').onclick=projects;
     $('deepList').querySelectorAll('a[href^="?deep="]:not([href="?deep=explore"])').forEach(n=>n.remove());
-    $('deepList').prepend($('pinBrowse'),$('expSave'),$('expArchive'),$('expResume'),$('strataOpen'),$('startFilm'),$('startWalk'));
+    $('deepList').prepend($('pinBrowse'),$('expSave'),$('expArchive'),$('expResume'),$('deepSky'),$('strataOpen'),$('startFilm'),$('startWalk'));
     if(!view&&!enterEarly&&!walking&&!film?.on&&!document.querySelector('dialog[open]')&&params.has('projects'))projects();
   }
   const openBook=deepPins(session,{

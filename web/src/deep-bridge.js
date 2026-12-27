@@ -119,6 +119,7 @@ function deepBridge(gl,ford,city=false){
     void main(){p=point;data=attribs;gl_Position=vp*vec4(p,1.);}`],
     [gl.FRAGMENT_SHADER,`#version 300 es
     precision highp float;
+    ${deepNight}
     in vec3 p;
     in vec4 data;
     uniform vec3 eye;
@@ -152,7 +153,7 @@ function deepBridge(gl,ford,city=false){
       vec3 lit=base*(.53+.59*max(0.,dot(n,l))+.14*n.y);
       lit*=.53+.47*smoothstep(-.14,2.2,p.y);
       lit+=vec3(.73,.89,1.)*(.155+.65*rain)*(.39*fresnel+.71*sheen);
-      color=vec4(mix(lit,vec3(.54,.65,.47),smoothstep(62.,295.,distance(eye,p))),1.);
+      color=vec4(mix(nightGrade(lit,1.),nightHaze(),smoothstep(62.,295.,distance(eye,p))),1.);
     }`]]){
     const shader=gl.createShader(type);
     gl.shaderSource(shader,src);gl.compileShader(shader);
@@ -172,10 +173,11 @@ function deepBridge(gl,ford,city=false){
     gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,i?4:3,gl.FLOAT,false,28,i*12);
   }
   gl.bindVertexArray(null);
-  return ({eye,vp})=>{
+  const twilightLight=deepNightBinding(gl,program);
+  return ({eye,vp,twilight})=>{
     const near=(x,z)=>Math.hypot(eye[0]-x,eye[2]-z)<318;
     if(eye[2]>-24||!near(ford.x,ford.y)&&!bundles.some(({p})=>near(p.x,p.y)))return;
-    gl.useProgram(program);
+    gl.useProgram(program);twilightLight(twilight);
     gl.uniformMatrix4fv(matrix,false,vp);gl.uniform3fv(camera,eye);
     gl.uniform1f(rain,ford.level);
     gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.CULL_FACE);gl.disable(gl.BLEND);

@@ -316,6 +316,7 @@ function deepRig(gl,rooms=[],grove=false,packed=false,ford=null,raised=false){
     }`;
   const fs=`#version 300 es
     precision highp float;
+    ${deepNight}
     ${deepSun}
     uniform vec3 castRay;
     uniform sampler2D blade;
@@ -475,13 +476,14 @@ function deepRig(gl,rooms=[],grove=false,packed=false,ford=null,raised=false){
         display*=mix(vec3(1.),sunTint(gap)*(.995+.15*gap),day);
         display+=day*rim*mix(vec3(.083,.121,.151),vec3(.19,.149,.058),gap);
       }
-      mist=mix(mist,vec3(.54,.65,.47),day);
+      display=nightGrade(display,day)+day*flySpill(P,normalize(N))+uTwilight.x*day*(.048+.28*rim)*vec3(.42,.77,1.);
+      mist=mix(mist,nightHaze(),day);
       fog=mix(fog,smoothstep(62.,295.,dist),day);`:''}
       if(panorama){
         // Separate the real stream of workers from the misty background.
         // A drop catches the pale sky even on the shaded side of the trail.
         fog=smoothstep(119.,289.,dist);
-        mist=vec3(.54,.65,.47);
+        mist=nightHaze();
         if(kind==9)display=mix(display,vec3(.58,.953,1.),.4);
       }
       pixel=vec4(mix(display,mist,fog),${aa?'coverage':'1.0'});

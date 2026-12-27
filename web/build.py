@@ -75,7 +75,7 @@ def package():
     validation = load("save-format.js")
     shaders = {key: load("scene." + key) for key in ("wgsl", "vert", "frag")}
     journeys = load("journeys.js")
-    for scene in ("forest", "gallery", "nursery", "queen", "harvest", "taproot", "strata", "flight"):
+    for scene in ("forest", "gallery", "nursery", "queen", "harvest", "taproot", "strata", "flight", "moon"):
         photo = (ROOT / "assets/scene" / f"journey-{scene}.jpg").read_bytes()
         uri = "data:image/jpeg;base64," + base64.b64encode(photo).decode("ascii")
         journeys = journeys.replace(f"__JOURNEY_{scene.upper()}__", uri)
@@ -91,7 +91,7 @@ def package():
         load("benchmark.js"), load("provisions.js"), load("journal-data.js"), load("journal.js"),
         load("deep-layout.js"), load("deep-link.js"), load("deep-world.js"), load("deep-earth.js"), load("deep-grove.js"),
         load("deep-life.js"), load("deep-face.js"), load("deep-trace.js"), load("deep-memory.js"), load("deep-archive.js"), load("deep-miniature.js"), load("deep-album.js"), load("deep-works.js"), load("deep-story.js"),
-        load("deep-root.js"), load("deep-shoots.js"), load("deep-husk.js"), load("deep-canopy.js"), load("deep-mouth.js"), load("deep-loam.js"), load("deep-deadwood.js"), load("deep-flora.js"), load("deep-bridge.js"), load("deep-weather.js"),
+        load("deep-root.js"), load("deep-shoots.js"), load("deep-husk.js"), load("deep-night.js"), load("deep-fireflies.js"), load("deep-canopy.js"), load("deep-mouth.js"), load("deep-loam.js"), load("deep-deadwood.js"), load("deep-flora.js"), load("deep-bridge.js"), load("deep-weather.js"),
         load("deep-cave.js"), load("deep-furnish.js"),
         load("deep-rig.js"), load("deep-geode.js"), load("deep-veil.js"), load("deep-walk.js"), load("deep-walk-eye.js"), load("deep-walk-ui.js"), load("deep-lens.js"), load("deep-atlas.js"),
         load("deep-director.js"), load("deep-cinema.js"), load("deep-preparation.js"), load("deep-paths.js"), load("deep-relief.js"), load("deep-court.js"), load("deep-district.js"), load("deep-farm.js"), load("deep-cistern.js"), load("deep-catchment.js"), load("deep-strata.js"), load("deep-strata-stats.js"), load("deep-timelapse.js"), load("deep-city-ribbon.js"), load("deep-projects.js"), load("deep-worker-record.js"), load("deep-pin-portrait.js"), load("deep-pins.js"), load("deep-view.js"), journeys, load("main.js")])
