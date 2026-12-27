@@ -18,6 +18,8 @@ import './check-wild-layout.mjs';
 import './check-relay.mjs';
 import './check-season.mjs';
 import './check-deep-queen.mjs';
+import './check-director.mjs';
+import './check-cinema.mjs';
 import './check-natal.mjs';
 import { trackWilds, checkWildViews } from './check-wilds.mjs';
 import { chartSurface, checkCanopyViews, checkCacaoTraffic } from './check-canopy.mjs';

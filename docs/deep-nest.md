@@ -6,6 +6,18 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## Live colony tour
+
+[Start in the queen’s chamber](https://a-r-d.github.io/ant-game/?deep=queen&cinema) · [Catch a convoy heading underground](https://a-r-d.github.io/ant-game/?deep=queen&cinema&start=600) · [Visit a mature colony](https://a-r-d.github.io/ant-game/?deep=range&giant&cinema&start=5400)
+
+![Worker 1028 heading home at ten minutes](../assets/scene/live-convoy.jpg)
+
+Press **C** or pick **Live colony tour** in Explore during an expedition. The camera chooses subjects from the current colony. At ten minutes in the queen scenario, look for #1028 bringing cutting #2149 through the arch. Use **Stay here** before the camera changes subjects to follow her the rest of the way.
+
+**Pause** freezes the tour and the colony together. **Next** changes the shot even when paused. **Overview** returns to the map. Shots can briefly pass behind roots, walls or other ants. Reduced motion disables the camera arc and fades. Without WebGL 2 the tour follows the same subjects in the cutaway. Switching shots issues no orders and saves no progress.
+
+<img src="../assets/scene/live-queen.jpg" width="300" alt="Queen’s chamber in the portrait tour">
+
 ## The queen’s nursery
 
 [Meet the queen](https://a-r-d.github.io/ant-game/?deep=queen&3d&pause) · [Ride with courier #67](https://a-r-d.github.io/ant-game/?deep=queen&start=55&3d) · [See the new worker emerge](https://a-r-d.github.io/ant-game/?deep=queen&start=309&3d) · [Follow her first delivery](https://a-r-d.github.io/ant-game/?deep=queen&start=560&3d)

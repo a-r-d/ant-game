@@ -89,6 +89,7 @@ async function deepView(){
       <i></i><button id="deepZoomOut" aria-label="Zoom out">−</button><button id="deepZoomIn" aria-label="Zoom in">+</button>
     </div>
     <div id="deepList" class="glass" hidden>
+      <button id="startFilm">Live colony tour<em>C</em></button>
       <small>On this device</small>
       <button id="expSave">Save expedition<em>One slot</em></button>
       <button id="expResume" hidden>Resume saved trip<em></em></button>
@@ -138,7 +139,7 @@ async function deepView(){
   const bankLabel=r=>r.level?'Level '+r.level+'  /  '+deepBankName(r,giant):'Surface';
   let w,h,dpr,fit,x,y,z,tx,ty,tz,follow,room,wide,paused=false,rate=1,toast=0;
   let prev=0,phase=0,dirty=true;
-  let lens,inside=false,story;
+  let lens,inside=false,story,film;
   const tunnel=$('tunnel');
   function perspective(on){
     inside=on;
@@ -343,7 +344,20 @@ async function deepView(){
   for(const b of document.querySelectorAll('[data-room]'))b.onclick=()=>visit(next(rooms.filter(r=>r.open&&r.known!==false&&r.type===b.dataset.room),room));
   for(const b of document.querySelectorAll('[data-rate]'))b.onclick=()=>speed(+b.dataset.rate);
   $('deepPause').onclick=()=>speed(paused?rate:0);
+  function startFilm(){
+    menu(false);
+    film??=deepCinema({world,paused:()=>paused,pause:()=>speed(paused?rate:0),home:overview,
+      show(shot){
+        if(shot.ant)ride(ants[shot.ant-1]);else visit(rooms[shot.room]);
+        // A cut, never a sweep through the soil between distant chambers.
+        x=tx;y=ty;z=tz;
+      }});
+    film.start();
+    if(!inside)toggleView();
+  }
+  $('startFilm').onclick=startFilm;
   function zoom(k,px=w/2,py=h/2){
+    film?.stop();
     if(inside){lens.zoom(k);dirty=true;return}
     wide=false;
     const q=clamp(tz*k,fit,9);
@@ -358,7 +372,7 @@ async function deepView(){
   let dragged=false;
   const pinch=()=>{const [a,b]=fingers.values();return Math.hypot(a.x-b.x,a.y-b.y)};
   canvas.onpointerdown=e=>{
-    menu(false);canvas.setPointerCapture(e.pointerId);
+    film?.stop();menu(false);canvas.setPointerCapture(e.pointerId);
     fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
     dragged=fingers.size>1;
   };
@@ -397,7 +411,7 @@ async function deepView(){
   };
   for(const event of ['onpointermove','onpointerup','onpointercancel'])tunnel[event]=canvas[event];
   tunnel.onpointerdown=e=>{
-    menu(false);tunnel.setPointerCapture(e.pointerId);
+    film?.stop();menu(false);tunnel.setPointerCapture(e.pointerId);
     fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
     dragged=fingers.size>1;
   };
@@ -423,6 +437,11 @@ async function deepView(){
   addEventListener('resize',size);
   addEventListener('keydown',e=>{
     if(e.defaultPrevented||$('seasonSeek')?.open||$('deepAtlas')?.open||e.metaKey||e.altKey||e.ctrlKey)return;
+    if(e.key.toLowerCase()==='c'&&!e.repeat){
+      if(film?.on)film.stop();else startFilm();
+      return;
+    }
+    if(film?.on&&(e.key.startsWith('Arrow')||['Home','Escape','+','-','=','v','f','d','a'].includes(e.key)))film.stop();
     if(e.key==='a')return openAtlas();
     if(e.key==='Escape'||e.key==='Home')overview();
     if(e.key===' '&&e.target.tagName!=='BUTTON'){e.preventDefault();speed(paused?rate:0)}
@@ -532,11 +551,11 @@ async function deepView(){
       try{
         let subject=follow?poses[follow.id]:room;
         const egg=world.queen?.first;
-        if(!follow&&story?.branch==='egg'&&egg?.deliveredAt&&!egg.bornAt&&room?.id===egg.room){
+        if(!film?.on&&!follow&&story?.branch==='egg'&&egg?.deliveredAt&&!egg.bornAt&&room?.id===egg.room){
           const index=room.eggs.indexOf(egg);
           if(index>=0)subject={...room,cradle:deepCradle(room,index,world.time+phase)};
         }
-        lens.draw(subject,poses.slice(1),world.time+phase,paused?1:dt);
+        lens.draw(subject,poses.slice(1),world.time+phase,paused&&!film?.on?1:dt,film?.motion||0);
         locator();describe();return;
       }catch(error){
         console.warn(error);perspective(false);message('3D interrupted · Cutaway active');
@@ -631,6 +650,7 @@ async function deepView(){
       }
       interpolate();story?.update();dirty=true;
     }
+    film?.tick(dt);
     if(dirty||Math.hypot(tx-x,ty-y)*z>.05||Math.abs(tz-z)>.0001){
       draw(dt);dirty=false;
     }
@@ -674,5 +694,6 @@ async function deepView(){
   if(view?view.inside:params.has('3d'))toggleView();
   speed(view||params.has('pause')?0:1);
   if(!view&&params.has('atlas'))openAtlas();
+  else if(!view&&params.has('cinema'))startFilm();
   requestAnimationFrame(run);
 }

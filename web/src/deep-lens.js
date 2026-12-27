@@ -32,24 +32,48 @@ function deepCamera(rooms){
   const nest=rooms.filter(r=>r.type!=='patch');
   const samples=nest.flatMap(r=>r.points.map(p=>({p,r})));
   let heading,zoom=1,turn=0,height=0,lastId;
+  let lastShot=0,boom,look;
   function orbit(dx,dy){
     turn+=dx;
     if(heading!=null)heading+=dx;
     height=clamp(height+dy,-5,5);
   }
-  function frame(target,aspect,dt){
+  function frame(target,aspect,dt,cinema=0){
     const chamber=target.type!==undefined;
     const {x,y}=target;
     const id=chamber?-target.id-1:target.id;
     if(lastId!==id){heading=null;turn=height=0;zoom=1;lastId=id}
+    const film=cinema>0;
+    if(film!==(lastShot>0)||cinema<lastShot)heading=null;
+    if(heading==null)boom=look=undefined;
+    const previous=lastShot;lastShot=cinema;
+    // One slow sweep and a settling push-in. All motion is indexed to
+    // shot time, never to simulation speed or an independent wall clock.
+    const seconds=cinema-1;
+    const sweep=film?Math.sin(seconds*.159-1.11):0;
+    const wide=film ? .5+.5*Math.cos(seconds*.208) : 0;
+    const rise=film?1.8*Math.cos(seconds*.193-.25):0;
+    function bankView(cx,cz,angle,distance,up,aim,fov){
+      // The origin and focus lie in the same convex chamber. Intersect
+      // the ray with its inner ellipse before the ceiling falls away.
+      const dx=Math.cos(angle),dz=Math.sin(angle);
+      const u=(cx-x)/target.rx,v=(cz-y)/target.ry;
+      const a=(dx/target.rx)**2+(dz/target.ry)**2;
+      const b=u*dx/target.rx+v*dz/target.ry;
+      const limit=(Math.sqrt(Math.max(0,b*b+a*(.67-u*u-v*v)))-b)/a;
+      const range=Math.min(distance,limit);
+      const eye=[cx+dx*range,clamp(up+rise+height,6,20),cz+dz*range];
+      const focus=[cx,aim,cz];
+      return {eye,focus,vp:deepProjection(deepLift(eye),deepLift(focus),aspect,fov,330)};
+    }
     // A seasonal stand is a destination on the trail. The actual crown
     // grows in a gap beside it. Look up from that trail at the new crop.
     if(target.type==='patch'&&target.flushes){
       const {yaw}=deepStand(rooms.filter(r=>r.type==='patch'),target);
       const cx=x+56*Math.cos(yaw),cz=y+56*Math.sin(yaw);
-      const angle=yaw+Math.PI+turn+.13;
-      const range=zoom*(aspect<.8?123:96);
-      const eye=[cx+range*Math.cos(angle),13+height,cz+range*Math.sin(angle)];
+      const angle=yaw+Math.PI+turn+.13+.27*sweep;
+      const range=zoom*(aspect<.8?123:96)*(1+.13*wide);
+      const eye=[cx+range*Math.cos(angle),13+height+rise,cz+range*Math.sin(angle)];
       const focus=[cx,40,cz];
       return {eye,focus,crown:target,vp:deepProjection(eye,focus,aspect,aspect<.8?1.39:1.1,330)};
     }
@@ -59,6 +83,8 @@ function deepCamera(rooms){
       const {x:dx,z:dz}=target.cradle,cx=x+dx,cz=y+dz;
       const angle=Math.atan2(-dz,-dx)+turn-.29;
       const range=(aspect<.8?38:31)*zoom;
+      if(film)return {...bankView(cx,cz,angle+.22*sweep,range*(.92+.15*wide),13,3,
+        aspect<.8?1.23:.93),cradle:true};
       const eye=[cx+range*Math.cos(angle),14+height,cz+range*Math.sin(angle)];
       const focus=[cx,3,cz];
       return {eye,focus,cradle:true,vp:deepProjection(deepLift(eye),deepLift(focus),aspect,aspect<.8?1.23:.93,330)};
@@ -67,6 +93,13 @@ function deepCamera(rooms){
       // Face the clutch just behind the queen. A tracked courier returns
       // to normal pursuit geometry, including the narrow chamber exit.
       const cx=x-.27*target.rx-8;
+      if(film){
+        // From the aisle, keep the clutch and the queen's head together
+        // in portrait, then open out to her broadside on a wide display.
+        const portrait=aspect<.8;
+        return bankView(cx,y,(portrait ? .76 : 1.55)+turn+.255*sweep,
+          zoom*(portrait?52:41)*(1+.16*wide),16,4,portrait?1.42:.91);
+      }
       const range=(aspect<.8?58:43)*zoom,angle=1.782+turn;
       const eye=[cx+range*Math.cos(angle),17+height,y+range*Math.sin(angle)];
       const focus=[cx,4,y];
@@ -76,7 +109,7 @@ function deepCamera(rooms){
     const light=grove?clamp((-y-4)/44,0,1):0;
     const radius=digging?19:chamber?Math.min(target.ry*.78,58):
       aspect<.8?35-3*light:28-2*light;
-    const wanted=zoom*radius;
+    const wanted=film?zoom*radius*(chamber?1.02+.19*wide:1+.14*wide):zoom*radius;
     const near=nest.filter(r=>r.open&&Math.abs(r.x-x)<r.rx+95&&Math.abs(r.y-y)<r.ry+95);
     const line=samples.filter(({p,r})=>Math.abs(p.x-x)<105&&Math.abs(p.y-y)<105&&
       (r.open||p.d<=r.progress*r.length));
@@ -89,21 +122,34 @@ function deepCamera(rooms){
         if(cy<-24)return true;
         if(cy<0&&Math.abs(cx)<92)return true;
       }
-      for(const r of near)if(((cx-r.x)/r.rx)**2+((cy-r.y)/r.ry)**2<.69)return true;
+      for(const r of near)if(((cx-r.x)/r.rx)**2+((cy-r.y)/r.ry)**2<(film ? .84 : .69))return true;
       for(const {p} of line)if((cx-p.x)**2+(cy-p.y)**2<18.8**2)return true;
       return false;
     }
     function reach(a){
       const u=Math.cos(a),v=Math.sin(a);
       if(grove&&y+wanted<-24)return wanted;
-      for(let d=2;d<wanted;d+=2)if(!clear(x+d*u,y+d*v))return d-2;
+      // A lane can briefly graze the lip as it enters a chamber.
+      // Start outside the body radius so the eye never flips through
+      // the worker while seeking a safe shoulder.
+      for(let d=film?8:2;d<wanted;d+=2)if(!clear(x+d*u,y+d*v))return d-2;
       if(!clear(x+wanted*u,y+wanted*v))return Math.max(0,wanted-2);
       return wanted;
+    }
+    if(film&&chamber){
+      // A wide crane shot crosses the central aisle. Keep the camera in
+      // the same navigable volume as manual inspection, even at the gate.
+      const angle=Math.PI*.53+turn+.37*sweep;
+      if(target.type!=='patch')return bankView(x,y,angle,wanted,18,4.5,aspect<.8?1.47:1.19);
+      const range=reach(angle);
+      const eye=[x+Math.cos(angle)*range,clamp(18+rise+height,9,20),y+Math.sin(angle)*range];
+      const focus=[x,4.5,y];
+      return {eye,focus,vp:deepProjection(deepLift(eye),deepLift(focus),aspect,aspect<.8?1.47:1.19,grove?330:210)};
     }
     // Look along the inbound trail so the face of the cutting and the
     // approaching arch remain visible together.
     const shoulder=grove&&target.cargo==='leaf'?.6-1.24*clamp((35-y)/60,0,1):.6+.25*light;
-    const ideal=(chamber?Math.PI*.56:target.angle+Math.PI+(digging?-1.32:shoulder))+turn;
+    const ideal=(chamber?Math.PI*.56:target.angle+Math.PI+(digging?-1.32:shoulder))+turn+.155*sweep;
     // Prefer a clear three-quarter view. On a bend, slide towards the
     // passage center instead of letting the camera pass through the bank.
     let best=-Infinity,aim=ideal;
@@ -114,6 +160,35 @@ function deepCamera(rooms){
       if(score>best){best=score;aim=yaw}
     }
     if(heading==null)heading=aim;
+    if(film){
+      // Rate-limit pursuit through turns. The boom retracts immediately
+      // at a wall but returns to its full length slowly after a bend.
+      const step=clamp(cinema-previous,0,.1);
+      const ease=1-Math.exp(-step*4.5);
+      heading+=clamp(difference(aim,heading)*ease,-1.17*step,1.17*step);
+      let space=reach(heading);
+      if(space<8){
+        // When turning into the near wall, use the nearest safe angle
+        // instead of spinning all the way to the preferred shoulder.
+        const sign=difference(aim,heading)>=0?1:-1;
+        for(let j=1;j<=64&&space<8;j++){
+          for(const side of [sign,-sign]){
+            const candidate=heading+side*j*tau/128;
+            const room=reach(candidate);
+            if(room>=8){heading=candidate;space=room;break}
+          }
+        }
+      }
+      space=Math.max(8,space);
+      boom=boom==null?space:Math.min(space,boom+(space-boom)*ease);
+      const leaf=target.cargo==='leaf';
+      const aimHeight=leaf?6.4-light:3.4;
+      look=look==null?aimHeight:look+(aimHeight-look)*ease;
+      const eye=[x+Math.cos(heading)*boom,clamp(10.4+rise*.63-2.4*light+height,5,15),
+        y+Math.sin(heading)*boom];
+      const focus=[x,look,y];
+      return {eye,focus,vp:deepProjection(deepLift(eye),deepLift(focus),aspect,aspect<.8?1.42:1.12,grove?330:210)};
+    }
     // Endpoint scatter can reverse an ant in a single tick at the gate.
     // Ease the pursuit angle through the bend without lagging her position.
     const step=difference(aim,heading)*(1-Math.exp(-dt*8));
@@ -155,9 +230,9 @@ function deepLens(canvas,rooms){
   const weather=rooms.some(r=>r.ford)?deepWeather(gl,rooms):null;
   const outside=grove?[deepMouth(gl),deepLoam(gl,rooms),deepFlora(gl,rooms)]:[];
   let frame;
-  function draw(target,ants,time,dt){
+  function draw(target,ants,time,dt,cinema=0){
     const w=canvas.width,h=canvas.height;
-    frame={...camera.frame(target,w/h,dt),time,ants,tracked:target.type?null:target.id};
+    frame={...camera.frame(target,w/h,dt,cinema),time,ants,tracked:target.type?null:target.id};
     gl.viewport(0,0,w,h);
     gl.clearColor(.066,.038,.029,1);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);

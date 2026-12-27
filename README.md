@@ -29,6 +29,8 @@ On the crossing, zoom in until you can see the claws. Watch the downhill feet re
 
 ## The deep nest
 
+[Watch the live colony tour](https://a-r-d.github.io/ant-game/?deep=queen&cinema&start=600). Pick **Stay here** to ride with any worker the camera finds. [Tour controls and screenshots](docs/deep-nest.md#live-colony-tour).
+
 [Meet the queen](https://a-r-d.github.io/ant-game/?deep=queen&3d&pause) and [ride with her first egg](https://a-r-d.github.io/ant-game/?deep=queen&start=55&3d). Follow its meals, emergence and first delivery in [the queen’s nursery](docs/deep-nest.md#the-queens-nursery).
 
 [Watch Piper grow a second crop](https://a-r-d.github.io/ant-game/?deep=range&season&piper&start=2150&3d) and [ride in with cutting #46741](https://a-r-d.github.io/ant-game/?deep=range&season&piper&start=7482&3d). [Follow the season](docs/deep-nest.md#leaf-season)
