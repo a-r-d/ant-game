@@ -32,7 +32,7 @@ function deepStrataStats(world){
       // During a bite room is the unopened face. Count only the actual
       // three working beats, matching deepDigPhase in the close-up.
       const bite=a.job==='digger'&&!a.cargo&&!a.route&&a.src?.id===a.edge&&a.wait<3;
-      if(bite)s.digging++;
+      if(bite||a.carving?.arrivedAt&&!a.cargo)s.digging++;
       const ramp=r&&rooms[r.parent].level!==r.level;
       if(ramp)s.ramps++;
       if(functional[at.id]&&at.open&&

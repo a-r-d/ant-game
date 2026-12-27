@@ -3,6 +3,7 @@
 import './check-deep.mjs';
 import './check-lens.mjs';
 import './check-night.mjs';
+import './check-pantry.mjs';
 import './check-clearance.mjs';
 import './check-grade.mjs';
 import './check-trace.mjs';

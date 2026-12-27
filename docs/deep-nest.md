@@ -2,6 +2,37 @@
 
 [Choose a colony expedition](https://a-r-d.github.io/ant-game/?deep=explore) or select the Leafcutters title at the creek. Each preview is a frame from the game. Choose a walk, ride with a worker, or resume your last saved expedition. Opening the menu leaves the existing checkpoint untouched.
 
+## Nursery pantries
+
+[Watch the first cut](https://a-r-d.github.io/ant-game/?deep=city&pantry&start=35&3d&pause) · [See the first opening](https://a-r-d.github.io/ant-game/?deep=city&pantry&start=126&3d&pause) · [Ride with an extra portion](https://a-r-d.github.io/ant-game/?deep=city&pantry&start=540&3d&pause) · [See the first overflow](https://a-r-d.github.io/ant-game/?deep=city&pantry&start=1047&shelf=120&3d&pause)
+
+![Worker 899 loosening clay for nursery 167](../assets/scene/pantry-dig.jpg)
+
+A long trip to the garden can leave an empty nursery with all 16 meal slots booked. Choose **Run one colony → Projects → Nursery pantries → Dig**. Up to 48 excavators leave other work as they become available. Each nursery needs eight loads delivered to waste before nurses can book 16 more slots. The brood limit stays at 16. The queen and the crystal nursery keep their original walls. Pausing stops new assignments. Workers finish their loads and open shelves remain usable.
+
+[See the new shelves at phone size](../assets/scene/pantry-open.jpg)
+
+The wall records cuts and deliveries. Its paired niches hold only food physically present beyond the original 16 meals. Several workers can dig at the same central point. The new space is part of the nursery and adds no new route.
+
+![Portion 17 on a lined shelf in nursery 120](../assets/scene/pantry-stock.jpg)
+
+In the linked seed 2027 run, #899 arrives at nursery 167 at 00:34 and removes soil #649 at 00:38. The first **completed** pantry is in nursery 92 when #3939 reaches waste vault 93 at 02:06. Nurse #5301 books slot 17 in nursery 17 at 04:09, collects portion #1949 from garden 9 at 09:00 and delivers at 10:57. Brood #1420 eats it two seconds later. The first nursery with 17 portions physically present is 120 at 17:27.
+
+| One hour, same seed and orders | [Hold](https://a-r-d.github.io/ant-game/?deep=city&pantry=0&projects&pause) | [Dig](https://a-r-d.github.io/ant-game/?deep=city&pantry&projects&pause) |
+|---|---:|---:|
+| Open pantries | 0 | 28 |
+| Brood meals | 5,459 | 5,554 |
+| Missed feeding opportunities | 12,118 | 11,260 |
+| Hungry nurseries now | 19 | 5 |
+| New adults | 756 | 779 |
+| Adult meals | 3,428 | 2,151 |
+| Tired workers now | 842 | 2,015 |
+| Leaves processed | 2,489 | 2,240 |
+
+More nurse reservations can leave adults short of food. The difference takes time. Half an hour in, the digging colony has raised 298 adults against 309 with construction held. The walk-through links use the direct lane and small nurses. The expedition menu starts a new settlement with the shoulder open, regular brood and construction held. Previous city links keep their original orders.
+
+Run `node web/check-pantry.mjs --long` to replay through the first physical overflow. The separate `node web/check-settlement.mjs` checks three hours with small nurses, the shoulder and four Piper beds, without pantries.
+
 ## Under the fireflies
 
 [Walk beneath the moon](https://a-r-d.github.io/ant-game/?deep=city&walk=0&to=217&steps=160&sky=night&start=115) · [Ride into the entrance](https://a-r-d.github.io/ant-game/?deep=grove&start=480&sky=night&3d) · [Watch a sunset](https://a-r-d.github.io/ant-game/?deep=city&start=205&overlook&sky=cycle)

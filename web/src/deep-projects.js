@@ -10,7 +10,7 @@ function deepProjects(session,{halt,resume,watch,save,advance}){
         <div id="cityCounts"></div><button id="cityExit" aria-label="Return to colony">×</button></header>
       <div class="cityScene"><canvas aria-hidden="true"></canvas><div id="cityWeather"></div></div>
       <div class="cityGroups">
-        <section><h3>Below ground <em>One dig priority</em></h3><div id="cityDigs"></div></section>
+        <section><h3>Below ground <em>One route priority</em></h3><div id="cityDigs"></div></section>
         <section><h3>Forest floor <em>Separate crews</em></h3><div id="cityTrails"></div></section>
       </div>
       ${w.monsoon?`<div id="cityStorm"><span></span>
@@ -52,6 +52,18 @@ function deepProjects(session,{halt,resume,watch,save,advance}){
         'Storm 2 · '+m.collected+' caught · '+m.delivered+' stored · '+m.fruited+' portions':
         'Second rain at '+clockTime(m.start)+' · Earlier drops stay in line';
     }
+    const shelves=w.pantry;
+    let pantry='';
+    if(shelves){
+      const open=rooms.filter(r=>r.type==='nursery'&&r.open);
+      const count=k=>open.reduce((n,r)=>n+r[k],0);
+      const hungry=open.filter(r=>r.hungrySince!=null).length;
+      pantry='<article><div><h4>Nursery pantries <i>'+shelves.opened+' built</i></h4>'+
+        '<p>8 soil loads per nursery add 16 meal slots. '+shelves.crew+' digging · '+shelves.work+' loads removed</p>'+
+        '<p>'+count('stock')+' stored + '+count('incoming')+' on the way / '+16*(open.length+shelves.opened)+' slots · '+hungry+' waiting for food</p></div>'+
+        '<button data-watch="pantry">Watch</button><button id="cityShelves" aria-pressed="'+shelves.enabled+'"'+
+        (full?' disabled':'')+'>'+(shelves.enabled?'Pause':'Dig')+'</button></article>';
+    }
     const nursing=w.minims;
     const policy=nursing?'<article><div><h4>Small nurses <i>'+nursing.born+' born</i></h4>'+
       '<p>Choose at first meal · 6 meals for small nurses, 8 for regular workers. Small nurses cannot dig or forage.</p>'+
@@ -90,7 +102,7 @@ function deepProjects(session,{halt,resume,watch,save,advance}){
         '<button id="city'+id+'" aria-label="'+text+' '+title+'" aria-pressed="'+!!job.enabled+
         '"'+(done||lock||full?' disabled':'')+'>'+text+'</button></article>';
     };
-    $('Digs').innerHTML=policy+action('East','East entrance',gate.work,gate.need,east,
+    $('Digs').innerHTML=pantry+policy+action('East','East entrance',gate.work,gate.need,east,
       gate.open?east.delivered+' cuttings stored via the east gate':
       east.commissioned==null?'Dig a second way home after a scout report':gate.crew+' assigned · Shorter eastern returns',
       'eastOrder',!east.enabled&&(busy||gate.work+gate.crew>=gate.need))+
@@ -107,6 +119,10 @@ function deepProjects(session,{halt,resume,watch,save,advance}){
         after||!timber.enabled&&timber.laid+timber.crew>=timber.need)+sprouts+
       '<div class="cityLedger"><b>'+w.stats.delivered.toLocaleString('en-US')+' cuttings stored</b> · '+cistern.delivered+' drops delivered'+(shoots?' · ':'<br>')+
         w.stats.born+' emerged · '+w.stats.tired+' tired</div>';
+    if(shelves)$('Shelves').onclick=()=>{
+      w.setPantry(!shelves.enabled);
+      render(shelves.enabled?'Up to 48 diggers will carve shelves.':'Assigned diggers finish their loads. Open pantries stay in use.');
+    };
     if(nursing)$('Small').onclick=()=>{
       w.setMinims(!nursing.enabled);render('New first meals now raise '+(nursing.enabled?'small nurses.':'regular workers.'));
     };

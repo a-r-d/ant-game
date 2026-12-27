@@ -256,6 +256,13 @@ function deepCamera(rooms,raised=false){
       const eye=[focus[0]+d*Math.cos(a),clamp((portrait?60:41)*zoom+height,8,88),focus[2]+d*Math.sin(a)];
       return {eye,focus,vp:deepProjection(eye,focus,aspect,portrait?1.35:1.08,330)};
     }
+    if(target.shelf){
+      const side=Math.sign(x-target.points[0].x)||1;
+      const portrait=aspect<.8;
+      // Keep the visitor inside the ellipse as the camera sweeps the bays.
+      return bankView(x+side*.78*target.rx,y,(side>0?Math.PI:0)+
+        .64*Math.sin(turn)-side*.11,zoom*(portrait?81:47),12,8,portrait?1.37:1.02);
+    }
     if(target.seedlings){
       const portrait=aspect<.95;
       const bed=target.shoots.clusters[0];

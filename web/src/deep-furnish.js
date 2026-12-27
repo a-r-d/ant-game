@@ -8,6 +8,19 @@ function deepStockSlot(r,i,count,radius){
   return [x*r.rx,z*r.ry];
 }
 
+// A pickup starts one recess. Returning the spoil lines both shelves.
+// Place columns in pairs from the middle of the wall away from the tunnel.
+function deepPantryBay(r,i){
+  const side=Math.sign(r.x-r.points[0].x)||1;
+  const lane=(i%2?-1:1)*(.5+(i>>1));
+  const pitch=Math.min(8.3,Math.max(5.68,r.ry*.104));
+  const scale=pitch/8,outer=Math.abs(lane)/3.5;
+  const x=r.x+side*r.rx*(.837-.026*outer*outer);
+  const z=r.y+lane*pitch;
+  const lift=(1-outer*outer)*1.29;
+  return {x,z,angle:side*Math.PI*.5,scale,lift};
+}
+
 // One tapered sightline for complete props, workers, loads and shadows.
 // All clearances are in ground units. Sample the center of the worker
 // and her moving grip, so a turn never leaves the leaf unprotected.
@@ -178,6 +191,35 @@ function deepFurnish(gl,rooms,cistern=null,source=null,sources=null){
       }else if(m<5.5){
         base*=.55+.62*pebble+.23*grit;
         polish=.13;
+      }else if(m>17.5){
+        // Thin lines of resin reflect the cooler gallery light.
+        base=mix(vec3(.99,.472,.064),color,.31+.67*rim);
+        glow=.75;scatter=.39;polish=.79;
+      }else if(m>16.5){
+        // The curled edges of the shelf lining still have branching
+        // lateral veins, nearly transparent at their worn margins.
+        float rib=line(abs(uvw.y),.057);
+        float edge=smoothstep(.83,.99,abs(uvw.y));
+        float phase=uvw.x*9.2-.88*abs(uvw.y)-.31*uvw.y*uvw.y;
+        float vein=line(abs(fract(phase)-.5),.039);
+        base*=.64+.49*pebble+.21*grit+.29*uvw.x;
+        base+=vec3(.59,.573,.217)*(.69*edge+.52*rib+.34*vein);
+        glow=.37;scatter=.39;polish=.38;
+      }else if(m>15.5){
+        // Dark clay at the back of a real, recessed opening.
+        float lip=smoothstep(-.54,.96,uvw.y);
+        base*=.27+.24*grit+.37*pebble+.6*lip;
+        glow=.08;polish=.04;
+      }else if(m>14.5){
+        // Curved bands of rubbed clay, chaff and seams in the arch.
+        float clay=grain(st*.72+phase*13.);
+        float ridge=.5+.5*sin(22.*uvw.y+clay*3.+4.*pebble);
+        float pore=smoothstep(.66,.9,grit+.17*clay);
+        float rimLine=line(abs(uvw.y-.27),.061);
+        base=mix(base,vec3(.76,.339,.124),clay*.53);
+        base*=.48+.48*pebble+.33*grit+.21*ridge-.44*pore;
+        base+=vec3(.47,.279,.097)*rimLine;
+        glow=.27;scatter=.28;polish=.19;
       }else if(m>13.5){
         // The sector follows the actual fraction still owed to collectors.
         // A low capillary rim catches the light around the whole meniscus.
@@ -517,6 +559,86 @@ function deepFurnish(gl,rooms,cistern=null,source=null,sources=null){
     }
     ration=batch();
   }
+  // Construct these templates only in the expansion. Stay off the
+  // existing props' random stream, including after an order is changed.
+  let rawBay,bay,lining,crest,foot;
+  if(rooms.some(r=>r.pantry)){
+    const clay=[.57,.277,.152],russet=[.66,.282,.091],teal=[.089,.376,.286];
+    // The back of each freestanding buttress sinks into the bank. The
+    // forward mouth is hollow, and its low clay sill holds the food.
+    function cavity(y,rough){
+      const depth=rough?.85:1.1;
+      surface(28,8,(u,v)=>{
+        const a=u*tau,r=.0001+v;
+        return [3.92*r*cos(a),y+3.61*r*sin(a),-3.89+v*v*1.74];
+      },[.237,.116,.086],16);
+      surface(30,12,(u,v)=>{
+        const a=u*tau,b=v*tau;
+        const wave=1+.045*cos(3*a)+.023*sin(9*a+1.12*y);
+        const w=3.54+(.71+.115*cos(7*a))*cos(b);
+        const bevel=.24*sin(4*a+1.7)+.13*cos(9*a);
+        return [w*wave*cos(a),y+.89*w*wave*sin(a),-.91+2.26*sin(b)*depth+bevel];
+      },rough?clay:russet,15);
+    }
+    pearl(0,.13,-1.1,4.31,1.79,4.83,clay,5,12,.089);
+    for(let j=0;j<5;j++)pearl(j*1.6-3.2,.52,1.45+.23*sin(j*3),1.18,.73,1.26,clay,5,7,.121);
+    foot=batch();
+    // Freshly opened but unlined alcove. Cut facets and raised shoulders
+    // stay visible until the corresponding load has actually left.
+    cavity(3.46,true);
+    for(let i=0;i<13;i++){
+      const a=i*2.4;
+      pearl(cos(a)*3.46,3.55+3.04*sin(a),.75,1.08,.71,.79,clay,5,7,.17);
+    }
+    pearl(0,.42,0,4.89,.82,3.43,[.32,.151,.087],5,9,.18);
+    rawBay=batch();
+    // Backing extends into the vault. A recessed silhouette remains
+    // visible even with the camera square to the shelf and no stock.
+    pearl(0,3.21,-8.49,4.58,5.36,4.29,[.237,.116,.086],16,13,.046);
+    cavity(3.54,false);
+    pearl(0,.58,.35,4.26,.81,3.41,clay,15,15,.086);
+    // Arc of stripped fibre carried through the arch, with paired
+    // filaments descending from the shoulder and a damp resin bead.
+    for(let j=0;j<2;j++){
+      surface(22,5,(u,v)=>{
+        const a=u*Math.PI+.073,b=v*tau;
+        const d=3.43+.2*cos(11*a+j*Math.PI)+.132*cos(b);
+        return [d*cos(a),3.56+d*.89*sin(a),1.49+.13*sin(b)+.22*sin(11*a+j*Math.PI)];
+      },j?[.98,.69,.281]:[.61,.28,.094],6);
+    }
+    for(const side of [-1,1]){
+      const root=[3.6*side,3.43,1.48];
+      for(let j=0;j<3;j++)thread(root,[side*(2.86+j*.47),1.29+j*.24,2.2],
+        [side*.39,.17*j,.63],.091,[.81,.541,.19]);
+      pearl(...root,.36,.42,.35,[.91,.698,.16],18,8);
+    }
+    bay=batch();
+    // Fresh leaf liner wrapped over the sill, broad end curling down.
+    surface(16,10,(u,v)=>{
+      const s=2*v-1,w=2.76+.56*sin(3.14*u)-.54*cos(4.16*u);
+      const end=Math.max(0,u-.72);
+      return [w*s+.22*sin(3.14*u),1.39+.39*s*s-8.17*end*end+.09*cos(21*u+s),
+        -1.91+u*5.3+.22*cos(s*12)*u*u-.47*s*s];
+    },teal,17);
+    lining=batch();
+    // The paid cornice is a fan of folded translucent leaf ends tucked
+    // into the top arch. Golden dew follows the lower curling rims.
+    for(let j=-2;j<=2;j++){
+      const a=j*.48,len=5.8-.59*Math.abs(j);
+      function petal(u,v){
+        const b=2*v-1,w=1.54*Math.max(.001,sin(u*3.14))**.68;
+        return [u*len*sin(a)+w*b*cos(a),
+          u*len*cos(a)-w*b*sin(a)-1.86*u*u*u,
+          .34+2.76*u*u+.48*b*b+.14*sin(7*u+2*j)];
+      }
+      surface(14,8,petal,j%2?[.2,.41,.132]:teal,17);
+      if(j%2===0){
+        const tip=petal(.96,.5);
+        pearl(...tip,.35,.56,.37,[.871,.73,.164],18,8);
+      }
+    }
+    crest=batch();
+  }
   // Fine hyphae bridge the lips of the bed. Each patch belongs to an
   // actual cushion and disappears with its last portion.
   for(let i=0;i<9;i++){
@@ -695,9 +817,51 @@ function deepFurnish(gl,rooms,cistern=null,source=null,sources=null){
         }else put(isEgg?egg:larva,x,z,0,angle,size,size,11,7,reach);
         fibers.rows.push(r.x+x,0,r.y+z,i*1.23,.78,.63,.68,.46,1);
       }
-      for(let i=0;i<r.stock;i++){
+      // A room's original sixteen portions keep their original places.
+      // The extension holds only overflow, never reservations or promises.
+      for(let i=0;i<(r.pantry?Math.min(16,r.stock):r.stock);i++){
         const {mealX,mealZ}=deepCradle(r,i,time);
         put(ration,mealX,mealZ,0,i*2.4,1,1,7,6);
+      }
+      const p=r.pantry;
+      if(p?.crew&&p.cut<p.need){
+        // Carvers share one clay bank. Each extracted load removes one
+        // section of rough clay, then the returning crew lines its bay.
+        for(let j=p.cut;j<p.need;j++){
+          const {x,z,scale,angle}=deepPantryBay(r,j);
+          const side=sin(angle);
+          for(let k=0;k<5;k++){
+            const a=j*5+k;
+            put(clod,x-r.x+side*(k%2?1:-1.8),z-r.y+1.3*sin(a),k*.96,
+              a*2.4,scale*(1.45-.07*k),scale*1.25,4,4);
+          }
+        }
+      }
+      if(p&&p.cut){
+        for(let j=0;j<p.cut;j++){
+          const {x,z,angle,scale,lift}=deepPantryBay(r,j);
+          const alpha=clear?clear(x,z,4.69*scale):Math.hypot(x-eye[0],z-eye[2])>6?1:0;
+          if(!alpha)continue;
+          const phase=.51+.37*sin(6.21*r.id+2.4*j);
+          const place=(b,y,k=scale)=>b.rows.push(x,y,z,angle,k,k,k,phase,alpha);
+          shade.rows.push(x,.12,z,angle,7*scale,1,8*scale,phase,alpha);
+          place(foot,0);
+          if(j>=p.work){
+            place(rawBay,0);
+            continue;
+          }
+          for(let tier=0;tier<2;tier++){
+            const y=lift+6.92*scale*tier;
+            place(bay,y);place(lining,y);
+            const slot=tier*p.need+j;
+            if(p.openedAt!=null&&slot<r.stock-16){
+              const k=scale*.514;
+              ration.rows.push(x-sin(angle)*.94*scale,y+1.52*scale,z,angle+slot*2.4,
+                k,k,k,phase,alpha);
+            }
+          }
+          if(p.openedAt!=null)place(crest,lift+13.05*scale);
+        }
       }
     }else if(r.type==='nursery'){
       for(let i=0;i<r.brood;i++){

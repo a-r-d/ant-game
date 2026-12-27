@@ -91,7 +91,7 @@ function deepClay(rooms){
     for(const a of poses){
       if(!Number.isFinite(a?.dig)||a.dig<0||a.dig>1||a.cargo||!visible(a.x,a.y))continue;
       const r=byId[a.edge];
-      if(r&&!r.open)dig(a,paint,cutaway);
+      if(a.job==='carver'||r&&!r.open)dig(a,paint,cutaway);
     }
   };
 }
