@@ -176,6 +176,14 @@ function deepFurnish(gl,rooms){
       }else if(m<5.5){
         base*=.55+.62*pebble+.23*grit;
         polish=.13;
+      }else if(m>11.5){
+        // phase is the real progress of this bunch. Pale nodules
+        // ripen from the core, leaving a cooler rim at grazing angles.
+        float pulp=smoothstep(.17,.99,phase)*(1.-.61*rim);
+        float core=1.-smoothstep(.05,.98,abs(uvw.y));
+        base=mix(vec3(.82,.941,.873),vec3(1.,.461,.077),pulp*(.69+.31*core));
+        base+=.11*pebble+.082*grit;
+        glow=.31+.21*pulp;scatter=.43;polish=.79;
       }else if(m>10.5){
         // Swollen gongylidia have a cloudy center under a wet skin.
         float core=1.-smoothstep(.06,.76,abs(uvw.y));
@@ -494,12 +502,48 @@ function deepFurnish(gl,rooms){
     pearl(cos(a)*d,1+i*.37,sin(a)*d,1.55,1.32,1.22,[.68,.33,.17],5,7,.19);
   }
   const clod=batch();
+  // An active cutting has its own low nest of curled leaf shavings.
+  // The culture and its swelling crown share one real planting slot.
+  let mat,spray;
+  if(rooms.some(r=>r.beds)){
+    pearl(0,.74,0,4.21,1.18,3.84,[.31,.246,.057],9,13,.12);
+    for(let i=0;i<12;i++){
+      const a=tau*i/12;
+      surface(9,6,(u,v)=>{
+        const w=2*v-1,r=1.71+u*(3.5+.74*sin(i*8)-.72*w*w);
+        const b=a+w*(.34+.13*sin(3*u))+.14*u;
+        const y=.71+.31*sin(4*a)+u**3*(1.6+.91*cos(6*a))+.48*w*w-.29*w;
+        return [r*cos(b),y,r*sin(b)];
+      },i%2?[.55,.76,.12]:[.23,.45,.099],1);
+      thread([0,1.59,0],[4.74*cos(a),.64,4.74*sin(a)],
+        [.31*sin(a),.68,.46*cos(a)],.085,silk);
+    }
+    mat=batch();
+    // Densely branching hyphae, rather than a fruiting mushroom.
+    // The profile grows from the anchor up so the cut stem stays put.
+    for(let i=0;i<9;i++){
+      const d=3.36*Math.sqrt(1-i/8),a=i*2.4;
+      const c=cos(a),s=sin(a),x=d*c,z=d*s,h=3.9+i*.46+.43*sin(i*7);
+      const fork=[x,h-1.13,z];
+      thread([x*.52,0,z*.52],fork,[-.83*s,.31,.83*c],.33,[.985,.818,.56]);
+      pearl(x,h-2.27,z,1.59,1.59,1.37,[.987,.74,.471],10,12,.125);
+      // Stubby bunches of terminal cells with translucent amber cores.
+      for(let j=0;j<6;j++){
+        const angle=j*2.4+a,r=j===5?0:1.1;
+        const bud=[x+cos(angle)*r,h+(j===5?.82:.37*sin(j*3+i)),z+sin(angle)*r];
+        thread(fork,bud,[.11*c,.17,.11*s],.137,silk);
+        pearl(...bud,.53,.91,.57,[1,.931,.773],12,9,.056);
+      }
+    }
+    spray=batch();
+  }
+
   gl.bindVertexArray(null);
   gl.bindBuffer(gl.ARRAY_BUFFER,null);
 
   // Use a stable place for every inventory slot. Fill opposing banks in
   // alternating order and keep the center open to the approach gallery.
-  function contents(r,eye,focus,time,clear){
+  function contents(r,eye,focus,time,clear,culture){
     const dx=focus[0]-eye[0],dz=focus[2]-eye[2],length=Math.max(1,Math.hypot(dx,dz));
     seed=(Math.imul(r.id,9821)+117)>>>0;
     function put(b,x,z,y,angle,size,height,shadowX,shadowZ,reach=0){
@@ -530,6 +574,27 @@ function deepFurnish(gl,rooms){
         const size=.78+.41*rnd();
         put(comb,x+4*rnd(),z+5*rnd(),i<24?0:4,rnd()*tau,size,size,13,11);
         if(i<24)fibers.rows.push(r.x+x,0,r.y+z,i*.81,size,1,size,.73,1);
+      }
+      // Fresh beds grow beside the shelf. At readyAt the simulation adds
+      // a portion to stock. Never also render it on the cutting.
+      for(const b of r.beds||[]){
+        const chosen=b===culture,x=b.x,z=b.y;
+        const alpha=chosen?1:clear?clear(x,z,5):1;
+        if(alpha<=.001||!chosen&&Math.hypot(x-eye[0],z-eye[2])<8)continue;
+        const p=b.rounds.at(-1),angle=Math.atan2(z-r.y,x-r.x);
+        const working=p?.arrivedAt!=null&&p.tendedAt==null;
+        const work=working?Math.min(1,Math.max(0,(time-p.arrivedAt)/8)):0;
+        const press=working?Math.sin(work*Math.PI)*Math.sin(work*Math.PI*4)**2:0;
+        const tended=p?.tendedAt!=null&&p.readyAt==null;
+        const ripe=tended?Math.max(0,Math.min(1,(time-p.tendedAt)/(p.fruitAt-p.tendedAt))):0;
+        const growth=ripe*ripe*(3-2*ripe);
+        const open=tended?1:work;
+        const phase=.5+.46*sin(b.slot*7.11);
+        shade.rows.push(x,.126,z,angle,7.3,1,7.1,phase,alpha);
+        mat.rows.push(x,0,z,angle,1,1-.12*press,1,phase,alpha);
+        const width=.54+.17*open+.29*growth;
+        spray.rows.push(x,1.18,z,angle,width,.083+.168*open+.749*growth-.036*press,
+          width,growth,alpha);
       }
       seed=r.id*2309;
       for(let i=0;i<r.waste;i++){
@@ -588,13 +653,17 @@ function deepFurnish(gl,rooms){
       }
     }
   }
-  function draw({vp,eye,focus,time=0,tracked,ants}){
-    const clear=deepClearance(eye,focus,tracked,ants);
+  function draw({vp,eye,focus,time=0,tracked,ants,culture}){
+    const near=deepClearance(eye,focus,tracked,ants);
+    // Keep the chosen culture visible past the intervening stock while
+    // also retaining clearance around a real tender on the inner lip.
+    const bed=culture&&deepClearance(eye,[culture.x,4,culture.y],0);
+    const clear=!bed?near:!near?bed:(x,z,d)=>Math.min(bed(x,z,d),near(x,z,d));
     for(const b of batches)b.rows.length=0;
     for(const r of rooms){
       if(!r.open||r.type==='junction'||r.type==='gate')continue;
       if(Math.hypot(eye[0]-r.x,eye[2]-r.y)>190+r.rx)continue;
-      contents(r,eye,focus,time,clear);
+      contents(r,eye,focus,time,clear,culture);
     }
     if(!batches.some(b=>b.rows.length))return;
     gl.enable(gl.DEPTH_TEST);

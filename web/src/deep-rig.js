@@ -1,6 +1,6 @@
 // Third-person view of the same workers used by the cutaway. One instance
 // describes both the body pose and its load, including the animated grip.
-function deepRig(gl,rooms=[],grove=false){
+function deepRig(gl,rooms=[],grove=false,packed=false){
   const queen=rooms.find(r=>r.type==='nursery'&&r.open);
   const aa=gl.getParameter(gl.SAMPLES)>1;
   const vs=`#version 300 es
@@ -119,6 +119,13 @@ function deepRig(gl,rooms=[],grove=false){
           p=(m*vec4(vertex,1.)).xyz;
           n=mat3(m)*normal;
         }
+        ${packed?`
+        // Individual cuticle warmth stays with this worker. These two
+        // attributes are constant across gait, cargo and mesh changes.
+        if(st.y<.5){
+          float russet=sin(27.1*walk.w+8.9*walk.z);
+          albedo*=vec3(1.+.31*russet,1.+.14*russet,1.-.21*russet);
+        }`:''}
         // Dark eyes contrast with the pale, newly expanded cuticle.
         // Harden through amber before returning to the baked pigments.
         if(age<90.&&st.y<.5){
@@ -207,7 +214,8 @@ function deepRig(gl,rooms=[],grove=false){
         if(kind==1){
           float bite=1.-smoothstep(.095,.24,p.y);
           p-=vec3(p.x,.032,.026)*bite;
-          mat2 sway=turn(.22*sin(walk.z)+.047*sin(walk.x*.261799+walk.z));
+          // Fan neighbouring blades around the jaw, not the body.
+          mat2 sway=turn(${packed?'.285*sin(27.1*walk.w+8.9*walk.z)':'.22*sin(walk.z)'}+.047*sin(walk.x*.261799+walk.z));
           p.xy=sway*p.xy;n.xy=sway*n.xy;
           albedo=vec3(.44+.56*smoothstep(.04,.26,p.y))*vec3(walk.w,1.,walk.w);
         }else if(kind==2){
@@ -296,6 +304,11 @@ function deepRig(gl,rooms=[],grove=false){
         color+=polish*(.016*slate*soft+.034*copper*pow(glint,12.));
         color+=copper*(.29*pow(glint,118.)*polish+.104*rim*sun);
         color+=slate*(.24*pow(glint2,82.)*polish+.084*rim*sky);
+        ${packed?`
+        if(kind==0&&!eyePlate&&!hair){
+          // Grazing skylight picks out thorax edges against other ants.
+          color+=rim*(.14*copper*sun+.129*slate*sky+.037*slate);
+        }`:''}
         if(eyePlate){
           color*=.45;
           color+=vec3(.82,.91,1.)*(pow(glint,69.)+.48*pow(glint2,96.)+.071*soft);
@@ -560,7 +573,7 @@ function deepRig(gl,rooms=[],grove=false){
     gl.bindTexture(gl.TEXTURE_2D,cuttings[0].tex);
     draw.visible.length=0;
     const clear=deepClearance(eye,focus,cradle?0:tracked,ants);
-    const nearby=[];
+    const nearby=[],visible=[];
     const u=focus[0]-eye[0],v=focus[2]-eye[2],range=Math.max(1,Math.hypot(u,v));
     for(const a of ants){
       const dx=a.x-eye[0],dz=a.y-eye[2];
@@ -579,7 +592,7 @@ function deepRig(gl,rooms=[],grove=false){
             // Keep a clear silhouette in a knot of overlapping nestmates.
             // Poses arrive in stable worker-ID order. Never move a worker
             // off her route or let the crowd thin out in the distance.
-            if(dist2<40*40&&alpha>0){
+            if(!packed&&dist2<40*40&&alpha>0){
               const near=Math.min(1,(40-Math.sqrt(dist2))/11);
               for(const q of nearby){
                 const d=Math.hypot(q.x-a.x,q.y-a.y);
@@ -597,6 +610,38 @@ function deepRig(gl,rooms=[],grove=false){
           if(along<range-2.5&&Math.abs(dx*v-dz*u)/range<(a.cargo==='leaf'?6.2:3.3))continue;
         }
       }
+      visible.push({a,dist2,followed,alpha});
+    }
+    if(packed){
+      // Resolve only bodies that would interpenetrate at viewing distance.
+      // Tracked workers always win, then laden workers, then stable ID.
+      // Evaluate the strongest conflict, never compound a whole crowd.
+      const rank=p=>p.followed?0:p.a.cargo?1:2;
+      for(const p of visible)if(p.dist2<96*96)nearby.push(p);
+      nearby.sort((p,q)=>rank(p)-rank(q)||p.a.id-q.a.id);
+      function smooth(x){
+        const t=Math.max(0,Math.min(1,x));
+        return t*t*(3-2*t);
+      }
+      for(let i=0;i<nearby.length;i++){
+        const p=nearby[i],a=p.a;
+        p.weight=smooth((96-Math.sqrt(p.dist2))/38);
+        if(p.followed)continue;
+        for(let j=0;j<i;j++){
+          const q=nearby[j],b=q.a;
+          const dx=a.x-b.x,dz=a.y-b.y,d2=dx*dx+dz*dz;
+          if(d2>=49)continue;
+          // Preserve adjacent lanes and passing traffic. Only a direct
+          // overlay can fully mask a worker and her attached instance set.
+          const parallel=Math.abs(Math.cos(a.angle-b.angle));
+          const radius=5.4+1.6*parallel;
+          const clash=smooth((radius-Math.sqrt(d2))/(radius-1.4));
+          p.alpha=Math.min(p.alpha,1-clash*p.weight*q.weight*q.alpha);
+        }
+      }
+    }
+    for(const {a,dist2,followed,alpha} of visible){
+      if(alpha<=.001)continue;
       if(alpha>.45)draw.visible.push(a);
       const size=11.6+.21*(a.id%5),loaded=!!a.cargo;
       // Keep the planted tarsus still over a flat floor. The two baked
@@ -604,11 +649,16 @@ function deepRig(gl,rooms=[],grove=false){
       const digging=!loaded&&a.dig>=0&&a.dig<=1;
       // Remain on the loaded socket for the pickup tick, until she steps.
       const meal=deepMealPose(a);
-      const brace=digging||meal||(a.cargo==='soil'&&a.moving===false);
+      // The tender braces for eight ticks. Reuse only the slow jaw
+      // action, never the meal mesh or a cargo assignment.
+      const tending=packed&&a.bed?.rounds.at(-1);
+      const tend=tending&&tending.arrivedAt!=null&&tending.tendedAt==null&&
+        deepMealPose({meal:(time-tending.arrivedAt)*.5});
+      const brace=digging||meal||tend||(a.cargo==='soil'&&a.moving===false);
       const phase=brace?0:24*((a.stride/(size*(loaded?.165:.22))+a.id*.371)%1);
       const age=a.age>=0?Math.min(a.age,90):90;
       const row=[a.x,a.y,Math.cos(a.angle),Math.sin(a.angle),phase,loaded?24:0,size,.86+.036*(a.id%8),
-        ...(digging?deepBite(a.dig):meal||(a.tired?tired:idle)),age,alpha];
+        ...(digging?deepBite(a.dig):meal||tend||(a.tired?tired:idle)),age,alpha];
       if(age<4){
         casing.instances.push(...row);
         cast.instances.push(...row);
@@ -648,7 +698,7 @@ function deepRig(gl,rooms=[],grove=false){
     shadow.draw();cast.draw();eggShadow?.draw();
     gl.disable(gl.BLEND);gl.depthMask(true);
     gl.enable(gl.CULL_FACE);
-    if(clear&&aa)gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+    if((packed||clear)&&aa)gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
     near.draw();far.draw();
     gl.disable(gl.CULL_FACE);
     casing.draw();
@@ -665,7 +715,7 @@ function deepRig(gl,rooms=[],grove=false){
       gl.uniform4fv(cropLoc,item.crop);
       item.batch.draw();
     }
-    if(clear&&aa)gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+    if((packed||clear)&&aa)gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
     release();
   }
   draw.visible=[];

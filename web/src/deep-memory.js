@@ -12,7 +12,8 @@ function deepShape(value,fields){
     Object.keys(value).length===fields.length&&fields.every(k=>Object.hasOwn(value,k));
 }
 function deepLivingMode(mode){return mode==='rangeLiving'||mode==='rainLiving'}
-function deepShuttleMode(mode){return mode==='rainShuttle'||mode==='rainDistrict'}
+function deepDistrictMode(mode){return mode==='rainDistrict'||mode==='rainMature'}
+function deepShuttleMode(mode){return mode==='rainShuttle'||deepDistrictMode(mode)}
 function deepBalanceMode(mode){return mode==='rainBalance'||deepShuttleMode(mode)}
 function deepPathsMode(mode){return mode==='rainPaths'||deepBalanceMode(mode)}
 function deepCrossingMode(mode){return mode==='rainCrossing'||deepPathsMode(mode)}
@@ -26,16 +27,16 @@ function deepGiantMode(mode){return deepWildMode(mode)||mode==='rangeXL'||mode==
 function deepRangeMode(mode){return mode==='range'||mode==='rain'||deepGiantMode(mode)}
 function deepOptions(seed,mode,manual){
   deepRequire(deepInt(seed,0,0xffffffff)&&['nest','trace','grove','fork','emerge','range','rain','rangeXL','rainXL','rangeWild','rainWild','rangeSeason','rainSeason','rangeQueen','rainQueen',
-    'rangeSustain','rainSustain','rangeWorks','rainWorks','rangeRenewal','rainRenewal','rangeLiving','rainLiving','rainCrossing','rainPaths','rainBalance','rainShuttle','rainDistrict'].includes(mode));
+    'rangeSustain','rainSustain','rangeWorks','rainWorks','rangeRenewal','rainRenewal','rangeLiving','rainLiving','rainCrossing','rainPaths','rainBalance','rainShuttle','rainDistrict','rainMature'].includes(mode));
   deepRequire(!['trace','emerge'].includes(mode)||seed===2027);
   deepRequire(typeof manual==='boolean'&&(!manual||mode==='grove'||deepRangeMode(mode)));
 }
 function deepCheckView(view,mode,world,trace){
   deepRequire(deepShape(view,['ant','room','inside','branch','following','wide']));
   const {ant,room,inside,branch,following,wide}=view;
-  deepRequire(deepInt(ant,0,deepRenewalMode(mode)?5028:deepGiantMode(mode)?4128:1968)&&deepInt(room,-1,deepGiantMode(mode)?227:deepRangeMode(mode)?107:mode==='grove'||mode==='fork'||mode==='emerge'?99:96));
+  deepRequire(deepInt(ant,0,mode==='rainMature'?8748:deepRenewalMode(mode)?5028:deepGiantMode(mode)?4128:1968)&&deepInt(room,-1,deepGiantMode(mode)?227:deepRangeMode(mode)?107:mode==='grove'||mode==='fork'||mode==='emerge'?99:96));
   deepRequire([wide,inside,following].every(x=>typeof x==='boolean'));
-  deepRequire(mode==='rainDistrict'&&branch==='district'||deepShuttleMode(mode)&&branch==='shuttle'||deepBalanceMode(mode)&&branch==='balance'||deepPathsMode(mode)&&branch==='paths'||deepCrossingMode(mode)&&['inbound','outbound'].includes(branch)||branch==='renewal'&&deepRenewalMode(mode)||branch==='works'&&deepWorksMode(mode)||
+  deepRequire(mode==='rainMature'&&branch==='mature'||deepDistrictMode(mode)&&branch==='district'||deepShuttleMode(mode)&&branch==='shuttle'||deepBalanceMode(mode)&&branch==='balance'||deepPathsMode(mode)&&branch==='paths'||deepCrossingMode(mode)&&['inbound','outbound'].includes(branch)||branch==='renewal'&&deepRenewalMode(mode)||branch==='works'&&deepWorksMode(mode)||
     branch==='diner'&&deepSustainMode(mode)||branch==='egg'&&deepQueenMode(mode)||
     branch==='piper'&&deepSeasonMode(mode)||['stands','care'].includes(branch)&&deepRangeMode(mode)||
     branch==='food'||branch==='waste'&&mode!=='nest');
@@ -62,6 +63,13 @@ function deepCheck(value){
 }
 function deepLedger(world,trace){
   const {rooms,ants,grove,stats,time,priority}=world;
+  // A bed's position derives entirely from room and slot. Leave
+  // trigonometric roundoff out of the portable replay check.
+  const bed=b=>b&&[b.room,b.slot,b.leaf,b.plantedAt,b.limit,b.rounds];
+  function culture({first,picked,...counts}){
+    return [counts,bed(first),bed(picked),rooms.filter(r=>r.beds).map(r=>
+      [r.id,r.freshAt,r.growing,r.beds.map(bed)]),ants.map(a=>a.bed?.leaf)];
+  }
   const ledger=rooms.map(r=>[r.id,r.type,r.open,r.openedAt,r.blocked,r.work,r.need,r.crew,
     r.traffic,r.deliveries,r.spoil,r.reserved,r.incoming,r.removal,r.stock,r.brood,r.waste,
     r.meals,r.leaves,r.capacity,r.known,r.crossed,r.exhaustedAt,r.strippedAt,r.scout,
@@ -82,11 +90,12 @@ function deepLedger(world,trace){
       ...(world.balance?[world.balance]:[]),
       ...(world.shuttle?[world.shuttle,ants.map(a=>a.shuttle)]:[]),
       ...(world.district?[world.district,ants.map(a=>a.waitLocal)]:[]),
+      ...(world.mature?[culture(world.mature)]:[]),
       ...(world.renewal?[world.renewal,ants.map(a=>[a.shiftEnd,a.retiredAt,a.replacementEgg,a.replacement,a.replaces])]:[]),
       ...(world.sustain?[world.reserveBrood,world.sustain,
         ants.map(a=>[a.effort,a.tired,a.adultMeals,a.lastMealAt])]:[]),
       ...(world.queen?[world.queen,rooms.filter(r=>r.eggs).map(r=>
-        [r.id,r.eggIncoming,r.eggs,r.clutch,r.lastLaidAt]),ants.map(a=>[a.egg,a.eggId,a.local,a.firstDrop,a.firstRoom,a.firstCargoId])]:[]),
+        [r.id,r.eggIncoming,r.eggs,r.clutch,r.lastLaidAt]),ants.map(a=>[a.egg,a.eggId,world.mature&&a.local?.kind==='tend'?['tend',Math.round(a.local.x*1000),Math.round(a.local.y*1000)]:a.local,a.firstDrop,a.firstRoom,a.firstCargoId])]:[]),
       ...(world.season?[grove.regrown,grove.flushes,rooms.filter(r=>r.type==='patch').map(r=>
         [r.produced,r.nextFlushAt,r.flushes])]:[]),
       ...(world.wild?[world.proactive]:[]),
@@ -156,7 +165,7 @@ function deepMemory({mode='nest',seed=2027,manual=false}={}){
   const trace=grove?deepTrace(0,emerge?1210:deepSustainMode(mode)?121:0):mode==='trace'?deepTrace(2575):null;
   const world=deepWorld(seed,{grove,trace,fork,range,rain:mode.startsWith('rain'),
     giant:deepGiantMode(mode),wild:deepWildMode(mode),season:deepSeasonMode(mode),queen:deepQueenMode(mode),
-    sustain:deepSustainMode(mode),works:deepWorksMode(mode),renewal:deepRenewalMode(mode),crossing:deepCrossingMode(mode),expedition:deepPathsMode(mode),balance:deepBalanceMode(mode),shuttle:deepShuttleMode(mode),district:mode==='rainDistrict'});
+    sustain:deepSustainMode(mode),works:deepWorksMode(mode),renewal:deepRenewalMode(mode),crossing:deepCrossingMode(mode),expedition:deepPathsMode(mode),balance:deepBalanceMode(mode),shuttle:deepShuttleMode(mode),district:deepDistrictMode(mode),mature:mode==='rainMature'});
   const field=world.grove,orders=[];
   if(manual)field.auto=false;
   function record(action){
@@ -186,6 +195,14 @@ function deepMemory({mode='nest',seed=2027,manual=false}={}){
       if(!setReserveBrood(enabled))return false;
       record(enabled?'reserve':'share');
       changed();
+      return true;
+    };
+  }
+  if(world.mature){
+    const set=world.setTending;
+    world.setTending=n=>{
+      if(!set(n))return false;
+      record('tend:'+n);
       return true;
     };
   }
@@ -300,7 +317,8 @@ function* deepReplay(raw){
     deepRequire(Array.isArray(order)&&order.length===2&&deepInt(order[0],previous,time));
     const [second,action]=order;
     previous=second;
-    if(mode==='rainDistrict'&&typeof action==='string'&&/^district:[012]$/.test(action))continue;
+    if(mode==='rainMature'&&typeof action==='string'&&/^tend:[012]$/.test(action))continue;
+    if(deepDistrictMode(mode)&&typeof action==='string'&&/^district:[012]$/.test(action))continue;
     if(deepShuttleMode(mode)&&typeof action==='string'&&/^crew:(?:0|12|48|96)$/.test(action))continue;
     if(deepBalanceMode(mode)&&typeof action==='string'&&/^relief:[0148]$/.test(action))continue;
     if(deepPathsMode(mode)&&typeof action==='string'&&/^path:(?:-1|0|21[7-9]|22[0-7])$/.test(action))continue;
@@ -324,7 +342,8 @@ function* deepReplay(raw){
   for(;;){
     while(next<orders.length&&orders[next][0]===world.time){
       const action=orders[next++][1];
-      const accepted=typeof action==='string'&&action.startsWith('district:')?world.setDistrict(+action.slice(9)):
+      const accepted=typeof action==='string'&&action.startsWith('tend:')?world.setTending(+action.slice(5)):
+        typeof action==='string'&&action.startsWith('district:')?world.setDistrict(+action.slice(9)):
         typeof action==='string'&&action.startsWith('crew:')?world.setShuttle(+action.slice(5)):
         typeof action==='string'&&action.startsWith('relief:')?world.setBalance(+action.slice(7)):
         typeof action==='string'&&action.startsWith('path:')?world.expedition.mark(+action.slice(5)):

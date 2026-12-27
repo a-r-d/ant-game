@@ -20,6 +20,16 @@ function deepJourneys(){
           <svg class="journeySymbol" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="18" r="12"/><path d="M12 2h8m-4 0v4m0 5v7l5 3"/></svg>
           <div><h2>Before the rain</h2><p>Lead one colony through a 20-minute challenge. Balance digging, food and scouting.</p></div>${arrow}
         </a>
+        <a id="journeyHarvest" href="?deep=mature&amp;start=105&amp;3d&amp;pause">
+          <img src="__JOURNEY_HARVEST__" alt="">
+          <span class="journeyType">6,000 founders</span>
+          <div><h2>The fungus harvest</h2><p>Work beside a tender and follow her harvest to a hungry nursery.</p></div>${arrow}
+        </a>
+        <a id="journeyRoot" href="?deep=queen&amp;root&amp;3d&amp;pause">
+          <img src="__JOURNEY_TAPROOT__" alt="">
+          <span class="journeyType">Level two</span>
+          <div><h2>Inside the taproot</h2><p>Orbit the split wood and walk into the inner west shaft.</p></div>${arrow}
+        </a>
         <a id="journeyTrail" href="?deep=queen&amp;walk=0&amp;to=218&amp;start=300">
           <img src="__JOURNEY_FOREST__" alt="">
           <span class="journeyType">Trail walk</span>
@@ -39,6 +49,10 @@ function deepJourneys(){
           <img src="__JOURNEY_QUEEN__" alt="">
           <span class="journeyType">Live tour</span>
           <div><h2>From the queen’s chamber</h2><p>Let the camera follow the colony, or stay with one worker.</p></div>${arrow}
+        </a>
+        <a id="journeyRoutes" href="?deep=district&amp;start=7&amp;3d&amp;pause&amp;routes">
+          <svg class="journeySymbol" viewBox="0 0 32 32" aria-hidden="true"><path d="M7 8h14a5 5 0 0 1 0 10H10a4 4 0 0 0 0 8h14m-4-4 4 4-4 4"/><circle cx="5" cy="8" r="3"/></svg>
+          <div><h2>Supply routes</h2><p>Choose how far workers travel for food and see the route they take.</p></div>${arrow}
         </a>
         <a id="journeyWorks" href="?deep=works&amp;project&amp;start=2&amp;3d&amp;pause">
           <svg class="journeySymbol" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 26h26M7 26v-9a9 9 0 0 1 18 0v9M12 26v-9a4 4 0 1 1 8 0v9M6 9l-2-2m12-3V1m10 8 2-2"/></svg>

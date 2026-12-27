@@ -308,6 +308,20 @@ function deepLife(rooms){
     if(r.type==='garden'){
       heap('food',r.stock,1.32);
       heap('waste',r.waste,.58,43);
+      // Fresh leaf pads and growing fruit are outside the edible pile.
+      for(const b of r.beds||[]){
+        const round=b.rounds.at(-1);
+        const grow=round?.tendedAt&&!round.readyAt?
+          Math.min(1,Math.max(0,(time-round.tendedAt)/(round.fruitAt-round.tendedAt))):0;
+        c.save();
+        c.translate(b.x-r.x,b.y-r.y);c.rotate(b.slot*Math.PI/16);c.scale(.67,.67);
+        piece(c,'leaf',b.slot%8,q);
+        if(round?.arrivedAt&&!round.readyAt){
+          c.scale(.27+.55*grow,.27+.55*grow);
+          piece(c,'food',b.slot%8,q);
+        }
+        c.restore();
+      }
     }else if(r.type==='nursery'){
       if('hungrySince' in r)cradle(c,r,time,q);
       else{

@@ -101,6 +101,17 @@ function deepCamera(rooms){
         return {eye,focus,vp:deepProjection(deepLift(eye),deepLift(focus),aspect,portrait?1.35:1.07,330)};
       }
     }
+    const bed=target.culture||(target.working?target.bed:null);
+    if(bed){
+      // Both the visitor and the worker face the same bank. Stay on
+      // the aisle side so turning cannot put the camera in the wall.
+      const room=rooms[bed.room];
+      const angle=Math.atan2(room.y-bed.y,room.x-bed.x)+.44+.88*Math.sin(turn);
+      const distance=clamp(zoom*(aspect<.8?29:24),20,40);
+      const eye=[bed.x+distance*Math.cos(angle),clamp(13+height,8,19),bed.y+distance*Math.sin(angle)];
+      const focus=[bed.x+.02*(room.x-bed.x),4,bed.y+.02*(room.y-bed.y)];
+      return {eye,focus,vp:deepProjection(deepLift(eye),deepLift(focus),aspect,aspect<.8?1.38:1.09,330)};
+    }
     if(target.comb){
       const [u,v]=target.comb;
       return bankView(x+u+2,y+v+2,Math.atan2(-v,-u)+turn-.32,
@@ -250,12 +261,12 @@ function deepProjection(eye,focus,aspect,fov,far=210){
   return result;
 }
 
-function deepLens(canvas,rooms){
+function deepLens(canvas,rooms,packed=false){
   const gl=canvas.getContext('webgl2',{alpha:false,antialias:true});
   if(!gl)throw Error('WebGL 2 unavailable');
   const nest=rooms.filter(r=>r.type!=='patch'),grove=nest.length!==rooms.length;
   const camera=deepCamera(rooms),cave=deepCave(gl,nest,grove),props=deepFurnish(gl,nest);
-  const spoil=deepSpoil(gl,nest),rig=deepRig(gl,nest,grove);
+  const spoil=deepSpoil(gl,nest),rig=deepRig(gl,nest,grove,packed);
   const weather=rooms.some(r=>r.ford)?deepWeather(gl,rooms):null;
   const geode=deepGeode(gl,nest);
   const logs=grove?deepDeadwood(rooms):null;
@@ -265,7 +276,7 @@ function deepLens(canvas,rooms){
   function draw(target,ants,time,dt,cinema=0,walking=false){
     const w=canvas.width,h=canvas.height;
     active=walking?observer:camera;
-    frame={...active.frame(target,w/h,dt,cinema),time,ants,tracked:walking?0:target.type?null:target.id};
+    frame={...active.frame(target,w/h,dt,cinema),time,ants,culture:target.culture||(target.working?target.bed:null),tracked:walking?0:target.type?null:target.id};
     gl.viewport(0,0,w,h);
     gl.clearColor(.066,.038,.029,1);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);

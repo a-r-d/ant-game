@@ -10,6 +10,22 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## The fungus harvest
+
+[Join the garden tender](https://a-r-d.github.io/ant-game/?deep=mature&start=105&3d&pause) · [Watch the fruit grow](https://a-r-d.github.io/ant-game/?deep=mature&start=113&3d) · [See the colony](https://a-r-d.github.io/ant-game/?deep=mature&start=1200&overview&pause) · [Turn off tending at dawn](https://a-r-d.github.io/ant-game/?deep=mature&tending=0&farm&pause)
+
+Open **Colony expeditions → The fungus harvest**. This colony starts with 6,000 individual workers, staggered shifts, local dispatch, a courier limit of 96 and nursery relief at four. The workforce includes workers resting between assignments. A near-camera fade separates overlapping bodies and leaves each worker’s position and load unchanged.
+
+At 01:45, #509 is tending leaf #45 on the far east bank of garden 200. **Next stop** moves the whole colony to each event. After eight ticks of tending, growth begins at 01:52. The golden heads become a portion on the shelf at 02:32. Nurse #323 collects portion #1860 at 08:19, reaches nursery 74 at 12:58 and deposits it. The brood eats it at 13:02. Another worker, #76, tends the same cutting for a second flush. That portion reaches nursery 201 and is eaten at 19:27.
+
+| Tending a cutting | Fruit before harvest |
+| --- | --- |
+| ![A garden tender at work](../assets/scene/journey-harvest.jpg) | ![The same comb four seconds before harvest](../assets/scene/harvest-ripe.jpg) |
+
+**Tending** sets a limit of zero, one or two additional portions per new cutting. Existing beds keep their orders. Each garden holds at most 32 live beds beside its shelves. An unclaimed round expires after 120 seconds. Every round requires an actual worker visit and a 40-second growth period. Ripe fruit waits if all 48 shelf places are occupied or promised. Once harvested, it can feed an adult directly or travel with a nurse. The original portion and scrap still count exactly once.
+
+At 20:00 on seed 2027, 6,059 adults were active, 161 had emerged and workers had harvested 617 extra portions. Peak movement sampled every ten seconds was 2,899. After an hour with two harvests, 6,171 adults were active, compared with 5,811 in the same colony without tending. Large time jumps replay every second and may take minutes to load.
+
 ## Supply routes
 
 [Compare a nurse’s route](https://a-r-d.github.io/ant-game/?deep=district&start=7&3d&routes&pause) · [Follow the first portion](https://a-r-d.github.io/ant-game/?deep=district&start=51&3d&pause) · [Try whole-trip dispatch](https://a-r-d.github.io/ant-game/?deep=district&dispatch=1&start=7&3d&routes&pause)
