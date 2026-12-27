@@ -172,6 +172,39 @@ function deepFurnish(gl,rooms){
       }else if(m<5.5){
         base*=.55+.62*pebble+.23*grit;
         polish=.13;
+      }else if(m>10.5){
+        // Swollen gongylidia have a cloudy center under a wet skin.
+        float core=1.-smoothstep(.06,.76,abs(uvw.y));
+        base=mix(vec3(.92,.69,.49),base,.71+.28*rim-.21*core);
+        base+=vec3(.017,.076,.149)*rim;
+        scatter=.48;glow=.49;polish=.73;
+      }else if(m>9.5){
+        // Pale growing rims surround the peach folds. Ochre deepens
+        // underneath overhanging lips and inside the branching recesses.
+        float y=uvw.y;
+        float lace=.54*grain(st*3.65+vec2(world.y,phase)*2.3)
+          +.46*grain(world.xy*4.13-vec2(world.z*.58,phase*3.));
+        float pits=smoothstep(.57,.81,lace+.09*grit);
+        float ridge=cos(6.283185*(y-.29));
+        float lip=smoothstep(.34,.96,ridge+.16*pebble);
+        float honey=smoothstep(.27,.94,-ridge+.12*grit);
+        float fibers=line(abs(lace-.38),.023);
+        base=mix(base,vec3(.989,.918,.724),.72*lip+.13*fibers);
+        base*=vec3(.985,.887,.787)+vec3(.08,.19,.27)*lip;
+        base*=.78+.13*pebble+.14*grit-.39*pits-.28*honey;
+        glow=.29+.16*lip-.135*honey;
+        scatter=.38+.13*lip;polish=.14+.11*pebble;
+      }else if(m>8.5){
+        // Exposed edge of compressed laminae. Moist green islands show
+        // through the dark older substrate between cream-colored seams.
+        float layer=uvw.y+.22*pebble;
+        float pulp=grain(st*.94+phase*11.);
+        float seam=line(abs(layer-.33),.088);
+        float flake=smoothstep(.39,.64,pulp+.12*grit);
+        base=mix(color,vec3(.41,.224,.107),flake*.71);
+        base*=.67+.33*pebble+.14*grit;
+        base+=vec3(.36,.31,.107)*seam*(.4+.51*flake);
+        scatter=.13;glow=.15;polish=.43;
       }else if(m>7.5){
         // Cool grazing light through the clear chorion, warm centre.
         float film=pow(.5+.5*cos(uvw.x*75.398+1.8*sin(8.*uvw.y)),9.);
@@ -314,17 +347,63 @@ function deepFurnish(gl,rooms){
   const leaf=blade(false),husk=blade(true);
   // A portion is one branching cushion of mycelium. Cream-colored tips sit
   // on an ochre foundation with gossamer strands between lobes.
-  pearl(0,1.3,0,8,2.5,6.8,[.58,.27,.09],5,14,.12);
+  // The packet and its compressed shavings travel with the same stock
+  // instance. No loose fragment survives when its portion is withdrawn.
+  pearl(0,1.48,0,7.36,2.31,6.26,[.269,.154,.071],5,14,.12);
+  for(let i=0;i<5;i++){
+    const tint=[[.26,.208,.064],[.414,.392,.084],[.183,.269,.066],
+      [.462,.514,.13],[.275,.389,.069]][i];
+    surface(34,6,(u,v)=>{
+      const a=tau*u,b=(v-.5)*3.13;
+      const ripple=.47*sin(5*a+i*4)+.28*cos(9*a-i)+.18*sin(13*a+i*.6);
+      const r=(7.68+.86*sin(3*a+.51*i)+ripple)*cos(b);
+      return [r*cos(a),.43+i*.54+.44*sin(b)+.32*sin(4*a+i*.84)+.18*ripple,r*.84*sin(a)];
+    },tint,9);
+  }
+  // Half-chewed chips stick out through the matted leaf bed.
+  for(let i=0;i<14;i++){
+    const angle=i*2.4,tilt=.69+.37*sin(i*7);
+    surface(6,4,(u,v)=>{
+      const w=2*v-1,a=angle+w*(.12+.11*sin(3*u));
+      const d=5.9+u*(3.02+.56*cos(i*3)-.28*w*w+.24*sin(8*w+i));
+      const h=1.17+.44*sin(i*1.8)+tilt*u+.36*w*sin(i)+.35*w*w;
+      return [d*cos(a),h,d*.84*sin(a)];
+    },i%3?[.419,.51,.108]:[.211,.349,.071],9);
+  }
   for(let i=0;i<20;i++){
     const t=i/20,a=2.4*i,d=6.4*Math.sqrt(1-t);
-    const x=cos(a)*d,z=sin(a)*d*.84,y=2.5+6*t+rnd();
+    const x=cos(a)*d,z=sin(a)*d*.84,y=3.28+5.24*t+.91*rnd();
     const s=2.2+rnd()*1.35;
-    // Corrugated folds over the chewed substrate form dark open recesses.
-    surface(18,11,(u,v)=>{
-      const phi=u*tau,b=(v-.5)*3.137;
-      const r=s*cos(b)*(1+.11*cos(5*phi+2*b+i)+.065*sin(3*phi-5*b));
-      return [x+r*cos(phi),y+s*.88*sin(b)+r*.11*sin(phi*3+i),z+r*sin(phi)];
-    },[.79+.19*t,.39+.46*t,.12+.48*t],4);
+    // A double fold, tucked in at the center and crumpled independently
+    // around both rims. Outer lobes flatten over the fresh leaf bed.
+    const fold=(u,v)=>{
+      const phi=u*tau,b=2*v-1;
+      const folds=.86+.168*cos(tau*(b-.27)+.48*sin(phi*3+i));
+      const scallop=1+.111*cos(5*phi+b*2+i)+.074*sin(3*phi-4*b);
+      const r=s*cos(b*1.568)*scallop*folds;
+      const lip=.18*sin(3*phi+i)+.116*sin(6*phi-1.3*i)+.14*cos(2*phi+3*b);
+      const h=s*(.64+.19*t+.08*sin(i*1.7))*sin(b*1.568)+r*lip;
+      return [x+r*cos(phi),y+h,z+r*sin(phi)];
+    };
+    surface(27,13,fold,[.926+.064*t,.558+.317*t,.319+.398*t],10);
+    // Little grainy knots interrupt the broad folds. Attach the buds to
+    // the actual frill, so a variation in profile cannot detach them.
+    for(let k=0;k<3;k++){
+      const u=a/tau+.18*k-.07,tip=fold(u,.62+.042*sin(i+k));
+      const r=.21+.094*cos(a+2*k);
+      pearl(...tip,r,r*.91,r*1.13,[.967,.88,.666],11,5,.08);
+    }
+    if(i<7){
+      const c=cos(a),q=sin(a);
+      const foot=[c*8.23,1.4+.59*sin(i),q*6.88];
+      const fork=[x+1.8*c,y-.52,z+1.8*q];
+      thread(foot,fork,[.51*c,.39,.48*q],.079,[.938,.749,.47]);
+      thread(fork,[x-1.12*q,y+.73,z+1.12*c],[.68*c,.16,.83*q],.066,[1,.864,.667]);
+      for(const sign of [-1,1]){
+        const end=[foot[0]-sign*q*1.49,1.21,foot[2]+sign*c*1.49];
+        thread(fork,end,[.58*c,.08,.56*q],.052,[.912,.757,.463]);
+      }
+    }
     if(i%2){
       const tip=[x+cos(a)*1.8,y+3.6+rnd()*2,z+sin(a)*1.8];
       thread([x,y,z],tip,[.42,0,-.27],.16,[1,.85,.48]);
@@ -334,10 +413,10 @@ function deepFurnish(gl,rooms){
         const bud=[tip[0]+cos(f)*d,tip[1]+(k===4?.72:.18*sin(k*3+a)),tip[2]+sin(f)*d];
         if(k!==4)thread([tip[0],tip[1]-.98,tip[2]],bud,
           [.12*cos(f),.04,.12*sin(f)],.088,[.92,.81,.54]);
-        pearl(...bud,.46,.56,.46,[.97,.98,.82],7,6,.048);
+        pearl(...bud,.46,.59,.46,[.98,.989,.869],11,7,.048);
       }
     }
-    if(i<9)thread([x*1.66,.19,z*1.75],[x,y,z],[.6,1.35,.83],.082,[.88,.66,.39]);
+    if(i<9)thread([x*1.66,.19,z*1.75],[x,y,z],[.29,.64,.43],.064,[.88,.66,.39]);
   }
   const comb=batch();
   const silk=[1,.89,.71];

@@ -10,6 +10,27 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## Nursery relief
+
+[Take the first call](https://a-r-d.github.io/ant-game/?deep=balance&start=610&3d&pause) · [Choose at dawn](https://a-r-d.github.io/ant-game/?deep=balance&3d&pause) · [No relief crew](https://a-r-d.github.io/ant-game/?deep=balance&relief=0&start=1200&staff&pause) · [Four incoming](https://a-r-d.github.io/ant-game/?deep=balance&relief=4&start=1200&staff&pause)
+
+At 10:10, a forager becomes a nurse. Use **Next stop** to follow #1382 from her call through garden 50 at 11:08 and on to nursery 183 at 18:56. Leave relief at four and one meal is already ahead of #3374. The brood eats hers at 19:01. Choose **Set relief → Off** at pickup and she still finishes the trip. This time the queue is clear and her portion goes first at 18:57.
+
+**Set relief** chooses when hungry rooms call in extra help. A setting of four makes a room eligible with zero to three incoming meals, including regular nurses. Usual bookings can still exceed four. The colony weighs waiting time, incoming loads and occupied cradles, finds a nearby garden with food to spare, then calls a rested worker with a short estimated journey. Diggers stay on site. At most one extra job starts per second. Tap the waiting count to find the longest current wait.
+
+At 20:00 on seed 2027 with automatic scouting, the four-portion setting made 38 calls, including 33 to workers outside nursing. Each missed feed counts one scheduled feeding at a nursery with brood and no food.
+
+| From dawn | Longest wait | Missed feeds | Brood meals | Adult meals | Tired | Emerged |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Off | 06:28 | 3,713 | 1,124 | 229 | 1,164 | 130 |
+| Four | 04:56 | 3,678 | 1,134 | 206 | 1,195 | 129 |
+
+[Walk beside nurse #93](https://a-r-d.github.io/ant-game/?deep=queen&start=17&id=93&3d&pause) or [ride with #2213](https://a-r-d.github.io/ant-game/?deep=queen&start=53&id=2213&3d&pause). The folded combs, leaf layers and branching tips share the garden's actual stock placements. Individual tips are decorative.
+
+| Garden 56 at 00:17 | Same nurse and stock, new beds |
+| --- | --- |
+| ![Previous fungus clusters](../assets/scene/comb-early.jpg) | ![Folded beds on chopped leaves](../assets/scene/comb-folded.jpg) |
+
 ## Choose a scout route
 
 [Give an order](https://a-r-d.github.io/ant-game/?deep=paths&3d&pause) · [The private survey](https://a-r-d.github.io/ant-game/?deep=paths&via=217&start=117&3d&pause) · [Compare three older trails](https://a-r-d.github.io/ant-game/?deep=paths&start=1871&plan&3d&pause)

@@ -13,3 +13,14 @@
 #paths #pathsAuto{background:var(--glow);color:#142519;width:100%;min-height:40px;margin-top:12px}
 #paths .pathsHint,#pathsReports p{font-size:13px;color:#d4d9c8}
 #pathsReports p{margin:0;border-top:1px solid #ffffff21;padding:8px 0}
+
+#relief{width:min(405px,94vw);max-height:92dvh;padding:22px;background:#18271dfa}
+#relief div{display:flex;align-items:center;justify-content:space-between}
+#relief h2{font-size:33px}
+#relief p{margin:14px 0;line-height:1.45;font-size:14px}
+#relief button{font-size:18px;border-radius:14px;background:#ffffff18}
+#relief div button{font-size:24px;padding:3px 12px}
+#relief section{display:grid;gap:6px;grid-template-columns:repeat(4,1fr)}
+#relief section button{height:46px;padding:0}
+#relief section button[aria-pressed=true]{background:var(--glow);color:#142519}
+#relief footer{display:block;position:static;white-space:pre-line;line-height:1.7;font-size:14px;color:#d4d9c8;border-top:1px solid #ffffff21;padding-top:12px}

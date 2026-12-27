@@ -517,6 +517,8 @@ Both cases use the same finite plants, existing paths and ordinary supply thresh
 
 ## What comes next
 
+These three experiments are playable in the separate deep-nest expedition. The creek simulation keeps its own save and rules. Try [scout route comparisons](deep-nest.md#choose-a-scout-route), [flood queues](deep-nest.md#two-banks) and [nursery relief](deep-nest.md#nursery-relief). The corresponding creek goals remain open.
+
 1. Let scouts compare multiple unexplored forks using the age of their own colony’s reports.
 2. Let rising water flood low trails. Scouts could revisit a ford when the rain stops.
 3. Let colonies compare the age of the queue, food reserves and remaining brood space when deciding which room deserves the next worker.

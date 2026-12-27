@@ -1,7 +1,8 @@
 // The cutaway expedition has its own clock and never reads the free-play slot.
 // A task books both ends before departure. A piece can be waiting on a shelf,
 // promised to a worker, or actually on her back, but never in two places.
-function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false,season=false,queen=false,sustain=false,works=false,renewal=false,crossing=false,expedition=false}={}){
+function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false,season=false,queen=false,sustain=false,works=false,renewal=false,crossing=false,expedition=false,balance=false}={}){
+  if(balance)expedition=true;
   if(expedition)crossing=true;
   if(crossing)rain=works=renewal=true;
   if(renewal)sustain=true;
@@ -498,6 +499,9 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
         endpoint(a,r);
         break;
       case 'nurse':
+        if(plan?.first?.cargoId===a.cargoId){
+          plan.first.deliveredAt=world.time;plan.first.ahead=r.stock;
+        }
         if(world.relief?.cargoId===a.cargoId){
           // Like the cutting trace, attribute pooled food in FIFO order.
           world.relief.deliveredAt=world.time;world.relief.ahead=r.stock;
@@ -550,6 +554,10 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       a.cargoId=++serial;
       if(a.job==='nurse'){
         r.stock--;r.reserved--;
+        const first=plan?.first;
+        if(first?.ant===a.id&&!first.cargoId){
+          first.pickupAt=world.time;first.cargoId=a.cargoId;
+        }
         const trip=world.relief;
         if(trip&&trip.ant===a.id&&trip.cargoId===undefined){
           trip.pickupAt=world.time;trip.cargoId=a.cargoId;
@@ -708,9 +716,8 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     }
     return best;
   }
-  function book(a,role){
-    let src,dst;
-    switch(role){
+  function book(a,role,src,dst){
+    if(!dst)switch(role){
       case 0:
         // Only new reservations are held. Existing trips keep both ends.
         src=field?patches.find(r=>verified(r)&&r.stock>r.reserved&&
@@ -834,6 +841,46 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     if(a.room===dst.id)arrive(a);
     return true;
   }
+  const plan=balance?world.balance={limit:0,sent:0,switches:0,first:null}:null;
+  if(plan)world.setBalance=limit=>{
+    if(![0,1,4,8].includes(limit)||plan.limit===limit)return false;
+    plan.limit=limit;
+    return true;
+  };
+  // Offer one urgent job per second before ordinary assignments. The
+  // ceiling applies to extra calls only. It never cancels promised food.
+  function staff(){
+    if(field.pending||field.auto&&canSearch())return;
+    let dst=null,src=null,a=null,high=-Infinity,best=Infinity;
+    for(const r of active.nursery){
+      if(!r.brood||r.hungrySince===null||r.stock||r.incoming>=plan.limit)continue;
+      const wait=world.time-r.hungrySince,space=16-r.brood-r.eggIncoming;
+      // A full cradle adds one feeding interval of pressure per four
+      // occupied slots. Discount queues already served by other nurses.
+      const rank=Math.floor((wait+64)/(r.incoming+1))+16-space-4*r.incoming;
+      if(rank>high){high=rank;dst=r}
+    }
+    if(!dst)return;
+    for(const r of active.garden){
+      if(r.stock<=r.reserved)continue;
+      const d=routes[r.id][dst.id].length;
+      if(d<best){best=d;src=r}
+    }
+    if(!src)return;
+    best=Infinity;
+    for(const ant of ants){
+      if(ant.retiredAt||ant.route||ant.local||ant.wait||ant.src||ant.cargo||ant.tired||ant.role===4)continue;
+      const eta=Math.round((routes[ant.room][src.id].length+routes[src.id][dst.id].length/.88)/ant.speed);
+      if(eta<best){best=eta;a=ant}
+    }
+    if(!a)return;
+    plan.sent++;
+    if(a.role!==2)plan.switches++;
+    plan.first??={ant:a.id,role:a.role,from:a.room,source:src.id,room:dst.id,bookedAt:world.time,
+      wait:world.time-dst.hungrySince,incoming:dst.incoming,brood:dst.brood,
+      space:16-dst.brood-dst.eggIncoming,free:src.stock-src.reserved,limit:plan.limit};
+    book(a,2,src,dst);
+  }
   function tick(){
     world.time++;
     // Cooldown starts at the last gate crossing. All prior stock has
@@ -875,6 +922,11 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       }
       if(range){
         r.lastMealAt=world.time;r.hungrySince=null;
+        const first=plan?.first;
+        if(first?.room===r.id&&first.deliveredAt&&!first.mealAt){
+          if(first.ahead)first.ahead--;
+          else first.mealAt=world.time;
+        }
         const trip=world.relief;
         if(trip&&trip.room===r.id&&trip.deliveredAt&&!trip.mealAt){
           if(trip.ahead)trip.ahead--;
@@ -907,6 +959,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       }
     }
     if(queen)tendQueen();
+    if(plan?.limit)staff();
     for(const a of ants){
       if(a.retiredAt)continue;
       if(sustain&&a.tired)stats.tiredSeconds++;
