@@ -110,8 +110,12 @@ function deepFurnish(gl,rooms){
       float m=uvw.z;
       if(m<.5){
         vec2 q=vec2(uvw.x*2.-1.,uvw.y);
-        float shade=1.-smoothstep(.10,1.,dot(q,q));
-        outColor=vec4(.047,.018,.013,.7*coverage*(1.-fog)*shade);
+        // Umbra at the contact patch, merging into an irregular soft
+        // skirt. The entire mark fades and leaves with the inventory.
+        float d=length(q)+.094*(grain(world.xz*.72)-.5);
+        float shade=.58*(1.-smoothstep(.28,.98,d))+
+                    .31*(1.-smoothstep(.23,.63,d));
+        outColor=vec4(.039,.022,.014,coverage*(1.-fog)*shade);
         return;
       }
       if(concealed())discard;
@@ -315,7 +319,9 @@ function deepFurnish(gl,rooms){
     vertices=[];indices=[];
     return b;
   }
-  surface(1,1,(u,v)=>[2*u-1,0,2*v-1],[0,0,0],0);
+  // Bend the enlarged shadow along the slope. A single quad can
+  // otherwise cut through the floor at a change in grade.
+  surface(6,6,(u,v)=>[2*u-1,0,2*v-1],[0,0,0],0);
   const shade=batch();
   function blade(dry){
     surface(26,10,(u,v)=>{
@@ -512,7 +518,10 @@ function deepFurnish(gl,rooms){
       }
       b.rows.push(px,y,pz,angle,size,height,size,phase,alpha);
       if(b===larva)b.rows.push(reach);
-      if(y<1)shade.rows.push(px,.21,pz,angle,shadowX*size,1,shadowZ*size,phase,alpha);
+      if(y<1){
+        const width=size*(b===comb?1.37:1.13);
+        shade.rows.push(px,.126,pz,angle,shadowX*width,1,shadowZ*width,phase,alpha);
+      }
     }
     const slot=(i,count,radius)=>deepStockSlot(r,i,count,radius);
     if(r.type==='garden'){

@@ -21,6 +21,7 @@ import './check-living.mjs';
 import './check-crossing.mjs';
 import './check-paths.mjs';
 import './check-balance.mjs';
+import './check-shuttle.mjs';
 import './check-fork.mjs';
 import './check-deep-range.mjs';
 import './check-monsoon.mjs';

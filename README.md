@@ -32,6 +32,8 @@ On the crossing, zoom in until you can see the claws. Watch the downhill feet re
 
 [Build a garden on level 12](https://a-r-d.github.io/ant-game/?deep=works&pause) or [watch the diggers break the rock](https://a-r-d.github.io/ant-game/?deep=queen&start=62&id=1260&3d&pause). [Project controls and results](docs/deep-nest.md#dig-toward-level-12).
 
+[Ride with the queen’s courier](https://a-r-d.github.io/ant-game/?deep=shuttle&start=128&3d&pause) · Follow #67 home and take her next egg to the nursery. [Compare crew sizes](docs/deep-nest.md#the-queens-couriers).
+
 [Join nursery relief](https://a-r-d.github.io/ant-game/?deep=balance&start=610&3d&pause) · Send a forager for food, follow her portion and see which brood eats it. [Visit the folded fungus beds](https://a-r-d.github.io/ant-game/?deep=queen&start=17&id=93&3d&pause).
 
 [Choose a scout route](https://a-r-d.github.io/ant-game/?deep=paths&3d&pause) · Pick a known fork and follow #929 to her first survey and report.

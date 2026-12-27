@@ -14,13 +14,20 @@
 #paths .pathsHint,#pathsReports p{font-size:13px;color:#d4d9c8}
 #pathsReports p{margin:0;border-top:1px solid #ffffff21;padding:8px 0}
 
-#relief{width:min(405px,94vw);max-height:92dvh;padding:22px;background:#18271dfa}
-#relief div{display:flex;align-items:center;justify-content:space-between}
-#relief h2{font-size:33px}
-#relief p{margin:14px 0;line-height:1.45;font-size:14px}
-#relief button{font-size:18px;border-radius:14px;background:#ffffff18}
-#relief div button{font-size:24px;padding:3px 12px}
-#relief section{display:grid;gap:6px;grid-template-columns:repeat(4,1fr)}
-#relief section button{height:46px;padding:0}
-#relief section button[aria-pressed=true]{background:var(--glow);color:#142519}
-#relief footer{display:block;position:static;white-space:pre-line;line-height:1.7;font-size:14px;color:#d4d9c8;border-top:1px solid #ffffff21;padding-top:12px}
+:is(#relief,#court){width:min(405px,94vw);max-height:92dvh;padding:22px;background:#18271dfa}
+:is(#relief,#court) div{display:flex;align-items:center;justify-content:space-between}
+:is(#relief,#court) h2{font-size:33px}
+:is(#relief,#court) p{margin:14px 0;line-height:1.45;font-size:14px}
+:is(#relief,#court) button{font-size:18px;border-radius:14px;background:#ffffff18}
+:is(#relief,#court) div button{font-size:24px;padding:3px 12px}
+:is(#relief,#court) section{display:grid;gap:6px;grid-template-columns:repeat(4,1fr)}
+:is(#relief,#court) section button{height:46px;padding:0}
+:is(#relief,#court) section button[aria-pressed=true]{background:var(--glow);color:#142519}
+:is(#relief,#court) footer{display:block;position:static;white-space:pre-line;line-height:1.7;font-size:14px;color:#d4d9c8;border-top:1px solid #ffffff21;padding-top:12px}
+
+#court nav{display:flex;gap:4px;flex-wrap:wrap}
+#court nav button{font-size:13px;padding:8px 10px;margin-top:6px;color:var(--glow)}
+#court #courtBar{height:8px;background:#ffffff18;border-radius:6px;overflow:hidden;justify-content:flex-start;margin:0 0 8px}
+#courtBar i,#courtBar b{height:100%;background:var(--glow)}
+#courtBar b{background:#f5b05d}
+#court footer{border:0;padding-top:0}

@@ -10,6 +10,27 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## The queen’s couriers
+
+[Follow #67 back](https://a-r-d.github.io/ant-game/?deep=shuttle&start=128&3d&pause) · [Collect another egg](https://a-r-d.github.io/ant-game/?deep=shuttle&start=204&3d&pause) · [Watch her delivery emerge](https://a-r-d.github.io/ant-game/?deep=shuttle&start=654&3d) · [Set a crew at dawn](https://a-r-d.github.io/ant-game/?deep=shuttle&3d&pause)
+
+After delivering egg #50 in nursery 11, #67 walks back empty at 02:08. **Next stop** takes you to the queen at 03:17. She receives a new assignment at 03:18, lifts egg #1369 at 03:24 and returns to nursery 11 at 04:50. The brood receives a first meal at 08:45 and emerges after eight meals at 10:57 as worker #2488. These times use seed 2027, a return crew limit of 96 and nursery relief at four.
+
+**Set crew** controls how many workers may walk back, wait at the clutch or carry a repeat assignment. They come from the existing workforce. A returnee can wait up to 48 seconds for an egg. Tap a **Ride** button to join an actual courier. Tap the story title to rejoin the first repeat assignment. Switching off returns preserves eggs in transit. Resting the queen stops new laying and leaves existing eggs available for pickup.
+
+Compare the same colony after three simulated hours. Both runs completed 66 excavations. Returning couriers cleared the clutch faster, but the increased brood competed with workers for meals. Missed feeds count empty feeding intervals across all nurseries.
+
+| Limit | Eggs laid | Emerged | Active workers | Brood in 576 cradles | Missed feeds | Adult meals |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Off](https://a-r-d.github.io/ant-game/?deep=shuttle&crew=0&start=10800&court&pause) | 1,071 | 1,045 | 2,569 | 26 | 35,770 | 9,977 |
+| [96](https://a-r-d.github.io/ant-game/?deep=shuttle&crew=96&start=10800&court&pause) | 1,629 | 1,108 | 2,628 | 504 | 77,242 | 9,094 |
+
+Long links replay from dawn. For a quick look at the underground changes, [join nurse #93 at 00:17](https://a-r-d.github.io/ant-game/?deep=queen&start=17&id=93&3d&pause). Low stone flakes surround the aisle and shadows now bend along the ramps. Mineral seams are visual landmarks and have no effect on travel.
+
+| Garden 56 before | Same view with mineral bands |
+| --- | --- |
+| ![Previous gray floor](../assets/scene/comb-folded.jpg) | ![Exposed seams under the fungus beds](../assets/scene/comb-strata.jpg) |
+
 ## Nursery relief
 
 [Take the first call](https://a-r-d.github.io/ant-game/?deep=balance&start=610&3d&pause) · [Choose at dawn](https://a-r-d.github.io/ant-game/?deep=balance&3d&pause) · [No relief crew](https://a-r-d.github.io/ant-game/?deep=balance&relief=0&start=1200&staff&pause) · [Four incoming](https://a-r-d.github.io/ant-game/?deep=balance&relief=4&start=1200&staff&pause)

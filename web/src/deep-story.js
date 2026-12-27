@@ -1,6 +1,6 @@
 // A guided trip observes one real cutting. Seeking steps the whole world,
 // including diggers and any earlier priorities, until the selected event.
-function deepStory({plan,relief:chooseRelief,line=false,outbound,ration,piper,newborn,trace,world,focus,seek,scout,refresh}){
+function deepStory({court,plan,relief:chooseRelief,line=false,outbound,ration,piper,newborn,trace,world,focus,seek,scout,refresh}){
   const field=world.grove;
   const [near,inga,cacao]=world.rooms.filter(r=>r.type==='patch');
   const fork=field?.fork,range=field?.range;
@@ -98,6 +98,30 @@ function deepStory({plan,relief:chooseRelief,line=false,outbound,ration,piper,ne
     if(!crop.gateAt)return marker('first',crop.cutAt,leaf,'Carrier #'+crop.firstAnt,crop.firstAnt);
     if(!crop.storedAt)return marker('crossed',crop.gateAt,'Through the gate',leaf,crop.firstAnt);
     return marker('end',crop.storedAt,leaf,'Stored in '+crop.firstStore,0,crop.firstStore);
+  }
+  function courierStop(){
+    const {first,arrival,departure}=world.shuttle;
+    const trip=first||arrival||departure;
+    const q=world.queen;
+    function stop(kind,t,text,detail,ant=0,room=q.room){
+      return stops['crew:'+kind]??={kind,t,text,detail,ant,room,to:ant?-1:room,branch:'leaf'};
+    }
+    if(!trip){
+      const egg=q.first;
+      if(egg?.deliveredAt)return stop('firstDrop',egg.deliveredAt,'Egg #'+egg.id,'Nursery '+egg.room,egg.ant,egg.room);
+      if(egg?.pickupAt)return stop('carry',egg.pickupAt,'Courier #'+egg.ant,'Egg #'+egg.id+' to '+egg.room,egg.ant);
+      return stop('begin',0,'At the clutch','Awaiting a courier');
+    }
+    const {ant,previous,leftAt,returnedAt,egg}=trip;
+    if(!returnedAt)return stop('return',leftAt,'Back to the queen','Delivered #'+previous,ant);
+    if(!egg)return stop('back',returnedAt,'Courier #'+ant,'Returned to queen',ant);
+    if(!egg.pickupAt)return stop('booked',egg.bookedAt,'Courier #'+ant,'Collecting #'+egg.id,ant);
+    if(!egg.deliveredAt)return stop('again',egg.pickupAt,'Egg #'+egg.id,'To nursery '+egg.room,ant);
+    if(!egg.bornAt){
+      if(!egg.meals)return stop('cradle',egg.deliveredAt,'Nursery '+egg.room,'Received #'+egg.id,0,egg.room);
+      return stop('feed'+egg.meals,egg.lastFedAt,egg.meals+' / 8 meals','Egg #'+egg.id,0,egg.room);
+    }
+    return stop('end',egg.bornAt,'Worker #'+egg.worker,'From egg #'+egg.id,egg.worker,egg.room);
   }
   function balanceStop(){
     const {first,limit}=world.balance;
@@ -271,6 +295,9 @@ function deepStory({plan,relief:chooseRelief,line=false,outbound,ration,piper,ne
       if(branch==='egg'){
         focus(null,world.rooms[world.queen.room]);following=false;return;
       }
+      if(branch==='shuttle'){
+        focus(null,world.rooms[world.queen.room]);following=false;return;
+      }
       if(branch==='balance'){
         focus(null,waiting()[0]||world.rooms[balanceStop().room]);
         following=false;return;
@@ -298,11 +325,12 @@ function deepStory({plan,relief:chooseRelief,line=false,outbound,ration,piper,ne
     toggle.onclick=()=>{branch=branch==='stands'?'food':'stands';update(true)};
   }
   const atBank=()=>branch==='inbound'||branch==='outbound';
-  let branch=world.balance?'balance':world.expedition?'paths':world.crossing?(outbound?'outbound':'inbound'):world.renewal?'renewal':works?'works':ration?'food':piper?'piper':world.sustain?'diner':world.queen?'egg':world.triage?'care':range&&trace.events.some(e=>e.kind==='meal')?'stands':'food',following=true,last=null;
+  let branch=world.shuttle?'shuttle':world.balance?'balance':world.expedition?'paths':world.crossing?(outbound?'outbound':'inbound'):world.renewal?'renewal':works?'works':ration?'food':piper?'piper':world.sustain?'diner':world.queen?'egg':world.triage?'care':range&&trace.events.some(e=>e.kind==='meal')?'stands':'food',following=true,last=null;
   const phrases={gate:'Through the gate',harvest:'Leaf on the move',store:'Leaf store',collect:'Bound for fungus',process:'Processed in garden',
     cleaner:'Scrap in transit',dump:'Scrap delivered',compost:'Composted',nurse:'Nurse on the move',
     feed:'Food delivered',meal:'Meal consumed'};
   function current(){
+    if(branch==='shuttle')return courierStop();
     if(branch==='balance')return balanceStop();
     if(branch==='paths')return pathStop();
     if(atBank())return crossingStop();
@@ -367,6 +395,16 @@ function deepStory({plan,relief:chooseRelief,line=false,outbound,ration,piper,ne
       orderButton.title='Favor nearby diggers for the route to garden 108';
       toggle.hidden=true;
       if(weatherNote)weatherNote.hidden=true;
+    }else if(branch==='shuttle'){
+      const {limit,first,crew,reused}=world.shuttle;
+      badge.textContent=limit?'Queen’s crew · '+limit:'Queen’s crew · Off';
+      status.textContent=crew.length+' on duty · '+reused+(reused===1?' repeat trip':' repeat trips');
+      orderButton.hidden=false;
+      orderButton.textContent='Set crew';
+      orderButton.title='Assign returning couriers';
+      toggle.hidden=true;
+      if(weatherNote)weatherNote.hidden=true;
+      if(!first&&(!limit||!world.queen.laying))$('storyNext').hidden=true;
     }else if(branch==='balance'){
       const {limit,first}=world.balance;
       const hungry=waiting();
@@ -462,6 +500,7 @@ function deepStory({plan,relief:chooseRelief,line=false,outbound,ration,piper,ne
   for(const button of buttons)button.onclick=()=>{branch=button.dataset.product;update(true)};
   $('storyFocus').onclick=()=>update(true);
   $('storyOrder').onclick=()=>{
+    if(branch==='shuttle'){court();return}
     if(branch==='balance'){chooseRelief();return}
     if(branch==='paths'){plan();return}
     if(atBank()){branch=branch==='inbound'?'outbound':'inbound';update(true);return}
@@ -479,11 +518,12 @@ function deepStory({plan,relief:chooseRelief,line=false,outbound,ration,piper,ne
   };
   $('storyNext').onclick=async ()=>{
     const before=current();
-    const pending=seek(()=>before!==current(),branch==='balance'||branch==='paths'||atBank()||branch==='renewal'||branch==='works'||branch==='diner'||branch==='piper'&&['opening','rest','wait'].includes(before.kind));
+    const pending=seek(()=>before!==current(),branch==='shuttle'||branch==='balance'||branch==='paths'||atBank()||branch==='renewal'||branch==='works'||branch==='diner'||branch==='piper'&&['opening','rest','wait'].includes(before.kind));
     if(pending)await pending;
     update(true);
   };
   return {
+    shuttle(){branch='shuttle';update(true);refresh()},
     balance(){branch='balance';update(true);refresh()},
     paths(){branch='paths';update(true);refresh()},
     banks(){branch='inbound';update(true);refresh()},

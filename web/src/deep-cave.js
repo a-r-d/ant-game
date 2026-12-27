@@ -12,13 +12,14 @@ function deepCave(gl,rooms,grove=false){
   ${deepRamp}
   uniform mat4 vp;
   out vec3 p,n,light;
-  out float margin;
+  out float margin,bank;
   flat out int kind;
   void main(){
     p=position;
     n=normal;
     light=tint;
     kind=int(surface);
+    bank=fract(surface);
     margin=edge;
     n=liftNormal(n,position.z);
     gl_Position=vp*vec4(liftPoint(position),1.);
@@ -27,7 +28,7 @@ function deepCave(gl,rooms,grove=false){
   precision highp float;
   precision highp sampler3D;
   in vec3 p,n,light;
-  in float margin;
+  in float margin,bank;
   flat in int kind;
   ${deepRamp}
   uniform vec3 eye;
@@ -64,7 +65,33 @@ function deepCave(gl,rooms,grove=false){
       float hair=(1.-smoothstep(.008,.046,split))*smoothstep(.37,.66,bed.a);
       hair*=1.-smoothstep(10.,40.,dist);
       base=loam*vec3(.86,1.,1.13)*(.96+.1*wear-.26*hair);
+      // A shallow transverse cut through folded clay. Compress the
+      // existing volume across the grain, keeping world-space continuity
+      // at tile boundaries and filtering the fine bands on long views.
+      vec2 along=vec2(.819,.574);
+      vec2 across=vec2(-along.y,along.x);
+      vec2 uv=vec2(dot(along,p.xz),dot(across,p.xz));
+      uv.y+=7.*bed.a+1.48*soil.a+.16*grit.a;
+      vec4 grainBed=texture(dust,vec3(uv*vec2(.00116,.0068),.37+.002*p.z));
+      float close=1.-smoothstep(38.,121.,dist);
+      float detail=close*(.47+.53*bank)*smoothstep(2.,44.,p.z);
+      float contact=grainBed.a+.31*(soil.a-.5)+.12*(grit.a-.5);
+      float seam=contact-.424;
+      float aa=clamp(fwidth(seam)*.67,.005,.19);
+      float cut=1.-smoothstep(.009,.034+aa,abs(seam));
+      float ledge=1.-smoothstep(.013,.047+aa,abs(seam-.064));
+      float ferric=smoothstep(.51,.79,contact)*smoothstep(.27,.56,bed.a);
+      vec3 clay=mix(vec3(.635,.29,.123),vec3(.595,.368,.219),depth);
+      vec3 fleck=mix(vec3(.98,.77,.45),vec3(.91,.854,.68),depth);
+      base=mix(base,clay,.54*detail*ferric);
+      base*=1.+detail*(.48*(contact-.49)-.442*cut);
+      base+=fleck*detail*ledge*(.091+.132*grit.a);
       relief*=1.28-.42*wear;
+      // Lift the lip optically, leaving feet and cast shadows on the
+      // original walking plane. Fine mica catches oblique light.
+      relief.xz+=detail*(.23*along*(grainBed.x-.5)+across*
+        ((grainBed.y-.5)*.81+.29*(ledge-cut)));
+      shine+=detail*(.17*ledge+.24*smoothstep(.59,.87,grit.a));
       shine+=.1*smoothstep(.48,.72,bed.a);
     }else if(kind==1){
       float seam=.47*liftPoint(p).y+.105*p.x-.074*p.z+5.2*bed.a+1.2*soil.a;
@@ -81,6 +108,13 @@ function deepCave(gl,rooms,grove=false){
       shine=.17;
       ao=.38+.62*smoothstep(.015,.68,p.y);
       relief*=.62;
+    }else if(kind==7){
+      // Paper-thin clasts split along the same bed.
+      base=mix(vec3(.28,.207,.151),vec3(.407,.394,.383),depth);
+      base=mix(base,vec3(.658,.445,.236),margin*.75);
+      relief*=.39;
+      shine=.34;
+      ao=.29+.71*smoothstep(-.03,.26,p.y);
     }else if(kind==3){
       base=vec3(.54,.7,.68);
       relief*=.035;
@@ -145,9 +179,9 @@ function deepCave(gl,rooms,grove=false){
         patina+=(.13+.18*wet)*(edge*edge+.78*glint)*vein;
         if(kind==0){
           // The compressed road stays visually quiet below the ant.
-          float bank=1.-smoothstep(1.,8.,margin);
+          float border=1.-smoothstep(1.,8.,margin);
           vec3 road=mix(rgb,body*grain*tint,.48);
-          patina=mix(road,patina,.13+.65*bank);
+          patina=mix(road,patina,.13+.65*border);
           float film=wet*(1.-smoothstep(.31,.43,bed.a+.07*soil.a));
           patina+=film*(.08+.31*edge*edge)*vein;
         }
@@ -247,6 +281,7 @@ function deepCave(gl,rooms,grove=false){
     const size=row*row;
     const edges=new Float32Array(size).fill(-30),heights=new Float32Array(size).fill(-6);
     const glow=new Float32Array(size),type=new Array(size);
+    const banks=new Float32Array(size),traffic=new Float32Array(size);
     function stamp(left,right,top,bottom,sample){
       const l=Math.max(0,Math.ceil((left-x0)/pitch)+1),h=Math.min(row-1,Math.floor((right-x0)/pitch)+1);
       const t=Math.max(0,Math.ceil((top-z0)/pitch)+1),b=Math.min(row-1,Math.floor((bottom-z0)/pitch)+1);
@@ -268,6 +303,12 @@ function deepCave(gl,rooms,grove=false){
           const a=(u-x)/rx,b=(v-y)/ry,radius=sqrt(a*a+b*b);
           const d=(1-radius)*ry;
           vault(k,d,ry,50);
+          // The central aisle and the full swept width of every actual
+          // gallery remain clear, even at an oblique junction.
+          if(r.type!=='junction'&&r.type!=='gate'){
+            const terrace=clamp((Math.abs(b)-.28)*4.3)*clamp((1-radius)*5.);
+            banks[k]=Math.max(banks[k],terrace);
+          }
           const amount=clamp(1.18-radius*.95);
           if(amount>glow[k]){glow[k]=amount;type[k]=palette[r.type]}
         });
@@ -285,6 +326,7 @@ function deepCave(gl,rooms,grove=false){
             const f=clamp((a*dx+b*dz)/len);
             const d=23-sqrt((a-f*dx)**2+(b-f*dz)**2);
             vault(k,d,23,33);
+            traffic[k]=Math.max(traffic[k],clamp((d+2.)/6.));
           });
       }
     }
@@ -298,7 +340,7 @@ function deepCave(gl,rooms,grove=false){
       const x=x0+((k%row)-1)*pitch,z=z0+((k/row|0)-1)*pitch;
       heights[k]+=warp(x,z)*.84+.94*sin(.087*x+.072*z);
     }
-    return {edges,heights,glow,type};
+    return {edges,heights,glow,type,banks,traffic};
   }
   function luminance(x,z,mix,tint){
     const wave=.5+.5*sin(.083*x+.067*z+sin(.028*x-.083*z)*2.);
@@ -315,7 +357,7 @@ function deepCave(gl,rooms,grove=false){
     return normalize(a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]);
   }
   function mesh(x0,z0,local){
-    const {edges,heights,glow,type}=terrain(x0,z0,local);
+    const {edges,heights,glow,type,banks,traffic}=terrain(x0,z0,local);
     const vertices=[],indices=[];
     function vertex(x,y,z,n,tint,kind,margin){
       const i=vertices.length/11;
@@ -331,7 +373,10 @@ function deepCave(gl,rooms,grove=false){
       const x=x0+(k%row-1)*pitch,z=z0+((k/row|0)-1)*pitch;
       const n=normalize(heights[k+1]-heights[k-1],-pitch*2,heights[k+row]-heights[k-row]);
       const light=luminance(x,z,glow[k],type[k]);
-      const i=vertex(x,grove&&z===-24?0:warp(x,z)*.03,z,[0,1,0],light,0,edges[k]);
+      // Material zero is the floor. Its unused fractional part carries
+      // a continuous bank weight without changing the vertex layout.
+      const work=.99*banks[k]*(1-traffic[k]);
+      const i=vertex(x,grove&&z===-24?0:warp(x,z)*.03,z,[0,1,0],light,work,edges[k]);
       vertex(x,heights[k],z,n,light,1,edges[k]);
       corners[k]=i;
       return i;
@@ -440,6 +485,23 @@ function deepCave(gl,rooms,grove=false){
     function chip(x,z,r,light){
       bulb(x,-.035,z,r,r*.59,r*.74,light,2,5);
     }
+    function flake(x,z,r,angle,color,rand){
+      const c=cos(angle),s=sin(angle),tint=rand()**2;
+      const high=.11+.18*r;
+      const center=vertex(x,high,z,[0,1,0],color,7,tint);
+      for(let j=0;j<6;j++){
+        const a=j*PI/3,dx=r*cos(a)*(.69+.47*rand()),dz=r*sin(a)*(.36+.21*rand());
+        const u=c*dx-s*dz,v=s*dx+c*dz;
+        const n=normalize(u*.54,1,v*.61);
+        vertex(x+u*.77,high*(.38+.51*rand()),z+v*.77,n,color,7,tint);
+        vertex(x+u,-.12,z+v,n,color,7,tint);
+      }
+      for(let j=0;j<6;j++){
+        const a=center+1+j*2,b=center+1+(j+1)%6*2;
+        indices.push(center,b,a);
+        quad(a,b,b+1,a+1);
+      }
+    }
     for(let j=1;j<=cells;j++)for(let i=1;i<=cells;i++){
       const k=j*row+i,d=edges[k];
       if(d<0)continue;
@@ -457,6 +519,12 @@ function deepCave(gl,rooms,grove=false){
           chip(px+size,pz-.35,size*.43,color);
           chip(px+size*.61,pz+size*.65,size*.29,color);
         }
+      }
+      if(chance>.112&&chance<.142&&banks[k]>.74&&!traffic[k]&&d>12){
+        const a=.61+.66*(rand()-.5),r=.47+rand()*.95;
+        flake(x,z,r,a,color,rand);
+        flake(x+1.32,z-.67,.46*r,a+.53,color,rand);
+        flake(x-.51,z+.83,.33*r,a-.31,color,rand);
       }
       if(d>10||h<5)continue;
       const [u,,v]=normalize(edges[k+1]-edges[k-1],0,edges[k+row]-edges[k-row]);
