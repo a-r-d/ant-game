@@ -52,3 +52,17 @@
   #deepWalk #walkName{font-size:20px}
   #deepWalk #walkLevel{font-size:9px;letter-spacing:.06em}
 }
+
+/* Forest route notes stay in the label area, away from the trail itself. */
+#deepWalk #walkTrail{
+  display:block;margin-top:5px;max-width:min(340px,85vw);
+  color:#ffefd6;font:550 13px/1.45 system-ui;
+  text-shadow:0 1px 5px #071006,0 0 12px #0f1708
+}
+#deepWalk #walkTrail.flood{color:#c2ecff}
+@media(max-width:760px){
+  #deepWalk #walkTrail{font-size:12px}
+}
+@media(max-height:490px){
+  #deepWalk #walkTrail{max-width:calc(100vw - 365px);font-size:11px}
+}

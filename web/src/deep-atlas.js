@@ -1,6 +1,6 @@
 // Field notebook. Opening the atlas never moves the camera,
 // books a worker or advances time. Only explicit travel leaves this view.
-function deepAtlas({rooms,world,visit,ride,close,policyChanged}){
+function deepAtlas({rooms,world,visit,ride,close,policyChanged,walkable}){
   const types={
     gate:['Entrance','#fff6d7'],junction:['Gallery','#c09870'],patch:['Stand','#71dec4'],
     store:['Store','#bce572'],garden:['Garden','#ffba50'],nursery:['Nursery','#ffe6cb'],waste:['Waste','#ee805f']
@@ -90,7 +90,9 @@ function deepAtlas({rooms,world,visit,ride,close,policyChanged}){
       r.type==='patch'?'No leaves on the way home':
       r.type==='gate'||r.type==='junction'?'Passage':'No deliveries en route';
     const visitButton=get('#atlasVisit');
-    visitButton.textContent=visitButton.dataset.walking==='1'&&r.type!=='patch'?'Walk to':'Visit';
+    const blocked=walkable&&!walkable(r.id);
+    visitButton.disabled=!!blocked;
+    visitButton.textContent=blocked?'Ford closed':visitButton.dataset.walking==='1'?'Walk to':'Visit';
     rideButton.disabled=!carrier;
     rideButton.textContent=carrier?'Ride #'+carrier.id:'Ride';
     select.value=r.id;
@@ -197,7 +199,7 @@ function deepAtlas({rooms,world,visit,ride,close,policyChanged}){
   }
   function hide(){if(panel.open)panel.close()}
   function dismiss(){hide();close?.()}
-  function go(){hide();visit(current)}
+  function go(){if(!walkable||walkable(current.id)){hide();visit(current)}}
   get('#atlasExit').onclick=dismiss;
   panel.oncancel=e=>{e.preventDefault();dismiss()};
   get('#atlasVisit').onclick=go;

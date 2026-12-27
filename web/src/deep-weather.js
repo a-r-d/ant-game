@@ -1,3 +1,94 @@
+// A snarl of driftwood and fallen leaves on both sides of the low ford.
+// It stays in place before the storm and after drainage. Water covers
+// the low tips first; none of these leaves participate in the harvest.
+function deepFordLitter(rooms,ford){
+  let seed=594415;
+  const rand=()=>(seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296;
+  const {cos,sin,PI}=Math,c=cos(ford.angle),s=sin(ford.angle);
+  const paths=rooms.filter(r=>r.type==='patch').flatMap(r=>r.points)
+    .filter(p=>Math.hypot(p.x-ford.x,p.y-ford.y)<206);
+  const vertices=[],indices=[],cache=new Map();
+  // Match deepLoam's four-unit grid, down to the tile diagonal. Reuse
+  // a tiny local height table so curled tips contact the actual bank.
+  function terrain(x,z){
+    const key=x+z*8192;
+    if(cache.has(key))return cache.get(key);
+    let d=6400;
+    for(const p of paths)d=Math.min(d,(x-p.x)**2+(z-p.y)**2);
+    const a=Math.max(0,Math.min(1,(Math.sqrt(d)-21)/20));
+    const h=a*(1.32+.62*sin(x*.14+z*.18)+.47*cos(z*.25)+.21*sin(x*.37-z*.3));
+    cache.set(key,h);
+    return h;
+  }
+  function ground(a,b){
+    const x=ford.x+c*a-s*b,z=ford.y+s*a+c*b;
+    const i=Math.floor(x/4)*4,j=Math.floor(z/4)*4,u=(x-i)/4,v=(z-j)/4;
+    return terrain(i,j)*(1-Math.max(u,v))+terrain(i+4,j+4)*Math.min(u,v)+
+      (u>v?terrain(i+4,j)*(u-v):terrain(i,j+4)*(v-u));
+  }
+  function grid(m,n,tint,kind,point){
+    const start=vertices.length,base=indices.length;
+    let clear=true;
+    for(let j=0;j<=n;j++)for(let i=0;i<=m;i++){
+      const u=i/m,v=j/n,[a,h,b]=point(u,v);
+      const index=vertices.length/7;
+      vertices.push(a,h,b,u,v,tint,kind);
+      if(i&&j)indices.push(index-m-2,index-m-1,index,index-m-2,index,index-1);
+      if(!clear)continue;
+      const x=ford.x+c*a-s*b,z=ford.y+s*a+c*b;
+      for(const p of paths)if((x-p.x)**2+(z-p.y)**2<22**2){clear=false;break}
+    }
+    if(!clear){vertices.length=start;indices.length=base}
+  }
+  function leaf(a,b,angle,length,width,roll){
+    const x=cos(angle),z=sin(angle),phase=rand()*6.28,tint=rand();
+    grid(18,8,tint,0,(u,v)=>{
+      const k=2*v-1,r=.025+sin(u*PI)**.69;
+      const scallop=1+.058*sin(49*u+phase)+.035*sin(69*u+k);
+      const along=(u-.5)*length,bend=r*(k*width*scallop+.89*sin(5*u));
+      const p=a+x*along-z*bend,q=b+z*along+x*bend;
+      const curl=width*k*k*(.22+.14*sin(7*u+phase))+k*roll*sin(5*u);
+      const h=.19+r*(.41+curl)+.073*cos(47*u)+(2.4+.91*width)*u**6;
+      return [p,ground(p,q)+Math.max(.1,h),q];
+    });
+  }
+  function stick(a,b,angle,length,radius,lift,base){
+    const x=cos(angle),z=sin(angle),phase=rand()*6.28;
+    const floor=base==null?ground(a,b):base-radius*.66;
+    function point(u){
+      const d=length*u,w=radius*sin(6*u);
+      const p=a+x*d-z*w,q=b+z*d+x*w;
+      const y=floor*(1-u)+ground(a+x*length,b+z*length)*u;
+      return [p,y+radius*(.66+.56*sin(PI*u))+lift*u*u,q];
+    }
+    grid(17,9,rand(),1,(f,v)=>{
+      const u=Math.max(0,Math.min(1,(f*17-1)/15));
+      const [p,y,q]=point(u),t=v*2*PI;
+      const w=(f===0||f===1?.025:radius)*(1-.58*u)*(1+.12*sin(3*t+phase)+.05*sin(31*u));
+      const end=(u===1||u===0)?.23*sin(4*t):0;
+      return [p-z*w*cos(t)+x*end,y+w*sin(t),q+x*w*cos(t)+z*end];
+    });
+    return point(.54);
+  }
+  for(const bank of [-1,1])for(const side of [-1,1]){
+    const a=bank*(34+rand()*3),b=side*31;
+    const angle=side*PI*.5+bank*(rand()-.5)*.63;
+    const [p,h,q]=stick(a,b,angle,29+10*rand(),2.2+rand(),1.8);
+    const rise=bank===side?14:9;
+    const [u,v,w]=stick(p,q,angle+side*.64,17,1.32,rise,h);
+    stick(u,w,angle-side*.51,13,.64,rise*.82,v);
+    stick(a+bank*3,b+side*24,angle-.45,31,1.7,3.3);
+    // One conspicuous upturned blade, then a loose drift up the bank.
+    leaf(a,b,bank>0?.16:PI+.16,25,5.7,1.72);
+    for(let i=0;i<12;i++){
+      const offset=rand()*61;
+      const x=bank*(24+rand()*22-offset*.088),z=side*(30+offset);
+      leaf(x,z,rand()*PI*2,10+rand()*17,2.7+rand()*3.4,rand()*1.6);
+    }
+  }
+  return {vertices:new Float32Array(vertices),indices:new Uint16Array(indices)};
+}
+
 // The Guava ford uses the simulation's water level and survey position.
 // Rain and expanding impact rings are clocked by replay time, never RAF.
 function deepWeather(gl,rooms){
@@ -11,6 +102,9 @@ function deepWeather(gl,rooms){
     gl.attachShader(program,shader);gl.deleteShader(shader);
   }
   compile(gl.VERTEX_SHADER,`#version 300 es
+    layout(location=0) in vec3 debris;
+    layout(location=1) in vec4 detail;
+    out vec2 litter;
     uniform mat4 vp;
     uniform vec3 eye;
     uniform vec4 bank;
@@ -27,7 +121,7 @@ function deepWeather(gl,rooms){
     void main(){
       vec2 corner=vec2(gl_VertexID%2,gl_VertexID/2);
       uv=2.*corner-1.;
-      world=vec3(0.);
+      world=vec3(0.);litter=vec2(0.);
       alpha=1.;age=0.;seed=0.;
       if(kind==0){
         gl_Position=vec4(uv,0.,1.);
@@ -35,7 +129,12 @@ function deepWeather(gl,rooms){
       }
       mat2 turn=mat2(bank.z,bank.w,-bank.w,bank.z);
       float width=3.+36.*level;
-      if(kind==1){
+      if(kind==5){
+        world.xz=bank.xy+turn*debris.xz;
+        world.y=debris.y;
+        uv=detail.xy;seed=detail.z;age=detail.w;
+        litter=debris.xz/vec2(width,128.);
+      }else if(kind==1){
         world.xz=bank.xy+turn*(uv*vec2(width,128.));
         world.y=.08+level*level*1.18;
       }else{
@@ -82,13 +181,51 @@ function deepWeather(gl,rooms){
     in vec2 uv;
     in vec3 world;
     flat in float alpha,age,seed;
+    in vec2 litter;
     out vec4 color;
+    float shore(vec2 q){
+      float flow=q.y*47.+clock*2.;
+      return length(vec2(q.x,q.y*q.y))+.038*sin(flow*.41)+.024*sin(flow*1.64+q.x*3.);
+    }
     void main(){
       if(kind==0){
         color=vec4(.024,.093,.159,storm*(.35+.075*uv.y));
+      }else if(kind==5){
+        vec3 n=normalize(cross(dFdx(world),dFdy(world)));
+        vec3 view=normalize(eye-world);
+        vec3 key=normalize(vec3(-.42,.77,.54));
+        float lambert=max(0.,dot(n,key));
+        float h=.08+level*level*1.18;
+        float wet=smoothstep(0.,.29,level)*(1.-smoothstep(.98,1.25,shore(litter)))*
+          (1.-smoothstep(h-.09,h+.62,world.y));
+        float spec=pow(max(0.,dot(n,normalize(key+view))),23.);
+        float edge=1.-abs(dot(n,view));
+        float t=uv.x,k=uv.y*2.-1.;
+        vec3 rgb;
+        if(age<.5){
+          // Folded ochre, crimson and russet blades. Secondary veins
+          // curve towards the tip on both sides of a bright central rib.
+          float rib=1.-smoothstep(.025,.067,abs(k));
+          float u=t*9.-.88*abs(k)-.28*k*k;
+          float vein=(1.-smoothstep(.012,.075,abs(fract(u)-.5)))*(1.-abs(k));
+          float fleck=sin(49.*t+21.*k)*sin(12.*k-27.*t+seed*11.);
+          float rot=smoothstep(.36,.87,fleck+.24*abs(k));
+          vec3 skin=mix(vec3(.82,.197,.069),vec3(.96,.66,.099),seed);
+          rgb=mix(skin,vec3(.26,.108,.047),.65*rot+.19*abs(k));
+          rgb=mix(rgb,vec3(1.,.791,.387),.63*rib+.41*vein);
+          rgb*=.58+.57*lambert+.11*fleck;
+        }else{
+          float bark=sin(129.*uv.y+3.*sin(t*18.+seed))+.45*sin(69.*uv.y+14.*t);
+          rgb=mix(vec3(.169,.074,.04),vec3(.49,.30,.133),.56+.26*bark);
+          rgb=mix(rgb,vec3(.83,.582,.31),smoothstep(.44,.456,abs(t-.5)));
+          rgb*=.58+.57*lambert;
+        }
+        rgb*=1.-.46*wet-.17*storm;
+        rgb+=vec3(.69,.88,.95)*(.09+.79*wet+.13*storm)*(spec+.36*edge*edge);
+        rgb*=.6+.4*smoothstep(.07,2.6,world.y);
+        color=vec4(mix(rgb,vec3(.54,.65,.47),smoothstep(60.,290.,distance(eye,world))),1.);
       }else if(kind==1){
-        float flow=uv.y*47.+clock*2.;
-        float edge=length(vec2(uv.x,uv.y*uv.y))+.038*sin(flow*.41)+.024*sin(flow*1.64+uv.x*3.);
+        float edge=shore(uv);
         if(edge>=1.)discard;
         vec3 view=normalize(eye-world);
         vec2 p=world.xz;
@@ -130,19 +267,41 @@ function deepWeather(gl,rooms){
   const loc=k=>gl.getUniformLocation(program,k);
   const vpLoc=loc('vp'),eyeLoc=loc('eye'),bank=loc('bank'),clock=loc('clock');
   const level=loc('level'),storm=loc('storm'),kind=loc('kind');
+  const {vertices,indices}=deepFordLitter(rooms,ford);
+  const vao=gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+  gl.bufferData(gl.ARRAY_BUFFER,vertices,gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,3,gl.FLOAT,false,28,0);
+  gl.enableVertexAttribArray(1);gl.vertexAttribPointer(1,4,gl.FLOAT,false,28,12);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW);
+  gl.bindVertexArray(null);gl.bindBuffer(gl.ARRAY_BUFFER,null);
   return ({vp,eye,time})=>{
-    if(!ford.level||eye[2]>-24)return;
+    if(eye[2]>-24)return;
+    const nearby=Math.hypot(eye[0]-ford.x,eye[2]-ford.y)<392;
+    if(!ford.level&&!nearby)return;
     gl.useProgram(program);
     gl.uniformMatrix4fv(vpLoc,false,vp);gl.uniform3fv(eyeLoc,eye);
     gl.uniform4f(bank,ford.x,ford.y,Math.cos(ford.angle),Math.sin(ford.angle));
     gl.uniform1f(clock,time);gl.uniform1f(level,ford.level);
     gl.uniform1f(storm,Math.min(1,ford.level*2,(-24-eye[2])/43));
-    gl.disable(gl.CULL_FACE);gl.disable(gl.DEPTH_TEST);
+    gl.disable(gl.CULL_FACE);
+    // Solid first: standing water must cover submerged blades without
+    // washing across the broken branches that project above it.
+    if(nearby){
+      gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.BLEND);
+      gl.bindVertexArray(vao);gl.uniform1i(kind,5);
+      gl.drawElements(gl.TRIANGLES,indices.length,gl.UNSIGNED_SHORT,0);
+      gl.bindVertexArray(null);
+    }
+    if(!ford.level){gl.useProgram(null);return}
+    gl.disable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);gl.depthMask(false);
     gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);
     gl.uniform1i(kind,0);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     gl.enable(gl.DEPTH_TEST);
-    if(Math.hypot(eye[0]-ford.x,eye[2]-ford.y)<392){
+    if(nearby){
       gl.uniform1i(kind,1);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     }
     for(let i=2;i<=4;i++){

@@ -469,7 +469,7 @@ async function deepView(){
   function startWalk(id,to){
     if(walking)return;
     menu(false);film?.stop();
-    walker??=deepWalk(rooms);
+    walker??=deepWalk(rooms,world.grove);
     const from=rooms[id]||room||rooms[follow?.room];
     if(!walker.start(from?.id??0))walker.start(0);
     visit(rooms[walker.room]);
@@ -484,9 +484,9 @@ async function deepView(){
   function atlasVisit(r){
     if(walking){
       if(walker.go(r.id)||walker.room===r.id){
-        walkUI.resume();centerWalk();return;
+        walkUI.resume();centerWalk();
       }
-      leaveWalk();
+      return;
     }
     visit(r);
   }
@@ -494,7 +494,7 @@ async function deepView(){
   let atlas;
   function openAtlas(history=false){
     menu(false);
-    atlas??=deepAtlas({world,rooms,visit:atlasVisit,ride,policyChanged:()=>{story.update();dirty=true},close:()=>{dirty=true}});
+    atlas??=deepAtlas({world,rooms,visit:atlasVisit,walkable:id=>!walking||walker.canGo(id),ride,policyChanged:()=>{story.update();dirty=true},close:()=>{dirty=true}});
     const place=walking?rooms[walker.room]:room||follow&&rooms[follow.edge||follow.room];
     $('atlasVisit').dataset.walking=walking?'1':'0';
     atlas.open(place?.known===false?rooms[0]:place||rooms[0],history===true&&!!world.history);

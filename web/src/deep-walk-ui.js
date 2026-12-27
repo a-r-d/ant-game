@@ -4,11 +4,12 @@ function deepWalkUI({world,walker,leave,atlas,home,recenter,paused,toggleTime,re
   const frame=document.getElementById('deepFrame');
   const panel=document.createElement('section');
   panel.id='deepWalk';panel.hidden=true;
-  panel.setAttribute('aria-label','Walk the nest');
+  panel.setAttribute('aria-label','Walk the colony trails');
   panel.innerHTML=`
     <div class="walkPlace">
       <small id="walkLevel"></small>
       <strong id="walkName"></strong>
+      <span id="walkTrail" hidden></span>
     </div>
     <div class="glass walkNav">
       <button id="walkTime" title="Pause or resume the colony"></button>
@@ -24,7 +25,7 @@ function deepWalkUI({world,walker,leave,atlas,home,recenter,paused,toggleTime,re
         </button>
         <button id="walkReverse" title="Turn back (S or down arrow)">Reverse</button>
         <div class="walkRoute">
-          <select id="walkChoice" aria-label="Choose next chamber" title="Choose a passage with the left and right arrows"></select>
+          <select id="walkChoice" aria-label="Choose next passage or trail" title="Choose a passage with the left and right arrows"></select>
           <div id="walkTrip" hidden>
             <span id="walkTarget"></span>
             <div class="walkTrack"><i></i></div>
@@ -37,14 +38,45 @@ function deepWalkUI({world,walker,leave,atlas,home,recenter,paused,toggleTime,re
   const get=s=>panel.querySelector(s),choice=get('#walkChoice'),trip=get('#walkTrip');
   const forward=get('#walkForward'),reverse=get('#walkReverse');
   const level=get('#walkLevel'),place=get('#walkName'),target=get('#walkTarget'),fill=get('.walkTrack i');
-  const {rooms}=world;
+  const {rooms}=world,trail=get('#walkTrail');
   const labels={gate:'Entrance',junction:'Gallery',garden:'Garden',nursery:'Nursery',store:'Leaf store',waste:'Waste vault'};
   function name(r){
+    if(r.type==='patch')return r.known?r.name:'Trail';
     if(r.queen)return 'Queen’s nursery';
     if(world.giant&&r.id===23)return 'Crystal nursery';
     return labels[r.type]+(r.id?' '+r.id:'');
   }
   function depth(r){return r.level?'Level '+r.level+' · '+deepBankName(r,world.giant):'Surface'}
+  // Knowing the way back to a plant does not reveal a new crop.
+  function stock(r){
+    if(!r.known)return '';
+    if(r.flush&&r.flush.reportedAt==null)return 'Awaiting fresh report';
+    if(r.nextFlushAt!=null)return 'Resting · No cuttings left';
+    const count=r.stock.toLocaleString('en-US');
+    return count+(r.stock===1?' cutting left':' cuttings left')+
+      (r.stock?' · '+(r.stock-r.reserved).toLocaleString('en-US')+' unclaimed':'');
+  }
+  function trailInfo(p,here,next,options){
+    let text='';
+    if(p.flooded){
+      text=paused()?'Ford flooded · Play to let the water fall, or reverse':
+        held?'Ford flooded · Resume to wait, or reverse':'Ford flooded · Waiting for the water to fall';
+    }else if(p.moving){
+      if(p.fordClosed)text='Ford closed ahead';
+      else if(rooms[p.edge].type==='patch'){
+        const edge=rooms[p.edge],from=rooms[p.dir>0?edge.parent:edge.id];
+        text=name(from)+' → '+name(next);
+      }
+    }else if(here.type==='patch'){
+      text=stock(here);
+      if(p.fordClosed)text+=' · Ford closed';
+    }else if(here.id===0){
+      const count=options.filter(r=>r.type==='patch').length;
+      if(count)text=count+(count===1?' forest trail':' forest trails')+' open';
+    }
+    put(trail,text);trail.hidden=!text;
+    trail.classList.toggle('flood',!!(p.flooded||p.fordClosed));
+  }
   function put(el,value){if(el.textContent!==value)el.textContent=value}
   let held=false,choices='',lastRoom=-1;
   function update(){
@@ -52,6 +84,8 @@ function deepWalkUI({world,walker,leave,atlas,home,recenter,paused,toggleTime,re
     put(get('#walkTime'),(paused()?'Play · ':'Pause · ')+clockTime(world.time));
     const p=walker.pose(),here=rooms[p.room],next=rooms[p.next];
     if(!p.moving)held=false;
+    const options=p.moving?null:walker.neighbors().filter(r=>r.type!=='patch'||r.known);
+    trailInfo(p,here,next,options);
     if(choice.hidden!==p.moving){
       if(p.moving&&document.activeElement===choice)forward.focus({preventScroll:true});
       choice.hidden=p.moving;trip.hidden=!p.moving;
@@ -59,28 +93,33 @@ function deepWalkUI({world,walker,leave,atlas,home,recenter,paused,toggleTime,re
     if(p.moving){
       // The active edge is identified by its child, also on a return trip.
       const edge=rooms[p.edge],dest=rooms[p.destination];
+      reverse.disabled=walker.canGo?.(p.dir>0?edge.parent:edge.id)===false;
       const fraction=Math.min(1,Math.max(0,p.distance/Math.max(edge.length,1)));
       fill.style.transform='scaleX('+(p.dir>0?fraction:1-fraction)+')';
-      put(level,(held?'Holding · ':'')+depth(next));
+      const heading=p.flooded?'At the ford':rooms[p.edge].type==='patch'?'Forest trail':depth(next);
+      put(level,(held?'Holding · ':'')+heading);
       put(place,'To '+name(next));
       const origin=rooms[p.dir>0?edge.parent:edge.id];
       put(target,next===dest?'From '+name(origin):'Goal · '+name(dest));
       trip.title=target.textContent;
       choices='';
     }else{
-      put(level,depth(here));put(place,name(here));
-      const options=walker.neighbors();
+      reverse.disabled=!options.some(r=>r.id===p.previous);
+      const stand=here.type==='patch';
+      put(level,stand?'Forest · via '+name(rooms[here.parent]):depth(here));
+      put(place,name(here));
       const signature=here.id+':'+options.map(r=>r.id).join(',');
       if(choices!==signature){
         const keep=lastRoom===here.id&&choices?+choice.value:-1;
         // Match the path the eye faces on a fresh start at the entrance.
         const shafts=options.filter(r=>r.type==='junction'&&r.parent===here.id);
         const facing=p.previous<0&&shafts[Math.floor(shafts.length/2)];
-        const preferred=options.find(r=>r.id===keep)||facing||
+        const outward=stand&&options.find(r=>r.parent===here.id&&r.id!==p.previous);
+        const preferred=options.find(r=>r.id===keep)||facing||outward||
           options.find(r=>r.id!==p.previous&&r.type==='junction'&&r.level>here.level)||
           options.find(r=>r.id!==p.previous)||options[0];
         choice.replaceChildren(...options.map(r=>{
-          const note=r.level?' · L'+r.level+(here.id===0?' '+deepBankName(r,world.giant):''):'';
+          const note=r.type==='patch'?(r.id===here.parent?' · Back':' · Trail'):r.level?' · L'+r.level+(here.id===0?' '+deepBankName(r,world.giant):''):'';
           return new Option(name(r)+note,r.id);
         }));
         if(preferred)choice.value=preferred.id;
@@ -89,7 +128,6 @@ function deepWalkUI({world,walker,leave,atlas,home,recenter,paused,toggleTime,re
         choices=signature;lastRoom=here.id;
       }
     }
-    reverse.disabled=!p.moving&&!(p.previous>=0);
     forward.disabled=!p.moving&&choice.disabled;
     put(forward,p.moving?(held?'Resume':'Hold'):'Walk');
     forward.title=p.moving&&!held?'Hold position (Space)':'Walk forward (W or up arrow)';

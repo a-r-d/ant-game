@@ -33,11 +33,23 @@ Digger #99 takes soil #62 to vault 93 at 01:08. Another worker gets there first 
 
 Run `node web/check-works.mjs --long` for both policies, intermediate stops, soil bookkeeping and the independent cutting trace. The saved trip checks include live cargo before and after cancelling a priority.
 
+## Walk the forest trails
+
+[Walk out beneath the roots](https://a-r-d.github.io/ant-game/?deep=queen&walk=0&to=218&start=300) · [Look up into Inga](https://a-r-d.github.io/ant-game/?deep=queen&walk=218&start=300&pause) · [Reach the rising ford](https://a-r-d.github.io/ant-game/?deep=rain&wild&walk=217&to=220&start=1264)
+
+[![The first three seconds on the trail from the entrance to Inga](../assets/scene/walk-inga.jpg)](https://a-r-d.github.io/ant-game/?deep=queen&walk=0&to=218&start=300)
+
+Find a leaf carrier and tap her to ride along, or stay on foot. From Inga, open **Atlas**, select **Crystal** (Nursery 23) and choose **Walk to**. Follow the curve of the trail back under the arch and down to level eight. The colony keeps working. **Hold** stops the walk while the clock button pauses the colony.
+
+The visitor knows the starting trail. Other routes appear after a scout reports. A familiar path stays on the map while the plant rests, but the next crop stays uncounted until another report. At the flooded ford, **Reverse** takes you back. Keep the clock running to wait for drainage. Water rising underfoot pushes the visitor back toward the nearer bank. Driftwood and curled leaves along the waterline are scenery.
+
+Run `node web/check-trail-walk.mjs --long` for both banks, a mid-crossing flood, the return trip, scouting and drainage on seed 2027.
+
 ## Walk the galleries
 
 [Walk to the crystal nursery](https://a-r-d.github.io/ant-game/?deep=queen&walk=22&to=23&start=86) · [Descend from the entrance](https://a-r-d.github.io/ant-game/?deep=queen&walk=0&to=23&start=600) · [Walk a mature colony](https://a-r-d.github.io/ant-game/?deep=range&giant&walk=34&to=1&start=5400)
 
-Press **W** or choose **Explore → Walk the galleries**. Your view starts at an open underground room or the entrance. Pick an exit and press **Walk**. Use **Atlas → Walk to** to cross several levels in one trip. The visitor follows the same bends and ramps the workers use. Newly excavated rooms become available as they open. Selecting a surface stand returns to the regular camera.
+Press **W** or choose **Explore → Walk the galleries**. Your view starts at an open room, an accessible stand or the entrance. Pick an exit and press **Walk**. Use **Atlas → Walk to** to cross several levels in one trip. The visitor follows the same bends and ramps the workers use. Newly excavated rooms become available as they open.
 
 [<img src="../assets/scene/gallery-desktop.jpg" width="68%" alt="Looking down the passage from the level-eight junction">](https://a-r-d.github.io/ant-game/?deep=queen&walk=22&to=23&start=86) [<img src="../assets/scene/gallery-portrait.jpg" width="21%" alt="Holding position on the way to Nursery 23">](https://a-r-d.github.io/ant-game/?deep=queen&walk=22&to=23&start=86)
 

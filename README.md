@@ -31,6 +31,8 @@ On the crossing, zoom in until you can see the claws. Watch the downhill feet re
 
 [Build a garden on level 12](https://a-r-d.github.io/ant-game/?deep=works&pause) or [watch the diggers break the rock](https://a-r-d.github.io/ant-game/?deep=queen&start=62&id=1260&3d&pause). [Project controls and results](docs/deep-nest.md#dig-toward-level-12).
 
+[Walk out into the rainforest](https://a-r-d.github.io/ant-game/?deep=queen&walk=0&to=218&start=300). Follow the trail to Inga. Choose **Atlas → Crystal → Walk to** to make the return journey through the entrance and down to level eight.
+
 [Walk through the nest](https://a-r-d.github.io/ant-game/?deep=queen&walk=22&to=23&start=86). At the next fork choose a passage or use **Atlas → Walk to** for a longer journey. [Walking controls](docs/deep-nest.md#walk-the-galleries).
 
 [Enter the crystal nursery](https://a-r-d.github.io/ant-game/?deep=queen&start=86&id=521&3d&pause) with nurse #521 or [look for the longest wait](https://a-r-d.github.io/ant-game/?deep=sustain&history&start=1200&pause) in the atlas. [Screenshots and controls](docs/deep-nest.md#crystal-nursery).
