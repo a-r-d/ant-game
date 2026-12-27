@@ -1,11 +1,12 @@
 // The cutaway expedition has its own clock and never reads the free-play slot.
 // A task books both ends before departure. A piece can be waiting on a shelf,
 // promised to a worker, or actually on her back, but never in two places.
-function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false}={}){
+function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false}={}){
+  if(wild)giant=true;
   if(rain||giant)range=true;
   if(range){grove=true;fork=false}
   if(fork)grove=true;
-  const rooms=deepLayout(seed,grove,fork,range,giant),ants=[],gate=rooms[0],fronts=[];
+  const rooms=deepLayout(seed,grove,fork,range,giant,wild),ants=[],gate=rooms[0],fronts=[];
   const active={gate:[],patch:[],junction:[],garden:[],store:[],nursery:[],waste:[]};
   const stats={harvested:0,delivered:0,processed:0,fed:0,born:0,composted:0,dug:0,opened:0,
     meals:0,dumped:0,initialLeaves:0,initialFood:0,initialWaste:0};
@@ -55,8 +56,8 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       r.stock=18;stats.initialWaste+=r.stock;
     }
   }
-  // The last carrier reports exhaustion on crossing the entrance. Merely
-  // booking all remaining pieces prevents overcommitment but sends no scout.
+  // The last carrier still reports exhaustion at the entrance. A relay
+  // can search earlier without writing that report or releasing claims.
   const patches=active.patch;
   // A flooded crossing only affects dispatch after the scout has brought
   // word home. Keep that route on the map and try it again after drainage.
@@ -67,10 +68,19 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     return !r.known&&(!water||!water.reportedAt||world.time>=water.end||!chains[r.id].includes(ford.id));
   }
   function canSearch(){
-    // Keep an empty report visible for its own tick before a retry.
-    if((fork||rain&&field.reports.at(-1)?.blocked)&&field.reports.at(-1)?.t===world.time)return false;
-    return !field.scout&&!field.pending&&patches.some(unexplored)&&
-      patches.every(r=>!r.known||r.exhaustedAt!=null);
+    // Hold each relay report on screen for its own tick, including
+    // an empty or impassable return that leaves no work to book.
+    if((wild||fork||rain&&field.reports.at(-1)?.blocked)&&field.reports.at(-1)?.t===world.time)return false;
+    if(field.scout||field.pending||!patches.some(unexplored))return false;
+    if(!world.proactive)return patches.every(r=>!r.known||r.exhaustedAt!=null);
+    // Ignore unseen stock and remove fully booked stands from both
+    // totals. Old reservations must not inflate the next threshold.
+    let free=0,capacity=0;
+    for(const r of patches)if(r.known&&r.stock>r.reserved){
+      free+=r.stock-r.reserved;
+      capacity+=r.capacity;
+    }
+    return free*100<=capacity*15;
   }
   function send(){
     if(!canSearch())return false;
@@ -81,6 +91,15 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
   if(field)world.grove=field;
   if(range)field.range=true;
   if(giant)world.giant=field.giant=true;
+  if(wild){
+    world.wild=field.wild=world.proactive=true;
+    world.relay=enabled=>{
+      if(typeof enabled!=='boolean'||enabled===world.proactive)return false;
+      // Any pending manual dispatch and any scout already away continue.
+      world.proactive=enabled;
+      return true;
+    };
+  }
   if(rain)Object.assign(field,{rain:true,ford:water});
   if(fork){
     Object.assign(field,{seed,fork:true,choice:patches[1].id,first:null,source:null,
@@ -318,6 +337,9 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       if(step>0){place(a);a.moving=true}
       if(step===remaining){
         if(stop){
+          // A search beyond Guava can also encounter this crossing.
+          // Preserve the failed destination and scout even after a retry.
+          if(wild)Object.assign(water,{room:a.src.id,scout:a.id,departedAt:a.src.departedAt});
           water.blockedAt=world.time;a.fordBlocked=true;
           return;
         }

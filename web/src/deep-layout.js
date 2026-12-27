@@ -1,6 +1,7 @@
 // Each excavated passage has one centerline, shared by the illustrator,
 // the route planner, the survey map and the pursuit camera.
-function deepLayout(seed=2027,grove=false,fork=false,range=false,giant=false){
+function deepLayout(seed=2027,grove=false,fork=false,range=false,giant=false,wild=false){
+  if(wild)giant=true;
   if(giant)range=true;
   if(range){grove=true;fork=false}
   let state=seed>>>0;
@@ -82,6 +83,7 @@ function deepLayout(seed=2027,grove=false,fork=false,range=false,giant=false){
       Object.assign(r,{name,capacity:giant?capacity*2.5:capacity,known:false,crossed:0});
     }
   }
+  if(wild)deepWildNest(rooms,seed);
   return rooms;
 }
 
@@ -118,4 +120,125 @@ function deepBankName(room,giant){
   const names=giant?['Far west','West','Inner west','Inner east','East','Far east']:
     ['West','Inner west','Inner east','East'];
   return names[Math.floor((room.id-1)/(giant?36:24))];
+}
+
+// A second stream sculpts only the buried tree. All stand surveys,
+// surface trails, room identities and parent relationships survive.
+function deepWildNest(rooms,seed){
+  let state=(seed^0xa534b4ac)>>>0;
+  function pick(lo,hi){
+    state=Math.imul(state,1664525)+1013904223>>>0;
+    return lo+(hi-lo)*state/4294967296;
+  }
+  const clamp=(v,lo,hi)=>Math.min(hi,Math.max(lo,v));
+  const bounds=new Map();
+  // Sample smooth cubic arcs densely enough for both the soil union
+  // and the length table used by a walking worker.
+  function route(r,segments){
+    const from=rooms[r.parent];
+    let u=from.x,v=from.y,length=0;
+    let l=u,h=u,t=v,b=v;
+    const points=[{x:u,y:v,d:0}];
+    for(const [ax,ay,bx,by,x,y] of segments){
+      const n=Math.ceil(Math.max(Math.hypot(ax-u,ay-v),Math.hypot(bx-ax,by-ay),Math.hypot(x-bx,y-by))*3/8);
+      for(let i=1;i<=n;i++){
+        const k=i/n,s=1-k;
+        const X=u*s**3+3*ax*s*s*k+3*bx*s*k*k+x*k**3;
+        const Y=v*s**3+3*ay*s*s*k+3*by*s*k*k+y*k**3;
+        const prev=points[points.length-1];
+        length+=Math.hypot(X-prev.x,Y-prev.y);
+        points.push({x:X,y:Y,d:length});
+        l=Math.min(l,X);h=Math.max(h,X);t=Math.min(t,Y);b=Math.max(b,Y);
+      }
+      u=x;v=y;
+    }
+    r.points=points;r.length=length;
+    bounds.set(r,{l,h,t,b});
+  }
+  // The inner, middle and outer gallery leave the gate at separate
+  // angles. Each bends down into its bank below the crossing above.
+  function fan(r,col){
+    const side=Math.sign(r.x),y=r.y;
+    if(col===2||col===3){
+      route(r,[[side*46,134,side*69,210,side*130,245],
+        [side*191,280,r.x,271,r.x,y]]);
+    }else if(col===1||col===4){
+      route(r,[[side*225,173,side*468,160,side*822,194],
+        [side*1060,217,r.x,136,r.x,y]]);
+    }else{
+      route(r,[[side*481,6,side*1370,67,side*1810,97],
+        [side*2080,115,r.x,94,r.x,y]]);
+    }
+  }
+  // Test the padded envelopes of rooms, and the actual sampled
+  // centerlines, against each other before accepting a new branch.
+  function intrudes(r,path){
+    const box=bounds.get(path),w=1.15*r.rx+40,h=1.15*r.ry+40;
+    if(r.x+w<box.l||r.x-w>box.h||r.y+h<box.t||r.y-h>box.b)return false;
+    return path.points.some(p=>((p.x-r.x)/w)**2+((p.y-r.y)/h)**2<1);
+  }
+  function clear(r,placed){
+    const a=bounds.get(r);
+    for(const q of placed){
+      const dx=(r.x-q.x)/(1.16*(r.rx+q.rx)+12),dy=(r.y-q.y)/(1.16*(r.ry+q.ry)+12);
+      if(dx*dx+dy*dy<1||intrudes(r,q)||r.parent!==q.id&&intrudes(q,r))return false;
+      const b=bounds.get(q);
+      if(a.h+73<b.l||b.h+73<a.l||a.b+73<b.t||b.b+73<a.t)continue;
+      const shared=r.parent===q.id||r.parent===q.parent;
+      for(const p of r.points){
+        if(p.x+73<b.l||p.x-73>b.h||p.y+73<b.t||p.y-73>b.b)continue;
+        for(const o of q.points){
+          if((p.x-o.x)**2+(p.y-o.y)**2>=73**2)continue;
+          // Overlap is intentional only inside the common throat.
+          if(!shared||p.d>90||(r.parent===q.id?q.length-o.d:o.d)>90)return false;
+        }
+      }
+    }
+    return true;
+  }
+  for(let col=0;col<6;col++){
+    const center=(col-2.5)*990;
+    const bank=rooms.slice(1+36*col,37+36*col);
+    const stems=bank.filter(r=>r.type==='junction');
+    const phase=pick(0,6.28),freq=pick(1.08,1.79);
+    const first=pick(392,463),last=pick(3450,3610);
+    const gaps=stems.slice(1).map(()=>pick(.69,1.35));
+    const sum=gaps.reduce((a,b)=>a+b);
+    // Rarely a large meander crowds out a chamber. Reduce just this
+    // bank's swing and retry, keeping the wide gaps along other shafts.
+    for(let attempt=0;attempt<5;attempt++){
+      const swing=1-attempt*.25;
+      let y=first;
+      for(const [i,r] of stems.entries()){
+        if(i)y+=(last-first)*((1-swing)/11+swing*gaps[i-1]/sum);
+        r.x=center+swing*(Math.sin(i*freq+phase)*129+pick(-34,34));
+        r.y=y;r.rx=pick(53,80);r.ry=pick(37,54);
+        if(i===0)fan(r,col);
+        else{
+          const q=stems[i-1],dy=y-q.y;
+          const bend=pick(-126,126)*swing;
+          const shift=x=>clamp(x,center-208,center+208);
+          route(r,[[shift(q.x+bend),q.y+dy*.39,shift(r.x-bend*.78),y-dy*.43,r.x,y]]);
+        }
+      }
+      const placed=stems.slice();
+      for(const r of bank){
+        if(r.type==='junction')continue;
+        const q=rooms[r.parent],side=r.id%3===2?-1:1;
+        for(let j=0;j<36;j++){
+          const f=swing*(1-j/35);
+          r.rx=pick(98,146);r.ry=pick(53,85);
+          const offset=clamp(301+pick(-69,68)*f+(q.x-center)*side*.31,
+            Math.max(228,(q.x-center)*side+209),477-1.16*r.rx);
+          r.x=center+side*offset;
+          r.y=clamp(q.y+pick(-177,177)*f,375,3700);
+          const dx=r.x-q.x,dy=r.y-q.y;
+          const bend=pick(-135,135)*f;
+          route(r,[[q.x+.38*dx,q.y+.21*dy+bend,r.x-.35*dx,r.y-.12*dy-bend*.69,r.x,r.y]]);
+          if(clear(r,placed)){placed.push(r);break}
+        }
+      }
+      if(placed.length===bank.length)break;
+    }
+  }
 }

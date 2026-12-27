@@ -6,6 +6,23 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## Wild colony
+
+[Ride with #8](https://a-r-d.github.io/ant-game/?deep=range&wild&start=655&id=8&3d) · [Send the scout](https://a-r-d.github.io/ant-game/?deep=range&wild&start=390&3d&pause) · [Try the rainy season](https://a-r-d.github.io/ant-game/?deep=rain&wild&pause)
+
+[<img src="../assets/scene/wild-shafts.jpg" width="68%" alt="Winding underground branches and a leaf trail through the entrance">](https://a-r-d.github.io/ant-game/?deep=range&wild&start=3000&overview&pause) [<img src="../assets/scene/wild-ride.jpg" width="21%" alt="Forager 8 in the Guava procession">](https://a-r-d.github.io/ant-game/?deep=range&wild&start=655&id=8&3d&pause)
+
+From **Explore**, choose **Scout the wild colony**. Seed 2027 starts this ride with scout #6 on her way to Guava. Press **Next stop** to see her survey the stand and return at 09:33. Workers can claim leaves only after that report. Worker #8 takes the first cutting, #2281, at 10:21, crosses the entrance at 11:12 and deposits it in store 2 at 13:31. Follow the cutting through garden 9 and the food queue to see a meal eaten in nursery 11 at 19:17.
+
+The wild colony has six winding shafts. The shape, length and bends of the galleries vary by seed. Every worker travels the curves drawn on the map. Change **Explore → Scout early** to choose between starting the next search when the supply runs low and waiting for the last load to cross the entrance. Toggling the policy leaves existing claims and trips intact. **Hold scout** pauses automatic dispatch under either policy. Both settings survive a save.
+
+[![Scout early at fifteen minutes](../assets/scene/wild-early.jpg)](https://a-r-d.github.io/ant-game/?deep=range&wild&start=900&pause&overview)
+[![Wait for the last load at fifteen minutes](../assets/scene/wild-late.jpg)](https://a-r-d.github.io/ant-game/?deep=range&wild&late&start=900&pause&overview)
+
+Compare the same 15 minutes [scouting early](https://a-r-d.github.io/ant-game/?deep=range&wild&start=900&pause&overview) and [waiting](https://a-r-d.github.io/ant-game/?deep=range&wild&late&start=900&pause&overview). At 15 minutes, 2,443 workers are moving under the early policy and 598 under the late policy. Both start with the same 17,100 cuttings. **Free** counts unclaimed pieces at reported stands. Early scouts leave when that count falls to 15% or less of the original capacity of stands that still offer pieces, or when every known piece is claimed. The last carrier still reports exhaustion at the gate.
+
+After 30 minutes on this seed, early scouting delivered 3,227 cuttings and fed 2,584 meals. Waiting delivered 432 and fed 1,233. Earlier discovery can also use up finite stock sooner. Run `node web/check-relay.mjs` for the paired simulation and flooded crossing controls, and `node web/check-wild-layout.mjs --long` for 132 layouts.
+
 ## Giant colony
 
 [Begin at Piper](https://a-r-d.github.io/ant-game/?deep=range&giant&overview&pause) · [Ride to level 12](https://a-r-d.github.io/ant-game/?deep=range&giant&start=3418&id=2421&3d) · [Jump to all 144 rooms in use](https://a-r-d.github.io/ant-game/?deep=range&giant&start=5400&overview&pause) · [See the full population](https://a-r-d.github.io/ant-game/?deep=range&giant&start=10800&overview&pause)

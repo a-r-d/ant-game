@@ -29,7 +29,8 @@ async function deepView(){
     }
   }else{
     const expedition=['grove','trace','fork','emerge','range','rain'].includes(mode)?mode:'nest';
-    session=deepMemory({mode:params.has('giant')&&deepRangeMode(expedition)?expedition+'XL':expedition,
+    const variant=params.has('wild')?'Wild':params.has('giant')?'XL':'';
+    session=deepMemory({mode:deepRangeMode(expedition)?expedition+variant:expedition,
       seed:mode==='trace'||mode==='emerge'?2027:Number(params.get('seed')??2027)>>>0,
       manual:(mode==='grove'||deepRangeMode(mode))&&params.has('manual')});
   }
@@ -39,6 +40,7 @@ async function deepView(){
   const giant=world.giant,mapWidth=giant?6480:4400;
   const mapHeight=giant?5900:range?4660:grove?3700:2860,mapTop=range?2000:grove?1040:200;
   if(!view){
+    if(world.wild&&params.has('late'))world.relay(false);
     if(range&&params.has('care'))world.care(true);
     if(world.grove?.fork&&params.get('route')==='cacao')world.grove.choose(99);
     const start=Math.min(range?10800:3600,Math.max(guided?310:emerge?32:0,Number(params.get('start'))|0));
@@ -66,7 +68,7 @@ async function deepView(){
   <canvas id="soil" aria-label="Living ant colony. Tap a chamber or a worker. Drag to explore."></canvas>
   <canvas id="tunnel" hidden aria-label="Worker height camera. Drag to look around."></canvas>
   <main id="deepFrame">
-    <div id="deepBrand">${sprig}<div><h1>Leafcutters</h1><small>${giant?'Giant colony':'The deep nest'}</small></div></div>
+    <div id="deepBrand">${sprig}<div><h1>Leafcutters</h1><small>${world.wild?'Wild colony':giant?'Giant colony':'The deep nest'}</small></div></div>
     <div class="glass" id="deepNav">
       <button id="deepMode" title="Worker height (V)" aria-pressed="false">3D</button>
       <button id="deepHome" title="Overview (Esc)" aria-label="Overview">${icon('M3 9V4h6m6 0h6v5M3 15v5h6m6 0h6v-5M8 12h8m-4-4v8')}<span>Overview</span></button>
@@ -89,6 +91,7 @@ async function deepView(){
       <small>On this device</small>
       <button id="expSave">Save expedition<em>One slot</em></button>
       <button id="expResume" hidden>Resume saved trip<em></em></button>
+      <a href="?deep=range&amp;wild&amp;start=390&amp;3d&amp;pause" target="_blank" rel="noopener">Scout the wild colony ↗</a>
       <a href="?deep=range&amp;giant&amp;start=5400&amp;pause&amp;overview" target="_blank" rel="noopener">Giant colony · six shafts ↗</a>
       <a href="?deep=range&amp;giant&amp;start=3418&amp;id=2421&amp;3d" target="_blank" rel="noopener">Ride to level 12 ↗</a>
       <a href="?deep=rain&amp;start=1274&amp;3d&amp;pause" target="_blank" rel="noopener">Race the rain ↗</a>
@@ -98,6 +101,9 @@ async function deepView(){
       ${grove?'<button data-room="patch">Surface stands<em></em></button>':'<a href="?deep=grove&amp;pause" target="_blank" rel="noopener">Forage above ground ↗</a>'}
       <a href="?deep=emerge&amp;3d&amp;pause" target="_blank" rel="noopener">From pupa to forager ↗</a>
       <a href="?deep=trace&amp;pause" target="_blank" rel="noopener">Trace a cutting ↗</a>
+      ${world.wild?`<small>Search timing</small>
+      <button id="earlySearch">Scout early<em></em></button>
+      <p>Search when 15% or less is free to claim. Turn off to wait for the last load at the entrance.</p>`:''}
       ${range?`<small>Brood care</small>
       <button id="careOrder">Nursery triage<em></em></button>
       <button id="careFollow">Follow first relief trip</button>`:''}
@@ -178,6 +184,10 @@ async function deepView(){
     $('deepList').hidden=!open;
     $('deepJump').setAttribute('aria-expanded',String(open));
     if(open){
+      if(world.wild){
+        $('earlySearch').lastElementChild.textContent=world.proactive?'On':'Off';
+        $('earlySearch').setAttribute('aria-pressed',String(world.proactive));
+      }
       if(range){
         $('careOrder').lastElementChild.textContent=world.triage?'Turn off':'Turn on';
         $('careFollow').hidden=!world.triage;
@@ -286,6 +296,10 @@ async function deepView(){
       localStorage.setItem(key,record);
       message('Expedition saved · '+clockTime(world.time));
     }catch{message('Cannot save · Check browser storage')}
+  };
+  if(world.wild)$('earlySearch').onclick=()=>{
+    world.relay(!world.proactive);
+    menu(false);story.search();
   };
   if(range){
     $('careOrder').onclick=()=>{menu(false);story.care(!world.triage)};
@@ -443,7 +457,7 @@ async function deepView(){
       if(world.triage&&r.hungrySince!=null)mc.fillStyle=world.time-r.hungrySince>=120?'#ff8050':'#ffdc6b';
       mc.beginPath();mc.ellipse(r.x,r.y,r.rx*.76,r.ry*.81,0,0,7);mc.fill();
     }
-    if(ford?.reportedAt&&!rooms.find(r=>r.ford).known){
+    if(ford?.reportedAt&&!(rooms[ford.room]||rooms.find(r=>r.ford)).known){
       mc.fillStyle='#8be6ff';mc.beginPath();mc.arc(ford.x,ford.y,67,0,7);mc.fill();
     }
     mc.strokeStyle='#dcff89';mc.lineWidth=23;

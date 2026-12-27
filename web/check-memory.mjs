@@ -265,3 +265,21 @@ const savedWet=roundTrip(wetXL,{...rider,ant:130});
 advance(savedWet,1926);
 assert.equal(savedWet.world.grove.reports.at(-1).blocked,true);
 assert(!savedWet.world.rooms[220].known);
+
+for(const mode of ['rangeWild','rainWild']){
+  const wild=deepMemory({mode});
+  assert(wild.world.wild&&wild.world.proactive);
+  assert(wild.world.relay(false));
+  assert(!wild.world.relay(false));
+  advance(wild,10);
+  assert(!wild.world.grove.scout);
+  assert(wild.world.relay(true));
+  advance(wild,20);
+  assert(wild.world.grove.scout);
+  assert(wild.world.relay(false));
+  assert(wild.world.care(true));
+  const restored=roundTrip(wild,{...rider,ant:wild.world.grove.scout.id,branch:'stands'});
+  assert.equal(restored.world.proactive,false);
+  advance(restored,200);advance(wild,200);
+  same(restored,wild);
+}
