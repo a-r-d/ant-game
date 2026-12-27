@@ -99,6 +99,30 @@ function deepStory({divide,water,walkPassage,farm,dispatch,court,plan,relief:cho
     if(!crop.storedAt)return marker('crossed',crop.gateAt,'Through the gate',leaf,crop.firstAnt);
     return marker('end',crop.storedAt,leaf,'Stored in '+crop.firstStore,0,crop.firstStore);
   }
+  function eastStop(){
+    const {site,commissioned,excavated,openedAt,departure:d}=world.east;
+    const r=world.rooms[site.room],{pickup,arrival,first}=site;
+    function stop(kind,t,text,detail,ant=0,room=r.parent){
+      return stops['east:'+kind]??={kind,t,text,detail,ant,room,to:ant?-1:room,branch:'leaf'};
+    }
+    if(d){
+      const load='Leaf #'+d.cargoId+' · #'+d.ant;
+      if(d.deliveredAt)return stop('end',d.deliveredAt,'Delivered #'+d.cargoId,'Store '+d.to,0,d.to);
+      if(d.enteredAt)return stop('below',d.enteredAt,load,'Under the east bank',d.ant);
+      if(d.gateAt)return stop('through',d.gateAt,load,Math.round(d.oldLength-d.length)+' units shorter',d.ant);
+      const a=world.ants[d.ant-1];
+      if(a.edge===world.east.spur&&a.distance<=142)return stop('mouth',null,load,'At the eastern arch',d.ant);
+      return stop('load',d.pickupAt,load,'Taking the new trail',d.ant);
+    }
+    if(openedAt)return stop('join',openedAt,'Cassia connected','East trail open',0,r.id);
+    if(excavated)return stop('opened',excavated,'Daylight','Awaiting Cassia report',0,r.id);
+    if(pickup?.deliveredAt)return stop('vault',pickup.deliveredAt,'Soil #'+pickup.cargoId,'At vault '+pickup.to,0,pickup.to);
+    if(pickup)return stop('soil',pickup.pickupAt,'Soil #'+pickup.cargoId,'To vault '+pickup.to,pickup.ant);
+    if(arrival)return stop('face',arrival.t,'Digger #'+arrival.ant,'Digging toward daylight',arrival.ant);
+    if(first)return stop('crew',first.bookedAt,'Digger #'+first.ant,'To gallery '+r.parent,first.ant);
+    if(commissioned!=null)return stop('order',commissioned,'Inga reported','Awaiting the first crew');
+    return stop('start',null,'East entrance','After the Inga report');
+  }
   function roadStop(){
     const h=world.highway,p=h.arrival,d=h.haul;
     function stop(kind,t,text,detail,ant=0,room=0){
@@ -416,7 +440,7 @@ function deepStory({divide,water,walkPassage,farm,dispatch,court,plan,relief:cho
       if(branch==='egg'){
         focus(null,world.rooms[world.queen.room]);following=false;return;
       }
-      if(branch==='highway'||branch==='catchment'||branch==='cistern'){update(true);return}
+      if(branch==='east'||branch==='highway'||branch==='catchment'||branch==='cistern'){update(true);return}
       if(branch==='passage'){
         const inside=a=>a.route&&a.edge===world.link.room;
         const a=world.ants.find(a=>a.cargo&&inside(a))||world.ants.find(inside);
@@ -454,11 +478,12 @@ function deepStory({divide,water,walkPassage,farm,dispatch,court,plan,relief:cho
     toggle.onclick=()=>{branch=branch==='stands'?'food':'stands';update(true)};
   }
   const atBank=()=>branch==='inbound'||branch==='outbound';
-  let branch=world.highway?'highway':world.catchment?'catchment':world.cistern?'cistern':world.link?'passage':world.mature?'mature':world.district?'district':world.shuttle?'shuttle':world.balance?'balance':world.expedition?'paths':world.crossing?(outbound?'outbound':'inbound'):world.renewal?'renewal':works?'works':ration?'food':piper?'piper':world.sustain?'diner':world.queen?'egg':world.triage?'care':range&&trace.events.some(e=>e.kind==='meal')?'stands':'food',following=true,last=null;
+  let branch=world.east?'east':world.highway?'highway':world.catchment?'catchment':world.cistern?'cistern':world.link?'passage':world.mature?'mature':world.district?'district':world.shuttle?'shuttle':world.balance?'balance':world.expedition?'paths':world.crossing?(outbound?'outbound':'inbound'):world.renewal?'renewal':works?'works':ration?'food':piper?'piper':world.sustain?'diner':world.queen?'egg':world.triage?'care':range&&trace.events.some(e=>e.kind==='meal')?'stands':'food',following=true,last=null;
   const phrases={gate:'Through the gate',harvest:'Leaf on the move',store:'Leaf store',collect:'Bound for fungus',process:'Processed in garden',
     cleaner:'Scrap in transit',dump:'Scrap delivered',compost:'Composted',nurse:'Nurse on the move',
     feed:'Food delivered',meal:'Meal consumed'};
   function current(){
+    if(branch==='east')return eastStop();
     if(branch==='highway')return roadStop();
     if(branch==='catchment'||branch==='cistern')return waterStop();
     if(branch==='passage')return passageStop();
@@ -529,7 +554,23 @@ function deepStory({divide,water,walkPassage,farm,dispatch,court,plan,relief:cho
       orderButton.title='Favor nearby diggers for the route to garden 108';
       toggle.hidden=true;
       if(weatherNote)weatherNote.hidden=true;
-      if(world.link?.enabled){orderButton.hidden=true;status.textContent='Pause crosscut first'}
+      if(world.link?.enabled||world.east?.enabled){orderButton.hidden=true;status.textContent=world.east?.enabled?'Pause east dig first':'Pause crosscut first'}
+    }else if(branch==='east'){
+      const h=world.east,r=world.rooms[h.room];
+      badge.textContent='East entrance';
+      status.textContent=h.openedAt?h.crossed+' through · '+h.delivered+' stored':
+        r.work+' / '+r.need+' loads · '+r.crew+' assigned';
+      orderButton.hidden=r.open||r.work+r.crew>=r.need;
+      orderButton.textContent=h.enabled?'Pause dig':'Dig east';
+      orderButton.title='Commission the eastern entrance after an Inga report. Current diggers finish their trips.';
+      toggle.hidden=true;
+      if(weatherNote)weatherNote.hidden=true;
+      if(!r.open&&!r.crew&&!h.enabled){
+        $('storyNext').hidden=true;
+        if(world.works.enabled||world.link.enabled||world.priority!==-1){
+          orderButton.hidden=true;status.textContent='Release other dig orders first';
+        }
+      }
     }else if(branch==='highway'){
       const h=world.highway;
       badge.textContent='Piper highway · '+h.opened+' / 3';
@@ -566,7 +607,7 @@ function deepStory({divide,water,walkPassage,farm,dispatch,court,plan,relief:cho
         $('storyNext').hidden=true;
       }
     }else if(branch==='passage'){
-      const p=world.link,r=world.rooms[p.room],busy=world.works.enabled||world.priority!==-1;
+      const p=world.link,r=world.rooms[p.room],busy=world.works.enabled||world.east?.enabled||world.priority!==-1;
       badge.textContent='Crosscut · '+r.parent+' ↔ '+r.join;
       status.textContent=r.open?p.crossings+' crossings · '+p.loaded+' loaded':
         busy?'Release other project':r.work+' / '+r.need+' loads · '+r.crew+' assigned';
@@ -696,11 +737,16 @@ function deepStory({divide,water,walkPassage,farm,dispatch,court,plan,relief:cho
       focus(carried?world.ants[e.ant-1]:null,world.rooms[e.room]);
       following=true;
     }
+    panel.classList.toggle('detached',!following);
     last=e;
   }
   for(const button of buttons)button.onclick=()=>{branch=button.dataset.product;update(true)};
   $('storyFocus').onclick=()=>update(true);
   $('storyOrder').onclick=()=>{
+    if(branch==='east'){
+      world.setEast(!world.east.enabled);
+      update();refresh();return;
+    }
     if(branch==='highway'){
       world.setHighway(!world.highway.enabled);
       update();refresh();return;
@@ -733,11 +779,12 @@ function deepStory({divide,water,walkPassage,farm,dispatch,court,plan,relief:cho
   };
   $('storyNext').onclick=async ()=>{
     const before=current();
-    const pending=seek(()=>before!==current(),branch==='highway'||branch==='catchment'||branch==='cistern'||branch==='passage'||branch==='mature'||branch==='district'||branch==='shuttle'||branch==='balance'||branch==='paths'||atBank()||branch==='renewal'||branch==='works'||branch==='diner'||branch==='piper'&&['opening','rest','wait'].includes(before.kind));
+    const pending=seek(()=>before!==current(),branch==='east'||branch==='highway'||branch==='catchment'||branch==='cistern'||branch==='passage'||branch==='mature'||branch==='district'||branch==='shuttle'||branch==='balance'||branch==='paths'||atBank()||branch==='renewal'||branch==='works'||branch==='diner'||branch==='piper'&&['opening','rest','wait'].includes(before.kind));
     if(pending)await pending;
     update(true);
   };
   return {
+    east(){branch='east';update(true);refresh()},
     highway(){branch='highway';update(true);refresh()},
     catchment(){branch='catchment';update(true);refresh()},
     cistern(){branch='cistern';update(true);refresh()},
@@ -759,14 +806,14 @@ function deepStory({divide,water,walkPassage,farm,dispatch,court,plan,relief:cho
       branch=enabled?'care':'stands';
       update(true);refresh();
     },
-    update,release(){following=false},
+    update,release(){following=false;panel.classList.add('detached')},
     get line(){return atBank()&&line&&current().kind==='bank'&&following},
     get branch(){return branch},get following(){return following},
     restore(view){
       branch=view.branch;
       // Preserve the exact selection even if the worker has since
       // finished her leg. The next event can still take over normally.
-      following=false;update();following=view.following;
+      following=false;update();following=view.following;panel.classList.toggle('detached',!following);
     }
   };
 }

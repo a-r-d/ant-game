@@ -304,11 +304,12 @@ function deepEarth(rooms){
     wash(ctx,.19,.58,.83,'#f6ae572a');
     ctx.restore();
     if(type==='gate'){
+      ctx.save();ctx.translate(x,y);
       wash(ctx,0,-54,105,'#ffe3a5c4');
       const shaft=new Path2D();
       shaft.moveTo(-25,-70);shaft.lineTo(28,-70);shaft.lineTo(62,50);shaft.lineTo(-42,50);
       ctx.fillStyle=gradient(ctx.createLinearGradient(0,-70,0,45),'#fffbc48a','#ffe2ab00');
-      ctx.fill(shaft);
+      ctx.fill(shaft);ctx.restore();
     }
     if(type==='junction'||b.scale<.45||deep&&y>2500)return;
     const rand=noise(id*7687+788);

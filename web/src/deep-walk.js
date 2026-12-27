@@ -5,12 +5,12 @@ function deepWalk(rooms,field=null){
   let angle=0,speed=0,remaining=0,fresh=true;
   // The extra arc is a path between existing rooms, never a place
   // to visit. Read its open flag live, without rerouting a trip in progress.
-  const link=rooms.find(r=>r.join!=null);
-  const connects=(a,b)=>link&&((a===link.parent&&b===link.join)||(b===link.parent&&a===link.join));
-  const usable=()=>link?.open&&!link.blocked&&open(link.parent)&&open(link.join);
+  const links=rooms.filter(r=>r.join!=null);
+  const connects=(a,b)=>links.find(link=>((a===link.parent&&b===link.join)||(b===link.parent&&a===link.join)));
+  const usable=link=>link?.open&&!link.blocked&&open(link.parent)&&open(link.join);
   // Only a returned survey (or the starting trail) puts a patch on the
   // route map. A new crop doesn't erase knowledge of an old path.
-  const open=id=>Number.isInteger(id)&&rooms[id]?.open&&rooms[id]!==link&&!rooms[id].blocked&&
+  const open=id=>Number.isInteger(id)&&rooms[id]?.open&&rooms[id].join==null&&!rooms[id].blocked&&
     (rooms[id].type==='patch'?!!field&&rooms[id].known===true:rooms[id].known!==false);
   const ford=field?.ford&&rooms.find(r=>r.ford===field.ford);
   const closed=()=>!!(ford?.known&&ford.ford.closed);
@@ -50,10 +50,10 @@ function deepWalk(rooms,field=null){
     // Give the chooser names and connections, never survey results, new
     // growth, a scout assignment or a count of unreported cuttings.
     return rooms.filter(r=>open(r.id)&&!across(r.id)&&
-      (r.id===rooms[id].parent||r.parent===id||connects(id,r.id)&&usable()))
+      (r.id===rooms[id].parent||r.parent===id||usable(connects(id,r.id))))
       .map(r=>r.type==='patch'?{id:r.id,type:r.type,name:r.name,level:r.level,parent:r.parent,known:true}:r);
   }
-  const arc=(from,to)=>connects(from,to)?link.id:rooms[to].parent===from?to:from;
+  const arc=(from,to)=>connects(from,to)?.id??(rooms[to].parent===from?to:from);
   const end=id=>rooms[id].join??id;
   function length(route){
     let total=0;
@@ -67,19 +67,23 @@ function deepWalk(rooms,field=null){
     b.pop();
     return a.concat(b.reverse());
   }
-  // One crosscut adds exactly two alternatives to a tree path. Positive
-  // edge lengths ensure a shortest route never crosses a second time.
+  // Check each orientation and order of the two optional extra arcs.
+  // With positive walking distances no shortest route repeats an arc.
   function shortest(from,to){
     let route=tree(from,to);
-    if(!route||!usable()||from===to)return route;
-    function via(a,b){
-      const before=tree(from,a),after=tree(b,to);
-      if(!before||!after)return;
-      const option=before.concat(after);
-      if(length(option)<length(route))route=option;
+    if(!route||from===to)return route;
+    function via(prefix,at,remaining){
+      for(const link of remaining)for(const a of [link.parent,link.join]){
+        const b=a===link.parent?link.join:link.parent;
+        const before=tree(at,a),after=tree(b,to);
+        if(!before||!after)continue;
+        const path=prefix.concat(before);
+        const option=path.concat(after);
+        if(length(option)<length(route))route=option;
+        via(path,b,remaining.filter(r=>r!==link));
+      }
     }
-    via(link.parent,link.join);
-    via(link.join,link.parent);
+    via([],from,links.filter(usable));
     return route;
   }
   const left=()=>dir>0?rooms[edge].length-distance:distance;
@@ -137,7 +141,7 @@ function deepWalk(rooms,field=null){
   function pose(){
     const {x,y}=edge?deepPoint(rooms[edge],distance):rooms[room];
     const destination=path.at(-1)??room;
-    const surface=rooms[edge||room].type==='patch',flooded=bank()===0;
+    const surface=rooms[edge||room].type==='patch'||!!rooms[edge]?.spur,flooded=bank()===0;
     const fordClosed=edge?across(destination):closed()&&(room===ford.id||room===ford.parent);
     return {x,y,angle,moving:!!edge,edge,distance,dir,room,previous,
       next:path[0]??room,destination,remaining,speed:flooded?0:speed,

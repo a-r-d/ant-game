@@ -34,6 +34,7 @@ function deepTaproot(rooms){
 function deepCave(gl,rooms,grove=false){
   const deep=rooms.some(r=>r.level>8);
   const taproot=deep?deepTaproot(rooms):null;
+  const east=rooms.find(r=>r.east);
   const cut=rooms.find(r=>r.join!=null);
   const middle=cut&&deepPoint(cut,cut.length*.5);
   const vert=`#version 300 es
@@ -66,6 +67,7 @@ function deepCave(gl,rooms,grove=false){
   ${deepRamp}
   uniform vec3 eye;
   uniform float clock;
+  uniform float eastX;
   uniform sampler3D dust;
   out vec4 color;
   ${grove?deepSill:''}
@@ -286,13 +288,14 @@ function deepCave(gl,rooms,grove=false){
       rgb=mix(rgb,stone,bank*(.52+.34*smoothstep(0.,7.,p.y+4.*grainy)-.27*smoothstep(62.,142.,dist)));
     }`:''}
     // Sun flecks at the entrance are strongest directly under the mouth.
-    float opening=1.-smoothstep(9.,46.,length(p.xz-vec2(.19,-.22)*p.y));
+    vec2 portal=vec2(eye.x>eastX*.5?eastX:0.,0.);
+    float opening=1.-smoothstep(9.,46.,length(p.xz-portal-vec2(.19,-.22)*p.y));
     rgb+=opening*vec3(.74,.59,.33)*(.74+.25*N.y)*(1.+.04*sin(clock*.7+bed.a*6.));
     // Soft atmospheric shaft, confined to the upper mouth. Integrate an
     // approximate light cone along this sightline and stop at the wall.
-    if(length(eye.xz)<190.){
+    if(length(eye.xz-portal)<190.){
       vec3 axis=vec3(.19,1.,-.22);
-      vec2 offset=eye.xz-axis.xz*eye.y;
+      vec2 offset=eye.xz-portal-axis.xz*eye.y;
       vec2 drift=ray.xz-axis.xz*ray.y;
       float u=clamp(-dot(offset,drift)/max(.001,dot(drift,drift)),0.,1.);
       float radial=length(offset+drift*u);
@@ -331,6 +334,7 @@ function deepCave(gl,rooms,grove=false){
   gl.linkProgram(program);
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
   const uniform=name=>gl.getUniformLocation(program,name);
+  const eastLoc=uniform('eastX');
   const matrix=uniform('vp'),camera=uniform('eye'),timeLoc=uniform('clock'),noiseLoc=uniform('dust');
   function random(seed){
     let v=seed;
@@ -445,6 +449,9 @@ function deepCave(gl,rooms,grove=false){
     // highest lateral scatter at the boundary is about 95 units.
     if(grove)stamp(-114,114,-32,0,(x,z,k)=>{
       vault(k,110-Math.abs(x)+Math.min(0,-z-17)*.8,35,42);
+    });
+    if(east?.open)stamp(east.x-114,east.x+114,-32,0,(x,z,k)=>{
+      vault(k,110-Math.abs(x-east.x)+Math.min(0,-z-17)*.8,35,42);
     });
     for(let k=0;k<size;k++){
       if(edges[k]<-5)continue;
@@ -789,6 +796,7 @@ function deepCave(gl,rooms,grove=false){
   }
   function draw({vp,eye,time=0}){
     gl.useProgram(program);
+    gl.uniform1f(eastLoc,east?.open?east.x:0);
     gl.uniformMatrix4fv(matrix,false,vp);gl.uniform3fv(camera,eye);gl.uniform1f(timeLoc,time);
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_3D,dust);
     gl.uniform1i(noiseLoc,0);

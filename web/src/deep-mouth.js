@@ -26,7 +26,7 @@ const deepSill=`
 
 // A root-bound bank at the cutaway's surface. No independent scene clock,
 // worker copies or transition animation. The cave opens along z = -24.
-function deepMouth(gl){
+function deepMouth(gl,east){
   const {sin,cos,PI}=Math;
   let seed=1824;
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
@@ -115,16 +115,55 @@ function deepMouth(gl){
     }
     cord(path,.21+rand()**3*1.6,2,6);
   }
+  const bankCount=faces.length;
+  if(east){
+    // Clay backing for the unbroken outer bank. Never draw an opening
+    // onto the sky before a real breakthrough inside this shaft.
+    for(let i=0;i<=60;i++)for(let j=0;j<=10;j++){
+      const x=i*4-120,y=j*5-3;
+      const k=vertex(x,y,-25-rand()*2,x,y,0);
+      if(i&&j)quad(k-12,k-11,k,k-1);
+    }
+  }
+  const clayEnd=faces.length;
+  if(east){
+    // Flaring orange cup fungi growing from the exposed root braid.
+    // Fluted lips and a dark hymenium, all well above loaded workers.
+    for(const side of [-1,1])for(let patch=0;patch<5;patch++){
+      const x=side*(12+patch*19),z=-36,y=arch(x)+11+rand()*10;
+      cord([[x,y+13,-28],[x+side*5,y+4,z],[x,y-4,z-3]],4,1);
+      for(let n=0;n<6;n++){
+        const size=n===0?6.6:1.6+rand()*3.2;
+        const cx=x+sin(n*2.42)*8,cy=y+cos(n*2.42)*6;
+        const foot=[cx,cy,z-3.7];
+        cord([[x,y,z],foot,[cx,cy-.7,z-5]],size*.42,1);
+        const tilt=rand()*.41-.08;
+        for(let j=0;j<=14;j++)for(let i=0;i<=32;i++){
+          const t=j/14,a=i*PI/16,outer=t<=.5;
+          const h=outer?2*t:2-2*t;
+          const lip=.12*sin(4*a+cx)+.074*cos(9*a+cy);
+          const r=size*(outer?.13+.87*h**1.5:h)*(.93+.12*cos(3*a+.4*cx)+lip*.41);
+          const depth=size*(h**(outer?1:2)+lip*h+(outer?0:.24*(1-h)));
+          const k=vertex(cx+r*cos(a),cy+.84*r*sin(a)+depth*tilt,z-4-depth,
+            t,a,3);
+          if(i&&j)quad(k-34,k-33,k,k-1);
+        }
+      }
+    }
+  }
   const program=gl.createProgram();
   for(const [type,src] of [[gl.VERTEX_SHADER,`#version 300 es
     layout(location=0)in vec3 pos;
     layout(location=1)in vec3 uvk;
     uniform mat4 vp;
+    uniform float eastX;
     out vec3 p;
     out vec3 coord;
     void main(){
-      gl_Position=vp*vec4(pos,1.);
-      p=pos;coord=uvk;
+      p=pos;
+      if(eastX>0.)p.x+=eastX+min(0.,p.x+540.)*.46;
+      gl_Position=vp*vec4(p,1.);
+      coord=uvk;
     }`],[gl.FRAGMENT_SHADER,`#version 300 es
     precision highp float;
     in vec3 p;
@@ -159,6 +198,14 @@ function deepMouth(gl){
       rgb*=.49+.73*max(dot(sun,N),0.)+.17*N.y;
       rgb*=.56+.44*smoothstep(0.,24.,p.y);
       rgb+=.08*pow(1.-max(0.,dot(N,normalize(eye-p))),3.);
+      if(coord.z>2.5){
+        float t=coord.x;
+        float flutes=sin(26.*coord.y+1.7*sin(9.*coord.y)+t*5.);
+        vec3 cap=mix(vec3(.45,.058,.013),vec3(1.,.49,.055),1.-smoothstep(.02,.49,abs(t-.47)));
+        cap+=vec3(.32,.51,.29)*(1.-smoothstep(.014,.059,abs(t-.5)));
+        rgb=cap*(.83+.17*dot(sun,N)+.064*flutes);
+        rgb+=vec3(.51,.26,.12)*pow(max(0.,dot(reflect(-sun,N),normalize(eye-p))),15.);
+      }
       col=vec4(mix(rgb,haze,smoothstep(72.,300.,distance(eye,p))),1.);
     }`]]){
     const shader=gl.createShader(type);
@@ -169,6 +216,7 @@ function deepMouth(gl){
   gl.linkProgram(program);
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
   const loc=k=>gl.getUniformLocation(program,k);
+  const shift=loc('eastX');
   const camera=loc('eye'),matrix=loc('vp'),vao=gl.createVertexArray();
   gl.bindVertexArray(vao);
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
@@ -184,7 +232,15 @@ function deepMouth(gl){
     gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.useProgram(program);
     gl.uniformMatrix4fv(matrix,false,vp);gl.uniform3fv(camera,eye);
     gl.bindVertexArray(vao);
-    if(eye[2]>-410&&eye[2]<205)gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_INT,0);
+    if(eye[2]>-410&&eye[2]<205){
+      gl.uniform1f(shift,0);
+      if(Math.abs(eye[0])<1600)gl.drawElements(gl.TRIANGLES,bankCount,gl.UNSIGNED_INT,0);
+      if(east&&eye[0]>east.x-1940){
+        gl.uniform1f(shift,east.x);
+        gl.drawElements(gl.TRIANGLES,east.open?bankCount:clayEnd,gl.UNSIGNED_INT,0);
+        if(east.open)gl.drawElements(gl.TRIANGLES,count-clayEnd,gl.UNSIGNED_INT,4*clayEnd);
+      }
+    }
     gl.bindVertexArray(null);gl.useProgram(null);
   };
 }

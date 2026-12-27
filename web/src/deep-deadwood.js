@@ -3,7 +3,7 @@
 // Deterministic scenery only; neither food nor a second trail network.
 function deepDeadwood(rooms){
   const sites=rooms.filter(r=>r.type==='patch');
-  const paths=sites.flatMap(r=>r.points);
+  const paths=rooms.filter(r=>r.type==='patch'||r.spur).flatMap(r=>r.points);
   const pieces=[],vertices=[],indices=[];
   const {sin,cos,PI}=Math;
   for(const r of sites){

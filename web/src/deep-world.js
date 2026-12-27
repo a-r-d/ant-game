@@ -1,7 +1,11 @@
 // The cutaway expedition has its own clock and never reads the free-play slot.
 // A task books both ends before departure. A piece can be waiting on a shelf,
 // promised to a worker, or actually on her back, but never in two places.
-function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false,season=false,queen=false,sustain=false,works=false,renewal=false,crossing=false,expedition=false,balance=false,shuttle=false,district=false,mature=false,link=false,cistern=false,catchment=false,highway=false}={}){
+function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false,season=false,queen=false,sustain=false,works=false,renewal=false,crossing=false,expedition=false,balance=false,shuttle=false,district=false,mature=false,link=false,cistern=false,catchment=false,highway=false,east=false}={}){
+  if(east){
+    if(seed!==2027)throw new RangeError("The east entrance requires seed 2027");
+    highway=true;
+  }
   if(highway)catchment=true;
   if(catchment)cistern=true;
   if(cistern)link=true;
@@ -24,6 +28,25 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
   const rooms=deepLayout(seed,grove,fork,range,giant,wild),ants=[],gate=rooms[0],fronts=[];
   const cut=link?deepLink(rooms):null;
   if(cut)rooms.push(cut);
+  // A surveyed spur on the east side of this seed's outermost gallery.
+  // It is an edge to Cassia, never another stock or a scouting target.
+  const shaft=east?eastArc(rooms[181],{x:2690,y:0,rx:108,ry:52},rooms[181].x+95,rooms[181].y-125,2690,153):null;
+  const spur=east?eastArc(shaft,rooms[221],2690,-294,1680,-202):null;
+  function eastArc(a,b,x1,y1,x2,y2){
+    const points=[{x:a.x,y:a.y,d:0}],id=rooms.length,n=b.id?300:100;
+    let length=0;
+    for(let i=1;i<=n;i++){
+      const t=i/n,u=1-t;
+      const x=a.x*u**3+3*x1*t*u*u+3*x2*t*t*u+b.x*t**3;
+      const y=a.y*u**3+3*y1*t*u*u+3*y2*t*t*u+b.y*t**3;
+      const p=points.at(-1);
+      length+=Math.hypot(x-p.x,y-p.y);
+      points.push({x,y,d:length});
+    }
+    const r={id,parent:a.id,level:0,open:false,x:b.x,y:b.y,rx:b.rx,ry:b.ry,points,length,
+      ...(b.id?{type:'junction',spur:true,join:b.id}:{type:'gate',east:true})};
+    rooms.push(r);return r;
+  }
   const active={gate:[],patch:[],junction:[],garden:[],store:[],nursery:[],waste:[]};
   const stats={harvested:0,delivered:0,processed:0,fed:0,born:0,composted:0,dug:0,opened:0,
     meals:0,dumped:0,initialLeaves:0,initialFood:0,initialWaste:0};
@@ -625,7 +648,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
   if(project){
     world.setProject=enabled=>{
       if(typeof enabled!=='boolean'||project.enabled===enabled||project.stage===-1)return false;
-      if(enabled&&passage?.enabled)return false;
+      if(enabled&&(passage?.enabled||port?.enabled))return false;
       if(enabled)world.priority=-1;
       project.enabled=enabled;
       project.since=enabled?world.time:null;
@@ -638,13 +661,45 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
   if(link&&!cut)world.link=null;
   if(passage)world.setLink=enabled=>{
     if(typeof enabled!=='boolean'||passage.enabled===enabled||cut.open)return false;
-    if(enabled&&(project.enabled||world.priority!==-1||cut.blocked||
+    if(enabled&&(project.enabled||port?.enabled||world.priority!==-1||cut.blocked||
         !rooms[cut.parent].open||!rooms[cut.join].open||cut.work+cut.crew>=cut.need))return false;
     passage.enabled=enabled;
     if(enabled)passage.since=world.time;
     refresh();
     return true;
   };
+  // Digging can start on the Inga report. The outside trail stays
+  // closed until a scout actually returns from Cassia, in either order.
+  const port=east?world.east={room:shaft.id,spur:spur.id,enabled:false,since:null,
+    commissioned:null,excavated:null,openedAt:null,planned:0,crossed:0,delivered:0,saved:0,
+    site:{room:shaft.id,first:null,arrival:null,pickup:null,soil:null,final:null},
+    departure:null,first:null}:null;
+  if(port){
+    spur.need=0;
+    world.setEast=enabled=>{
+      if(typeof enabled!=='boolean'||port.enabled===enabled||shaft.open)return false;
+      if(enabled&&(project.enabled||passage.enabled||world.priority!==-1||shaft.blocked||
+          spur.blocked||shaft.work+shaft.crew>=shaft.need))return false;
+      port.enabled=enabled;
+      if(enabled)port.since=world.time;
+      updateEast();
+      return true;
+    };
+  }
+  function updateEast(){
+    if(port.enabled&&patches[1].known)port.commissioned??=world.time;
+    if(!spur.open&&shaft.open&&rooms[spur.join].known){
+      spur.open=true;spur.progress=1;spur.openedAt=port.openedAt=world.time;
+    }
+    refresh();revision++;
+  }
+  // Keep scouts and outgoing workers on the ordinary trails. Only a
+  // laden return through Cassia can take the one-way shortcut. Compare
+  // with the original route, including any paid underground crosscut.
+  function viaEast(from,to){
+    if(!spur.open||!chains[from].includes(spur.join))return Infinity;
+    return routes[from][spur.join].length+spur.length+shaft.length+routes[shaft.parent][to].length;
+  }
   // The original passages form a tree. With one new edge every shortest
   // route either uses that edge just once or keeps the old tree path.
   // Build from the untouched table. Workers already walking hold their
@@ -663,21 +718,22 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     }));
     revision++;
   }
-  const siteFor=id=>id===cut?.id?passage.site:project?.sites.find(site=>site.room===id);
+  const siteFor=id=>id===shaft?.id?port.site:id===cut?.id?passage.site:project?.sites.find(site=>site.room===id);
   function refresh(){
     fronts.length=0;
-    for(const r of rooms)if(!r.open&&!r.blocked&&rooms[r.parent].open&&(r!==cut||passage.enabled))fronts.push(r);
+    for(const r of rooms)if(!r.open&&!r.blocked&&rooms[r.parent].open&&
+        (r!==cut||passage.enabled)&&r!==spur&&(r!==shaft||port.enabled&&port.commissioned!=null))fronts.push(r);
   }
   function block(id,closed=true){
     const r=rooms[id];
-    if(!r||r===cut||r.open||r.crew)return false;
+    if(!r||r===cut||r===shaft||r===spur||r.open||r.crew)return false;
     r.blocked=closed;
     if(closed&&world.priority===id)world.priority=-1;
     refresh();
     return true;
   }
   function prioritize(id){
-    if(project?.enabled||passage?.enabled||id===cut?.id)return false;
+    if(project?.enabled||passage?.enabled||port?.enabled||id===shaft?.id||id===spur?.id||id===cut?.id)return false;
     const r=rooms[id];
     if(id!==-1&&(!fronts.includes(r)||r.work+r.crew>=r.need))return false;
     world.priority=id;
@@ -685,7 +741,10 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
   }
   function expose(r){
     r.open=true;r.openedAt=world.time;
-    if(r===cut)connect();
+    if(r===shaft){
+      port.enabled=false;port.excavated=world.time;
+      updateEast();
+    }else if(r===cut)connect();
     else active[r.type].push(r);
     stats.opened++;
     if(r.id===project?.stage){
@@ -746,7 +805,17 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       a.firstSource=a.src.id;a.firstDestination=a.dst.id;
     }
     if(a.waitLocal!=null)a.waitLocal=null;
-    const path=routes[a.room][id];
+    let path=routes[a.room][id];
+    if(port&&a.cargo==='leaf'){
+      const length=viaEast(a.room,id);
+      if(length<path.length){
+        const outside=routes[a.room][spur.join],inside=routes[shaft.parent][id];
+        a.eastTrip={ant:a.id,from:a.room,to:id,cargoId:a.cargoId,pickupAt:world.time,
+          oldLength:Math.round(path.length),length:Math.round(length)};
+        port.planned++;port.departure??=a.eastTrip;
+        path={edges:[...outside.edges,-spur.id,-shaft.id,...inside.edges],length};
+      }
+    }
     if(path.dir&&a.cargo&&a.cargo!=='soil'){
       a.linkTrip={ant:a.id,from:a.room,to:id,cargo:a.cargo,cargoId:a.cargoId,pickupAt:world.time,
         oldLength:Math.round(path.oldLength),length:Math.round(path.length),dir:path.dir};
@@ -843,6 +912,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
           if(patch.flush)report.flush=batch.number;
           field.reports.push(report);
           patch.known=true;batch.reportedAt=world.time;
+          if(port&&(patch===patches[1]||patch.id===spur.join))updateEast();
           if(split&&patch===patches[1]&&report.stock>0)split.openedAt??=world.time;
           if(fork){
             if(a.survey===0)patch.exhaustedAt=world.time;
@@ -881,6 +951,12 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     if(a.linkTrip){a.linkTrip.deliveredAt=world.time;a.linkTrip=null}
     if(beds)revision++;
     if(road?.haul&&a.id===road.haul.ant&&a.cargoId===road.haul.cargoId)road.haul.deliveredAt=world.time;
+    if(a.eastTrip){
+      const trip=a.eastTrip;
+      trip.deliveredAt=world.time;port.delivered++;
+      port.saved+=trip.oldLength-trip.length;
+      a.eastTrip=null;
+    }
     trace?.deposit(a,world.time);
     r.deliveries++;
     switch(a.job){
@@ -946,7 +1022,10 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
         face.crew--;face.work++;face.progress=face.work/face.need;
         // Only the solid span between the two existing chambers is
         // excavated. Keep a visible plug until the final load is home.
-        if(face===cut&&face.work<face.need){
+        if(face===shaft&&face.work<face.need){
+          const start=rooms[face.parent].rx-16,end=face.length-face.ry-36;
+          face.progress=(start+(end-start)*face.progress)/face.length;
+        }else if(face===cut&&face.work<face.need){
           const start=rooms[face.parent].rx-16,end=face.length-rooms[face.join].rx-36;
           face.progress=(start+(end-start)*face.progress)/face.length;
         }
@@ -1149,6 +1228,10 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
           water.blockedAt=world.time;a.fordBlocked=true;
           return;
         }
+        if(r===spur){
+          atGate(a);port.crossed++;
+          a.eastTrip.gateAt=world.time;port.first??=a.eastTrip;
+        }else if(r===shaft&&a.eastTrip)a.eastTrip.enteredAt=world.time;
         if(r===cut&&r.open){
           passage.crossings++;r.traffic++;
           if(a.linkTrip){a.linkTrip.exitedAt=world.time;passage.loaded++}
@@ -1229,7 +1312,12 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
         const spare=(role===0?72-v.stock:role===1?Math.min(48-v.stock,32-v.waste):
           role===2?v.brood?16-v.stock:0:48-v.stock)-v.incoming;
         if(spare<1)continue;
-        const carry=routes[origin][v.id].length;
+        let carry=routes[origin][v.id].length;
+        if(role===0&&spur?.open){
+          // Mode two normally excludes the shared outside trip. Subtract
+          // that same fixed distance for both alternatives.
+          carry=Math.min(carry,viaEast(r.id,v.id)-(origin===0?routes[0][r.id].length:0));
+        }
         if(fresh&&carry>1800)continue;
         if(local&&carry>2700)continue;
         // Prefer free stock and open slots. A missing meal can justify
@@ -1293,7 +1381,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
           // Otherwise a remote booking can lock the last bite for minutes.
           const local=project?.enabled&&r.id===project.stage&&world.time>project.since;
           if(local&&world.time-project.since<=180&&routes[a.room][r.parent].length>1400)return -1;
-          const preferred=local||r===cut||r.id===world.priority;
+          const preferred=local||r===cut||r===shaft||r.id===world.priority;
           if(r.work+r.crew>=r.need||r.crew>=(preferred?34:20))return -1;
           return (preferred?200:0)+48-r.crew;
         });

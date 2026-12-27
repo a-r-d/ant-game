@@ -41,6 +41,7 @@ function deepWalkUI({world,walker,leave,atlas,home,recenter,paused,toggleTime,re
   const {rooms}=world,trail=get('#walkTrail');
   const labels={gate:'Entrance',junction:'Gallery',garden:'Garden',nursery:'Nursery',store:'Leaf store',waste:'Waste vault'};
   function name(r){
+    if(r.east)return 'East entrance';
     if(r.type==='patch')return r.known?r.name:'Trail';
     if(r.queen)return 'Queen’s nursery';
     if(world.giant&&r.id===76)return 'Taproot gallery';
@@ -71,6 +72,8 @@ function deepWalkUI({world,walker,leave,atlas,home,recenter,paused,toggleTime,re
     }else if(here.type==='patch'){
       text=stock(here);
       if(p.fordClosed)text+=' · Ford closed';
+    }else if(here.east){
+      text=world.east.crossed+' passed · '+world.east.delivered+' stored';
     }else if(here.id===0){
       const count=options.filter(r=>r.type==='patch').length;
       if(count)text=count+(count===1?' forest trail':' forest trails')+' open';
@@ -97,7 +100,7 @@ function deepWalkUI({world,walker,leave,atlas,home,recenter,paused,toggleTime,re
       reverse.disabled=walker.canGo?.(p.dir>0?edge.parent:(edge.join??edge.id))===false;
       const fraction=Math.min(1,Math.max(0,p.distance/Math.max(edge.length,1)));
       fill.style.transform='scaleX('+(p.dir>0?fraction:1-fraction)+')';
-      const heading=p.flooded?'At the ford':rooms[p.edge].type==='patch'?'Forest trail':depth(next);
+      const heading=p.flooded?'At the ford':p.surface?'Forest trail':depth(next);
       put(level,(held?'Holding · ':'')+heading);
       put(place,'To '+name(next));
       const origin=rooms[p.dir>0?edge.parent:(edge.join??edge.id)];

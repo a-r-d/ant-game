@@ -349,6 +349,23 @@ function deepGrove(rooms){
   seam.globalCompositeOperation='destination-in';
   seam.fillStyle=color(seam.createLinearGradient(0,-58,0,0),'#000','transparent');
   seam.fillRect(0,-58,640,58);
+  const spur=rooms.find(r=>r.spur);
+  let side;
+  function eastTrail(c){
+    if(!side){
+      const left=Math.min(...spur.points.map(p=>p.x))-80;
+      const top=Math.min(...spur.points.map(p=>p.y))-80;
+      const right=Math.max(...spur.points.map(p=>p.x))+80;
+      const s=sheet(Math.ceil(right-left),Math.ceil(-top));
+      s.translate(-left,-top);s.lineJoin=s.lineCap='round';
+      trail(s,spur);
+      s.globalCompositeOperation='destination-in';
+      s.fillStyle=color(s.createLinearGradient(0,-48,0,0),'#000','transparent');
+      s.fillRect(left,top,right-left,-top);
+      side={left,top,canvas:s.canvas};
+    }
+    c.drawImage(side.canvas,side.left,side.top);
+  }
   const piper=sites.find(r=>r.highway);
   const debris=piper?deepRoadLitter(piper):[];
   function highway(c){
@@ -436,6 +453,7 @@ function deepGrove(rooms){
       }
     }
     c.drawImage(floor.canvas,-span,-depth,2*span,depth);
+    if(spur?.open)eastTrail(c);
     if(piper&&left<70&&right>piper.x-65&&bottom>piper.y-65)highway(c);
     for(const [i,r] of sites.entries()){
       if(r.x<left-170||r.x>right+170||r.y<top-170||r.y>bottom+170)continue;

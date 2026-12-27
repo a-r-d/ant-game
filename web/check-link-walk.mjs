@@ -131,3 +131,32 @@ if(process.argv.includes('--long')){
   console.log('Walkable at breakthrough',w.time,'after',link.work,'soil deliveries');
 }
 console.log('Crosscut opening, shortest routes, redirection, mixed walks and ford passed.');
+
+// A second entrance adds a second non-tree arc. Walkers may use the
+// new trail in either direction after discovery and excavation.
+{
+  const w=deepWorld(2027,{east:true}),rooms=w.rooms;
+  const {room,spur}=w.east,walk=deepWalk(rooms,w.grove);
+  assert(!walk.canGo(room)&&!walk.canGo(spur));
+  const gate=rooms[room],road=rooms[spur];
+  gate.open=true;
+  assert(walk.canGo(room)&&!walk.neighbors(room).some(r=>r.id===road.join));
+  for(const r of rooms){r.open=true;if(r.type==='patch')r.known=true}
+  assert(walk.neighbors(room).some(r=>r.id===road.join));
+  assert(!walk.canGo(spur)&&!walk.canGo(228));
+  const stops=[0,84,122,181,192,217,218,221,room];
+  for(const from of stops){
+    const reference=distances(rooms,from);
+    for(const to of stops){
+      if(from===to)continue;
+      assert(walk.start(from)&&walk.go(to));
+      near(walk.pose().remaining,reference[to]);
+      walk.update(reference[to]/20+.1);
+      assert.equal(walk.room,to);
+    }
+  }
+  assert(walk.start(221)&&walk.go(room));
+  const trip=walk.update(3);
+  assert(trip.surface&&trip.edge===spur&&trip.dir===-1);
+  assert(walk.reverse());walk.update(4);assert.equal(walk.room,221);
+}

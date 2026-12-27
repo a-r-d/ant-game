@@ -579,9 +579,10 @@ function deepFlora(gl,rooms,logs=[]){
     }
   }
   // Keep tree trunks away from every sampled trail, including the fork.
-  const paths=sites.flatMap(r=>r.points);
+  const spur=rooms.find(r=>r.spur);
+  const paths=rooms.filter(r=>r.type==='patch'||r.spur).flatMap(r=>r.points);
   const reach=wide?20:10;
-  for(let ix=-reach-1;ix<reach;ix++)for(let iz=-reach;iz<0;iz++){
+  for(let ix=-reach-1;ix<(spur?30:reach);ix++)for(let iz=-reach;iz<0;iz++){
     const x=ix*106+rand()*80,z=iz*106+rand()*80;
     let dist=Infinity;
     for(const p of paths)dist=Math.min(dist,(p.x-x)**2+(p.y-z)**2);
@@ -602,6 +603,20 @@ function deepFlora(gl,rooms,logs=[]){
       blade([x,47+rand()*61,z],a,72+rand()*60,rand()*37-20,22+rand()*19,i%2?olive:teal,31);
     }
     if(occupied(x,z))shapes.length=first;
+  }
+  // Sedge and divided fern fronds hug the ravine beside the east bank.
+  // The footpath itself is drawn by deepLoam only after a returned survey.
+  if(spur){
+    for(let d=78;d<spur.length-102;d+=22+rand()*29){
+      const p=deepPoint(spur,d),a=p.angle;
+      for(const side of [-1,1]){
+        const off=side*(36+rand()*19),x=p.x-off*sin(a),z=p.y+off*cos(a);
+        if(z>-66||occupied(x,z))continue;
+        if(rand()<.62)fern(x,z,a+side*.44,20+rand()*32);
+        else fan(x,z,14+rand()*15,true);
+        if(d>322&&rand()<.4)fan(x-off*sin(a),z+off*cos(a),45+rand()*31,false);
+      }
+    }
   }
   return ({vp,eye,focus,time,crown})=>{
     if(eye[2]>145)return;

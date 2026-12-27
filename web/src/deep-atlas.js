@@ -6,7 +6,7 @@ function deepAtlas({rooms,world,visit,ride,close,policyChanged,walkable}){
     store:['Store','#bce572'],garden:['Garden','#ffba50'],nursery:['Nursery','#ffe6cb'],waste:['Waste','#ee805f']
   };
   const bank=r=>deepBankName(r,world.giant);
-  const title=r=>world.giant&&r.id===76?'Taproot gallery':r.queen?'Queen’s nursery':r.type==='patch'?r.name:types[r.type][0]+(r.id?' '+r.id:'');
+  const title=r=>r.east?'East entrance':world.giant&&r.id===76?'Taproot gallery':r.queen?'Queen’s nursery':r.type==='patch'?r.name:types[r.type][0]+(r.id?' '+r.id:'');
   const visible=r=>r.open&&(r.type!=='patch'||r.known&&visible(rooms[r.parent]));
   const panel=document.createElement('dialog');
   panel.id='deepAtlas';panel.setAttribute('aria-labelledby','atlasTitle');
@@ -85,7 +85,7 @@ function deepAtlas({rooms,world,visit,ride,close,policyChanged,walkable}){
       patch:r.flush&&!r.flush.reportedAt?'Awaiting fresh report':r.nextFlushAt?'Resting · '+(r.nextFlushAt-world.time)+'s':
         (r.flush?'Crop '+r.flush.number+' · ':'')+qty(n,'cutting')+' left',store:qty(n,'leaf','leaves')+' stored',garden:qty(n,'portion')+' · '+qty(r.waste,'scrap'),
       nursery:r.queen?r.clutch.length+' eggs in clutch · '+r.brood+' brood':r.brood+' brood · '+qty(n,'meal')+waiting,waste:qty(n,'scrap')+' · '+qty(r.spoil,'soil load'),
-      gate:sites.filter(p=>p.level&&p.type!=='junction').length+' chambers open',
+      gate:r.east?world.east.crossed+' cuttings through · '+world.east.delivered+' stored':sites.filter(p=>p.level&&p.type!=='junction').length+' chambers open',
       junction:qty(r.traffic,'crossing')
     };
     const arrivals=world.ants.filter(carriesForRoom);
@@ -156,6 +156,14 @@ function deepAtlas({rooms,world,visit,ride,close,policyChanged,walkable}){
       g.lineWidth=radius*.48+2;g.strokeStyle='#120e0b9c';g.stroke();
       g.lineWidth=path.has(r)?3:1.6;
       g.strokeStyle=path.has(r)?'#f1f9b4':r.type==='patch'?'#76b899':'#bd9374a0';g.stroke();
+    }
+    if(world.east){
+      const spur=rooms[world.east.spur];
+      if(spur.open){
+        g.beginPath();
+        for(const p of spur.points)g.lineTo(X(p.x),Y(p.y));
+        g.lineWidth=2.4;g.strokeStyle='#99db9a';g.stroke();
+      }
     }
     const cut=rooms[world.link?.room];
     if(cut?.progress){

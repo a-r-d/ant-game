@@ -2,7 +2,8 @@
 // tile is keyed by its coordinates so a camera jump never resamples it.
 function deepLoam(gl,rooms,split=null){
   const sites=rooms.filter(r=>r.type==='patch');
-  const paths=sites.flatMap(r=>r.points);
+  const paths=sites.flatMap(r=>r.points),spur=rooms.find(r=>r.spur);
+  let joined=false;
   // Give both collectors a level patch of ground. Include just the cup
   // footprints in the terrain distance field, never in worker routes.
   if(split)for(const b of split.basins){
@@ -416,6 +417,19 @@ function deepLoam(gl,rooms,split=null){
     return true;
   }
   return ({vp,eye,time=0})=>{
+    // Only the observed link becomes a worn surface trail. Rebuild the
+    // intersecting tiles, including their shared relief along the edges.
+    if(spur?.open&&!joined){
+      joined=true;
+      paths.push(...spur.points);
+      for(const [key,t] of cache){
+        const [ix,iz]=key.split(',').map(Number);
+        const x=(ix+.5)*width,z=(iz+.5)*width-24;
+        if(!spur.points.some(p=>Math.abs(p.x-x)<width*.5+80&&Math.abs(p.y-z)<width*.5+80))continue;
+        gl.deleteBuffer(t.vbo);gl.deleteBuffer(t.ibo);gl.deleteVertexArray(t.vao);
+        cache.delete(key);
+      }
+    }
     gl.useProgram(program);
     if(road){
       let mask=0;

@@ -141,3 +141,5 @@ body.deep{background:#211912;--glow:#e1f5a7;--pad:clamp(14px,2.4vw,32px);font-va
  #strataPanel button{padding:0 6px;font-size:12px}
  #strataStatus{letter-spacing:.02em}
 }
+
+#leafStory.detached #storyFocus small::before{content:'Guide · ';font:600 10px system-ui;color:var(--glow)}

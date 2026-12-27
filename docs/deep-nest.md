@@ -10,6 +10,22 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## The east entrance
+
+[Dig toward daylight](https://a-r-d.github.io/ant-game/?deep=east&start=392&3d&pause) · [Bring home a Cassia cutting](https://a-r-d.github.io/ant-game/?deep=east&start=1412&3d) · [Walk to the arch](https://a-r-d.github.io/ant-game/?deep=east&start=1412&walk=221&to=229&pause) · [Keep one gate](https://a-r-d.github.io/ant-game/?deep=east&single&start=1600&strata&pause)
+
+[![The new opening under orange cups and rain](../assets/scene/east-entrance.jpg)](https://a-r-d.github.io/ant-game/?deep=east&start=1313&3d&pause)
+
+On this seed 2027 expedition, the Inga report at 04:51 releases a crew from gallery 181. Digger #4158 reaches the face at 06:32. Follow soil #1513 to vault 185 at 07:03. **Pause dig** suspends new assignments and lets the current crew finish. The opening costs 54 soil deliveries. The route through it also requires a scout’s returned report from Cassia.
+
+At 21:53, #5017 delivers the last load and opens the arch. Scouts and outbound foragers keep the established trails. When picking up a cutting on the Cassia branch, a worker compares both return distances to her reserved store. Earlier loads keep their routes. The two gates feed the same underground economy.
+
+| Approaching from Cassia | Entering the shaft |
+| --- | --- |
+| [![Worker 1313 carries cutting 5787 through the rain](../assets/scene/east-trail.jpg)](https://a-r-d.github.io/ant-game/?deep=east&start=1412&3d&pause) | [![The same cutting beneath the eastern arch](../assets/scene/east-gate.jpg)](https://a-r-d.github.io/ant-game/?deep=east&start=1418&3d&pause) |
+
+Worker #1313 picks up cutting #5787 at 22:24, crosses the eastern gate at 23:38, passes gallery 181 at 24:01 and deposits in store 192 at 24:57. Her trip from Cassia falls from 5,380 to 3,297 route units. By 26:40 the colony has delivered 2,233 cuttings against 2,177 with one gate. Ten deliveries used the new gate directly. Assigning a digging crew also changes which workers take the other jobs.
+
 ## Through the layers
 
 [Watch the rain rush](https://a-r-d.github.io/ant-game/?deep=cistern&start=1550&strata) · [Inspect level six](https://a-r-d.github.io/ant-game/?deep=cistern&start=1550&strata=6&pause) · [Start small](https://a-r-d.github.io/ant-game/?deep=grove&strata)

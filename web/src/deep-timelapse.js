@@ -27,7 +27,7 @@ function deepTimeLapse(panel,world){
         g.lineTo(X(p.x),Y(p.y));
       }
       g.lineWidth=r.open?5:3;
-      g.strokeStyle=r.type==='patch'?'#73955388':r.open?'#1a120ec9':'#e19860';
+      g.strokeStyle=r.type==='patch'||r.spur?'#73955388':r.open?'#1a120ec9':'#e19860';
       g.stroke();
       if(!r.open||r.join!=null)continue;
       g.beginPath();

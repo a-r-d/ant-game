@@ -2,7 +2,7 @@
 // keeps tunnels visible on shallow landings. The second is the same
 // vertical grade that the worker-height lens uses.
 function deepStrata(rooms,world){
-  const nest=rooms.filter(r=>r.type!=='patch'),life=deepLife(rooms);
+  const nest=rooms.filter(r=>r.type!=='patch'&&!r.spur),life=deepLife(rooms);
   const tau=2*Math.PI,{sin,cos}=Math,clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
   const X=(x,y)=>x+.084*y;
   const Y=(x,y)=>.53*y-2.36*deepGrade(y)-.017*x;

@@ -29,7 +29,9 @@ function deepCamera(rooms){
   // A surface trail guides ants but has no tunnel walls. The portal is
   // the only place a sightline can cross between these two open spaces.
   const grove=rooms.some(r=>r.type==='patch');
-  const nest=rooms.filter(r=>r.type!=='patch');
+  const nest=rooms.filter(r=>r.type!=='patch'&&!r.spur);
+  const east=nest.find(r=>r.east);
+  const inGate=u=>Math.abs(u)<92||east?.open&&Math.abs(u-east.x)<92;
   const samples=nest.flatMap(r=>r.points.map(p=>({p,r})));
   let taproot;
   let heading,zoom=1,turn=0,height=0,lastId;
@@ -183,6 +185,17 @@ function deepCamera(rooms){
       const focus=[x,1.65,y];
       return {eye,focus,vp:deepProjection(eye,focus,aspect,aspect<.8?1.36:1.06,330)};
     }
+    if(target.east&&target.open){
+      // Outside the east lip, looking inward at the traffic split.
+      // Retain an ordinary orbit at close quarters inside the mouth.
+      const swivel=turn+.15*sweep;
+      const ray=Math.PI*-.5+swivel;
+      const t=clamp((Math.cos(swivel)-.3)/.45,0,1),outside=t*t*(3-2*t);
+      const boom=zoom*(28+outside*(aspect<.8?98:94));
+      const eye=[x+boom*Math.cos(ray),14+height+rise-4*outside,y+boom*Math.sin(ray)];
+      const focus=[x,9+15*outside,-19*outside];
+      return {eye,focus,vp:deepProjection(deepLift(eye),deepLift(focus),aspect,aspect<.8?1.43:1.15,330)};
+    }
     const digging=target.dig>=0;
     const light=grove?clamp((-y-4)/44,0,1):0;
     const radius=digging?19:chamber?Math.min(target.ry*.78,58):
@@ -195,10 +208,10 @@ function deepCamera(rooms){
       if(grove){
         if((cy<-24)!==(y<-24)){
           const across=x+(cx-x)*(-24-y)/(cy-y);
-          if(Math.abs(across)>92)return false;
+          if(!inGate(across))return false;
         }
         if(cy<-24)return true;
-        if(cy<0&&Math.abs(cx)<92)return true;
+        if(cy<0&&inGate(cx))return true;
       }
       for(const r of near)if(((cx-r.x)/r.rx)**2+((cy-r.y)/r.ry)**2<(film ? .84 : .69))return true;
       for(const {p} of line)if((cx-p.x)**2+(cy-p.y)**2<18.8**2)return true;
@@ -302,13 +315,13 @@ function deepProjection(eye,focus,aspect,fov,far=210){
 function deepLens(canvas,rooms,packed=false,cistern=null,split=null){
   const gl=canvas.getContext('webgl2',{alpha:false,antialias:true});
   if(!gl)throw Error('WebGL 2 unavailable');
-  const nest=rooms.filter(r=>r.type!=='patch'),grove=nest.length!==rooms.length;
+  const nest=rooms.filter(r=>r.type!=='patch'&&!r.spur),grove=nest.length!==rooms.length;
   const camera=deepCamera(rooms),cave=deepCave(gl,nest,grove),props=deepFurnish(gl,nest,cistern,rooms[cistern?.source],split?.basins.map(cup=>({room:rooms[cup.source],cup})));
   const spoil=deepSpoil(gl,nest),rig=deepRig(gl,nest,grove,packed);
   const weather=rooms.some(r=>r.ford)?deepWeather(gl,rooms):null;
   const geode=deepGeode(gl,nest);
   const logs=grove?deepDeadwood(rooms):null;
-  const outside=grove?[deepCanopy(gl,rooms),deepMouth(gl),deepLoam(gl,rooms,split),deepForestFloor(gl,logs),deepFlora(gl,rooms,logs.pieces)]:[];
+  const outside=grove?[deepCanopy(gl,rooms),deepMouth(gl,nest.find(r=>r.east)),deepLoam(gl,rooms,split),deepForestFloor(gl,logs),deepFlora(gl,rooms,logs.pieces)]:[];
   const observer=deepWalkEye(rooms);
   let frame,active=camera;
   function draw(target,ants,time,dt,cinema=0,walking=false){
