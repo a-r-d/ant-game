@@ -11,8 +11,9 @@ function deepShape(value,fields){
   return value!==null&&typeof value==='object'&&!Array.isArray(value)&&
     Object.keys(value).length===fields.length&&fields.every(k=>Object.hasOwn(value,k));
 }
-function deepWorksMode(mode){return mode==='rangeWorks'||mode==='rainWorks'}
-function deepRenewalMode(mode){return mode==='rangeRenewal'||mode==='rainRenewal'}
+function deepLivingMode(mode){return mode==='rangeLiving'||mode==='rainLiving'}
+function deepWorksMode(mode){return deepLivingMode(mode)||mode==='rangeWorks'||mode==='rainWorks'}
+function deepRenewalMode(mode){return deepLivingMode(mode)||mode==='rangeRenewal'||mode==='rainRenewal'}
 function deepSustainMode(mode){return deepRenewalMode(mode)||deepWorksMode(mode)||mode==='rangeSustain'||mode==='rainSustain'}
 function deepQueenMode(mode){return deepSustainMode(mode)||mode==='rangeQueen'||mode==='rainQueen'}
 function deepSeasonMode(mode){return deepQueenMode(mode)||mode==='rangeSeason'||mode==='rainSeason'}
@@ -21,7 +22,7 @@ function deepGiantMode(mode){return deepWildMode(mode)||mode==='rangeXL'||mode==
 function deepRangeMode(mode){return mode==='range'||mode==='rain'||deepGiantMode(mode)}
 function deepOptions(seed,mode,manual){
   deepRequire(deepInt(seed,0,0xffffffff)&&['nest','trace','grove','fork','emerge','range','rain','rangeXL','rainXL','rangeWild','rainWild','rangeSeason','rainSeason','rangeQueen','rainQueen',
-    'rangeSustain','rainSustain','rangeWorks','rainWorks','rangeRenewal','rainRenewal'].includes(mode));
+    'rangeSustain','rainSustain','rangeWorks','rainWorks','rangeRenewal','rainRenewal','rangeLiving','rainLiving'].includes(mode));
   deepRequire(!['trace','emerge'].includes(mode)||seed===2027);
   deepRequire(typeof manual==='boolean'&&(!manual||mode==='grove'||deepRangeMode(mode)));
 }
@@ -71,6 +72,7 @@ function deepLedger(world,trace){
     grove&&[grove.auto,grove.pending,grove.crossed,grove.scout?.id,grove.reports,
       // Only include fields owned by this mode to preserve older ledgers.
       ...(world.works?[world.works]:[]),
+      ...(world.preparation?[world.preparation]:[]),
       ...(world.renewal?[world.renewal,ants.map(a=>[a.shiftEnd,a.retiredAt,a.replacementEgg,a.replacement,a.replaces])]:[]),
       ...(world.sustain?[world.reserveBrood,world.sustain,
         ants.map(a=>[a.effort,a.tired,a.adultMeals,a.lastMealAt])]:[]),
@@ -134,6 +136,11 @@ function deepHistory(world){
   };
 }
 
+function deepReadiness(world){
+  const open=world.rooms[103].open,active=world.renewal.active;
+  const guava=world.grove.reports.some(e=>e.room===220&&!e.blocked&&e.stock>0);
+  return {t:world.time,open,active,guava,tired:world.stats.tired,passed:open&&active>=2450&&guava};
+}
 function deepMemory({mode='nest',seed=2027,manual=false}={}){
   deepOptions(seed,mode,manual);
   const range=deepRangeMode(mode),fork=mode==='fork',emerge=mode==='emerge',grove=mode==='grove'||fork||emerge||range;
@@ -171,6 +178,15 @@ function deepMemory({mode='nest',seed=2027,manual=false}={}){
       record(enabled?'reserve':'share');
       changed();
       return true;
+    };
+  }
+  if(deepLivingMode(mode)){
+    // Take the same reading on a live tick, during seek, or on replay.
+    const plan=world.preparation={deadline:1200,result:null};
+    const tick=world.tick;
+    world.tick=()=>{
+      tick();
+      if(world.time===plan.deadline)plan.result=deepReadiness(world);
     };
   }
   if(world.queen){

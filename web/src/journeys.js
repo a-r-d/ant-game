@@ -16,6 +16,10 @@ function deepJourneys(){
         <span hidden id="journeyNotice"></span>
       </div>
       <div class="journeyGrid">
+        <a id="journeyChallenge" href="?deep=living">
+          <svg class="journeySymbol" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="18" r="12"/><path d="M12 2h8m-4 0v4m0 5v7l5 3"/></svg>
+          <div><h2>Before the rain</h2><p>Lead one colony through a 20-minute challenge. Balance digging, food and scouting.</p></div>${arrow}
+        </a>
         <a id="journeyTrail" href="?deep=queen&amp;walk=0&amp;to=218&amp;start=300">
           <img src="__JOURNEY_FOREST__" alt="">
           <span class="journeyType">Trail walk</span>

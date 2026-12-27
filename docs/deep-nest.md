@@ -10,6 +10,27 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## Before the rain
+
+[Play the challenge](https://a-r-d.github.io/ant-game/?deep=living). Can you open gallery 103 on the route to level twelve, keep 2,450 adults active and receive a positive Guava report by 20:00? Each goal opens a view of the work. Return through **Explore → Before the rain**. Use **+5 min** to check your orders or **To 20:00** to see the result. **Stop here** interrupts a long advance.
+
+Choose how the crew digs, how meals are shared and when to send the next scout. Current trips keep their bookings. The queen, her couriers, the nurseries, retiring workers and returning foragers are all part of this colony. The clock keeps running after the challenge if you choose **Watch the colony**. The score stays fixed at 20:00 even on a replay from a later save. The rain starts at 20:20 and the ford closes at 21:10.
+
+<details>
+<summary>Results for seed 2027 and a way to meet all three goals</summary>
+
+| Orders at the start | Gallery 103 | Active adults | Tired adults | Guava |
+| --- | --- | ---: | ---: | --- |
+| [Default](https://a-r-d.github.io/ant-game/?deep=living&start=1200) | Closed | 2,444 | 1,024 | Reported |
+| [Level 12 route](https://a-r-d.github.io/ant-game/?deep=living&project&start=1200) | Open | 2,442 | 1,022 | Reported |
+| [Level 12 route and brood reserve](https://a-r-d.github.io/ant-game/?deep=living&project&reserve&start=1200) | Open | 2,469 | 1,208 | Reported |
+
+Reserving portions gives nurses first access to food for the brood. More workers emerge, and more adults wait for a meal. In a fourth run the queen rested for ten minutes, the crew dug toward level 12 and scouts waited for the last leaf. Exactly 2,450 workers were active with gallery 103 open, but there was no Guava report.
+
+Run `node web/check-living.mjs --long` to reproduce all four outcomes and verify the deadline through a save after the flood.
+
+</details>
+
 ## Changing shifts
 
 [Meet the retiring digger](https://a-r-d.github.io/ant-game/?deep=renewal&start=47&3d&pause) · [Follow her replacement egg](https://a-r-d.github.io/ant-game/?deep=renewal&start=56&3d) · [The eighth meal](https://a-r-d.github.io/ant-game/?deep=renewal&start=438&3d) · [Ride home from Guava](https://a-r-d.github.io/ant-game/?deep=renewal&start=690&3d)

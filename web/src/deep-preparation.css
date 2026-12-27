@@ -1,0 +1,31 @@
+#preparation{
+  width:min(450px,94vw);padding:clamp(14px,3vw,24px);background:#18271dfd;
+  max-height:92dvh;overflow:auto;font-size:14px;color:#fff9e9
+}
+#preparation h2{font-size:34px}
+#preparation .prepRow,#prepOrders button{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#preparation button,#preparation a{padding:10px 12px;border-radius:16px;background:#ffffff13;font-size:13px}
+#preparation #prepClose{font-size:24px;line-height:1;padding:6px 12px}
+#preparation p{color:#d7dbc9;line-height:1.45;margin:12px 0;font-size:14px}
+#prepScore{margin-top:12px;border-top:1px solid #fff2}
+#preparation #prepScore button{width:100%;padding:10px 0;border-bottom:1px solid #fff2;background:transparent;border-radius:0;white-space:normal;text-align:left}
+#preparation #prepScore button:hover{background:#ffffff12}
+#prepScore button b::after{content:"  ›";color:var(--glow)}
+#prepScore b{font-weight:500}
+#prepScore span{color:#ffbc8e;text-align:right;font-weight:650}
+#prepScore .met{color:var(--glow)}
+#prepScore .met::before{content:"✓ "}
+#prepOrders{display:grid;gap:6px}
+#prepOrders button{width:100%}
+#prepOrders em{font-style:normal;color:var(--glow)}
+#preparation #prepTip{font-size:13px}
+#preparation #prepFinish,#preparation #prepAgain{background:var(--glow);color:#192715}
+#preparation button:hover{background:#ffffff29}
+@media(max-width:380px){
+  #preparation .prepRow{gap:4px}
+  #preparation button,#preparation a{padding:11px 7px;font-size:12px}
+  #preparation h2{font-size:28px}
+  #prepScore{font-size:13px}
+}
+#journeys #journeyChallenge{grid-column:1/-1;padding:15px 20px;background:#314630;border-radius:16px}
+#journeyChallenge .journeySymbol{color:var(--leaf)}

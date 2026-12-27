@@ -28,8 +28,8 @@ async function deepView(){
       return;
     }
   }else{
-    const expedition=['queen','sustain','works','renewal'].includes(mode)?'range':['grove','trace','fork','emerge','range','rain'].includes(mode)?mode:'nest';
-    const variant=mode==='renewal'||params.has('renewal')?'Renewal':mode==='works'||params.has('works')?'Works':mode==='sustain'||params.has('sustain')?'Sustain':mode==='queen'||params.has('queen')?'Queen':params.has('season')?'Season':params.has('wild')?'Wild':params.has('giant')?'XL':'';
+    const expedition=mode==='living'?'rain':['queen','sustain','works','renewal'].includes(mode)?'range':['grove','trace','fork','emerge','range','rain'].includes(mode)?mode:'nest';
+    const variant=mode==='living'?'Living':mode==='renewal'||params.has('renewal')?'Renewal':mode==='works'||params.has('works')?'Works':mode==='sustain'||params.has('sustain')?'Sustain':mode==='queen'||params.has('queen')?'Queen':params.has('season')?'Season':params.has('wild')?'Wild':params.has('giant')?'XL':'';
     session=deepMemory({mode:deepRangeMode(expedition)?expedition+variant:expedition,
       seed:mode==='trace'||mode==='emerge'?2027:Number(params.get('seed')??2027)>>>0,
       manual:(mode==='grove'||deepRangeMode(mode))&&params.has('manual')});
@@ -71,7 +71,7 @@ async function deepView(){
   <canvas id="soil" aria-label="Living ant colony. Tap a chamber or a worker. Drag to explore."></canvas>
   <canvas id="tunnel" hidden aria-label="Worker height camera. Drag to look around."></canvas>
   <main id="deepFrame">
-    <div id="deepBrand">${sprig}<div><h1>Leafcutters</h1><small>${world.renewal?'Changing shifts':world.works?'The twelfth level':world.sustain?'Worker meals':world.queen?'The queen’s chamber':world.season?'Leaf season':world.wild?'Wild colony':giant?'Giant colony':'The deep nest'}</small></div></div>
+    <div id="deepBrand">${sprig}<div><h1>Leafcutters</h1><small>${world.preparation?'Before the rain':world.renewal?'Changing shifts':world.works?'The twelfth level':world.sustain?'Worker meals':world.queen?'The queen’s chamber':world.season?'Leaf season':world.wild?'Wild colony':giant?'Giant colony':'The deep nest'}</small></div></div>
     <div class="glass" id="deepNav">
       <button id="deepMode" title="Worker height (V)" aria-pressed="false">3D</button>
       <button id="deepHome" title="Overview (Esc)" aria-label="Overview">${icon('M3 9V4h6m6 0h6v5M3 15v5h6m6 0h6v-5M8 12h8m-4-4v8')}<span>Overview</span></button>
@@ -91,6 +91,7 @@ async function deepView(){
       <i></i><button id="deepZoomOut" aria-label="Zoom out">−</button><button id="deepZoomIn" aria-label="Zoom in">+</button>
     </div>
     <div id="deepList" class="glass" hidden>
+      ${world.preparation?'<button id="prepOpen">Before the rain<em>Goals</em></button>':''}
       <a href="?deep=explore" target="_blank" rel="noopener">All expeditions ↗</a>
       <button id="startWalk">Walk the galleries<em>W</em></button>
       <button id="startFilm">Live colony tour<em>C</em></button>
@@ -505,7 +506,7 @@ async function deepView(){
   $('atlasOpen').onclick=openAtlas;
   addEventListener('resize',size);
   addEventListener('keydown',e=>{
-    if(e.defaultPrevented||$('seasonSeek')?.open||$('deepAtlas')?.open||e.metaKey||e.altKey||e.ctrlKey)return;
+    if(e.defaultPrevented||$('preparation')?.open||$('seasonSeek')?.open||$('deepAtlas')?.open||e.metaKey||e.altKey||e.ctrlKey)return;
     if(walking){
       walkUI.key(e);
       return;
@@ -701,10 +702,10 @@ async function deepView(){
   }
   // A resting crop can be more than an hour from its next scout. Run
   // the same clock in short slices, keeping cancellation responsive.
-  async function seekHarvest(stop){
+  async function seekHarvest(stop,challenge=false){
     const panel=document.createElement('dialog');
     panel.id='seasonSeek';panel.className='glass expLoad';
-    panel.innerHTML='<h2>'+(story?.branch==='renewal'?'Changing shifts':story?.branch==='works'?'Excavating level 12':story?.branch==='diner'?'Following the worker':'Following Piper')+'</h2><span role="status"></span><button>Stop here</button>';
+    panel.innerHTML='<h2>'+(challenge?'Before the rain':story?.branch==='renewal'?'Changing shifts':story?.branch==='works'?'Excavating level 12':story?.branch==='diner'?'Following the worker':'Following Piper')+'</h2><span role="status"></span><button>Stop here</button>';
     document.body.append(panel);
     const stamp=panel.querySelector('span'),start=world.time;
     panel.querySelector('button').onclick=()=>panel.close();
@@ -721,6 +722,7 @@ async function deepView(){
       panel.remove();phase=0;savePoses();interpolate();dirty=true;
     }
   }
+  let notified=!!world.preparation?.result;
   function run(now){
     if($('seasonSeek')?.open){requestAnimationFrame(run);return}
     const dt=prev?Math.min(.25,Math.max(0,(now-prev)/1000)):0;prev=now;
@@ -734,6 +736,10 @@ async function deepView(){
         if(wide&&$('deepList').hidden)overview();
       }
       interpolate();story?.update();dirty=true;
+    }
+    if(world.preparation?.result&&!notified){
+      notified=true;
+      message('20:00 · '+(world.preparation.result.passed?'Goals met':'Time is up')+' · Explore → Before the rain');
     }
     film?.tick(dt);
     if(walking&&!document.hidden&&!$('deepAtlas')?.open){
@@ -788,5 +794,27 @@ async function deepView(){
   if(!view&&params.has('walk'))startWalk(Number(params.get('walk')),params.has('to')?Number(params.get('to')):undefined);
   if(!view&&(params.has('atlas')||world.history&&params.has('history')))openAtlas(params.has('history'));
   else if(!view&&!walking&&params.has('cinema'))startFilm();
+  if(world.preparation){
+    const show=deepPreparation({world,
+      pause:()=>{menu(false);film?.stop();speed(0)},
+      watch:()=>{story.update();speed(rate)},
+      seed:session.seed,policyChanged:()=>{story.update();dirty=true},
+      visit:key=>{
+        if(key==='dig'){
+          if(rooms[103].open)visit(rooms[103]);else story.works();
+        }else if(key==='shift')story.renewal();
+        else if(rooms[220].known)visit(rooms[220]);
+        else story.search();
+        if(!inside)toggleView();
+        speed(1);
+      },
+      advance:async end=>{
+        await seekHarvest(()=>world.time>=end,true);
+        story.update();dirty=true;
+      }
+    });
+    $('prepOpen').onclick=show;
+    if(!walking&&!$('deepAtlas')?.open&&!film?.on&&(!view||params.has('goals')))show();
+  }
   requestAnimationFrame(run);
 }
