@@ -6,6 +6,30 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## Crystal nursery
+
+[Ride with nurse #521](https://a-r-d.github.io/ant-game/?deep=queen&start=86&id=521&3d&pause) · [Visit Nursery 23](https://a-r-d.github.io/ant-game/?deep=queen&geode&start=45&3d&pause)
+
+On the far west shaft, blue crystals mark the level-eight nursery. In a giant colony, choose **Atlas → Crystal → Visit**, then select 3D. The mineral seam is a landmark. The traffic and the food it carries belong to the active nursery. These frames show the same worker and fungus portion #602 at 01:26.
+
+| Before | After |
+| --- | --- |
+| ![Worker 521 entering the nursery](../assets/scene/deep-bedbefore.jpg) | ![Worker 521 against the crystal seam](../assets/scene/deep-bedafter.jpg) |
+
+<img src="../assets/scene/deep-seam.jpg" width="300" alt="Blue crystals and wet stone behind the nursery in portrait">
+
+## Colony history
+
+[Share all at 20:00](https://a-r-d.github.io/ant-game/?deep=sustain&history&start=1200&pause) · [Reserve four at 20:00](https://a-r-d.github.io/ant-game/?deep=sustain&reserve&history&start=1200&pause)
+
+[<img src="../assets/scene/deep-chart-desktop.jpg" width="70%" alt="History after sharing portions for 20 minutes">](https://a-r-d.github.io/ant-game/?deep=sustain&history&start=1200&pause) [<img src="../assets/scene/deep-chart-portrait.jpg" width="21%" alt="History after holding four portions per garden">](https://a-r-d.github.io/ant-game/?deep=sustain&reserve&history&start=1200&pause)
+
+In the worker meals expedition, choose **Atlas → History**. Slide through the last 20 completed minutes. The first three rows count workers and waiting nurseries at the end of each minute. The others count deliveries and meals during that minute. Each row scales independently. Moving the slider leaves the colony running. Pause before opening the atlas to inspect one instant.
+
+The longest wait and garden choices always refer to the live colony. **Find on map** selects the waiting nursery. **Ride** follows an actual nurse with a portion headed there and stays disabled when none is on the way. On seed 2027 at 20:00, nurse #433 is carrying #5248 to Nursery 17 under sharing. With the reserve, nurse #959 is carrying #5748 to Nursery 98. Changing policy leaves both existing deliveries intact.
+
+History rebuilds from the same simulated ticks and orders when you resume a save. Run `node web/check-history.mjs --long` for replay, rollover and same-second orders.
+
 ## Worker meals
 
 [Follow a hungry worker](https://a-r-d.github.io/ant-game/?deep=sustain&start=43&3d&pause) · [See her eat](https://a-r-d.github.io/ant-game/?deep=sustain&start=108&3d&pause) · [Take her next cutting home](https://a-r-d.github.io/ant-game/?deep=sustain&start=730&3d)

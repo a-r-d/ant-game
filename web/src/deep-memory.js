@@ -82,6 +82,53 @@ function deepLedger(world,trace){
     trace&&[trace.id,trace.events,trace.ahead('leaf'),trace.ahead('food'),trace.ahead('waste')]]);
 }
 
+// The atlas is reconstructed by the same ticks and accepted orders on
+// replay. It owns no simulation data and contributes no bytes to a save.
+function deepHistory(world){
+  const samples=[],orders=[];
+  function current(){
+    const {stats,time:t,reserveBrood:reserve}=world;
+    let free=0,protectedCount=0,hungry=0,oldest=-1,wait=0;
+    for(const r of world.rooms){
+      if(!r.open)continue;
+      if(r.type==='garden'){
+        // Never count a nurse's or diner's booking as available. Show the
+        // potential reserve even when it is off, so both choices are visible.
+        const spare=r.stock-r.reserved;
+        free+=spare;
+        protectedCount+=Math.min(world.sustain.floor,spare);
+      }
+      if(r.type==='nursery'&&r.hungrySince!=null){
+        hungry++;
+        const age=t-r.hungrySince;
+        if(oldest===-1||age>wait){oldest=r.id;wait=age}
+      }
+    }
+    return {t,population:world.ants.length,delivered:stats.delivered,
+      adultMeals:stats.adultMeals,broodMeals:stats.meals,tired:stats.tired,
+      hungry,oldest,wait,free,protectedCount,dining:stats.dining,reserve};
+  }
+  function sample(){
+    if(world.time%60)return;
+    // Paused orders at the minute boundary replace that point in place.
+    if(samples.at(-1)?.t===world.time)samples.pop();
+    samples.push(current());
+    if(samples.length>21)samples.shift();
+  }
+  sample();
+  const tick=world.tick;
+  world.tick=()=>{
+    tick();
+    sample();
+  };
+  world.history={samples,orders,current};
+  return ()=>{
+    orders.push({t:world.time,reserve:world.reserveBrood});
+    if(orders.length>deepOrderLimit)orders.shift();
+    sample();
+  };
+}
+
 function deepMemory({mode='nest',seed=2027,manual=false}={}){
   deepOptions(seed,mode,manual);
   const range=deepRangeMode(mode),fork=mode==='fork',emerge=mode==='emerge',grove=mode==='grove'||fork||emerge||range;
@@ -105,10 +152,11 @@ function deepMemory({mode='nest',seed=2027,manual=false}={}){
     };
   }
   if(world.sustain){
-    const setReserveBrood=world.setReserveBrood;
+    const changed=deepHistory(world),setReserveBrood=world.setReserveBrood;
     world.setReserveBrood=enabled=>{
       if(!setReserveBrood(enabled))return false;
       record(enabled?'reserve':'share');
+      changed();
       return true;
     };
   }

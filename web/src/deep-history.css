@@ -1,0 +1,55 @@
+/* The history page shares the atlas dialog and its existing close button. */
+#deepAtlas.readingHistory[open]{grid-template-rows:auto minmax(0,1fr)}
+#deepAtlas.readingHistory :is(.atlasField,.atlasTools,#atlasLeaf,#atlasPopulation){display:none}
+#deepAtlas #atlasHistory{color:var(--glow)}
+#atlasJournal{
+  grid-column:1/-1;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;
+  display:grid;grid-template-columns:minmax(0,1fr) clamp(216px,25vw,340px);
+  gap:clamp(20px,4vw,72px);align-items:start;padding:4px;
+  line-height:1.4;font-size:14px;color:#e7e7d6
+}
+#atlasJournal h3{font:normal clamp(23px,2.1vw,34px)/1.1 Georgia,serif;letter-spacing:-.025em;margin:0;color:#fff9eb}
+#atlasJournal .historyHead,#historyAxis{display:flex;align-items:center;justify-content:space-between;gap:6px}
+#historyClock,#historyStamp{color:var(--glow);font-weight:600}
+#historyNow{
+  display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin:18px 0 22px;padding:15px 0;
+  border-block:1px solid #fff2;color:#cacdbb;font-size:13px
+}
+#historyNow b{display:block;font:normal clamp(24px,2.4vw,40px)/1.1 Georgia,serif;color:#fff9eb}
+.historyGroup{margin:14px 0 5px;font:650 11px system-ui;text-transform:uppercase;letter-spacing:.12em;color:#b6c6ae}
+.historyRow{display:grid;grid-template-columns:140px minmax(0,1fr) 56px;gap:10px;align-items:center;min-height:clamp(28px,4.5vh,52px)}
+.historyRow b{color:var(--ink);text-align:right}
+.historyRow div{display:flex;align-items:end;height:clamp(20px,3.6vh,42px);gap:2px;border-bottom:1px solid #fff2}
+.historyRow i{flex:1;height:var(--amount);background:var(--ink);opacity:.56;border-radius:3px 3px 0 0}
+.historyRow i.selected{opacity:1;box-shadow:0 -2px 0 #fff9eb}
+#historyMinute{box-sizing:border-box;display:block;width:100%;height:26px;margin:8px 0 0;accent-color:var(--glow);cursor:pointer}
+#historyAxis,#historyOrders{font-size:12px;color:#bdc8b4}
+#historyOrders{margin-top:12px;border-left:2px solid #e9bb7c;padding-left:9px;max-height:3em;overflow:auto;color:#ffdfb6}
+.historyActions{display:grid;gap:28px}
+.historyActions>div{padding:18px 0;border-top:1px solid #fff3}
+.historyActions h3+div{margin:14px 0;color:#d8d9c8;line-height:1.55}
+#deepAtlas .historyActions button{margin:5px 4px 0 0}
+#deepAtlas #historyReserve{background:var(--glow);color:#1b2b18}
+#deepAtlas #historyReserve:hover{background:#f4ffcd}
+@media(max-width:760px){
+  #deepAtlas.hasHistory .atlasBar{gap:6px}
+  #deepAtlas.hasHistory .atlasBar h2{font-size:clamp(18px,5.5vw,25px)}
+  #deepAtlas.hasHistory :is(#atlasHistory,#atlasLeaf){font-size:11px;padding:0 7px}
+  #deepAtlas.hasHistory #atlasExit{flex:none}
+  #deepAtlas #atlasGuide:has(button:nth-child(6)){flex-wrap:wrap}
+  #atlasJournal{display:block;font-size:12px;padding:3px}
+  #atlasJournal h3{font-size:21px}
+  #historyNow{font-size:11px;gap:9px 4px;margin:11px 0;padding:10px 0}
+  #historyNow b{font-size:21px}
+  .historyGroup{font-size:10px;margin:10px 0 3px}
+  .historyRow{grid-template-columns:102px minmax(0,1fr) 38px;gap:4px;min-height:25px}
+  .historyRow div{height:18px}
+  #historyAxis,#historyOrders{font-size:11px}
+  .historyActions{margin-top:16px;gap:14px}
+  .historyActions>div{padding:12px 0 0}
+  .historyActions h3+div{margin:5px 0}
+}
+@media(max-width:355px){
+  #deepAtlas.hasHistory #atlasLeaf:before{display:none}
+  #deepAtlas.hasHistory #atlasLeaf{max-width:88px;white-space:normal}
+}

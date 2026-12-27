@@ -1,6 +1,6 @@
-// Read-only field notebook. Opening the atlas never moves the camera,
+// Field notebook. Opening the atlas never moves the camera,
 // books a worker or advances time. Only explicit travel leaves this view.
-function deepAtlas({rooms,world,visit,ride,close}){
+function deepAtlas({rooms,world,visit,ride,close,policyChanged}){
   const types={
     gate:['Entrance','#fff6d7'],junction:['Gallery','#c09870'],patch:['Stand','#71dec4'],
     store:['Store','#bce572'],garden:['Garden','#ffba50'],nursery:['Nursery','#ffe6cb'],waste:['Waste','#ee805f']
@@ -37,12 +37,24 @@ function deepAtlas({rooms,world,visit,ride,close}){
   const map=get('canvas'),g=map.getContext('2d'),select=get('#atlasRoom');
   const leaf=get('#atlasLeaf'),rideButton=get('#atlasRide');
   let current=rooms[0],carrier=null,sites=[],nodes=[],lastTime,lastWidth,lastHeight;
+  const history=world.sustain&&world.history?deepAtlasHistory({
+    panel,world,rooms,policyChanged,
+    back:r=>{choose(r||current);map.focus({preventScroll:true})},
+    ride:a=>{hide();ride(a)}
+  }):null;
   const guides=[];
   for(const key of ['store','garden','nursery','waste','patch']){
     const b=document.createElement('button');
     b.style.setProperty('--ink',types[key][1]);b.textContent=types[key][0];
     b.title='Next '+types[key][0].toLowerCase();b.onclick=()=>cycle(r=>r.type===key);
     guides.push([key,b]);get('#atlasGuide').append(b);
+  }
+  if(world.giant&&rooms[23]?.open){
+    const b=document.createElement('button');
+    b.style.setProperty('--ink','#85d5ff');
+    b.id='atlasGeode';b.textContent='Crystal';b.title='Crystal nursery · Level 8';
+    b.onclick=()=>choose(rooms[23]);
+    get('#atlasGuide').append(b);
   }
   function cycle(test){
     const i=sites.indexOf(current);
@@ -84,6 +96,7 @@ function deepAtlas({rooms,world,visit,ride,close}){
   }
   function draw(){
     if(!panel.open)return;
+    if(history?.active){history.draw();return}
     const w=map.clientWidth,h=map.clientHeight;
     if(!w||!h||lastTime===world.time&&w===lastWidth&&h===lastHeight)return;
     lastTime=world.time;lastWidth=w;lastHeight=h;
@@ -172,11 +185,13 @@ function deepAtlas({rooms,world,visit,ride,close}){
       }
     }
   }
-  function open(initial){
+  function open(initial,showHistory=false){
+    history?.reset();
     if(!panel.open)panel.showModal();
     const r=typeof initial==='number'?rooms[initial]:initial;
     choose(r&&rooms[r.id]===r&&visible(r)?r:rooms[0]);
-    map.focus({preventScroll:true});
+    if(history&&showHistory)history.show();
+    else map.focus({preventScroll:true});
   }
   function hide(){if(panel.open)panel.close()}
   function dismiss(){hide();close?.()}
@@ -218,5 +233,134 @@ function deepAtlas({rooms,world,visit,ride,close}){
     if(hit)choose(hit);
   };
   new ResizeObserver(()=>draw()).observe(map);
-  return {open,hide,draw};
+  function selectRoom(id){
+    const r=rooms[id];
+    if(!panel.open||!r||!visible(r))return false;
+    history?.reset();choose(r);
+    map.focus({preventScroll:true});
+    return true;
+  }
+  return {open,hide,draw,select:selectRoom};
+}
+
+// This is a second page of the atlas. Scrubbing only inspects completed
+// minutes. Travel and orders always target the present simulation.
+function deepAtlasHistory({panel,world,rooms,policyChanged,back,ride}){
+  const get=s=>panel.querySelector(s),history=world.history;
+  const number=n=>n.toLocaleString('en-US');
+  const toggle=document.createElement('button');
+  toggle.id='atlasHistory';toggle.textContent='History';
+  toggle.setAttribute('aria-controls','atlasJournal');
+  get('#atlasExit').before(toggle);
+  panel.classList.add('hasHistory');
+  const page=document.createElement('section');
+  page.id='atlasJournal';page.hidden=true;
+  page.innerHTML=`
+    <div class="historyChart">
+      <div class="historyHead"><h3>Colony history</h3><time id="historyClock"></time></div>
+      <div id="historyNow"></div>
+      <div class="historyHead"><strong>Minute ending</strong><output for="historyMinute" id="historyStamp"></output></div>
+      <div id="historyRows"></div>
+      <input type="range" id="historyMinute" aria-label="Minute ending" step="60">
+      <div id="historyAxis"></div>
+      <div id="historyOrders" tabindex="0" aria-label="Recent reserve changes"></div>
+    </div>
+    <div class="historyActions">
+      <div>
+        <h3>Garden portions</h3>
+        <div id="historyFood"></div>
+        <button id="historyReserve"></button>
+      </div>
+      <div>
+        <h3>Longest wait</h3>
+        <div id="historyWait"></div>
+        <button id="historyFind">Find on map</button>
+        <button id="historyRide"></button>
+      </div>
+    </div>`;
+  panel.append(page);
+  const slider=get('#historyMinute'),reserve=get('#historyReserve');
+  const find=get('#historyFind'),board=get('#historyRide');
+  const rows=[
+    ['population','Workers','#dff89c'],['tired','Tired workers','#ffbd73'],['hungry','Nurseries waiting','#ff8765'],
+    ['delivered','Leaves delivered','#b6e368'],['adultMeals','Worker meals','#70d8c6'],['broodMeals','Brood meals','#ffdfa9']
+  ];
+  const metrics=get('#historyRows');
+  for(const [i,[,name,color]] of rows.entries()){
+    if(i%3===0)metrics.insertAdjacentHTML('beforeend','<div class="historyGroup">'+(i?'During the minute':'At minute end')+'</div>');
+    metrics.insertAdjacentHTML('beforeend',`<div class="historyRow" style="--ink:${color}"><span>${name}</span><div aria-hidden="true"></div><b></b></div>`);
+  }
+  let last=-1,minute=null,charted=-1,oldest,carrier;
+  function plot(){
+    const samples=history.samples,end=samples.at(-1),start=samples[0];
+    const full=samples.length>1;
+    const t=full?Math.max(minute??end.t,start.t+60):0;
+    slider.min=full?start.t+60:0;slider.max=end.t;slider.value=t;
+    slider.disabled=!full;
+    slider.setAttribute('aria-valuetext',clockTime(t));
+    get('#historyStamp').textContent=full?clockTime(t):'First count at 01:00';
+    const intervals=samples.slice(1);
+    const index=intervals.findIndex(s=>s.t===t);
+    const values=Array.from(metrics.querySelectorAll('.historyRow'));
+    for(const [i,[key]] of rows.entries()){
+      const series=intervals.map((s,j)=>i<3?s[key]:s[key]-samples[j][key]);
+      const max=Math.max(1,...series);
+      const row=values[i],bars=row.querySelector('div');
+      row.querySelector('b').textContent=full?number(series[index]):'–';
+      bars.innerHTML=intervals.map((s,j)=>
+        `<i class="${s.t===t?'selected':''}" style="--amount:${100*series[j]/max}%"></i>`).join('');
+    }
+    const axis=get('#historyAxis');
+    axis.innerHTML=full?`<span>${clockTime(start.t)}</span><span>Each row has its own scale</span><span>${clockTime(end.t)}</span>`:'';
+    charted=end.t;
+  }
+  slider.oninput=()=>{
+    minute=+slider.value===history.samples.at(-1).t?null:+slider.value;
+    plot();
+  };
+  function draw(force=false){
+    if(page.hidden||!force&&last===world.time)return;
+    const n=history.current();
+    last=n.t;
+    get('#historyClock').textContent='Now · '+clockTime(n.t);
+    get('#historyNow').innerHTML=rows.map(([key,name],i)=>
+      `<span><b>${number(n[key])}</b>${name}${i>=3?' total':''}</span>`).join('');
+    if(charted!==history.samples.at(-1).t)plot();
+    const changes=history.orders.filter(o=>o.t>=history.samples[0].t);
+    const note=changes.length?changes.map(o=>clockTime(o.t)+(o.reserve?' Reserve 4':' Share all')).join('  ·  '):'No reserve changes in this window';
+    const orders=get('#historyOrders');
+    if(orders.textContent!==note){orders.textContent=note;orders.scrollTop=orders.scrollHeight}
+    const held=n.reserve?n.protectedCount:0;
+    get('#historyFood').textContent=(n.free-held)+' available to workers · '+n.dining+' going to eat. '+
+      (n.reserve?held+' set aside for nurses.':'A reserve would protect '+n.protectedCount+' for nurses.');
+    reserve.textContent=n.reserve?'Share all':'Reserve 4 per garden';
+    reserve.setAttribute('aria-pressed',String(n.reserve));
+    oldest=rooms[n.oldest];
+    carrier=oldest&&world.ants.find(a=>a.cargo==='food'&&a.dst===oldest&&a.target===oldest.id);
+    get('#historyWait').textContent=oldest?'Nursery '+oldest.id+' · '+clockTime(n.wait)+(carrier?' · Portion #'+carrier.cargoId:' · No food en route'):'No nursery is waiting for a meal';
+    find.disabled=!oldest;board.disabled=!carrier;
+    board.textContent=carrier?'Ride #'+carrier.id:'Ride with food';
+  }
+  function reset(){
+    page.hidden=true;panel.classList.remove('readingHistory');
+    toggle.textContent='History';toggle.setAttribute('aria-expanded','false');
+  }
+  function show(){
+    panel.classList.add('readingHistory');page.hidden=false;
+    toggle.textContent='Map';toggle.setAttribute('aria-expanded','true');
+    minute=null;charted=-1;page.scrollTop=0;
+    draw(true);toggle.focus({preventScroll:true});
+  }
+  toggle.onclick=()=>{if(page.hidden)show();else{reset();back()}};
+  reserve.onclick=()=>{
+    if(world.setReserveBrood(!world.reserveBrood))policyChanged?.();
+    draw(true);
+  };
+  find.onclick=()=>{if(oldest){reset();back(oldest)}};
+  board.onclick=()=>{
+    if(carrier&&carrier.cargo==='food'&&carrier.dst===oldest&&carrier.target===oldest.id)ride(carrier);
+    else draw(true);
+  };
+  reset();
+  return {reset,show,draw,get active(){return !page.hidden}};
 }

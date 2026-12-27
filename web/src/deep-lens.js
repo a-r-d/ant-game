@@ -228,6 +228,7 @@ function deepLens(canvas,rooms){
   const camera=deepCamera(rooms),cave=deepCave(gl,nest,grove),props=deepFurnish(gl,nest);
   const spoil=deepSpoil(gl,nest),rig=deepRig(gl,nest,grove);
   const weather=rooms.some(r=>r.ford)?deepWeather(gl,rooms):null;
+  const geode=deepGeode(gl,nest);
   const logs=grove?deepDeadwood(rooms):null;
   const outside=grove?[deepCanopy(gl,rooms),deepMouth(gl),deepLoam(gl,rooms),deepForestFloor(gl,logs),deepFlora(gl,rooms,logs.pieces)]:[];
   let frame;
@@ -241,7 +242,7 @@ function deepLens(canvas,rooms){
     // The forest and galleries share a camera, depth buffer and worker pass.
     if(frame.eye[2]<310)for(const draw of outside)draw(frame);
     if(!grove||frame.eye[2]>-354){cave(frame);props(frame);spoil(frame)}
-    rig(frame);
+    rig(frame);geode(frame);
     weather?.(frame);
   }
   function pick(clientX,clientY){

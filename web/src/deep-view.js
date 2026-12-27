@@ -95,11 +95,13 @@ async function deepView(){
       <button id="expSave">Save expedition<em>One slot</em></button>
       <button id="expResume" hidden>Resume saved trip<em></em></button>
       ${world.sustain?`<small>Worker meals</small>
+      <button id="mealHistory">Colony history</button>
       <button id="watchMeal">Follow the first meal trip</button>
       <button id="reserveOrder">Brood reserve<em></em></button>
       <button data-job="diner">Hungry worker<em></em></button>`:'<a href="?deep=sustain&amp;start=43&amp;3d&amp;pause" target="_blank" rel="noopener">Feed the workers ↗</a>'}
       ${world.queen?`<small>The queen</small>
       <button id="watchEgg">Follow the first egg</button>
+      <button id="visitGeode">Crystal nursery · Level 8</button>
       <button id="visitQueen">Visit the queen</button>
       <button id="queenOrder">Egg laying<em></em></button>
       <button data-job="courier">Egg courier<em></em></button>`:'<a href="?deep=queen&amp;3d&amp;pause" target="_blank" rel="noopener">Follow the queen’s first egg ↗</a>'}
@@ -324,6 +326,7 @@ async function deepView(){
     }catch{message('Cannot save · Check browser storage')}
   };
   if(world.sustain){
+    $('mealHistory').onclick=()=>openAtlas(true);
     $('watchMeal').onclick=()=>{menu(false);story.diner()};
     $('reserveOrder').onclick=()=>{
       menu(false);world.setReserveBrood(!world.reserveBrood);story.update();dirty=true;
@@ -332,6 +335,7 @@ async function deepView(){
   }
   if(world.queen){
     $('watchEgg').onclick=()=>{menu(false);story.egg()};
+    $('visitGeode').onclick=()=>{visit(rooms[23]);if(!inside)toggleView()};
     $('visitQueen').onclick=()=>{menu(false);visit(rooms[world.queen.room])};
     $('queenOrder').onclick=()=>{
       menu(false);world.laying(!world.queen.laying);story.update();dirty=true;
@@ -447,11 +451,11 @@ async function deepView(){
     free();aim((e.clientX-box.left)/box.width*mapWidth-mapWidth/2,(e.clientY-box.top)/box.height*mapHeight-mapTop,Math.max(.68,z*.7));
   };
   let atlas;
-  function openAtlas(){
+  function openAtlas(history=false){
     menu(false);
-    atlas??=deepAtlas({world,rooms,visit,ride,close:()=>{dirty=true}});
+    atlas??=deepAtlas({world,rooms,visit,ride,policyChanged:()=>{story.update();dirty=true},close:()=>{dirty=true}});
     const place=room||follow&&rooms[follow.edge||follow.room];
-    atlas.open(place?.known===false?rooms[0]:place||rooms[0]);
+    atlas.open(place?.known===false?rooms[0]:place||rooms[0],history===true&&!!world.history);
   }
   $('atlasOpen').onclick=openAtlas;
   addEventListener('resize',size);
@@ -705,6 +709,7 @@ async function deepView(){
     story?.restore(view);
   }
   if(!view&&range&&params.has('overview'))overview();
+  if(!view&&giant&&params.has('geode'))visit(rooms[23]);
   if(!view&&grove&&params.has('id'))ride(ants[Number(params.get('id'))-1]);
   if(mode==='dig')dig();
   if(mode==='follow')findWorker('forager');
@@ -716,7 +721,7 @@ async function deepView(){
   x=tx;y=ty;z=tz;
   if(view?view.inside:params.has('3d'))toggleView();
   speed(view||params.has('pause')?0:1);
-  if(!view&&params.has('atlas'))openAtlas();
+  if(!view&&(params.has('atlas')||world.history&&params.has('history')))openAtlas(params.has('history'));
   else if(!view&&params.has('cinema'))startFilm();
   requestAnimationFrame(run);
 }

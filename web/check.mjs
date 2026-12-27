@@ -11,6 +11,8 @@ import './check-bridge.mjs';
 import './check-deadwood.mjs';
 import './check-memory.mjs';
 import './check-sustain.mjs';
+import './check-history.mjs';
+import './check-geode.mjs';
 import './check-fork.mjs';
 import './check-deep-range.mjs';
 import './check-monsoon.mjs';
