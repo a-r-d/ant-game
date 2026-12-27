@@ -1,8 +1,39 @@
+// Find one broad bank at the junction of the upper shaft, store and
+// garden. Test whole segments, including exits yet to be excavated.
+function deepTaproot(rooms){
+  const room=rooms[76];
+  if(room?.type!=='junction'||!rooms.some(r=>r.level>8))return null;
+  const lines=[];
+  for(const r of rooms){
+    if(r.type==='patch')continue;
+    for(let i=1;i<r.points.length;i++){
+      const a=r.points[i-1],b=r.points[i];
+      if(Math.abs(a.x-room.x)>room.rx+90||Math.abs(a.y-room.y)>room.ry+90)continue;
+      const u=b.x-a.x,v=b.y-a.y;
+      lines.push([a.x,a.y,u,v,Math.max(1e-8,u*u+v*v)]);
+    }
+  }
+  let best;
+  for(let i=0;i<96;i++){
+    const a=i*Math.PI/48,x=room.x+.812*room.rx*Math.cos(a),z=room.y+.812*room.ry*Math.sin(a);
+    let gap=Infinity;
+    for(const [px,pz,u,v,length] of lines){
+      const dx=x-px,dz=z-pz;
+      const k=Math.min(1,Math.max(0,(dx*u+dz*v)/length));
+      gap=Math.min(gap,Math.hypot(dx-k*u,dz-k*v));
+    }
+    if(!best||gap>best.gap)best={x,z,gap};
+  }
+  const angle=Math.atan2(best.z-room.y,best.x-room.x);
+  return {...best,room,angle,scale:Math.min(1,Math.max(0,(best.gap-24)/21))};
+}
+
 // This cutaway uses the very same polyline distances as the simulation.
 // The floor and the vaulted shell are tessellated in 128-unit tiles. Taking
 // the union *before* meshing leaves real openings between adjacent galleries.
 function deepCave(gl,rooms,grove=false){
   const deep=rooms.some(r=>r.level>8);
+  const taproot=deep?deepTaproot(rooms):null;
   const vert=`#version 300 es
   layout(location=0) in vec3 position;
   layout(location=1) in vec3 normal;
@@ -108,6 +139,23 @@ function deepCave(gl,rooms,grove=false){
       shine=.17;
       ao=.38+.62*smoothstep(.015,.68,p.y);
       relief*=.62;
+    }else if(kind==8){
+      // Longitudinal fibres wrap around the spiral of the living bark.
+      float fibre=margin*14.+1.2*soil.a+.57*grit.a+.11*p.y;
+      float trough=smoothstep(.52,.98,sin(fibre));
+      float gold=.62*stain+.2*sin(fibre*2.7)+.19*grit.a;
+      base=mix(vec3(.282,.097,.031),vec3(.791,.424,.167),gold);
+      base*=1.-.47*trough;
+      relief*=.43;shine=.22;
+      ao=.43+.57*smoothstep(.1,9.,p.y);
+    }else if(kind==9){
+      float ring=.5+.5*cos(margin*32.+3.2*soil.a+1.9*grit.a);
+      base=mix(vec3(.72,.425,.19),vec3(.39,.176,.055),ring*.61);
+      relief*=.73;shine=.08;ao=.63+.24*margin;
+    }else if(kind==10){
+      float seam=smoothstep(.77,.987,sin(.48*p.y+soil.a*2.+bed.a*4.));
+      base=mix(vec3(.084,.133,.132),vec3(.29,.43,.39),seam);
+      relief*=.51;shine=.96;ao=.79;
     }else if(kind==7){
       // Paper-thin clasts split along the same bed.
       base=mix(vec3(.28,.207,.151),vec3(.407,.394,.383),depth);
@@ -147,6 +195,8 @@ function deepCave(gl,rooms,grove=false){
       rgb+=vec3(.18,.28,.3)*smoothstep(.46,1.,-N.y);
     }
     if(kind==5)rgb+=vec3(.14,.088,.024);
+    if(kind==8||kind==9)rgb+=base*(.24+.17*edge*edge);
+    if(kind==10)rgb+=vec3(.32,.53,.51)*(.117*edge*edge+.42*glint);
     ${deep?`
     if(p.z>2500.){
       // Rusty iron pans fade into pale kaolinite, wet clay, and finally
@@ -548,6 +598,92 @@ function deepCave(gl,rooms,grove=false){
           cord([[a,-.12,b],[a+u*.5,s,b+v*.5],[a+u,2*s,b+v]],.22*s,color,4,5);
           bulb(a+u,2*s,b+v,.73*s,.43*s,.73*s,color,5);
         }
+      }
+    }
+    // The entire landmark belongs to one tile. Local +Z faces the aisle;
+    // even the finest hairs stay on the recessed side of the bank.
+    if(taproot?.room.open&&taproot.scale>0&&taproot.x>=x0&&taproot.x<x0+width&&
+       taproot.z>=z0&&taproot.z<z0+width){
+      const {x,z,angle,scale}=taproot,c=cos(angle),s=sin(angle),rand=random(76107);
+      const bark=[1.13,1.02,.87],ivory=[1.38,1.32,1.16],slate=[.59,.89,.97];
+      function at(u,h,w){
+        return [x-scale*(s*u+c*w),h,z+scale*(c*u-s*w)];
+      }
+      // Catmull-Rom centerlines, twisted elliptical sections and a
+      // ragged lip of exposed sapwood on broken ends.
+      function wood(knots,snap=false){
+        const last=knots.length-1,steps=last*8,sides=21;
+        const curve=t=>{
+          const j=Math.max(0,Math.min(last-1,Math.floor(t))),f=t-j;
+          const a=knots[Math.max(0,j-1)],b=knots[j],d=knots[j+1],e=knots[Math.min(last,j+2)];
+          return b.map((v,i)=>v+.5*f*(d[i]-a[i]+f*(2*a[i]-5*v+4*d[i]-e[i]+f*(3*(v-d[i])+e[i]-a[i]))));
+        };
+        let axis=[0,0,1],prev;
+        for(let j=0;j<=steps;j++){
+          const t=last*j/steps,p=curve(t),a=curve(t-.001),b=curve(t+.001);
+          const dir=normalize(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
+          const lateral=cross(dir,axis);
+          axis=cross(lateral,dir);
+          const start=vertices.length/11;
+          for(let i=0;i<=sides;i++){
+            const u=2*PI*i/sides,v=u+.39*t;
+            const r=p[3]*(1+.094*cos(5*u+t)+.053*sin(8*u+3*t));
+            const chip=snap&&j===steps ? 1.42*sin(6*u)+.87*cos(10*u)+.63*sin(3*u) : 0;
+            const n=axis.map((m,k)=>m*cos(v)+lateral[k]*sin(v));
+            const q=n.map((m,k)=>p[k]+r*m+chip*dir[k]);
+            vertex(...at(...q),[-s*n[0]-c*n[2],n[1],c*n[0]-s*n[2]],bark,8,u);
+            if(i&&j)quad(prev+i-1,prev+i,start+i,start+i-1);
+          }
+          prev=start;
+          if(snap&&j===steps){
+            const normal=[-s*dir[0]-c*dir[2],dir[1],c*dir[0]-s*dir[2]];
+            const hub=vertex(...at(p[0]+.52,p[1]+1.25,p[2]-1.67),normal,ivory,9,0);
+            for(let i=0;i<=sides;i++){
+              const k=(start+i)*11;
+              const tint=i%3===1?[.68,.58,.51]:[1.06,1,.89];
+              const tip=vertex(...vertices.slice(k,k+3),normal,tint,9,1);
+              if(i)indices.push(hub,tip-1,tip);
+            }
+            for(const i of [1,4,5,8,11,14,17,18,20]){
+              const k=(start+i)*11;
+              const base=vertices.slice(k,k+3);
+              const tip=base.map((v,j)=>v+(j===1?1:scale)*((2+.82*sin(i))*normal[j]+.65*vertices[k+3+j]));
+              cord([base,tip],(.29+.13*cos(i))*scale,[1.24,.98,.76],5,4);
+            }
+          }
+        }
+      }
+      for(let j=0;j<7;j++){
+        const h=2.8+4.2*j;
+        bulb(...at(2*sin(j),h,-4.16),9.27*scale,5.1,8.72*scale,slate,10,10,5);
+      }
+      wood([[-6,49,-4,7.4],[-2,35,1,7.3],[.3,29,2,6.7],[-6,23,3,4.8],
+        [-10,16,2.4,4.2],[-8,9,1,3.1],[-2,4,4,2.9],[8,-2,6,1.47]]);
+      wood([[1,32,1,5.4],[6,25,4,5.2],[9,19,3,4.4],[8,12,5,3.2],
+        [2.3,7,5.4,2.7],[-5,3.4,6.2,2.17],[-13,-1.8,4,.84]]);
+      wood([[-7,22,1,3.82],[-9,19,6,3.51],[-8,16.7,9.9,3.1]],true);
+      wood([[6,23,3,2.43],[11,20,3,2.14],[14,14,1,1.26],[12,-2,4,.67]]);
+      // Strands split into a fringe of root hairs with occasional dew.
+      for(let i=0;i<34;i++){
+        const sign=i%2?1:-1,inner=i%4<2;
+        const u=sign*(inner?3+rand()*4:8+rand()*4);
+        const h=inner?26+rand()*2:18+rand()*3;
+        const w=inner?4.1+rand()*2:2+rand()*4;
+        const length=(inner?6:10)+rand()*(inner?8:11);
+        const hair=[];
+        for(let j=0;j<=13;j++){
+          const f=j/13;
+          hair.push(at(u+1.12*sin(6*f+i)+sign*f*1.4,h-length*f,w+sin(i+9*f)*.61+f*1.08));
+        }
+        // Anchor in the fork. A thick central strand bears each drop.
+        hair[0]=inner?at(sign*2,28,2):at(sign*9,18,3);
+        if(i%6===0){
+          cord(hair.slice().reverse(),.206*scale,ivory,6,4);
+        }
+        cord(hair,(.168+.27*rand())*scale,ivory,6,4);
+        if(i%3===1)cord([hair[5],at(u+sign*1.81,h-.49*length,w+1.2),
+          at(u+sign*2.91,h-.83*length,w+2.37)],.12*scale,ivory,5,4);
+        if(i%6===0)bulb(...hair.at(-1),.38*scale,.66*scale,.38*scale,[1,1.21,1.42],3,9,6);
       }
     }
     const vao=gl.createVertexArray(),vbo=gl.createBuffer(),ibo=gl.createBuffer();

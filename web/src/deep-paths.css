@@ -14,16 +14,16 @@
 #paths .pathsHint,#pathsReports p{font-size:13px;color:#d4d9c8}
 #pathsReports p{margin:0;border-top:1px solid #ffffff21;padding:8px 0}
 
-:is(#relief,#court){width:min(405px,94vw);max-height:92dvh;padding:22px;background:#18271dfa}
-:is(#relief,#court) div{display:flex;align-items:center;justify-content:space-between}
-:is(#relief,#court) h2{font-size:33px}
-:is(#relief,#court) p{margin:14px 0;line-height:1.45;font-size:14px}
-:is(#relief,#court) button{font-size:18px;border-radius:14px;background:#ffffff18}
-:is(#relief,#court) div button{font-size:24px;padding:3px 12px}
-:is(#relief,#court) section{display:grid;gap:6px;grid-template-columns:repeat(4,1fr)}
-:is(#relief,#court) section button{height:46px;padding:0}
-:is(#relief,#court) section button[aria-pressed=true]{background:var(--glow);color:#142519}
-:is(#relief,#court) footer{display:block;position:static;white-space:pre-line;line-height:1.7;font-size:14px;color:#d4d9c8;border-top:1px solid #ffffff21;padding-top:12px}
+:is(#relief,#court,#district){width:min(405px,94vw);max-height:92dvh;padding:22px;background:#18271dfa}
+:is(#relief,#court,#district) div{display:flex;align-items:center;justify-content:space-between}
+:is(#relief,#court,#district) h2{font-size:33px}
+:is(#relief,#court,#district) p{margin:14px 0;line-height:1.45;font-size:14px}
+:is(#relief,#court,#district) button{font-size:18px;border-radius:14px;background:#ffffff18}
+:is(#relief,#court,#district) div button{font-size:24px;padding:3px 12px}
+:is(#relief,#court,#district) section{display:grid;gap:6px;grid-template-columns:repeat(4,1fr)}
+:is(#relief,#court,#district) section button{height:46px;padding:0}
+:is(#relief,#court,#district) section button[aria-pressed=true]{background:var(--glow);color:#142519}
+:is(#relief,#court,#district) footer{display:block;position:static;white-space:pre-line;line-height:1.7;font-size:14px;color:#d4d9c8;border-top:1px solid #ffffff21;padding-top:12px}
 
 #court nav{display:flex;gap:4px;flex-wrap:wrap}
 #court nav button{font-size:13px;padding:8px 10px;margin-top:6px;color:var(--glow)}
@@ -31,3 +31,15 @@
 #courtBar i,#courtBar b{height:100%;background:var(--glow)}
 #courtBar b{background:#f5b05d}
 #court footer{border:0;padding-top:0}
+
+#district{width:min(450px,96vw);padding:19px}
+#district section{display:grid;grid-template-columns:1fr;margin:10px 0}
+#district section button{height:auto;display:grid;text-align:left;justify-content:start;gap:3px;padding:10px 13px}
+#district section strong{font-size:15px}
+#district section span{font-size:13px;line-height:1.3;font-weight:450;white-space:normal}
+#district figure{margin:16px 0}
+#district canvas{cursor:default;touch-action:pan-y;position:static;display:block;width:100%;height:auto;border-radius:10px;background:#0c1a12;margin:7px 0}
+#district figcaption{font-size:13px;line-height:1.6}
+#district figcaption b{display:block;color:var(--glow)}
+#district figcaption span{color:#ffb077}
+@media(max-width:420px){#district{padding:14px}#district figcaption{font-size:12px}}

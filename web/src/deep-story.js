@@ -1,6 +1,6 @@
 // A guided trip observes one real cutting. Seeking steps the whole world,
 // including diggers and any earlier priorities, until the selected event.
-function deepStory({court,plan,relief:chooseRelief,line=false,outbound,ration,piper,newborn,trace,world,focus,seek,scout,refresh}){
+function deepStory({dispatch,court,plan,relief:chooseRelief,line=false,outbound,ration,piper,newborn,trace,world,focus,seek,scout,refresh}){
   const field=world.grove;
   const [near,inga,cacao]=world.rooms.filter(r=>r.type==='patch');
   const fork=field?.fork,range=field?.range;
@@ -98,6 +98,20 @@ function deepStory({court,plan,relief:chooseRelief,line=false,outbound,ration,pi
     if(!crop.gateAt)return marker('first',crop.cutAt,leaf,'Carrier #'+crop.firstAnt,crop.firstAnt);
     if(!crop.storedAt)return marker('crossed',crop.gateAt,'Through the gate',leaf,crop.firstAnt);
     return marker('end',crop.storedAt,leaf,'Stored in '+crop.firstStore,0,crop.firstStore);
+  }
+  function districtStop(){
+    const {first,mode}=world.district;
+    function stop(kind,t,text,detail,room,ant=0){
+      return stops['district:'+kind]??={kind,t,text,detail,ant,room,to:ant?-1:room,branch:'leaf'};
+    }
+    if(!first)return mode?
+      stop('pending',null,'First shortcut','Next skips the wait',world.queen.room):
+      stop('usual',null,'Usual routes','Choose a route policy',world.queen.room);
+    const {ant,source,room,distance,ordinaryDistance,bookedAt,pickupAt,cargoId,deliveredAt,mealAt}=first;
+    if(!pickupAt)return stop('shorter',bookedAt,'Nurse #'+ant,(ordinaryDistance-distance)+' units shorter',source,ant);
+    if(!deliveredAt)return stop('portion',pickupAt,'Portion #'+cargoId,'To nursery '+room,room,ant);
+    if(!mealAt)return stop('drop',deliveredAt,'Nursery '+room,'Received #'+cargoId,room);
+    return stop('end',mealAt,'Brood fed','Ate #'+cargoId+' in '+room,room);
   }
   function courierStop(){
     const {first,arrival,departure}=world.shuttle;
@@ -295,6 +309,7 @@ function deepStory({court,plan,relief:chooseRelief,line=false,outbound,ration,pi
       if(branch==='egg'){
         focus(null,world.rooms[world.queen.room]);following=false;return;
       }
+      if(branch==='district'){update(true);return}
       if(branch==='shuttle'){
         focus(null,world.rooms[world.queen.room]);following=false;return;
       }
@@ -325,11 +340,12 @@ function deepStory({court,plan,relief:chooseRelief,line=false,outbound,ration,pi
     toggle.onclick=()=>{branch=branch==='stands'?'food':'stands';update(true)};
   }
   const atBank=()=>branch==='inbound'||branch==='outbound';
-  let branch=world.shuttle?'shuttle':world.balance?'balance':world.expedition?'paths':world.crossing?(outbound?'outbound':'inbound'):world.renewal?'renewal':works?'works':ration?'food':piper?'piper':world.sustain?'diner':world.queen?'egg':world.triage?'care':range&&trace.events.some(e=>e.kind==='meal')?'stands':'food',following=true,last=null;
+  let branch=world.district?'district':world.shuttle?'shuttle':world.balance?'balance':world.expedition?'paths':world.crossing?(outbound?'outbound':'inbound'):world.renewal?'renewal':works?'works':ration?'food':piper?'piper':world.sustain?'diner':world.queen?'egg':world.triage?'care':range&&trace.events.some(e=>e.kind==='meal')?'stands':'food',following=true,last=null;
   const phrases={gate:'Through the gate',harvest:'Leaf on the move',store:'Leaf store',collect:'Bound for fungus',process:'Processed in garden',
     cleaner:'Scrap in transit',dump:'Scrap delivered',compost:'Composted',nurse:'Nurse on the move',
     feed:'Food delivered',meal:'Meal consumed'};
   function current(){
+    if(branch==='district')return districtStop();
     if(branch==='shuttle')return courierStop();
     if(branch==='balance')return balanceStop();
     if(branch==='paths')return pathStop();
@@ -395,6 +411,16 @@ function deepStory({court,plan,relief:chooseRelief,line=false,outbound,ration,pi
       orderButton.title='Favor nearby diggers for the route to garden 108';
       toggle.hidden=true;
       if(weatherNote)weatherNote.hidden=true;
+    }else if(branch==='district'){
+      const {mode,first}=world.district;
+      badge.textContent='Supply · '+deepDistrictNames[mode];
+      status.textContent=first?first.distance+' vs '+first.ordinaryDistance+' units':world.renewal.active+' active · '+world.stats.tired+' tired';
+      orderButton.hidden=false;
+      orderButton.textContent='Routes';
+      orderButton.title='Compare assignments and choose a policy';
+      toggle.hidden=true;
+      if(weatherNote)weatherNote.hidden=true;
+      if(!first&&!mode)$('storyNext').hidden=true;
     }else if(branch==='shuttle'){
       const {limit,first,crew,reused}=world.shuttle;
       badge.textContent=limit?'Queen’s crew · '+limit:'Queen’s crew · Off';
@@ -500,6 +526,7 @@ function deepStory({court,plan,relief:chooseRelief,line=false,outbound,ration,pi
   for(const button of buttons)button.onclick=()=>{branch=button.dataset.product;update(true)};
   $('storyFocus').onclick=()=>update(true);
   $('storyOrder').onclick=()=>{
+    if(branch==='district'){dispatch();return}
     if(branch==='shuttle'){court();return}
     if(branch==='balance'){chooseRelief();return}
     if(branch==='paths'){plan();return}
@@ -518,11 +545,12 @@ function deepStory({court,plan,relief:chooseRelief,line=false,outbound,ration,pi
   };
   $('storyNext').onclick=async ()=>{
     const before=current();
-    const pending=seek(()=>before!==current(),branch==='shuttle'||branch==='balance'||branch==='paths'||atBank()||branch==='renewal'||branch==='works'||branch==='diner'||branch==='piper'&&['opening','rest','wait'].includes(before.kind));
+    const pending=seek(()=>before!==current(),branch==='district'||branch==='shuttle'||branch==='balance'||branch==='paths'||atBank()||branch==='renewal'||branch==='works'||branch==='diner'||branch==='piper'&&['opening','rest','wait'].includes(before.kind));
     if(pending)await pending;
     update(true);
   };
   return {
+    district(){branch='district';update(true);refresh()},
     shuttle(){branch='shuttle';update(true);refresh()},
     balance(){branch='balance';update(true);refresh()},
     paths(){branch='paths';update(true);refresh()},

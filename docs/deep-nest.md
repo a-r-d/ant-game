@@ -10,6 +10,32 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## Supply routes
+
+[Compare a nurse’s route](https://a-r-d.github.io/ant-game/?deep=district&start=7&3d&routes&pause) · [Follow the first portion](https://a-r-d.github.io/ant-game/?deep=district&start=51&3d&pause) · [Try whole-trip dispatch](https://a-r-d.github.io/ant-game/?deep=district&dispatch=1&start=7&3d&routes&pause)
+
+At 00:07 nurse #211 in room 204 has an assignment. The map in **Routes** shows the usual choice on that exact tick in orange. The green line takes her through garden 200 instead of 194, saving 366 units before she reaches nursery 195. She picks up portion #819 at 00:51 and deposits it at 01:48. It reaches the front of the meal queue at 10:17. The small locator follows her current leg in turquoise on approach and gold with cargo.
+
+The guide remembers the first nurse whose assignment saved at least 300 units. Changing dispatch leaves that record and every existing reservation intact. **Whole trip** compares both walks, spare stock, destination capacity and hungry rooms. **Local first** tries to keep each indoor leg within 2,700 units. After 20 seconds without a match a worker can range farther. Triage and relief still have their own priorities. Food remains finite and surface assignments still need a report.
+
+At three hours on seed 2027 with a 96-worker courier limit and nursery relief at four, the policies produce these results. Each link replays from dawn and may take several minutes to load.
+
+| Policy | Active adults | Emerged | Cuttings delivered | Brood meals | Adult meals | Tired adults |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [Usual](https://a-r-d.github.io/ant-game/?deep=district&dispatch=0&start=10800&overview&pause) | 2,628 | 1,108 | 18,252 | 9,003 | 9,094 | 960 |
+| [Whole trip](https://a-r-d.github.io/ant-game/?deep=district&dispatch=1&start=10800&overview&pause) | 2,768 | 1,248 | 19,784 | 10,087 | 9,666 | 950 |
+| [Local first](https://a-r-d.github.io/ant-game/?deep=district&start=10800&overview&pause) | 3,000 | 1,481 | 20,237 | 11,985 | 8,133 | 1,259 |
+
+Of those 3,000 active adults, 2,479 are moving and 1,033 have cargo at 03:00:00. The 881 retirees are excluded from the active count. Local dispatch grew the largest colony here, while whole-trip dispatch fed more adults.
+
+## The Taproot gallery
+
+[Look up between the roots](https://a-r-d.github.io/ant-game/?deep=queen&root&3d&pause) · [Approach from gallery 73](https://a-r-d.github.io/ant-game/?deep=queen&walk=73&to=76&pause)
+
+**Atlas → Root** selects the level-two junction of the inner west shaft. Walk there or visit directly. A split wood stem, dangling fibres and dew mark the fork to store 77 and garden 78. The root turns toward a clear bank on each layout. It never blocks a passage.
+
+[![Taproot gallery at worker height](../assets/scene/taproot.jpg)](https://a-r-d.github.io/ant-game/?deep=queen&root&3d&pause)
+
 ## The queen’s couriers
 
 [Follow #67 back](https://a-r-d.github.io/ant-game/?deep=shuttle&start=128&3d&pause) · [Collect another egg](https://a-r-d.github.io/ant-game/?deep=shuttle&start=204&3d&pause) · [Watch her delivery emerge](https://a-r-d.github.io/ant-game/?deep=shuttle&start=654&3d) · [Set a crew at dawn](https://a-r-d.github.io/ant-game/?deep=shuttle&3d&pause)

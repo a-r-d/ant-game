@@ -1,7 +1,8 @@
 // The cutaway expedition has its own clock and never reads the free-play slot.
 // A task books both ends before departure. A piece can be waiting on a shelf,
 // promised to a worker, or actually on her back, but never in two places.
-function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false,season=false,queen=false,sustain=false,works=false,renewal=false,crossing=false,expedition=false,balance=false,shuttle=false}={}){
+function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false,season=false,queen=false,sustain=false,works=false,renewal=false,crossing=false,expedition=false,balance=false,shuttle=false,district=false}={}){
+  if(district)shuttle=true;
   if(shuttle)balance=true;
   if(balance)expedition=true;
   if(expedition)crossing=true;
@@ -373,6 +374,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       a.firstBooked=world.time;a.firstJob=a.job;
       a.firstSource=a.src.id;a.firstDestination=a.dst.id;
     }
+    if(a.waitLocal!=null)a.waitLocal=null;
     a.target=id;a.route=routes[a.room][id].edges;a.step=0;
     if(a.route.length)enter(a);
   }
@@ -511,6 +513,9 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
         endpoint(a,r);
         break;
       case 'nurse':
+        if(zone?.first?.cargoId===a.cargoId){
+          zone.first.deliveredAt=world.time;zone.first.ahead=r.stock;
+        }
         if(plan?.first?.cargoId===a.cargoId){
           plan.first.deliveredAt=world.time;plan.first.ahead=r.stock;
         }
@@ -566,6 +571,10 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       a.cargoId=++serial;
       if(a.job==='nurse'){
         r.stock--;r.reserved--;
+        const tripLocal=zone?.first;
+        if(tripLocal?.ant===a.id&&!tripLocal.cargoId){
+          tripLocal.pickupAt=world.time;tripLocal.cargoId=a.cargoId;
+        }
         const first=plan?.first;
         if(first?.ant===a.id&&!first.cargoId){
           first.pickupAt=world.time;first.cargoId=a.cargoId;
@@ -707,7 +716,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
   }
   // Compare against the actual ordinary choice on this tick. Keep its
   // random draws and the original source garden even when we redirect.
-  function triage(a,src,ordinary){
+  function triage(a,src,ordinary,preview=false){
     let best=ordinary,high=0;
     for(const r of active.nursery){
       // Redirect toward empty, occupied rooms that have missed a meal,
@@ -721,21 +730,81 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       const rank=(wait+4*(16-r.brood))/(1+r.incoming)-travel*.1;
       if(rank>high){high=rank;best=r}
     }
-    if(best!==ordinary&&!world.relief){
+    if(!preview&&best!==ordinary&&!world.relief){
       world.relief={ant:a.id,source:src.id,room:best.id,original:ordinary.id,bookedAt:world.time,
         wait:world.time-best.hungrySince,
         incoming:best.incoming,stock:best.stock,brood:best.brood};
     }
     return best;
   }
+  const zone=district?world.district={mode:0,first:null}:null;
+  if(zone)world.setDistrict=mode=>{
+    if(![0,1,2].includes(mode)||zone.mode===mode)return false;
+    if(zone.mode===2)for(const a of ants)if(a.waitLocal!=null)a.waitLocal=null;
+    zone.mode=mode;
+    return true;
+  };
+  // Try nearby work for twenty seconds. No route is permanently excluded.
+  function localOnly(a){
+    return zone?.mode===2&&world.time-(a.waitLocal??world.time)<20;
+  }
+  function localPair(a,role,patch){
+    const from=role===0?[patch]:role===1?active.store:active.garden;
+    const to=role===0?active.store:role===1?active.garden:role===2?active.nursery:active.waste;
+    const local=localOnly(a),weight=zone.mode===2?32:35;
+    let src,dst,best=Infinity;
+    for(const r of from){
+      const free=role===3?r.waste-r.removal:r.stock-r.reserved;
+      if(free<1)continue;
+      // The surface trail to the verified stand is mandatory for every
+      // store. Apply the local budget only to the two indoor legs.
+      const empty=routes[a.room][r.id].length;
+      if(local&&(role===0?routes[a.room][0].length:empty)>2700)continue;
+      const origin=role===0&&zone.mode===2?0:r.id;
+      for(const v of to){
+        const spare=(role===0?72-v.stock:role===1?Math.min(48-v.stock,32-v.waste):
+          role===2?v.brood?16-v.stock:0:48-v.stock)-v.incoming;
+        if(spare<1)continue;
+        const carry=routes[origin][v.id].length;
+        if(local&&carry>2700)continue;
+        // Prefer free stock and open slots. A missing meal can justify
+        // a longer walk, particularly if no nurse is already en route.
+        const urgency=role===2&&v.hungrySince!==null?Math.min(6000,10*(world.time-v.hungrySince)/(v.incoming+1)):0;
+        const cost=empty+carry/.88-weight*(free+spare)-urgency;
+        if(cost<best){best=cost;src=r;dst=v}
+      }
+    }
+    return {src,dst};
+  }
+  // Compare a nurse's primary assignment with the ordinary selection
+  // at this exact decision. Previewing it must not advance the RNG.
+  function compareNurse(a,src,dst){
+    if(zone.first||a.role!==2||a.tired)return;
+    const saved=state;
+    const garden=select(active.garden,a.room,r=>r.stock-r.reserved-1);
+    let nursery=select(active.nursery,garden.id,r=>!r.brood?-1:15-r.stock-r.incoming);
+    state=saved;
+    if(world.triage)nursery=triage(a,garden,nursery,true);
+    const length=(r,s)=>Math.round(routes[a.room][r.id].length+routes[r.id][s.id].length);
+    const distance=length(src,dst),ordinaryDistance=length(garden,nursery);
+    if(ordinaryDistance-distance<300)return;
+    zone.first={mode:zone.mode,ant:a.id,from:a.room,source:src.id,room:dst.id,bookedAt:world.time,
+      distance,ordinarySource:garden.id,ordinaryRoom:nursery.id,ordinaryDistance};
+  }
   function book(a,role,src,dst){
-    if(!dst)switch(role){
+    if(!dst&&zone?.mode&&role>=1&&role<=3){
+      ({src,dst}=localPair(a,role));
+      if(dst&&role===2){
+        if(world.triage)dst=triage(a,src,dst);
+        compareNurse(a,src,dst);
+      }
+    }else if(!dst)switch(role){
       case 0:
         // Only new reservations are held. Existing trips keep both ends.
         src=field?patches.find(r=>verified(r)&&r.stock>r.reserved&&
           !((water?.closed||banks?.outbound.length||banks?.inbound.length)&&chains[r.id].includes(ford.id))):gate;
         if(!src)return false;
-        dst=select(active.store,0,r=>71-r.stock-r.incoming);
+        dst=zone?.mode?localPair(a,role,src).dst:select(active.store,0,r=>71-r.stock-r.incoming);
         break;
       case 1:
         src=select(active.store,a.room,r=>r.stock-r.reserved-1);
@@ -890,6 +959,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       if(d<best){best=d;dst=r}
     }
     if(!dst){noMealsAt=world.time;return false}
+    if(best>2700&&localOnly(a))return false;
     dst.reserved++;stats.dining++;
     a.job='diner';a.src=a.dst=dst;
     if(a.room!==dst.id)world.sustain.first??={ant:a.id,room:dst.id,bookedAt:world.time};
@@ -978,6 +1048,11 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       }
       if(range){
         r.lastMealAt=world.time;r.hungrySince=null;
+        const tripLocal=zone?.first;
+        if(tripLocal?.room===r.id&&tripLocal.deliveredAt&&!tripLocal.mealAt){
+          if(tripLocal.ahead)tripLocal.ahead--;
+          else tripLocal.mealAt=world.time;
+        }
         const first=plan?.first;
         if(first?.room===r.id&&first.deliveredAt&&!first.mealAt){
           if(first.ahead)first.ahead--;
@@ -1032,7 +1107,10 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
         // were already booked to other chambers.
         const start=(a.id+world.time)&3;
         for(let i=0;i<4;i++)if(book(a,(start+i)%4))break;
-        if(!a.src){a.wait=3;a.job='resting'}
+        if(!a.src){
+          if(zone?.mode===2)a.waitLocal??=world.time;
+          a.wait=3;a.job='resting';
+        }
       }
       if(sustain&&a.moving&&!a.tired&&a.lastMealAt!==world.time&&++a.effort>=world.sustain.effort){
         a.tired=true;stats.tired++;

@@ -43,6 +43,7 @@ function deepWalkUI({world,walker,leave,atlas,home,recenter,paused,toggleTime,re
   function name(r){
     if(r.type==='patch')return r.known?r.name:'Trail';
     if(r.queen)return 'Queen’s nursery';
+    if(world.giant&&r.id===76)return 'Taproot gallery';
     if(world.giant&&r.id===23)return 'Crystal nursery';
     return labels[r.type]+(r.id?' '+r.id:'');
   }

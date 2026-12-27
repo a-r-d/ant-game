@@ -31,6 +31,7 @@ function deepCamera(rooms){
   const grove=rooms.some(r=>r.type==='patch');
   const nest=rooms.filter(r=>r.type!=='patch');
   const samples=nest.flatMap(r=>r.points.map(p=>({p,r})));
+  let taproot;
   let heading,zoom=1,turn=0,height=0,lastId;
   let lastShot=0,boom,look;
   function orbit(dx,dy){
@@ -86,6 +87,19 @@ function deepCamera(rooms){
       const eye=[cx+range*Math.cos(angle),13+height+rise,cz+range*Math.sin(angle)];
       const focus=[cx,40,cz];
       return {eye,focus,crown:target,vp:deepProjection(eye,focus,aspect,aspect<.8?1.39:1.1,330)};
+    }
+    if(target.id===76&&target.type==='junction'&&rooms.length>216&&typeof deepTaproot==='function'){
+      taproot??=deepTaproot(rooms);
+      if(taproot?.scale){
+        // Rotate around the open aisle, never behind the root.
+        const portrait=aspect<.8,angle=taproot.angle+turn+.19*sweep;
+        const dx=Math.cos(angle),dz=Math.sin(angle);
+        const span=Math.hypot(taproot.x-x,taproot.z-y)*.81;
+        const range=clamp(span-zoom*(portrait?46:36),-17,17);
+        const eye=[x+dx*range,clamp(10+rise+height,6,20),y+dz*range];
+        const focus=[x+dx*span,15,y+dz*span];
+        return {eye,focus,vp:deepProjection(deepLift(eye),deepLift(focus),aspect,portrait?1.35:1.07,330)};
+      }
     }
     if(target.comb){
       const [u,v]=target.comb;

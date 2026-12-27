@@ -6,7 +6,7 @@ function deepAtlas({rooms,world,visit,ride,close,policyChanged,walkable}){
     store:['Store','#bce572'],garden:['Garden','#ffba50'],nursery:['Nursery','#ffe6cb'],waste:['Waste','#ee805f']
   };
   const bank=r=>deepBankName(r,world.giant);
-  const title=r=>r.queen?'Queen’s nursery':r.type==='patch'?r.name:types[r.type][0]+(r.id?' '+r.id:'');
+  const title=r=>world.giant&&r.id===76?'Taproot gallery':r.queen?'Queen’s nursery':r.type==='patch'?r.name:types[r.type][0]+(r.id?' '+r.id:'');
   const visible=r=>r.open&&(r.type!=='patch'||r.known&&visible(rooms[r.parent]));
   const panel=document.createElement('dialog');
   panel.id='deepAtlas';panel.setAttribute('aria-labelledby','atlasTitle');
@@ -54,6 +54,13 @@ function deepAtlas({rooms,world,visit,ride,close,policyChanged,walkable}){
     b.style.setProperty('--ink','#85d5ff');
     b.id='atlasGeode';b.textContent='Crystal';b.title='Crystal nursery · Level 8';
     b.onclick=()=>choose(rooms[23]);
+    get('#atlasGuide').append(b);
+  }
+  if(world.giant&&rooms[76]?.open){
+    const b=document.createElement('button');
+    b.style.setProperty('--ink','#ebac64');
+    b.id='atlasRoot';b.textContent='Root';b.title='Taproot gallery · Level 2';
+    b.onclick=()=>choose(rooms[76]);
     get('#atlasGuide').append(b);
   }
   function cycle(test){
