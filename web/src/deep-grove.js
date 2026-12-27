@@ -482,3 +482,39 @@ function deepGrove(rooms){
     c.restore();
   };
 }
+
+// Twig positions are the same resource records that builders reserve.
+function deepTimberMap(c,ford){
+  const b=ford.timber;
+  function stroke(x,y,u,v,w,ink){
+    c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.lineWidth=w;c.strokeStyle=ink;c.stroke();
+  }
+  c.save();c.lineCap='round';
+  for(const p of b.pieces){
+    if(p.pickupAt)continue;
+    c.save();c.translate(p.x,p.y);c.rotate(p.angle);
+    stroke(-11,1,11,1,4,'#2a180eb5');stroke(-11,0,11,0,3,'#a56832');
+    stroke(-10,-.65,11,-.65,.85,'#ffdb89');stroke(4,0,9,-3,1.2,'#e2ac54');
+    c.restore();
+  }
+  c.translate(ford.x,ford.y);c.rotate(ford.angle);
+  for(let i=0;i<b.laid;i++){
+    const x=-38.5+7*i,offset=1.5*Math.sin(i*2.6);
+    stroke(x+1,offset-21,x+1,offset+22,8,'#1a1310ad');
+    const grain=c.createLinearGradient(x-3,0,x+3,0);
+    ['#683015','#f7c56a','#bf7737','#73431c'].forEach((ink,j)=>grain.addColorStop(j/3,ink));
+    stroke(x,offset-21,x,offset+21,6.2,grain);
+    for(let j=0;j<6;j++){
+      const y=-20+6*j+Math.sin(j+i);
+      stroke(x-.25,y,x+Math.cos(j*3+i),y+4,.5,'#633617');
+    }
+    for(const side of [-1,1]){
+      const y=side*16;
+      stroke(x-3.5,y,x+3.5,y,2.2,'#392c16');
+      stroke(x-3.5,y-.5,x+3.5,y-.5,1.1,'#9aa147');
+      stroke(x-2,y-2,x+2,y+2,1,'#d0d16d');
+      stroke(x+2,y-2,x-2,y+2,.74,'#fff5a3');
+    }
+  }
+  c.restore();
+}

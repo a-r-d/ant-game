@@ -1,6 +1,6 @@
 // Third-person view of the same workers used by the cutaway. One instance
 // describes both the body pose and its load, including the animated grip.
-function deepRig(gl,rooms=[],grove=false,packed=false){
+function deepRig(gl,rooms=[],grove=false,packed=false,ford=null){
   const queen=rooms.find(r=>r.type==='nursery'&&r.open);
   const aa=gl.getParameter(gl.SAMPLES)>1;
   const vs=`#version 300 es
@@ -18,6 +18,7 @@ function deepRig(gl,rooms=[],grove=false,packed=false){
     flat out float coverage;
     ${deepRamp}
     uniform mat4 vp;
+    ${ford?.timber?deepDeckShader+'uniform vec4 bridge; uniform float front;':''}
     uniform highp sampler2D bones;
     uniform highp int kind;
     uniform float clock;
@@ -257,6 +258,18 @@ function deepRig(gl,rooms=[],grove=false,packed=false){
       mat2 heading=mat2(place.w,-place.z,place.z,place.w);
       p.xz=heading*p.xz;n.xz=heading*n.xz;
       P=p*walk.z+vec3(place.x,0.,place.y);
+      ${ford?.timber?`
+      vec2 q=place.xy-bridge.xy;
+      float along=dot(q,bridge.zw);
+      if(along>=-48.&&along<=front+2.&&front> -42.&&abs(dot(q,vec2(-bridge.w,bridge.z)))<21.){
+        // Foot-by-foot contact on the short ramps. Reduce deformation
+        // along the upper body and keep cargo rigid at jaw height.
+        float a=dot(P.xz-bridge.xy,bridge.zw);
+        float footing=tread(a);
+        float body=tread(along);
+        float lift=kind==5?footing:mix(footing,body,smoothstep(.28,1.72,P.y));
+        P.y+=lift;
+      }`:''}
       N=n;
       N=liftNormal(N,P.z);
       gl_Position=vp*vec4(liftPoint(P),1.);
@@ -388,6 +401,12 @@ function deepRig(gl,rooms=[],grove=false,packed=false){
         float rib=1.-smoothstep(.015,.07,abs(uv.y-.5));
         color*=vec3(.71,.44,.32)*(.87+.13*cos(local.z*179.));
         color+=vec3(.15,.077,.016)*rib;
+      }else if(kind==10){
+        float bark=.34*cos(53.*uv.y+sin(31.*uv.x))+.26*sin(131.*uv.y+12.*uv.x);
+        color*=.95+bark;
+        float scar=smoothstep(.431,.477,abs(uv.x-.5)+.016*sin(uv.y*19.));
+        color+=vec3(.35,.176,.053)*scar+vec3(.135,.043,.011);
+        color+=vec3(.14,.116,.072)*rim+slate*pow(glint,33.)*.27;
       }else if(kind==4){
         float grain=fract(sin(dot(floor(local*441.),vec3(15.32,8.27,93.5)))*4357.);
         color*=vec3(1.04,.95,.76)*(.74+.24*grain);
@@ -424,7 +443,9 @@ function deepRig(gl,rooms=[],grove=false,packed=false){
   const loc=key=>gl.getUniformLocation(program,key);
   const high=loc('panorama');
   const vpLoc=loc('vp'),eyeLoc=loc('eye'),kindLoc=loc('kind'),clockLoc=loc('clock');
+  const front=loc('front');
   gl.useProgram(program);
+  if(ford?.timber)gl.uniform4f(loc('bridge'),ford.x,ford.y,Math.cos(ford.angle),Math.sin(ford.angle));
   gl.uniform1i(loc('bones'),0);gl.uniform1i(loc('blade'),1);
   function texture(unit,filter){
     const t=gl.createTexture();
@@ -559,6 +580,28 @@ function deepRig(gl,rooms=[],grove=false,packed=false){
     }
     return {v:new Float32Array(v),i:new Uint32Array(i)};
   }
+  // Crosswise in socket 27. The short lateral fork and broken amber
+  // ends echo the finite wood on the two shoulders of Piper.
+  function twig(){
+    const v=[],i=[];
+    function stem(branch){
+      const sides=12,n=branch?9:32;
+      for(let j=0;j<=n+2;j++)for(let k=0;k<=sides;k++){
+        const f=Math.max(0,Math.min(1,(j-1)/n)),a=k/sides*Math.PI*2;
+        const cap=j===0||j===n+2;
+        const x=branch?.55+.54*f:3*(f-.5);
+        const y=.048+.049*Math.sin(x*4)+.037*x+(branch?.51*f:0);
+        const z=.086+.062*Math.sin(x*2)+(branch?.17*f:0);
+        const radius=cap?0:(branch?.061-.03*f:.1-.026*f)*(1+.071*Math.cos(a*5+f*8));
+        const u=Math.cos(a),w=Math.sin(a),idx=v.length/12;
+        v.push(x,y+u*radius,z+w*radius,cap?(j?1:-1):0,u,w,
+          ...(cap?[.98,.58,.19]:[.64,.259,.057]),f,k/sides,27);
+        if(j&&k)i.push(idx-sides-2,idx-sides-1,idx,idx-sides-2,idx,idx-1);
+      }
+    }
+    stem(false);stem(true);
+    return {v:new Float32Array(v),i:new Uint32Array(i)};
+  }
   function contacts(body,emerging=false){
     const v=[],i=[];
     function patch(x,y,z,w,h,strength,j=-1,limb=0){
@@ -615,6 +658,7 @@ function deepRig(gl,rooms=[],grove=false,packed=false){
     gl.uniform1i(high,panorama?1:0);
     gl.uniformMatrix4fv(vpLoc,false,vp);gl.uniform3fv(eyeLoc,eye);
     gl.uniform1f(clockLoc,time);
+    if(ford?.timber)gl.uniform1f(front,7*ford.timber.laid-42);
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,bones);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D,cuttings[0].tex);
@@ -730,6 +774,7 @@ function deepRig(gl,rooms=[],grove=false,packed=false){
         const index=(Math.imul(grove?a.cargoId:a.id,2654435761)>>>30)^2;
         cuttings[index].batch.instances.push(...row);
       }else if(loaded){
+        if(a.cargo==='twig')loads.twig??=mesh(10,twig());
         if(a.cargo==='egg'||a.cargo==='water'){
           loads[a.cargo]??=a.cargo==='egg'?mesh(8,royalEgg()):mesh(9,waterDrop());
           eggShadow??=mesh(5,contacts(null));

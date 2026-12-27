@@ -44,7 +44,8 @@ function deepWalkEye(rooms){
     // sideways. A low horizon reveals the canopy beyond the sill.
     const outside=sites.length?ease((-y-5)/74):0;
     const ford=water?.level?water.level*ease((148-Math.hypot(x-water.x,y-water.y))/93):0;
-    const height=4.65+1.48*opening-.49*outside+2.35*ford;
+    const deck=water?.timber?deepDeckHeight(water,x,y):0;
+    const height=4.65+1.48*opening-.49*outside+Math.max(2.35*ford,deck);
     let heading=angle,up=0;
     const goal=rooms[walk.destination];
     if(goal?.type==='patch'&&goal.known&&walk.remaining<108){

@@ -64,7 +64,8 @@ function deepWalkUI({world,walker,leave,atlas,home,recenter,paused,toggleTime,re
       text=paused()?'Ford flooded · Play to let the water fall, or reverse':
         held?'Ford flooded · Resume to wait, or reverse':'Ford flooded · Waiting for the water to fall';
     }else if(p.moving){
-      if(p.fordClosed)text='Ford closed ahead';
+      if(rooms[p.edge].ford?.timber?.openedAt)text='Twig bridge · '+(rooms[p.edge].ford.closed?'High water':'Water receded');
+      else if(p.fordClosed)text='Ford closed ahead';
       else if(rooms[p.edge].type==='patch'||rooms[p.edge].join!=null){
         const edge=rooms[p.edge],from=rooms[p.dir>0?edge.parent:(edge.join??edge.id)];
         text=name(from)+' → '+name(next);

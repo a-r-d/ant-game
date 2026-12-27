@@ -30,7 +30,7 @@ function deepCamera(rooms){
   // the only place a sightline can cross between these two open spaces.
   const grove=rooms.some(r=>r.type==='patch');
   const nest=rooms.filter(r=>r.type!=='patch'&&!r.spur);
-  const east=nest.find(r=>r.east);
+  const east=nest.find(r=>r.east),water=rooms.find(r=>r.ford?.timber)?.ford;
   const inGate=u=>Math.abs(u)<92||east?.open&&Math.abs(u-east.x)<92;
   const samples=nest.flatMap(r=>r.points.map(p=>({p,r})));
   let taproot;
@@ -101,6 +101,14 @@ function deepCamera(rooms){
       const eye=[cx+dist*Math.cos(angle),(inga?18:13)*size+height,cz+dist*Math.sin(angle)];
       const focus=[cx,3*size,cz];
       return {eye,focus,vp:deepProjection(eye,focus,aspect,aspect<.8?1.47:1.12,330)};
+    }
+    if(target.bridge&&water){
+      const portrait=aspect<.8;
+      const a=water.angle+Math.PI+(portrait?.14:.95)+turn+sweep*.21;
+      const range=(portrait?89:74)*zoom;
+      const eye=[water.x+range*Math.cos(a),height+rise+(portrait?42:33)*zoom,water.y+range*Math.sin(a)];
+      const focus=[water.x,2.5,water.y];
+      return {eye,focus,vp:deepProjection(eye,focus,aspect,portrait?1.43:1.13,330)};
     }
     if(target.queue){
       // Look back from over the water. Keep the head of the line low
@@ -196,8 +204,19 @@ function deepCamera(rooms){
       const focus=[x,9+15*outside,-19*outside];
       return {eye,focus,vp:deepProjection(deepLift(eye),deepLift(focus),aspect,aspect<.8?1.43:1.15,330)};
     }
+    if(water&&target.cargo==='twig'){
+      // See the fork held across both mandibles. Avoid an end-on view
+      // when a builder pivots at the paid edge of the floating deck.
+      const a=target.angle+Math.PI+.42+turn+.14*sweep;
+      const range=(aspect<.8?48:30)*zoom;
+      const lift=deepDeckHeight(water,x,y);
+      const eye=[x+Math.cos(a)*range,15+height+rise+lift,y+Math.sin(a)*range];
+      const focus=[x+Math.cos(target.angle)*3,3.8+lift,y+Math.sin(target.angle)*3];
+      return {eye,focus,vp:deepProjection(eye,focus,aspect,aspect<.8?1.52:1.12,330)};
+    }
     const digging=target.dig>=0;
     const light=grove?clamp((-y-4)/44,0,1):0;
+    const deck=water&&!chamber?deepDeckHeight(water,x,y):0;
     const radius=digging?19:chamber?Math.min(target.ry*.78,58):
       aspect<.8?35-3*light:28-2*light;
     const wanted=film?zoom*radius*(chamber?1.02+.19*wide:1+.14*wide):zoom*radius;
@@ -273,9 +292,9 @@ function deepCamera(rooms){
       space=Math.max(8,space);
       boom=boom==null?space:Math.min(space,boom+(space-boom)*ease);
       const leaf=target.cargo==='leaf';
-      const aimHeight=leaf?6.4-light:3.4;
+      const aimHeight=deck+(leaf?6.4-light:3.4);
       look=look==null?aimHeight:look+(aimHeight-look)*ease;
-      const eye=[x+Math.cos(heading)*boom,clamp(10.4+rise*.63-2.4*light+height,5,15),
+      const eye=[x+Math.cos(heading)*boom,deck+clamp(10.4+rise*.63-2.4*light+height,5,15),
         y+Math.sin(heading)*boom];
       const focus=[x,look,y];
       return {eye,focus,vp:deepProjection(deepLift(eye),deepLift(focus),aspect,aspect<.8?1.42:1.12,grove?330:210)};
@@ -287,8 +306,8 @@ function deepCamera(rooms){
     heading+=clamp(step,-limit,limit);
     if(reach(heading)<13)heading=aim;
     const range=Math.max(6,reach(heading));
-    const eye=[x+Math.cos(heading)*range,clamp((chamber?16:10-2.5*light)+height,5,17),y+Math.sin(heading)*range];
-    const focus=[x,chamber?5:target.cargo==='leaf'?6-light:3.4,y];
+    const eye=[x+Math.cos(heading)*range,deck+clamp((chamber?16:10-2.5*light)+height,5,17),y+Math.sin(heading)*range];
+    const focus=[x,deck+(chamber?5:target.cargo==='leaf'?6-light:3.4),y];
     const fov=aspect<.8?1.42:1.12;
     return {eye,focus,vp:deepProjection(deepLift(eye),deepLift(focus),aspect,fov,grove?330:210)};
   }
@@ -317,7 +336,9 @@ function deepLens(canvas,rooms,packed=false,cistern=null,split=null){
   if(!gl)throw Error('WebGL 2 unavailable');
   const nest=rooms.filter(r=>r.type!=='patch'&&!r.spur),grove=nest.length!==rooms.length;
   const camera=deepCamera(rooms),cave=deepCave(gl,nest,grove),props=deepFurnish(gl,nest,cistern,rooms[cistern?.source],split?.basins.map(cup=>({room:rooms[cup.source],cup})));
-  const spoil=deepSpoil(gl,nest),rig=deepRig(gl,nest,grove,packed);
+  const ford=rooms.find(r=>r.ford?.timber)?.ford;
+  const bridge=ford?deepBridge(gl,ford):null;
+  const spoil=deepSpoil(gl,nest),rig=deepRig(gl,nest,grove,packed,ford);
   const weather=rooms.some(r=>r.ford)?deepWeather(gl,rooms):null;
   const geode=deepGeode(gl,nest);
   const logs=grove?deepDeadwood(rooms):null;
@@ -336,7 +357,7 @@ function deepLens(canvas,rooms,packed=false,cistern=null,split=null){
     if(frame.eye[2]<310)for(const draw of outside)draw(frame);
     if(!grove||frame.eye[2]>-354){cave(frame);props(frame);spoil(frame)}
     else if(cistern)props(frame);
-    rig(frame);geode(frame);
+    bridge?.(frame);rig(frame);geode(frame);
     weather?.(frame);
   }
   function pick(clientX,clientY){
@@ -345,7 +366,7 @@ function deepLens(canvas,rooms,packed=false,cistern=null,split=null){
     let best=Infinity,id;
     for(const a of rig.visible){
       // Project the rendered thorax, ignoring ants behind the camera.
-      const point=[a.x,2.1+deepGrade(a.y),a.y,1];
+      const point=[a.x,2.1+deepGrade(a.y)+(ford?deepDeckHeight(ford,a.x,a.y):0),a.y,1];
       const axis=j=>point.reduce((s,x,i)=>s+x*vp[4*i+j],0);
       const depth=axis(3);
       if(depth<1||depth>(frame.panorama?236:148))continue;

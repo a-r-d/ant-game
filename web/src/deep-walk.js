@@ -13,7 +13,7 @@ function deepWalk(rooms,field=null){
   const open=id=>Number.isInteger(id)&&rooms[id]?.open&&rooms[id].join==null&&!rooms[id].blocked&&
     (rooms[id].type==='patch'?!!field&&rooms[id].known===true:rooms[id].known!==false);
   const ford=field?.ford&&rooms.find(r=>r.ford===field.ford);
-  const closed=()=>!!(ford?.known&&ford.ford.closed);
+  const closed=()=>!!(ford?.known&&ford.ford.closed&&!ford.ford.timber?.openedAt);
   function beyond(id){
     while(id!==-1){
       if(id===ford.id)return true;

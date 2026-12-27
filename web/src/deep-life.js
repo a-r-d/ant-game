@@ -537,7 +537,13 @@ function deepLife(rooms){
   }
   function cargo(c,kind,n,t){
     c.save();
-    if(kind==='water'){
+    if(kind==='twig'){
+      c.translate(7.1,0);c.rotate(.07*Math.sin(t));c.lineCap='round';
+      for(const [x,w,ink] of [[1,3.6,'#261c1699'],[0,3,'#b86a28'],[-.7,.71,'#ffd187']]){
+        c.lineWidth=w;c.strokeStyle=ink;c.beginPath();
+        c.moveTo(x,-10);c.lineTo(x,10);c.moveTo(x,4);c.lineTo(x+2,8);c.stroke();
+      }
+    }else if(kind==='water'){
       c.translate(7.65,0);
       wash(c,.17,.58,3.43,3.07,'#122d39b8');
       bead(c,0,0,2.34,2.19,['#eeffff','#7fddfe','#2877ae','#abefff']);
@@ -578,7 +584,7 @@ function deepLife(rooms){
         }else if(a.cargo==='egg'){
           oval(c,7.51,0,Math.max(1.42,w*.64),Math.max(2.86,w*1.12),'#fff8da');
         }else{
-          const color={leaf:'#c3f367',food:'#ffdf91',waste:'#ea8d6d',soil:'#ffc381'}[a.cargo];
+          const color={twig:'#ffc278',leaf:'#c3f367',food:'#ffdf91',waste:'#ea8d6d',soil:'#ffc381'}[a.cargo];
           line(c,color,w*1.42,5,0,12,-3);
         }
       }

@@ -294,6 +294,39 @@ function deepStory({divide,water,walkPassage,farm,dispatch,court,plan,relief:cho
       text:last.blocked?'Ford blocked':world.rooms[room].name+' · '+last.stock+' cuttings',
       detail:'Report from #'+last.ant};
   }
+  function timberStop(){
+    const b=world.timber,d=b.departure,p=b.arrival,l=b.first,r=world.rooms[b.room];
+    const trip=world.crossing.first;
+    function event(kind,t,text,detail,ant=0,room=r.known?r.id:b.source){
+      return stops['wood:'+kind]??={kind,t,text,detail,ant,room,to:ant?-1:room,branch:'leaf'};
+    }
+    if(trip?.releasedAt){
+      const {ant,cargoId,releasedAt,gateAt,deliveredAt,to}=trip;
+      const label='Leaf #'+cargoId;
+      if(deliveredAt)return event('end',deliveredAt,label,'Stored in '+to,0,to);
+      if(gateAt)return event('gate',gateAt,label,'At the entrance',ant);
+      const via=b.openedAt&&b.openedAt<releasedAt&&ford.closed;
+      const a=world.ants[ant-1];
+      if(via&&a.edge===r.id&&a.distance<ford.d+15&&a.distance>ford.stop)
+        return event('mid',world.time,label,'Across the twigs',ant);
+      if(via&&(a.edge!==r.id||a.distance<=ford.stop))
+        return event('land',world.time,label,'Off the bridge',ant);
+      return event('cross',releasedAt,label,via?'On the bridge':'Water receded',ant);
+    }
+    if(b.openedAt)return event('built',b.openedAt,'Bridge complete','Both banks connected');
+    if(world.time>=ford.end&&!trip)return event('end',ford.end,'Water receded','Ford passable');
+    if(!b.enabled&&!b.crew&&trip)return event('hold',trip.queuedAt,'Worker #'+trip.ant,'Waiting with #'+trip.cargoId,trip.ant);
+    if(b.laid===11){
+      const last=b.pieces.find(t=>t.pickupAt&&!t.laidAt);
+      if(last)return event('last',world.time,'Builder #'+last.ant,'Final twig #'+last.cargoId,last.ant);
+    }
+    if(b.laid>=6)return event('half',b.pieces.find(t=>t.slot===5).laidAt,'Halfway across','Building toward Guava');
+    if(b.laid)return event('laid',b.pieces.find(t=>t.slot===0).laidAt,'First span','Work on the near bank');
+    if(l)return event('twig',l.pickupAt,'Twig #'+l.cargoId,'To the near bank',l.ant);
+    if(p)return event('lift',p.arrivedAt,'Builder #'+p.ant,'Lifting twig '+p.id,p.ant);
+    if(d)return event('hire',d.bookedAt,'Builder #'+d.ant,'To Piper',d.ant);
+    return event('plan',null,'Bridge the ford','12 twigs from Piper',0,b.source);
+  }
   function crossingStop(){
     const banks=world.crossing,out=branch==='outbound';
     const trip=out?banks.firstOut:banks.first;
@@ -312,7 +345,7 @@ function deepStory({divide,water,walkPassage,farm,dispatch,court,plan,relief:cho
     if(gateAt)return event('gate',gateAt,leaf,'Through the entrance',0,ant);
     if(!releasedAt)return event('bank',queuedAt,worker,out?'Heading to '+world.rooms[from].name:leaf,from,ant);
     if(out&&pickupAt)return event('cut',pickupAt,leaf,'Returning with #'+ant,from,ant);
-    return event('release',releasedAt,worker,'Ford reopened',from,ant);
+    return event('release',releasedAt,worker,world.timber?.openedAt&&ford.closed?'Bridge open':'Ford reopened',from,ant);
   }
   // Follow one egg's own courier, nursery queue and emerging worker.
   // Stable keys advance the tour only when this individual changes.
@@ -440,7 +473,7 @@ function deepStory({divide,water,walkPassage,farm,dispatch,court,plan,relief:cho
       if(branch==='egg'){
         focus(null,world.rooms[world.queen.room]);following=false;return;
       }
-      if(branch==='east'||branch==='highway'||branch==='catchment'||branch==='cistern'){update(true);return}
+      if(branch==='timber'||branch==='east'||branch==='highway'||branch==='catchment'||branch==='cistern'){update(true);return}
       if(branch==='passage'){
         const inside=a=>a.route&&a.edge===world.link.room;
         const a=world.ants.find(a=>a.cargo&&inside(a))||world.ants.find(inside);
@@ -478,11 +511,12 @@ function deepStory({divide,water,walkPassage,farm,dispatch,court,plan,relief:cho
     toggle.onclick=()=>{branch=branch==='stands'?'food':'stands';update(true)};
   }
   const atBank=()=>branch==='inbound'||branch==='outbound';
-  let branch=world.east?'east':world.highway?'highway':world.catchment?'catchment':world.cistern?'cistern':world.link?'passage':world.mature?'mature':world.district?'district':world.shuttle?'shuttle':world.balance?'balance':world.expedition?'paths':world.crossing?(outbound?'outbound':'inbound'):world.renewal?'renewal':works?'works':ration?'food':piper?'piper':world.sustain?'diner':world.queen?'egg':world.triage?'care':range&&trace.events.some(e=>e.kind==='meal')?'stands':'food',following=true,last=null;
+  let branch=world.timber?'timber':world.east?'east':world.highway?'highway':world.catchment?'catchment':world.cistern?'cistern':world.link?'passage':world.mature?'mature':world.district?'district':world.shuttle?'shuttle':world.balance?'balance':world.expedition?'paths':world.crossing?(outbound?'outbound':'inbound'):world.renewal?'renewal':works?'works':ration?'food':piper?'piper':world.sustain?'diner':world.queen?'egg':world.triage?'care':range&&trace.events.some(e=>e.kind==='meal')?'stands':'food',following=true,last=null;
   const phrases={gate:'Through the gate',harvest:'Leaf on the move',store:'Leaf store',collect:'Bound for fungus',process:'Processed in garden',
     cleaner:'Scrap in transit',dump:'Scrap delivered',compost:'Composted',nurse:'Nurse on the move',
     feed:'Food delivered',meal:'Meal consumed'};
   function current(){
+    if(branch==='timber')return timberStop();
     if(branch==='east')return eastStop();
     if(branch==='highway')return roadStop();
     if(branch==='catchment'||branch==='cistern')return waterStop();
@@ -555,6 +589,16 @@ function deepStory({divide,water,walkPassage,farm,dispatch,court,plan,relief:cho
       toggle.hidden=true;
       if(weatherNote)weatherNote.hidden=true;
       if(world.link?.enabled||world.east?.enabled){orderButton.hidden=true;status.textContent=world.east?.enabled?'Pause east dig first':'Pause crosscut first'}
+    }else if(branch==='timber'){
+      const b=world.timber,q=world.crossing;
+      badge.textContent='Twig bridge · '+b.laid+' / '+b.need;
+      status.textContent=b.openedAt||q.first?q.inbound.length+' in · '+q.outbound.length+' out waiting':
+        b.crew+' builders · '+b.picked+' collected';
+      orderButton.hidden=b.laid+b.crew>=b.need||world.time>ford.crest&&!ford.closed;
+      orderButton.textContent=b.enabled?'Pause crew':'Build bridge';
+      orderButton.title='Up to eight workers build from Piper twigs. Promised pieces still travel.';
+      toggle.hidden=true;
+      if(weatherNote)weatherNote.hidden=true;
     }else if(branch==='east'){
       const h=world.east,r=world.rooms[h.room];
       badge.textContent='East entrance';
@@ -743,6 +787,10 @@ function deepStory({divide,water,walkPassage,farm,dispatch,court,plan,relief:cho
   for(const button of buttons)button.onclick=()=>{branch=button.dataset.product;update(true)};
   $('storyFocus').onclick=()=>update(true);
   $('storyOrder').onclick=()=>{
+    if(branch==='timber'){
+      world.setTimber(!world.timber.enabled);
+      update(true);refresh();return;
+    }
     if(branch==='east'){
       world.setEast(!world.east.enabled);
       update();refresh();return;
@@ -779,11 +827,12 @@ function deepStory({divide,water,walkPassage,farm,dispatch,court,plan,relief:cho
   };
   $('storyNext').onclick=async ()=>{
     const before=current();
-    const pending=seek(()=>before!==current(),branch==='east'||branch==='highway'||branch==='catchment'||branch==='cistern'||branch==='passage'||branch==='mature'||branch==='district'||branch==='shuttle'||branch==='balance'||branch==='paths'||atBank()||branch==='renewal'||branch==='works'||branch==='diner'||branch==='piper'&&['opening','rest','wait'].includes(before.kind));
+    const pending=seek(()=>before!==current(),branch==='timber'||branch==='east'||branch==='highway'||branch==='catchment'||branch==='cistern'||branch==='passage'||branch==='mature'||branch==='district'||branch==='shuttle'||branch==='balance'||branch==='paths'||atBank()||branch==='renewal'||branch==='works'||branch==='diner'||branch==='piper'&&['opening','rest','wait'].includes(before.kind));
     if(pending)await pending;
     update(true);
   };
   return {
+    timber(){branch='timber';update(true);refresh()},
     east(){branch='east';update(true);refresh()},
     highway(){branch='highway';update(true);refresh()},
     catchment(){branch='catchment';update(true);refresh()},

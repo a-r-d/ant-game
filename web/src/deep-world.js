@@ -1,7 +1,8 @@
 // The cutaway expedition has its own clock and never reads the free-play slot.
 // A task books both ends before departure. A piece can be waiting on a shelf,
 // promised to a worker, or actually on her back, but never in two places.
-function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false,season=false,queen=false,sustain=false,works=false,renewal=false,crossing=false,expedition=false,balance=false,shuttle=false,district=false,mature=false,link=false,cistern=false,catchment=false,highway=false,east=false}={}){
+function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false,season=false,queen=false,sustain=false,works=false,renewal=false,crossing=false,expedition=false,balance=false,shuttle=false,district=false,mature=false,link=false,cistern=false,catchment=false,highway=false,east=false,timber=false}={}){
+  if(timber)crossing=true;
   if(east){
     if(seed!==2027)throw new RangeError("The east entrance requires seed 2027");
     highway=true;
@@ -249,6 +250,57 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
   const ford=rain?patches.find(r=>r.name==='Guava'):null;
   const water=rain?ford.ford={...deepPoint(ford,.48*ford.length),d:.48*ford.length,
     stop:.48*ford.length-42,start:1220,crest:1320,drain:1850,end:1950,level:0,closed:false}:null;
+  // The finite loose wood beside Piper belongs to this ford. The river
+  // continues to rise and drain even when a paid span carries traffic.
+  const bridge=timber?world.timber=water.timber={room:ford.id,source:patches[0].id,
+    enabled:false,need:12,laid:0,openedAt:null,crew:0,picked:0,
+    pieces:[],departure:null,arrival:null,first:null,final:null}:null;
+  if(bridge){
+    const trail=patches[0],round=x=>Math.round(1000*x)/1000;
+    for(let i=0;i<bridge.need;i++){
+      const d=trail.length-24-8*Math.floor(i/2),p=deepPoint(trail,d),side=i%2?-20:20;
+      bridge.pieces.push({id:i+1,x:round(p.x-side*Math.sin(p.angle)),
+        y:round(p.y+side*Math.cos(p.angle)),angle:round(p.angle)});
+    }
+    world.setTimber=enabled=>{
+      if(typeof enabled!=='boolean'||bridge.enabled===enabled||bridge.openedAt||
+         enabled&&(world.time>water.crest&&!water.closed||bridge.crew+bridge.laid===bridge.need))return false;
+      bridge.enabled=enabled;
+      return true;
+    };
+  }
+  function build(a){
+    if(!water.closed||!ford.known||bridge.crew>=8||bridge.laid+bridge.crew===bridge.need)return false;
+    const r=patches[0];
+    // Never bring a crew across the flood. Favor workers already near
+    // this bank, then let distant workers help if a stage is still open.
+    if(chains[a.room].includes(ford.id)||routes[a.room][r.id].length>(world.time<water.crest?2300:3000))return false;
+    const p=bridge.pieces[bridge.laid+bridge.crew++];
+    p.ant=a.id;p.bookedAt=world.time;bridge.departure??=p;
+    a.job='builder';a.twig=p;a.src=r;a.dst=ford;
+    go(a,r.id);
+    if(a.room===r.id)arrive(a);
+    return true;
+  }
+  function lay(a){
+    const p=a.twig;
+    trace?.deposit(a,world.time);
+    p.slot=bridge.laid++;p.laidAt=world.time;bridge.crew--;
+    if(bridge.laid===bridge.need){
+      bridge.openedAt=world.time;bridge.final=p;bridge.enabled=false;
+    }
+    if(a.bornAt!==undefined&&a.firstDrop===undefined){
+      a.firstDrop=world.time;a.firstRoom=ford.id;
+    }
+    a.lastCargo=a.cargoId;a.lastDrop=world.time;a.lastRoom=ford.id;
+    a.cargo=null;a.cargoId=0;a.twig=null;
+    // Turn at the exact construction front. Re-entering the edge at
+    // Guava would teleport the worker to the opposite bank.
+    a.job='backtrack';a.dir=-1;a.step=0;a.target=gate.id;
+    a.route=routes[ford.id][gate.id].edges;
+    const pose={...a};place(pose);
+    chamberWalk(a,'shoulder',pose.x,pose.y);
+  }
   // By the known Piper trail, rain collects in a finite leaf cup.
   // Promised water is protected, but uncovered surplus drains away.
   const tank=cistern?world.cistern={limit:0,source:patches[0].id,capacity:2400,storage:128,
@@ -395,7 +447,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     }
   }
   function reachable(r){
-    return !water||!water.reportedAt||world.time>=water.end||!chains[r.id].includes(ford.id);
+    return !water||!!bridge?.openedAt||!water.reportedAt||world.time>=water.end||!chains[r.id].includes(ford.id);
   }
   function unexplored(r){
     return !r.known&&reachable(r)&&(!expedition||r.parent===0||rooms[r.parent].known);
@@ -411,7 +463,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     const report=field.reports.findLast(e=>e.room===parent||rooms[e.room].parent===parent);
     const age=world.time-(report?.t??0);
     const distance=Math.round(routes[0][r.id].length);
-    const penalty=water.reportedAt&&chains[r.id].includes(ford.id)?
+    const penalty=!bridge?.openedAt&&water.reportedAt&&chains[r.id].includes(ford.id)?
       Math.max(0,180-Math.floor((world.time-water.reportedAt)/5)):0;
     // Round trip at twenty units per second, with up to 150 seconds
     // added for a recently checked fork. Ties are stable across browsers.
@@ -846,7 +898,9 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     }
     if(step===d){
       a.local=null;
-      if(kind==='debris'){
+      if(kind==='twig'){
+        a.twig.arrivedAt=world.time;bridge.arrival??=a.twig;a.wait=3;
+      }else if(kind==='debris'){
         a.piece.arrivedAt=world.time;road.arrival??=a.piece;
         a.wait=4;
       }else if(kind==='tend'){
@@ -865,6 +919,15 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
   function arrive(a,atCradle=false){
     const r=rooms[a.target];
     a.room=r.id;a.route=null;
+    if(a.job==='builder'){
+      chamberWalk(a,'twig',a.twig.x,a.twig.y);
+      return;
+    }
+    if(a.job==='backtrack'){
+      a.src=a.dst=null;a.job='resting';
+      if(world.time>=a.shiftEnd)retire(a);
+      return;
+    }
     if(a.job==='courier'&&!atCradle){
       if(a.cargo)chamberWalk(a,'drop',r.x+.09*r.rx,r.y+.5*r.ry);
       else chamberWalk(a,'pickup',r.x-.27*r.rx-28,r.y-.02*r.ry+5);
@@ -1125,7 +1188,11 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     if(a.piece){
       a.piece.pickupAt=world.time;a.piece.cargoId=a.cargoId;road.picked++;
     }
-    a.cargo=a.piece?'waste':a.job==='collector'?'water':['leaf','leaf','food','waste','soil','egg'][jobs.indexOf(a.job)];
+    if(a.twig){
+      a.twig.pickupAt=world.time;a.twig.cargoId=a.cargoId;
+      bridge.picked++;bridge.first??=a.twig;
+    }
+    a.cargo=a.twig?'twig':a.piece?'waste':a.job==='collector'?'water':['leaf','leaf','food','waste','soil','egg'][jobs.indexOf(a.job)];
     if(a.bornAt!==undefined&&a.firstPickup===undefined){
       a.firstPickup=world.time;a.firstCargo=a.cargo;a.firstCargoId=a.cargoId;
     }
@@ -1150,7 +1217,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       // advancing on the trail. The return starts at the same arc length.
       const pose={...a};place(pose);chamberWalk(a,'shoulder',pose.x,pose.y);
     }
-    if(split&&a.drop)endpoint(a,r);
+    if(a.twig||split&&a.drop)endpoint(a,r);
     if(a.job==='courier'){
       if(a.src===a.dst)arrive(a);
       else endpoint(a,a.src);
@@ -1177,13 +1244,15 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       if(a.dir>0&&!r.open){
         a.face=r.length*r.progress;
       }
-      const stop=r===ford&&water.closed&&a.job==='scout'&&a.dir>0&&a.distance<=water.stop;
+      const stop=r===ford&&water.closed&&!bridge?.openedAt&&a.job==='scout'&&a.dir>0&&a.distance<=water.stop;
       let limit=stop?water.stop:a.dir<0?0:(r.open?r.length:a.face);
       if(a.piece&&r===piper&&a.dir===1)limit=a.face;
+      const fitting=a.twig&&a.cargo&&r===ford;
+      if(fitting)limit=water.stop+7*bridge.laid;
       const cupTrail=split&&a.drop&&!a.cargo&&r===a.src&&a.dir===1;
       if(cupTrail)limit=Math.max(a.distance,tail(r,Math.floor(cup(r.id).queue.length/lanes)));
       let line=null;
-      if(banks&&r===ford&&water.closed&&a.job==='forager'){
+      if(banks&&r===ford&&water.closed&&!bridge?.openedAt&&a.job==='forager'){
         const shore=a.dir>0?water.stop:2*water.d-water.stop;
         // Workers already in the stream finish. New arrivals bunch up
         // behind their own bank, following their existing traffic lanes.
@@ -1216,6 +1285,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
         place(a,lateral);a.moving=true;
       }
       if(step===remaining){
+        if(fitting){lay(a);return}
         if(cupTrail){queueWater(a,r);return}
         if(line){
           a.angle=deepPoint(r,a.distance).angle+(a.dir<0?Math.PI:0);
@@ -1357,7 +1427,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       case 0:
         // Only new reservations are held. Existing trips keep both ends.
         src=field?patches.find(r=>verified(r)&&r.stock>r.reserved&&
-          !((water?.closed||banks?.outbound.length||banks?.inbound.length)&&chains[r.id].includes(ford.id))):gate;
+          !((water?.closed&&!bridge?.openedAt||banks?.outbound.length||banks?.inbound.length)&&chains[r.id].includes(ford.id))):gate;
         if(!src){if(key>=0)misses[key]=revision;return false}
         dst=zone?.mode?localPair(a,role,src).dst:select(active.store,0,r=>71-r.stock-r.incoming);
         break;
@@ -1581,7 +1651,8 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       water.level=Math.max(0,Math.min(1,(world.time-start)/(crest-start),(end-world.time)/(end-drain)));
       water.closed=water.level>=.5;
       if(tank)rainfall();
-      if(banks&&!water.closed){
+      if(bridge&&world.time>water.crest&&!water.closed)bridge.enabled=false;
+      if(banks&&(!water.closed||bridge?.openedAt)){
         // Admit one worker from each bank per second, in arrival order.
         release(banks.inbound,banks.first);
         release(banks.outbound,banks.firstOut);
@@ -1663,6 +1734,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       else if(field&&(field.pending||field.auto&&canSearch()))launch(a);
       else if(sustain&&a.tired&&dine(a))continue;
       else if(beds&&tend(a))continue;
+      else if(bridge?.enabled&&build(a))continue;
       else if(road?.enabled&&clearTrail(a))continue;
       else if(!book(a,a.role)){
         // Finished crews can work elsewhere without moving any loads that

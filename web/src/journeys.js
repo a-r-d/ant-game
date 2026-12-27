@@ -55,6 +55,10 @@ function deepJourneys(){
           <span class="journeyType">Live tour</span>
           <div><h2>From the queen’s chamber</h2><p>Let the camera follow the colony, or stay with one worker.</p></div>${arrow}
         </a>
+        <a id="journeyTimber" href="?deep=timber&amp;start=1352&amp;3d&amp;pause">
+          <svg class="journeySymbol" viewBox="0 0 32 32" aria-hidden="true"><path d="M2 14h28M4 20c3-10 21-10 24 0M9 5v9m7-9v9m7-9v9M2 25q4-4 7 0t7 0 7 0 7 0"/></svg>
+          <div><h2>Bridge the ford</h2><p>Carry twigs to the river and get two stranded lines moving again.</p></div>${arrow}
+        </a>
         <a id="journeyEast" href="?deep=east&amp;start=392&amp;3d&amp;pause">
           <svg class="journeySymbol" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 27V16a13 13 0 0 1 26 0v11h-6V16a7 7 0 0 0-14 0v11zM16 30V15m-4 4 4-4 4 4"/></svg>
           <div><h2>The east entrance</h2><p>Dig up to daylight. Follow a Cassia cutting through the new arch.</p></div>${arrow}

@@ -32,6 +32,8 @@ On the crossing, zoom in until you can see the claws. Watch the downhill feet re
 
 [Build a garden on level 12](https://a-r-d.github.io/ant-game/?deep=works&pause) or [watch the diggers break the rock](https://a-r-d.github.io/ant-game/?deep=queen&start=62&id=1260&3d&pause). [Project controls and results](docs/deep-nest.md#dig-toward-level-12).
 
+[Bridge the ford](https://a-r-d.github.io/ant-game/?deep=timber&start=1549&3d) · [Build the crossing and reunite two lines of foragers](docs/deep-nest.md#bridge-the-ford).
+
 [The east entrance](https://a-r-d.github.io/ant-game/?deep=east&start=1412&3d) · [Follow the dig and the first homebound cutting](docs/deep-nest.md#the-east-entrance).
 
 [Through the layers](https://a-r-d.github.io/ant-game/?deep=cistern&start=1550&strata) · See the storm from below, choose a level and ride a worker. [Depth guide](docs/deep-nest.md#through-the-layers).

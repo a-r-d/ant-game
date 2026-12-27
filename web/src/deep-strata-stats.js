@@ -19,7 +19,7 @@ function deepStrataStats(world){
     if(snapshot?.time===world.time)return snapshot;
     const levels=Array.from({length:count},(_,level)=>({
       level,active:0,moving:0,carrying:0,digging:0,ramps:0,retired:0,
-      cargo:{leaf:0,food:0,water:0,soil:0,waste:0,egg:0},
+      cargo:{twig:0,leaf:0,food:0,water:0,soil:0,waste:0,egg:0},
       open:0,total:0,busy:0,brood:0,food:0,stock:0,ant:0,room:level?-1:0
     }));
     const visitors=new Uint32Array(rooms.length),rank=new Uint8Array(count);

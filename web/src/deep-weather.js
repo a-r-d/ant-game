@@ -115,6 +115,7 @@ function deepWeather(gl,rooms){
     layout(location=1) in vec4 detail;
     out vec2 litter;
     uniform mat4 vp;
+    ${ford.timber?deepDeckShader+'uniform float front;':''}
     uniform vec3 eye;
     uniform vec4 bank;
     uniform float clock,level;
@@ -168,6 +169,11 @@ function deepWeather(gl,rooms){
         vec2 channel=q/vec2(width,128.);
         float ford=1.-smoothstep(.86,1.,shore(channel));
         float floorY=waterHeight(channel)+.066;
+        ${ford.timber?`
+        if(q.x<front&&q.x> -42.&&abs(q.y)<21.){
+          floorY=max(floorY,tread(q.x)+.125);
+          ford=.23;
+        }`:''}
         float dist=distance(eye.xz,hit);
         alpha=(1.-smoothstep(48.,76.,dist))*smoothstep(3.,12.,dist)*smoothstep(25.,69.,-hit.y);
         float splash=clamp((t-.64)/.36,0.,1.);
@@ -197,6 +203,7 @@ function deepWeather(gl,rooms){
     uniform highp int kind;
     uniform vec3 eye;
     uniform float clock,level,storm;
+    ${ford.timber?'uniform float front;':''}
     in vec2 uv;
     in vec3 world;
     flat in float alpha,age,seed;
@@ -295,6 +302,15 @@ function deepWeather(gl,rooms){
           smoothstep(.32,.79,curl*.46+fleck*.54);
         float foam=(.63*lip+.49*lace)*smoothstep(.09,.77,curl+.31*fleck);
         water+=foam*vec3(.79,.929,.834);
+        ${ford.timber?`
+        // Capillary froth curls around the exposed ends of the paid raft.
+        vec2 deck=uv*vec2(width,128.);
+        float rim=abs(deck.y)-22.5;
+        float crosspiece=smoothstep(-42.,-40.,deck.x)*(1.-smoothstep(front-2.,front,deck.x));
+        float wake=abs(rim-1.-1.14*curl-.76*sin(deck.x*.91));
+        water*=1.-.38*crosspiece*(1.-smoothstep(-1.,4.,rim));
+        water+=vec3(.74,.86,.88)*crosspiece*channel*smoothstep(.2,.79,fleck+.34*curl)*
+          (1.-smoothstep(.06,.67,wake));`:''}
         vec3 damp=vec3(.059,.037,.023)+vec3(.34,.51,.53)*sky*(.12+.24*fleck);
         float stain=wet*(.43+.27*fleck);
         float opacity=mix(stain,.46+.33*fresnel+.12*level,pool);
@@ -327,7 +343,7 @@ function deepWeather(gl,rooms){
   const loc=k=>gl.getUniformLocation(program,k);
   gl.useProgram(program);gl.uniform1i(loc('skyline'),5);gl.useProgram(null);
   const vpLoc=loc('vp'),eyeLoc=loc('eye'),bank=loc('bank'),clock=loc('clock');
-  const level=loc('level'),storm=loc('storm'),kind=loc('kind');
+  const level=loc('level'),storm=loc('storm'),kind=loc('kind'),front=loc('front');
   const {vertices,indices}=deepFordLitter(rooms,ford);
   const vao=gl.createVertexArray();
   gl.bindVertexArray(vao);
@@ -346,6 +362,7 @@ function deepWeather(gl,rooms){
     gl.uniformMatrix4fv(vpLoc,false,vp);gl.uniform3fv(eyeLoc,eye);
     gl.uniform4f(bank,ford.x,ford.y,Math.cos(ford.angle),Math.sin(ford.angle));
     gl.uniform1f(clock,time);gl.uniform1f(level,ford.level);
+    if(ford.timber)gl.uniform1f(front,7*ford.timber.laid-42);
     gl.uniform1f(storm,Math.min(1,ford.level*2,(-24-eye[2])/43));
     gl.disable(gl.CULL_FACE);
     // Solid first: standing water must cover submerged blades without

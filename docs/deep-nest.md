@@ -10,6 +10,24 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## Bridge the ford
+
+[Meet the builders](https://a-r-d.github.io/ant-game/?deep=timber&start=1352&3d&pause) · [Watch the last twig go in](https://a-r-d.github.io/ant-game/?deep=timber&start=1549&3d) · [Wait for the flood to drain](https://a-r-d.github.io/ant-game/?deep=timber&unbuilt&start=1551&3d&pause)
+
+Two lines of foragers are stranded on opposite banks of the Guava ford. On seed 1, rising water sends a crew of eight to a dozen loose twigs along the Piper trail. **Pause crew** suspends new assignments. Workers finish the pieces already promised. **Explore → Twig bridge** gets you back to construction, and **Return to the ford** tracks either queue.
+
+| Six pieces at 23:07 | All twelve at 25:51 |
+| --- | --- |
+| [![Half-built crossing in the rain](../assets/scene/ford-half.jpg)](https://a-r-d.github.io/ant-game/?deep=timber&start=1387&3d&pause) | [![Both banks connected](../assets/scene/ford-whole.jpg)](https://a-r-d.github.io/ant-game/?deep=timber&start=1551&3d&pause) |
+
+Builder #463 lifts twig #5111 at 22:36 and fits it at 22:52. Each delivery extends the usable construction front by seven units. The bark and green bindings are decorative. Each of the twelve crosspieces needs a distinct twig and a worker to carry it. #1591 fits the last piece at 25:51. The water is still high when the bridge opens to visitors and the 47 inbound and 51 outbound workers.
+
+[![Workers waiting at the unfinished crossing in cutaway view](../assets/scene/ford-map.jpg)](https://a-r-d.github.io/ant-game/?deep=timber&start=1387&pause)
+
+[![A forager on the new bridge](../assets/scene/ford-carrier.jpg)](https://a-r-d.github.io/ant-game/?deep=timber&start=1553&3d&pause)
+
+One worker leaves each queue every second in arrival order. #685 takes cutting #4712 to store 42 at 29:53. Without a bridge, the same cutting gets there at 35:42. Outbound #641 keeps her claim and delivers to store 89 at 31:21 instead of 37:10. Both save 5:49. All 98 complete their assignments by 37:30. This crossing has no rival traffic yet.
+
 ## The east entrance
 
 [Dig toward daylight](https://a-r-d.github.io/ant-game/?deep=east&start=392&3d&pause) · [Bring home a Cassia cutting](https://a-r-d.github.io/ant-game/?deep=east&start=1412&3d) · [Walk to the arch](https://a-r-d.github.io/ant-game/?deep=east&start=1412&walk=221&to=229&pause) · [Keep one gate](https://a-r-d.github.io/ant-game/?deep=east&single&start=1600&strata&pause)

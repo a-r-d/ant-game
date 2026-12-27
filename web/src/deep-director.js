@@ -59,6 +59,7 @@ function deepDirector(world){
         continue;
       }
       if(!a.cargo||!a.dst?.open)continue;
+      if(!captions[a.job])continue;
       const id=a.cargoId,target=a.dst,loaded=()=>a.cargoId===id&&a.dst===target;
       const speed=.88*pace;
       if(edge.type==='patch'){
