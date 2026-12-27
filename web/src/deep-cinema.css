@@ -25,3 +25,17 @@
   #deepCinema p{font-size:12px}
   #deepCinema .filmMark{display:none}
 }
+
+#deepCinema :is(#filmClean,#showFilm){
+  pointer-events:auto;position:absolute;right:var(--pad);top:var(--pad);
+  display:grid;place-items:center;border:1px solid #fff3;border-radius:50%;
+  width:40px;height:40px;background:#111a15ae;color:#fff9eb
+}
+#deepFrame.cleanFilm{background:none;box-shadow:none}
+#deepFrame.cleanFilm #deepCinema>:not(#showFilm){display:none}
+#deepCinema #showFilm{opacity:.44;border:none}
+#deepCinema #showFilm:is(:hover,:focus-visible){opacity:1}
+@media(max-height:490px){
+  #deepCinema :is(#filmClean,#showFilm){top:auto;bottom:var(--pad)}
+  #deepCinema .filmCaption{max-width:calc(100% - 85px)}
+}

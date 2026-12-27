@@ -16,6 +16,11 @@ function deepJourneys(){
         <span hidden id="journeyNotice"></span>
       </div>
       <div class="journeyGrid">
+        <a id="journeyPulse" href="?deep=cistern&amp;start=310&amp;cinema">
+          <img src="__JOURNEY_FLIGHT__" alt="">
+          <span class="journeyType">Live tour</span>
+          <div><h2>A city in motion</h2><p>Fly above the rainforest. Ride with the crew and see six shafts working together.</p></div>${arrow}
+        </a>
         <a id="journeyStrata" href="?deep=cistern&amp;start=1550&amp;strata">
           <img src="__JOURNEY_STRATA__" alt="">
           <span class="journeyType">Six shafts</span>

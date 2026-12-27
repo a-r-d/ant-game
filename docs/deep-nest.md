@@ -10,6 +10,20 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## A city in motion
+
+[Fly over Inga](https://a-r-d.github.io/ant-game/?deep=cistern&start=310&cinema) · [Watch the Piper rush](https://a-r-d.github.io/ant-game/?deep=cistern&start=1550&cinema&clean) · [Tour the crossing](https://a-r-d.github.io/ant-game/?deep=timber&start=1500&cinema)
+
+[![Live colony tour at the start of a flight over Piper](../assets/scene/pulse-rush.jpg)](https://a-r-d.github.io/ant-game/?deep=cistern&start=1550&cinema&pause)
+
+Choose **Live colony tour** in Explore or press **C**. The camera picks a known trail by actual moving traffic. It can descend toward individual workers, cut to the underground section, or catch a crew at the ford. In the collection expedition, the flight at 05:10 follows Inga. By 25:50, Piper has the traffic. Cold starts at later times can take a while as the colony grows.
+
+Try **Pause → Next** at 25:50. Collector #17 is heading to garden 147. Follow a new adult’s first load, see a tender at work, and catch a leaf crossing the entrance. The next view shows all six shafts at that same second. With the clock running, different workers may catch the camera’s attention.
+
+[![The same moment seen underground](../assets/scene/pulse-section.jpg)](https://a-r-d.github.io/ant-game/?deep=cistern&start=1550&strata&pause)
+
+**H** or the top corner button hides captions and controls. The small remaining button restores them. **Stay here** ends the tour with the current subject selected. Press **Esc** for overview. Reduced motion keeps the flyover still. Without WebGL 2, the tour uses the cutaway and the depth view.
+
 ## Bridge the ford
 
 [Meet the builders](https://a-r-d.github.io/ant-game/?deep=timber&start=1352&3d&pause) · [Watch the last twig go in](https://a-r-d.github.io/ant-game/?deep=timber&start=1549&3d) · [Wait for the flood to drain](https://a-r-d.github.io/ant-game/?deep=timber&unbuilt&start=1551&3d&pause)

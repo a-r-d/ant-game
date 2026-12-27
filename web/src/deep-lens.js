@@ -72,6 +72,43 @@ function deepCamera(rooms){
     // A seasonal stand is a destination on the trail. The actual crown
     // grows in a gap beside it. Look up from that trail at the new crop.
 
+    // A live establishing shot and an inbound flight. Use the observed
+    // trail chosen by the director for this entire take. No resampling
+    // the busiest route during a flight, even when two streams cross.
+    if(grove&&(target.pulse==='overlook'||target.pulse==='aerial')){
+      const portrait=aspect<.8;
+      const route=target.trail;
+      const trail=route?.type==='patch'&&route.parent===0&&route.known!==false?
+        route:rooms.find(r=>r.name==='Piper');
+      // Cinema sends zero for reduced motion. Hold a still composition
+      // partway through the descent while the colony itself keeps moving.
+      const t=film?clamp(seconds/Math.max(9,target.duration||14),0,1):.53;
+      const ease=t*t*(3-2*t);
+      const flight=.19*t+.81*ease;
+      if(target.pulse==='overlook'){
+        // Start high over the three-way split. Crane down on the actual
+        // arrivals without flying through the root wall at z = -24.
+        const approach=deepPoint(trail,176-53*flight);
+        const aim=deepPoint(trail,75-27*flight);
+        const eye=[approach.x*(.86-.23*flight),117-42*flight,
+          Math.min(-91,approach.y-10)];
+        const focus=[aim.x*.89,5,Math.min(-40,aim.y-13)];
+        return {eye,focus,panorama:true,vp:deepProjection(eye,focus,aspect,portrait?1.32:1.01,330)};
+      }
+      // Ride the bend from above the foliage to the level of the fern
+      // fronds. Average neighboring samples through the curve so the
+      // orientation doesn't step between polyline segment headings.
+      function center(d){
+        const a=deepPoint(trail,d-14),b=deepPoint(trail,d),c=deepPoint(trail,d+14);
+        return [(a.x+2*b.x+c.x)/4,(a.y+2*b.y+c.y)/4];
+      }
+      const d=356-232*flight;
+      const [x0,z0]=center(d),[x1,z1]=center(d-(92-51*ease));
+      const cross=(10-17*ease)/Math.hypot(x1-x0,z1-z0);
+      const eye=[x0+(z1-z0)*cross,110-90*ease,Math.min(-44,z0-(x1-x0)*cross)];
+      const focus=[x1,3.2,z1];
+      return {eye,focus,panorama:true,vp:deepProjection(eye,focus,aspect,portrait?1.28:1.01,330)};
+    }
     if(target.panorama&&grove){
       // Cruise the actual inbound Piper trail. The camera is on the
       // forest side of the cliff even when orbiting around the workers.

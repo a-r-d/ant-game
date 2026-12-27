@@ -75,7 +75,7 @@ def package():
     validation = load("save-format.js")
     shaders = {key: load("scene." + key) for key in ("wgsl", "vert", "frag")}
     journeys = load("journeys.js")
-    for scene in ("forest", "gallery", "nursery", "queen", "harvest", "taproot", "strata"):
+    for scene in ("forest", "gallery", "nursery", "queen", "harvest", "taproot", "strata", "flight"):
         photo = (ROOT / "assets/scene" / f"journey-{scene}.jpg").read_bytes()
         uri = "data:image/jpeg;base64," + base64.b64encode(photo).decode("ascii")
         journeys = journeys.replace(f"__JOURNEY_{scene.upper()}__", uri)

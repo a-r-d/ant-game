@@ -213,8 +213,9 @@ async function deepView(){
     if(!depth)section.fit();
     dirty=true;
   }
-  function openSection(n=0){
-    film?.stop();overview();
+  function openSection(n=0,touring=false){
+    if(!touring)film?.stop();
+    overview();
     wide=false;
     section??=deepStrata(rooms,world);
     observer??=deepStrataStats(world);
@@ -284,6 +285,7 @@ async function deepView(){
       if(follow||room?.open)perspective(true);
     }catch(error){
       console.warn(error);
+      if(film?.on)tunnel.dataset.unavailable='1';
       message('3D needs WebGL 2 · Cutaway active');
       perspective(false);
     }
@@ -503,12 +505,17 @@ async function deepView(){
     menu(false);
     film??=deepCinema({world,paused:()=>paused,pause:()=>speed(paused?rate:0),home:overview,
       show(shot){
+        if(shot.kind==='strata'){openSection(0,true);return}
         if(shot.ant)ride(ants[shot.ant-1]);else visit(rooms[shot.room]);
         // A cut, never a sweep through the soil between distant chambers.
         x=tx;y=ty;z=tz;
+        if(!inside&&!tunnel.dataset.unavailable)toggleView();
+        if(!inside&&['aerial','overlook','bridge'].includes(shot.kind)){
+          const b=shot.kind==='bridge'?ford:null;
+          x=tx=b?b.x:0;y=ty=b?b.y:-110;z=tz=Math.min(w,h)/(b?195:470);
+        }
       }});
     film.start();
-    if(!inside)toggleView();
   }
   $('startFilm').onclick=startFilm;
   function zoom(k,px=w/2,py=h/2){
@@ -637,6 +644,7 @@ async function deepView(){
       walkUI.key(e);
       return;
     }
+    if(film?.on&&e.key.toLowerCase()==='h'&&!e.repeat){film.toggleClean();return}
     if(e.key.toLowerCase()==='w'&&!e.repeat){startWalk();return}
     if(e.key.toLowerCase()==='c'&&!e.repeat){
       if(film?.on)film.stop();else startFilm();
@@ -813,7 +821,9 @@ async function deepView(){
   }
   function draw(dt){
     if(sectionOn)return drawSection(dt);
-    if(bridgeView()){tx=ford.x;ty=ford.y}
+    const shot=film?.shot;
+    if(bridgeView()||shot?.kind==='bridge'){tx=ford.x;ty=ford.y}
+    else if(!inside&&['overlook','aerial'].includes(shot?.kind)){tx=0;ty=-110}
     else if(follow){tx=poses[follow.id].x;ty=poses[follow.id].y}
     else if(room){const p=face(room);tx=p.x;ty=p.y}
     if(inside){
@@ -824,7 +834,10 @@ async function deepView(){
           return;
         }
         let subject=follow?poses[follow.id]:room;
-        if(bridgeView())subject={x:ford.x,y:ford.y,id:room.id,type:'patch',bridge:true};
+        if(shot?.kind==='overlook'||shot?.kind==='aerial'){
+          subject={...rooms[0],pulse:shot.kind,duration:shot.seconds,trail:rooms[shot.trail]};
+        }
+        if(bridgeView()||shot?.kind==='bridge')subject={x:ford.x,y:ford.y,id:room.id,type:'patch',bridge:true};
         if(overlook||world.highway&&story?.branch==='highway'&&story.following&&room?.id===0&&!film?.on)subject={...rooms[0],panorama:true,seconds:sweepTime};
         if(!film?.on&&follow?.bankAt&&story?.line){
           subject={...subject,queue:true};
@@ -1007,7 +1020,10 @@ async function deepView(){
   speed(view||params.has('pause')?0:1);
   if(!view&&params.has('walk'))startWalk(Number(params.get('walk')),params.has('to')?Number(params.get('to')):undefined);
   if(!view&&(params.has('atlas')||world.history&&params.has('history')))openAtlas(params.has('history'));
-  else if(!view&&!walking&&params.has('cinema'))startFilm();
+  else if(!view&&!walking&&params.has('cinema')){
+    startFilm();
+    if(params.has('clean'))film.clean(true);
+  }
   if(world.expedition){
     const show=deepPaths({world,openMenu:menu,scout:session.scout,
       pause:()=>{film?.stop();speed(0)},

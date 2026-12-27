@@ -28,6 +28,7 @@ import './check-link.mjs';
 import './check-cistern.mjs';
 import './check-catchment.mjs';
 import './check-strata-stats.mjs';
+import './check-pulse.mjs';
 import './check-timber.mjs';
 import './check-timber-save.mjs';
 import './check-east.mjs';

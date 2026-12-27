@@ -8,9 +8,132 @@ function deepDirector(world){
     nurse:['A meal for the brood','Portion','nursery'],
     cleaner:['Clearing the comb','Scrap','waste chamber'],
     digger:['Out of the earth','Soil load','waste chamber'],
+    collector:['Rain for the comb','Drop','garden'],
+    clearer:['Clearing the trail','Debris','waste chamber'],
+    builder:['Building the bridge','Twig','ford'],
     courier:['An egg in transit','Egg','nursery']
   };
-  let count=0,previous=null;
+  let count=0,previous=null,lastWide=-10;
+  // Establish scale with public trails and real traffic. The same
+  // crew may be seen at three scales, but snapshots never reroute her.
+  function pulse(offer){
+    const ford=world.grove.ford,river=rooms.find(r=>r.ford===ford);
+    const bridge=world.timber,road=world.highway;
+    const traffic=new Uint16Array(rooms.length);
+    let moving=0,levels=0;
+    for(const r of rooms)if(r.open&&!r.join)levels=Math.max(levels,r.level);
+    for(const a of ants){
+      if(a.retiredAt!=null)continue;
+      if(a.moving)moving++;
+      if(a.job==='scout')continue;
+      const r=rooms[a.route?a.edge:a.room];
+      const carry=a.cargoId;
+      if(r?.type==='patch'&&r.known&&a.route&&a.moving)traffic[r.id]++;
+      // Capture the job as well as the worker. A later pickup by this
+      // same worker must not keep an old cargo caption alive.
+      function worker(kind,rank,title,text,valid,seconds=14){
+        offer(kind,rank,a,()=>[a.id,-1,title,text,seconds,valid]);
+      }
+      if(a.eastTrip&&a.cargo==='leaf'){
+        const t=a.eastTrip;
+        if((r.spur||r.east)&&!t.enteredAt){
+          const near=r.east||a.distance<360;
+          worker('east',near?128:73,near?'The east entrance':'The Cassia shortcut',
+            'Cutting #'+carry+' takes a route '+(t.oldLength-t.length).toLocaleString('en-US')+' units shorter.',
+            ()=>a.eastTrip===t&&!t.enteredAt);
+        }
+      }
+      if(a.twig&&a.cargo==='twig'){
+        const p=a.twig;
+        worker('timber',132,'Building across the flood',
+          'Worker #'+a.id+' carries twig '+p.id+' to the leading edge of the deck.',
+          ()=>a.twig===p&&!p.laidAt);
+      }
+      if(r===river&&r.known&&a.job==='forager'&&a.route){
+        if(a.bankAt&&a.cargo==='leaf'&&a.distance<=ford.d+70){
+          worker('held',65,'Holding the cutting',
+            'Worker #'+a.id+' waits on the far bank with cutting #'+carry+'.',
+            ()=>!!a.bankAt&&a.cargoId===carry,10);
+        }else if(bridge?.openedAt&&!a.bankAt&&Math.abs(a.distance-ford.d)<150&&
+                 (a.distance-ford.d)*a.dir<35){
+          const direction=a.dir;
+          worker('deck',direction<0?121:104,'Over the new bridge',
+            direction<0?'Cutting #'+carry+' crosses on twelve twigs laid by workers.':
+              'Worker #'+a.id+' crosses to collect a reserved cutting.',
+            ()=>a.edge===r.id&&a.dir===direction&&!!a.route&&(a.distance-ford.d)*direction<130,12);
+        }
+      }
+      if(a.job==='clearer'&&a.piece&&r.id===road?.room){
+        const p=a.piece;
+        worker('clear',105,'Clearing the Piper trail',
+          'Piece '+p.id+' must reach the waste chamber before this section can open.',
+          ()=>a.piece===p);
+      }
+      if(road?.opened&&r.id===road.room&&a.cargo&&a.route&&a.dir<0&&
+         a.distance>=68&&a.distance<=road.sections[road.opened-1].end+90){
+        worker('fast',79,'On the cleared lane',
+          'The crew cleared this stretch. Workers here travel 35% faster.',
+          ()=>a.edge===r.id&&a.cargoId===carry&&!!a.route,12);
+      }
+      if(a.job==='collector'&&a.drop&&a.src?.known){
+        const d=a.drop,basin=a.src.name;
+        if(a.cargo==='water'&&r.type==='patch'){
+          worker('water',89,'Rain for the gardens',
+            'Worker #'+a.id+' carries water from '+basin+' to garden '+a.dst.id+'.',
+            ()=>a.drop===d&&a.cargo==='water');
+        }else if(!a.cargo&&d.queuedAt&&!d.pickupAt){
+          worker('cup',69,'At the leaf cup',
+            'Worker #'+a.id+' waits for a drop collected at '+basin+'.',
+            ()=>a.drop===d&&!d.pickupAt,11);
+        }
+      }
+      if(a.job==='digger'&&a.src?.east&&r===a.src){
+        const site=a.src;
+        worker('shaft',87,'Digging toward daylight',
+          'Each load of soil taken to the vault extends the east entrance.',
+          ()=>a.src===site&&!site.open);
+      }
+      if(a.job==='tender'&&a.bed&&a.wait>=6&&a.bed.rounds.at(-1)?.arrivedAt){
+        const bed=a.bed;
+        worker('tend',45+a.wait,'In the fungus comb',
+          'Worker #'+a.id+' tends a growing bed in garden '+a.src.id+'.',
+          ()=>a.bed===bed,11);
+      }
+      if(a.bornAt!=null&&a.firstDrop===undefined){
+        if(world.time-a.bornAt<=4&&a.room===a.nursery){
+          worker('birth',67,'A new adult',
+            'Worker #'+a.id+' just emerged in nursery '+a.nursery+'.',
+            ()=>!a.firstDrop&&world.time-a.bornAt<17);
+        }else if(a.route&&a.cargo&&carry===a.firstCargoId&&captions[a.job]){
+          worker('first',57,'The first load',
+            'Worker #'+a.id+' emerged in nursery '+a.nursery+'. Her first load is '+captions[a.job][1].toLowerCase()+' #'+carry+'.',
+            ()=>a.cargoId===carry&&!a.firstDrop);
+        }
+      }
+    }
+    if(count-lastWide<5)return;
+    const wide=(kind,room,rank,title,text,trail)=>{
+      const built=bridge?.openedAt;
+      offer(kind,rank,room,()=>[0,room.id,title,text,14,()=>room.open&&
+        (kind!=='bridge'||!!built||ford.closed&&!bridge.openedAt),kind,trail?.id]);
+    };
+    let trail;
+    for(const r of rooms){
+      if(r.type!=='patch'||r.parent!==0||!r.known)continue;
+      if(!trail||traffic[r.id]>traffic[trail.id])trail=r;
+    }
+    if(river?.known&&bridge&&(ford.closed||bridge.openedAt))
+      wide('bridge',river,76,'The Guava ford',bridge.openedAt?
+        'The workers built a crossing with twelve twigs.':'Rising water has cut off the trail between Piper and Guava.');
+    if(trail){
+      wide('aerial',rooms[0],!count&&world.time>=30&&!(bridge&&ford.closed&&river?.known)?110:41,'The '+trail.name+' trail',
+        'Above the nest, this trail runs from the main entrance to '+trail.name+'.',trail);
+      wide('overlook',rooms[0],43,'At the forest floor',
+        'Workers travel between the nest and '+trail.name+' along this trail.',trail);
+    }
+    if(moving>0)wide('strata',rooms[0],52,'The underground city',
+      'Open galleries reach level '+levels+'. '+moving.toLocaleString('en-US')+' workers moved in the last second.');
+  }
   function next(){
     let best=-Infinity,pick;
     function offer(kind,score,subject,make){
@@ -20,6 +143,7 @@ function deepDirector(world){
       score-=Math.max(0,12-age)*11+(subject===previous?120:0);
       if(score>best){best=score;pick={kind,subject,make}}
     }
+    if(world.cistern||world.timber)pulse(offer);
     for(const r of rooms){
       if(r.join!=null)continue;
       if(!r.open||r.type==='patch')continue;
@@ -39,7 +163,7 @@ function deepDirector(world){
       else if(r.type==='gate')chamber('gate',-100,'The entrance','The galleries branch out below this opening.');
     }
     for(const a of ants){
-      if(!a.route)continue;
+      if(!a.route||a.retiredAt)continue;
       const edge=rooms[a.edge],pace=a.tired ? .7*a.speed : a.speed;
       if(a.job==='diner'){
         const dst=a.dst;
@@ -58,10 +182,10 @@ function deepDirector(world){
         }
         continue;
       }
-      if(!a.cargo||!a.dst?.open)continue;
-      if(!captions[a.job])continue;
+      if(!a.cargo||!a.dst?.open||!captions[a.job]||a.dst.type==='patch')continue;
       const id=a.cargoId,target=a.dst,loaded=()=>a.cargoId===id&&a.dst===target;
       const speed=.88*pace;
+      if(edge.spur)continue;
       if(edge.type==='patch'){
         if(a.dir===-1&&edge.parent===0&&a.cargo==='leaf'){
           const eta=a.distance/speed;
@@ -84,8 +208,10 @@ function deepDirector(world){
     }
     last.set(pick.kind,count++);
     previous=pick.subject;
-    const [ant,room,title,detail,duration,valid]=pick.make();
+    const [ant,room,title,detail,duration,valid,kind,trail]=pick.make();
     const shot={ant,room,title,detail,seconds:Math.max(9,Math.min(20,Math.ceil(duration)))};
+    if(kind){shot.kind=kind;lastWide=count-1}
+    if(trail!==undefined)shot.trail=trail;
     checks.set(shot,valid);
     return shot;
   }
