@@ -1,6 +1,11 @@
 // Living surface botany. One parametric grid per detail tier, with the
 // same instance data for a leaf blade and its projected shadow.
-function deepFlora(gl,rooms){
+function deepFlora(gl,rooms,logs=[]){
+  // Trim whole plants after generation to preserve the seeded stream.
+  const occupied=(x,z)=>logs.some(log=>{
+    const dx=x-log.x,dz=z-log.z;
+    return Math.abs(dx*log.u+dz*log.v)<48&&Math.abs(dz*log.u-dx*log.v)<30;
+  });
   const sites=rooms.filter(r=>r.type==='patch');
   const wide=sites.length>3;
   const program=gl.createProgram();
@@ -61,6 +66,7 @@ function deepFlora(gl,rooms){
     }`);
   shader(gl.FRAGMENT_SHADER,`#version 300 es
     precision highp float;
+    ${deepCanopyLight()}
     uniform vec3 eye,focus;
     uniform bool shade;
     in vec3 p;
@@ -126,11 +132,14 @@ function deepFlora(gl,rooms){
       }
       rgb*=light*(.62+.38*smoothstep(0.,14.,p.y));
       float fog=smoothstep(22.,300.,d);
-      color=vec4(mix(rgb,vec3(.54,.65,.47),fog),1.);
+      vec3 haze=vec3(.54,.65,.47);
+      if(d>140.)haze=mix(haze,canopyLight(-V,eye),smoothstep(140.,260.,d));
+      color=vec4(mix(rgb,haze,fog),1.);
     }`);
   gl.linkProgram(program);
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
   const loc=name=>gl.getUniformLocation(program,name);
+  gl.useProgram(program);gl.uniform1i(loc('skyline'),5);gl.useProgram(null);
   const vpLoc=loc('vp'),eyeLoc=loc('eye'),focusLoc=loc('focus'),shadeLoc=loc('shade'),clockLoc=loc('clock');
   function grid(m,n){
     const vao=gl.createVertexArray(),verts=[],indices=[];
@@ -281,9 +290,15 @@ function deepFlora(gl,rooms){
       for(const side of [-1,1]){
         const off=side*(23+rand()*21),x=p.x-off*sin(a),z=p.y+off*cos(a);
         if(z>-71)continue;
+        const first=shapes.length;
         if(rand()<.25)fern(x,z,a+.5*side,18+rand()*25);
         else fan(x,z,6+rand()*18,true);
-        if(j%2===1)fan(x-off*sin(a),z+off*cos(a),37+rand()*56,false);
+        if(occupied(x,z))shapes.length=first;
+        if(j%2===1){
+          const start=shapes.length,X=x-off*sin(a),Z=z+off*cos(a);
+          fan(X,Z,37+rand()*56,false);
+          if(occupied(X,Z))shapes.length=start;
+        }
       }
     }
   }
@@ -295,6 +310,7 @@ function deepFlora(gl,rooms){
     let dist=Infinity;
     for(const p of paths)dist=Math.min(dist,(p.x-x)**2+(p.y-z)**2);
     if(dist>335**2||dist<54**2||z>-85)continue;
+    const first=shapes.length;
     const h=130+rand()*178;
     add(1,[x,0,z],rand()*6,rand()*42+.1,h,7+rand()*17,timber);
     if(wide){
@@ -309,6 +325,7 @@ function deepFlora(gl,rooms){
       const a=i*2.4+rand();
       blade([x,47+rand()*61,z],a,72+rand()*60,rand()*37-20,22+rand()*19,i%2?olive:teal,31);
     }
+    if(occupied(x,z))shapes.length=first;
   }
   return ({vp,eye,focus,time,crown})=>{
     if(eye[2]>145)return;

@@ -8,6 +8,7 @@ import './check-trace.mjs';
 import './check-dig.mjs';
 import './check-grove.mjs';
 import './check-bridge.mjs';
+import './check-deadwood.mjs';
 import './check-memory.mjs';
 import './check-fork.mjs';
 import './check-deep-range.mjs';

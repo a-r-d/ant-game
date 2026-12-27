@@ -6,6 +6,18 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## Under the brackets
+
+[Ride beside the fallen wood](https://a-r-d.github.io/ant-game/?deep=grove&start=498&id=848&3d&pause) · [Scout beneath the canopy](https://a-r-d.github.io/ant-game/?deep=queen&start=121&id=929&3d&pause)
+
+Forager #848 at 08:18 on the Inga trail, before and after the canopy and deadwood pass. The distant forest uses a painted procedural panorama. The nearer split branches, moss, shelf fungi and their porous undersides are 3D scenery. They leave clear routes for the ants and supply no food.
+
+| Before | After |
+| --- | --- |
+| ![Inga trail before](../assets/scene/deep-beforewood.jpg) | ![Worker beside a fallen branch](../assets/scene/deep-wood.jpg) |
+
+<img src="../assets/scene/deep-woodphone.jpg" width="300" alt="Scout 929 heading home past bracket fungi in portrait">
+
 ## Live colony tour
 
 [Start in the queen’s chamber](https://a-r-d.github.io/ant-game/?deep=queen&cinema) · [Catch a convoy heading underground](https://a-r-d.github.io/ant-game/?deep=queen&cinema&start=600) · [Visit a mature colony](https://a-r-d.github.io/ant-game/?deep=range&giant&cinema&start=5400)

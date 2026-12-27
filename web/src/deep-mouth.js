@@ -109,26 +109,16 @@ function deepMouth(gl){
     layout(location=0)in vec3 pos;
     layout(location=1)in vec3 uvk;
     uniform mat4 vp;
-    uniform bool sky;
     out vec3 p;
     out vec3 coord;
     void main(){
-      if(sky){
-        vec2 s=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);
-        gl_Position=vec4(s,1.,1.);
-        mat4 m=transpose(vp);
-        p=m[3].xyz+s.x*m[0].xyz/dot(m[0].xyz,m[0].xyz)+s.y*m[1].xyz/dot(m[1].xyz,m[1].xyz);
-        coord=vec3(0.);
-      }else{
-        gl_Position=vp*vec4(pos,1.);
-        p=pos;coord=uvk;
-      }
+      gl_Position=vp*vec4(pos,1.);
+      p=pos;coord=uvk;
     }`],[gl.FRAGMENT_SHADER,`#version 300 es
     precision highp float;
     in vec3 p;
     in vec3 coord;
     uniform vec3 eye;
-    uniform bool sky;
     out vec4 col;
     float hash(vec2 v){
       vec3 q=fract(v.xyx*vec3(.1031,.1030,.0973));
@@ -142,19 +132,6 @@ function deepMouth(gl){
     }
     void main(){
       vec3 haze=vec3(.54,.65,.47),sun=normalize(vec3(-.43,.83,-.25));
-      if(sky){
-        vec3 ray=normalize(p);
-        float light=pow(max(0.,dot(ray,sun)),9.);
-        vec3 c=mix(haze,vec3(.76,.89,.92),smoothstep(0.,.68,ray.y));
-        c+=light*vec3(.62,.46,.18);
-        // Beyond the cave's tile radius is darkness, even when the eye
-        // is still outside and looking into a long, straight passage.
-        float inBank=smoothstep(-36.,-20.,eye.z+ray.z*230.);
-        float opening=1.-smoothstep(-235.,-60.,eye.z);
-        c=mix(c,mix(vec3(.066,.038,.029),haze,opening),inBank);
-        col=vec4(c,1.);
-        return;
-      }
       vec3 N=normalize(cross(dFdx(p),dFdy(p)));
       vec2 v=coord.xy;
       bool wood=coord.z>.5;
@@ -181,7 +158,7 @@ function deepMouth(gl){
   gl.linkProgram(program);
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
   const loc=k=>gl.getUniformLocation(program,k);
-  const camera=loc('eye'),matrix=loc('vp'),sky=loc('sky'),vao=gl.createVertexArray();
+  const camera=loc('eye'),matrix=loc('vp'),vao=gl.createVertexArray();
   gl.bindVertexArray(vao);
   gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
@@ -196,9 +173,6 @@ function deepMouth(gl){
     gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.useProgram(program);
     gl.uniformMatrix4fv(matrix,false,vp);gl.uniform3fv(camera,eye);
     gl.bindVertexArray(vao);
-    gl.disable(gl.DEPTH_TEST);gl.uniform1i(sky,1);
-    gl.drawArrays(gl.TRIANGLES,0,3);
-    gl.enable(gl.DEPTH_TEST);gl.uniform1i(sky,0);
     if(eye[2]>-410&&eye[2]<205)gl.drawElements(gl.TRIANGLES,count,gl.UNSIGNED_INT,0);
     gl.bindVertexArray(null);gl.useProgram(null);
   };
