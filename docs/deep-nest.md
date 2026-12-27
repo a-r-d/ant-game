@@ -6,6 +6,32 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## Worker meals
+
+[Follow a hungry worker](https://a-r-d.github.io/ant-game/?deep=sustain&start=43&3d&pause) · [See her eat](https://a-r-d.github.io/ant-game/?deep=sustain&start=108&3d&pause) · [Take her next cutting home](https://a-r-d.github.io/ant-game/?deep=sustain&start=730&3d)
+
+From the forest choose **Controls → Feed the workers**. On seed 2027, worker #1097 books a portion in garden 165 at 00:43 and eats it at 01:47. Keep sharing food and use **Next stop** twice more to see her pick up Guava cutting #3318 at 12:10 and deliver it to store 117 at 14:38. **Explore → Follow the first meal trip** returns to this guide.
+
+<img src="../assets/scene/worker-meal.jpg" width="300" alt="Worker 1097 eating in garden 165 after a trip down the east shaft">
+
+A worker tires after 1,500 seconds of movement. Founders start at staggered points. A tired worker moves at 70% speed, finishes any booked work, then looks for a garden portion when free. If no meal is available she keeps working. The portion stays on the shelf until she reaches the garden. Her four resting ticks show the bite shrinking. Feeding happens at the chamber level, without routing to a specific pile. There is no adult death.
+
+Choose **Reserve 4** to leave four unclaimed portions per garden for nurses, or **Share all** to make any free portion available. Both keep every existing booking. The same choice is in **Explore → Brood reserve**. Saves retain these orders and the worker's progress.
+
+### Where does cutting 1023 go?
+
+Open both links below and choose **Next stop** through processing. The same forager #121 harvests the same Piper cutting at 01:08 in each colony. Gardener #806 collects it from store 111 at 05:10. Changed traffic takes her to different gardens. Each garden uses its oldest portion first. **Scrap** follows the second product to compost.
+
+| Seed 2027 | [Share all](https://a-r-d.github.io/ant-game/?deep=sustain&ration&start=68&pause) | [Reserve four](https://a-r-d.github.io/ant-game/?deep=sustain&reserve&ration&start=68&pause) |
+| --- | --- | --- |
+| Food from #1023 | Worker #772 eats in garden 119 at 09:06 | Nurse #80 delivers to nursery 126 and the brood eats at 10:38 |
+| Adult meals by 20:00 | 313 | 93 |
+| Brood meals | 1,132 | 1,288 |
+| New workers including founding brood | 132 | 149 |
+| Tired workers | 1,031 | 1,262 |
+
+The [three-hour shared colony](https://a-r-d.github.io/ant-game/?deep=sustain&start=10800&overview&pause) takes time to simulate. It harvested 21,715 cuttings across the first crop and later harvests. Of 3,582 workers, 3,545 were moving at 03:00:00. Food is still finite. Run `node web/check-sustain.mjs --long` for the matched 20-minute controls and `node web/check-memory.mjs` for replay and old checkpoints.
+
 ## Under the brackets
 
 [Ride beside the fallen wood](https://a-r-d.github.io/ant-game/?deep=grove&start=498&id=848&3d&pause) · [Scout beneath the canopy](https://a-r-d.github.io/ant-game/?deep=queen&start=121&id=929&3d&pause)

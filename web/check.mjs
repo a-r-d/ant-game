@@ -10,6 +10,7 @@ import './check-grove.mjs';
 import './check-bridge.mjs';
 import './check-deadwood.mjs';
 import './check-memory.mjs';
+import './check-sustain.mjs';
 import './check-fork.mjs';
 import './check-deep-range.mjs';
 import './check-monsoon.mjs';

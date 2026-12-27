@@ -39,11 +39,18 @@ function deepDirector(world){
     }
     for(const a of ants){
       if(!a.route)continue;
-      const edge=rooms[a.edge];
+      const edge=rooms[a.edge],pace=a.tired ? .7*a.speed : a.speed;
+      if(a.job==='diner'){
+        const dst=a.dst;
+        offer('diner',41,a,()=>[a.id,-1,'A worker’s meal',
+          'Worker #'+a.id+' has a portion reserved in garden '+dst.id+'.',14,
+          ()=>a.job==='diner'&&a.dst===dst]);
+        continue;
+      }
       if(a.job==='scout'){
         // Follow the departure, never the destination or the private result.
         if(a.dir===1&&edge.type==='patch'&&edge.parent===0){
-          const left=()=>(edge.length-a.distance)/a.speed;
+          const left=()=>(edge.length-a.distance)/pace;
           if(left()>14)offer('scout',52,a,()=>[a.id,-1,'Into the understory',
             'Scout #'+a.id+' is leaving the nest to survey a trail.',Math.min(18,left()-5),
             ()=>a.job==='scout'&&a.edge===edge.id&&a.dir===1&&!!a.route&&left()>5]);
@@ -52,7 +59,7 @@ function deepDirector(world){
       }
       if(!a.cargo||!a.dst?.open)continue;
       const id=a.cargoId,target=a.dst,loaded=()=>a.cargoId===id&&a.dst===target;
-      const speed=.88*a.speed;
+      const speed=.88*pace;
       if(edge.type==='patch'){
         if(a.dir===-1&&edge.parent===0&&a.cargo==='leaf'){
           const eta=a.distance/speed;

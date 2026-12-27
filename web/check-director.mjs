@@ -67,6 +67,15 @@ until(w,620);
 assert(!live.stillValid(egg));
 assert.equal(courier.lastCargo,1244);
 
+const dining=deepWorld(2027,{sustain:true});
+until(dining,43);
+const dinner=deepDirector(dining);
+const visit=Array.from({length:12},()=>dinner.next()).find(s=>s.title==='A worker’s meal');
+assert(visit&&dinner.stillValid(visit));
+assert.equal(dining.ants[visit.ant-1].job,'diner');
+until(dining,107);
+assert(!dinner.stillValid(visit));
+
 const quiet=deepDirector({ants:[],rooms:[w.rooms[0],scout.src],time:0});
 assert.equal(quiet.next().room,0);
 console.log('Live director passed across legacy, grove, fork, giant, season and queen expeditions.');

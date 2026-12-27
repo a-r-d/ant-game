@@ -1,11 +1,11 @@
 // A guided trip observes one real cutting. Seeking steps the whole world,
 // including diggers and any earlier priorities, until the selected event.
-function deepStory({piper,newborn,trace,world,focus,seek,scout,refresh}){
+function deepStory({ration,piper,newborn,trace,world,focus,seek,scout,refresh}){
   const field=world.grove;
   const [near,inga,cacao]=world.rooms.filter(r=>r.type==='patch');
   const fork=field?.fork,range=field?.range;
   const stands=world.rooms.filter(r=>r.type==='patch');
-  const source=()=>range?stands[3]:newborn?world.rooms[trace.events[0].room]:fork?world.rooms[field.source]:inga;
+  const source=()=>world.sustain&&trace.id?world.rooms[trace.events[0].room]:range?stands[3]:newborn?world.rooms[trace.events[0].room]:fork?world.rooms[field.source]:inga;
   const ford=field?.ford;
   const currentPatch=()=>world.rooms[field.reports.findLast(r=>!r.blocked)?.room]||near;
   // Stable markers let the same seek loop observe real arrivals even when
@@ -123,6 +123,18 @@ function deepStory({piper,newborn,trace,world,focus,seek,scout,refresh}){
   function waiting(){
     return world.rooms.filter(r=>r.hungrySince!=null).sort((a,b)=>a.hungrySince-b.hungrySince);
   }
+  function firstDinner(){
+    const trip=world.sustain.first;
+    function event(kind,t,text,detail,room,ant=0){
+      return stops['dinner:'+kind]??={kind,t,text,detail,ant,room,to:ant?-1:room,branch:'leaf'};
+    }
+    if(!trip)return event('readyMeal',0,'Waiting for a worker','Next skips the wait',world.queen.room);
+    const {ant,room,bookedAt,ateAt,pickupAt,cargoId,deliveredAt,destination}=trip;
+    if(!ateAt)return event('seeking',bookedAt,'Hungry worker #'+ant,'To garden '+room,room,ant);
+    if(!pickupAt)return event('fed',ateAt,'Worker #'+ant+' ate','Fungus from garden '+room,room,ant);
+    if(!deliveredAt)return event('work',pickupAt,'Load #'+cargoId,'Carried by #'+ant,destination,ant);
+    return event('end',deliveredAt,'Delivered #'+cargoId,'Worker #'+ant+' at room '+destination,destination);
+  }
   let seen,careStop;
   function relief(){
     const trip=world.relief;
@@ -142,7 +154,7 @@ function deepStory({piper,newborn,trace,world,focus,seek,scout,refresh}){
     return careStop;
   }
   const panel=document.createElement('section');
-  panel.id='leafStory';panel.className='glass';
+  panel.id='leafStory';panel.className=world.sustain?'glass sustain':'glass';
   panel.innerHTML=`
     <button id="storyFocus" title="Return to this cutting">
       <small>Cutting #${trace.id}</small>
@@ -181,6 +193,7 @@ function deepStory({piper,newborn,trace,world,focus,seek,scout,refresh}){
     status.id='groveStatus';panel.append(status);
     orderButton.title=range?'Hold or resume the next scout search':'Control the next search after Piper runs out';
     status.onclick=()=>{
+      if(branch==='diner'){update(true);return}
       if(branch==='egg'){
         focus(null,world.rooms[world.queen.room]);following=false;return;
       }
@@ -206,14 +219,19 @@ function deepStory({piper,newborn,trace,world,focus,seek,scout,refresh}){
     panel.append(toggle);
     toggle.onclick=()=>{branch=branch==='stands'?'food':'stands';update(true)};
   }
-  let branch=piper?'piper':world.queen?'egg':world.triage?'care':range&&trace.events.some(e=>e.kind==='meal')?'stands':'food',following=true,last=null;
+  let branch=ration?'food':piper?'piper':world.sustain?'diner':world.queen?'egg':world.triage?'care':range&&trace.events.some(e=>e.kind==='meal')?'stands':'food',following=true,last=null;
   const phrases={gate:'Through the gate',harvest:'Leaf on the move',store:'Leaf store',collect:'Bound for fungus',process:'Processed in garden',
     cleaner:'Scrap in transit',dump:'Scrap delivered',compost:'Composted',nurse:'Nurse on the move',
     feed:'Food delivered',meal:'Meal consumed'};
   function current(){
+    if(branch==='diner')return firstDinner();
     if(branch==='egg')return firstEgg();
     if(branch==='piper')return secondHarvest();
     if(branch==='care')return relief();
+    if(world.sustain&&branch==='food'&&!trace.id){
+      return stops.ration??={kind:'ration',t:0,text:'Forager #121',detail:'Waiting for a cutting',
+        room:0,to:-1,ant:121,branch:'leaf'};
+    }
     if(range&&(branch==='stands'||!trace.id))return frontier();
     const e=trace.events.findLast(e=>e.branch==='leaf'||e.branch===branch);
     if(newborn&&!e){
@@ -224,7 +242,8 @@ function deepStory({piper,newborn,trace,world,focus,seek,scout,refresh}){
     }
     if(field&&!e)return expedition();
     if(field&&e.kind==='harvest'){
-      const gate=newborn?(newborn.gateCargo===trace.id&&newborn.lastGate):source().gateAt;
+      const carrier=world.sustain?world.ants[e.ant-1]:newborn;
+      const gate=carrier?(carrier.gateCargo===trace.id&&carrier.lastGate):source().gateAt;
       if(gate)return stops.gate??={...e,kind:'gate',room:0,t:gate};
     }
     return e;
@@ -235,21 +254,21 @@ function deepStory({piper,newborn,trace,world,focus,seek,scout,refresh}){
     const divided=e.kind==='process'||e.branch!=='leaf';
     split.hidden=!divided;
     for(const b of buttons)b.setAttribute('aria-pressed',String(branch===b.dataset.product));
-    const carried=e.room!==e.to;
+    const carried=e.room!==e.to||e.kind==='workerMeal';
     const ahead=trace.ahead(divided?branch:'leaf');
-    const done=e.kind==='resting'||e.kind==='eaten'||e.kind==='end'||e.kind==='meal'||e.kind==='compost';
+    const done=e.kind==='workerMeal'||e.kind==='resting'||e.kind==='eaten'||e.kind==='end'||e.kind==='meal'||e.kind==='compost';
     const t=e.t<0?'Before start':clockTime(e.t);
     const suffix=' · #'+(carried?e.ant:e.room);
-    const text=newborn&&e.kind==='meal'&&e.room===newborn.nursery?'Fed her birth nursery':e.text||phrases[e.kind]+suffix;
+    const text=e.kind==='workerMeal'?'Fed worker #'+e.ant:newborn&&e.kind==='meal'&&e.room===newborn.nursery?'Fed her birth nursery':e.text||phrases[e.kind]+suffix;
     const detail={birth:'Nursery '+newborn?.nursery,ready:'Next skips the wait',booked:'Forager #'+newborn?.id,start:near?.capacity+' cuttings',first:'Heading underground',bare:'Waiting for gate count',
       wait:field?.pending?'Dispatch queued':'Send a scout to resume',search:'To '+e.patch?.name,survey:'No recruitment yet',
       report:e.patch?.capacity===0?'Switching trails':e.patch?.capacity+' at '+e.patch?.name};
-    const note=e.text?t+' · '+(e.detail||detail[e.kind]):t+(ahead==null?(carried?' → room '+e.to:''):' · '+ahead+' ahead');
+    const note=e.kind==='workerMeal'?t+' · Garden '+e.room:e.text?t+' · '+(e.detail||detail[e.kind]):t+(ahead==null?(carried?' → room '+e.to:''):' · '+ahead+' ahead');
     if(title.textContent!==text)title.textContent=text;
     if(queue.textContent!==note)queue.textContent=note;
     $('storyNext').hidden=done||(e.kind==='wait'||e.kind==='blocked')&&!field.auto&&!field.pending;
     if(field){
-      const caption=branch==='egg'?(world.queen.first?'Queen · egg #'+world.queen.first.id:'Queen’s nursery'):branch==='piper'?'Piper · second harvest':branch==='care'?'Nursery triage':range&&e.patch?(world.wild?(world.proactive?'Early scout':'Last load'):ford?'Rainy season':'Forest range')+' · '+stands.filter(r=>r.known).length+' / '+stands.length:newborn?'Worker #'+newborn.id+' · '+(trace.id?'leaf #'+trace.id:'nursery '+newborn.nursery):trace.id?source().name+' · cutting #'+trace.id:fork?'First search · seed '+field.seed:'Surface expedition';
+      const caption=e.kind==='ration'?'Trace the first load':branch==='diner'?(world.reserveBrood?'Brood reserve · 4 per garden':'Worker meals · Shared'):branch==='egg'?(world.queen.first?'Queen · egg #'+world.queen.first.id:'Queen’s nursery'):branch==='piper'?'Piper · second harvest':branch==='care'?'Nursery triage':range&&e.patch?(world.wild?(world.proactive?'Early scout':'Last load'):ford?'Rainy season':'Forest range')+' · '+stands.filter(r=>r.known).length+' / '+stands.length:newborn?'Worker #'+newborn.id+' · '+(trace.id?'leaf #'+trace.id:'nursery '+newborn.nursery):trace.id?source().name+' · cutting #'+trace.id:fork?'First search · seed '+field.seed:'Surface expedition';
       if(range){
         if(ford){
           const fordTarget=world.rooms[ford.room]||stands[3];
@@ -260,8 +279,8 @@ function deepStory({piper,newborn,trace,world,focus,seek,scout,refresh}){
           weatherNote.hidden=!note;
           if(weatherNote.textContent!==note)weatherNote.textContent=note;
         }
-        toggle.hidden=!trace.id&&branch!=='care'&&branch!=='egg';
-        const action=branch==='stands'?'Trace Guava #'+trace.id:'Follow the frontier';
+        toggle.hidden=!trace.id&&branch!=='diner'&&branch!=='care'&&branch!=='egg';
+        const action=branch==='stands'?'Trace '+source().name+' #'+trace.id:'Follow the frontier';
         if(toggle.textContent!==action)toggle.textContent=action;
       }
       if(fork){
@@ -276,14 +295,14 @@ function deepStory({piper,newborn,trace,world,focus,seek,scout,refresh}){
       const remaining=active.stock;
       const hungry=branch==='care'?waiting():null;
       const free=world.wild?stands.reduce((sum,r)=>sum+((world.season?field.verified(r):r.known)?r.stock-r.reserved:0),0):0;
-      const supply=branch==='egg'?world.queen.laid+' laid · '+world.queen.delivered+' delivered · '+world.queen.emerged+' adults':hungry?(hungry.length?hungry.length+' waiting · oldest '+clockTime(world.time-hungry[0].hungrySince):'No missed feeds pending'):field.scout?'Follow scout #'+field.scout.id+(world.wild?' · '+free+' free':''):
+      const supply=branch==='diner'?world.stats.tired+' tired · '+world.stats.adultMeals+' worker meals · '+world.stats.born+' born':branch==='egg'?world.queen.laid+' laid · '+world.queen.delivered+' delivered · '+world.queen.emerged+' adults':hungry?(hungry.length?hungry.length+' waiting · oldest '+clockTime(world.time-hungry[0].hungrySince):'No missed feeds pending'):field.scout?'Follow scout #'+field.scout.id+(world.wild?' · '+free+' free':''):
         world.wild?active.name+' · '+free+' free · '+field.crossed+' home':
         active.name+' · '+remaining+' left · '+field.crossed+' through gate';
       if(status.textContent!==supply)status.textContent=supply;
       const dispatched=world.season?field.finished():world.wild?stands.every(r=>r.known||r.departedAt):!!(range?stands.at(-1):inga).departedAt;
-      orderButton.hidden=branch!=='egg'&&(branch==='care'||!!newborn||fork||dispatched||field.pending);
-      orderButton.title=branch==='egg'?'Change future laying only':'Control the next scout';
-      const action=branch==='egg'?(world.queen.laying?'Rest queen':'Resume eggs'):field.auto?'Hold scout':field.canSearch()?'Send scout':'Auto scout';
+      orderButton.hidden=branch!=='diner'&&branch!=='egg'&&(branch==='care'||!!newborn||fork||dispatched||field.pending);
+      orderButton.title=branch==='diner'?'Keep four free portions per garden for nurses. Existing reservations stand.':branch==='egg'?'Change future laying only':'Control the next scout';
+      const action=branch==='diner'?(world.reserveBrood?'Share all':'Reserve 4'):branch==='egg'?(world.queen.laying?'Rest queen':'Resume eggs'):field.auto?'Hold scout':field.canSearch()?'Send scout':'Auto scout';
       if(orderButton.textContent!==action)orderButton.textContent=action;
     }else{
       const r=world.rooms[68];
@@ -300,18 +319,23 @@ function deepStory({piper,newborn,trace,world,focus,seek,scout,refresh}){
   for(const button of buttons)button.onclick=()=>{branch=button.dataset.product;update(true)};
   $('storyFocus').onclick=()=>update(true);
   $('storyOrder').onclick=()=>{
-    if(branch==='egg')world.laying(!world.queen.laying);
+    if(branch==='diner'){
+      world.setReserveBrood(!world.reserveBrood);
+      refresh();
+    }
+    else if(branch==='egg')world.laying(!world.queen.laying);
     else if(field)scout();
     else world.prioritize(world.priority===68?-1:68);
     update();
   };
   $('storyNext').onclick=async ()=>{
     const before=current();
-    const pending=seek(()=>before!==current(),branch==='piper'&&['opening','rest','wait'].includes(before.kind));
+    const pending=seek(()=>before!==current(),branch==='diner'||branch==='piper'&&['opening','rest','wait'].includes(before.kind));
     if(pending)await pending;
     update(true);
   };
   return {
+    diner(){branch='diner';update(true);refresh()},
     egg(){branch='egg';update(true);refresh()},
     piper(){branch='piper';update(true);refresh()},
     search(){branch='stands';update(true);refresh()},

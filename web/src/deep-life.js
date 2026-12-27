@@ -35,6 +35,17 @@ function deepBite(t){
   return [reach,pitch,open,lift];
 }
 
+// The portion is consumed at arrival. Use only her four resting ticks
+// to lean toward the shelf, work the mandibles twice and lift clear.
+function deepMealPose(a){
+  const t=a.meal;
+  if(!(t>=0&&t<4)||a.cargo)return null;
+  const ramp=x=>x<=0?0:x>=1?1:x*x*(3-2*x);
+  const bow=ramp(t/.94)*ramp((4-t)/1.08);
+  const chew=bow*Math.sin(Math.PI*(t-.65)/1.16)**2;
+  return [.93*bow,.27*bow-.049*chew,.43*chew,0];
+}
+
 // Both cameras use the same two banks. Each serving has a stable place
 // just inside the brood, out of the traffic lane. Fill from the middle.
 function deepCradle(r,i,time){
@@ -409,7 +420,7 @@ function deepLife(rooms){
     line(c,'#ffba567a',.1,3.74,0,4.26,0,5.06,-.1);
     c.restore();
   }
-  function worker(c,id,time,phase,royal=false,bite=null,age=90){
+  function worker(c,id,time,phase,royal=false,bite=null,age=90,tired=false){
     const push=bite?bite[0]:0;
     const wax=age<30?1-ramp(age,1,30):0;
     const limb=wax?'rgb('+[223+26*wax,120+96*wax,60+87*wax]+')':'#df783c';
@@ -426,7 +437,7 @@ function deepLife(rooms){
         const pair=1-leg;
         const unfold=age<4?ramp(age,.65+pair*.29,1.85+pair*.29):1;
         const toe=(.34+leg*4.16+stride)*(.76+.24*unfold);
-        const joint=s*(1.04+1.51*unfold);
+        const joint=s*(1.04+1.51*unfold+(tired?.49:0));
         const spread=s*(.38+.62*unfold)*(4.82-.76*Math.abs(leg)-.45*lift);
         const tip=toe+(leg||-.35)*1.15;
         const heel=spread+s*.37;
@@ -437,9 +448,9 @@ function deepLife(rooms){
         line(c,tipColor,.23,toe,spread,tip,heel,tip+.1,heel+s*.23);
         oval(c,knee,joint,.18,.15,'#ffd68a');
       }
-      const wave=Math.sin(id+time*4.1+s*2);
+      const wave=Math.sin(id+time*4.1+s*2)*(tired?.38:1);
       const reach=age<4?.34*ramp(age,.41,.94)+.66*ramp(age,1.44,3.28):1;
-      const end=6.3+2.99*reach,elbow=5.3+1.38*reach;
+      const end=6.3+2.99*reach-(tired?.93:0),elbow=5.3+1.38*reach;
       const bend=s*(.32+.68*reach)*(3.11+.45*wave+(bite ? .92*bite[2]+bite[1]*2 : 0));
       if(bite){c.save();c.translate(push,-.19*bite[3])}
       line(c,'#713122',.28,4.92,s*.77,elbow,bend,end,bend+s*wave*reach);
@@ -499,6 +510,7 @@ function deepLife(rooms){
     c.scale(size,size);
     const moving=a.moving!==false;
     const phase=moving?(a.stride==null?time*19:a.stride*1.11)+a.id:0;
+    const meal=deepMealPose(a);
     if(scale<.57){
       // Extend a clean rim below one pixel so the live streams can be read.
       const w=Math.max(1.7,1.05/scale);
@@ -512,6 +524,11 @@ function deepLife(rooms){
           line(c,color,w*1.42,5,0,12,-3);
         }
       }
+    }else if(meal){
+      worker(c,a.id,time,0,false,meal,a.age);
+      const size=.27*(1-a.meal/4);
+      c.translate(7+meal[0],0);c.scale(size,size);
+      piece(c,'food',a.id%8,10);
     }else if(a.age>=0&&a.age<90){
       const bite=!a.cargo&&a.dig>=0&&a.dig<=1?deepBite(a.dig):null;
       worker(c,a.id,time,bite?0:phase,false,bite,a.age);
@@ -525,7 +542,7 @@ function deepLife(rooms){
         if(a.cargo)cargo(b,a.cargo,0,pose*tau/8);
       });
     }else{
-      worker(c,a.id,time,phase);
+      worker(c,a.id,time,phase,false,null,90,a.tired);
       if(a.cargo)cargo(c,a.cargo,a.id%8,phase);
     }
     c.restore();

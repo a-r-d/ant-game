@@ -29,6 +29,8 @@ On the crossing, zoom in until you can see the claws. Watch the downhill feet re
 
 ## The deep nest
 
+[Feed the workers](https://a-r-d.github.io/ant-game/?deep=sustain&start=43&3d&pause) or [reserve food for brood](https://a-r-d.github.io/ant-game/?deep=sustain&reserve&start=43&3d&pause). [Trace a meal through both colonies](docs/deep-nest.md#worker-meals).
+
 [Watch the live colony tour](https://a-r-d.github.io/ant-game/?deep=queen&cinema&start=600). Pick **Stay here** to ride with any worker the camera finds. [Tour controls and screenshots](docs/deep-nest.md#live-colony-tour).
 
 [Meet the queen](https://a-r-d.github.io/ant-game/?deep=queen&3d&pause) and [ride with her first egg](https://a-r-d.github.io/ant-game/?deep=queen&start=55&3d). Follow its meals, emergence and first delivery in [the queen’s nursery](docs/deep-nest.md#the-queens-nursery).

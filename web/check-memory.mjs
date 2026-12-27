@@ -327,3 +327,47 @@ const carried=roundTrip(generation,{...eggView,ant:2453});
 assert.equal(carried.world.ants[2452].cargoId,1916);
 advance(carried,882);
 assert.deepEqual([carried.world.ants[2452].firstRoom,carried.world.ants[2452].firstDrop],[92,882]);
+
+// A queen checkpoint from 0e94640 predates adult feeding and its orders.
+const queenCheckpoint='{"version":1,"mode":"rangeQueen","seed":2027,"manual":false,"time":40,"orders":[[40,"rest"]],"view":{"ant":67,"room":-1,"inside":true,"branch":"egg","following":true,"wide":false},"state":936862033,"check":2923206312}';
+assert.equal(deepResume(queenCheckpoint).save(eggView),queenCheckpoint);
+assert.throws(()=>deepResume(reseal({orders:[[40,'reserve']]},queenCheckpoint)));
+assert.throws(()=>royal.save({...eggView,branch:'diner'}));
+
+// The reserve is a policy for future bookings. Save after a worker has
+// already claimed a portion, and check that her trip survives the replay.
+const sustain=deepMemory({mode:'rangeSustain'});
+const sw=sustain.world;
+assert(sw.queen&&sw.sustain&&!sw.grove.ford);
+assert.equal(sw.reserveBrood,false);
+assert(!sw.setReserveBrood(false)&&!sw.setReserveBrood(1));
+while(!sw.sustain.first&&sw.time<2400)sw.tick();
+assert(sw.sustain.first);
+const diner=sw.sustain.first.ant;
+assert.equal(sw.ants[diner-1].job,'diner');
+assert(sw.setReserveBrood(true));
+assert(!sw.setReserveBrood(true));
+const dining=roundTrip(sustain,{...rider,ant:diner,branch:'diner'});
+assert.equal(dining.world.reserveBrood,true);
+assert.deepEqual(dining.world.sustain,sw.sustain);
+for(const run of [sustain,dining]){
+  const w=run.world;
+  while(!w.sustain.first.ateAt&&w.time<3000)w.tick();
+  assert(w.sustain.first.ateAt);
+  assert.equal(w.ants[diner-1].lastMealAt,w.time);
+  assert(w.setReserveBrood(false));
+}
+same(sustain,dining);
+assert.deepEqual(dining.world.sustain,sw.sustain);
+
+const wetSustain=deepMemory({mode:'rainSustain'});
+assert(wetSustain.world.grove.ford);
+assert(wetSustain.world.setReserveBrood(true));
+assert(wetSustain.world.laying(false));
+assert(wetSustain.world.setReserveBrood(false));
+const wetReplay=roundTrip(wetSustain,{...rider,branch:'egg'});
+assert(!wetReplay.world.reserveBrood&&!wetReplay.world.queen.laying);
+const wetRaw=wetReplay.save(wetReplay.view);
+assert.deepEqual(JSON.parse(wetRaw).orders,[[0,'reserve'],[0,'rest'],[0,'share']]);
+assert.throws(()=>deepResume(reseal({orders:[[0,'reserve'],[0,'rest']]},wetRaw)),/no longer matches/);
+assert.throws(()=>deepResume(reseal({orders:[[0,'share']]},wetRaw)),/no longer possible/);

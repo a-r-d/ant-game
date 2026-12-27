@@ -50,14 +50,14 @@ function deepTrace(id,worker=0){
       record(p===food?'feed':'dump',t,a,r.id);
     }
   }
-  // One actual consumption from a nursery or midden. These are chamber
-  // events, never a claim that the last carrier performed the feeding.
-  function consume(r,t){
-    const p=r.type==='nursery'?food:waste;
+  // Nurses withdraw portions at pickup; diners eat directly from the
+  // same FIFO. A garden meal ends the food branch without a cargo serial.
+  function consume(r,t,diner){
+    const p=r.type==='waste'?waste:food;
     if(p.room!==r.id||p.rank===null)return;
     if(p.rank>0){p.rank--;return}
     p.rank=null;
-    events.push({kind:p===food?'meal':'compost',t,ant:0,cargoId:p.cargoId,
+    events.push({kind:diner?'workerMeal':p===food?'meal':'compost',t,ant:diner?.id??0,cargoId:p.cargoId,
       branch:p===food?'food':'waste',room:r.id,to:r.id});
   }
   function choose(value){if(!id&&!worker)id=value}

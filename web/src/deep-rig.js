@@ -217,9 +217,33 @@ function deepRig(gl,rooms=[],grove=false){
           mat2 lift=turn(-.42);
           p.yz=lift*p.yz;n.yz=lift*n.yz;
         }
+        // A meal is eaten in place. Only this food instance uses
+        // walk.w as the remaining fraction of the mouthful.
+        bool eating=kind==4&&bite.w>=0.;
+        if(eating){p*=walk.w;albedo=paint;}
         mat4 m=skin(27);
         p=(m*vec4(p,1.)).xyz;
         n=mat3(m)*n;
+        if(eating){
+          mat2 nod=turn(bite.y);
+          vec2 neck=vec2(.217,.119);
+          p.yz=neck+nod*(p.yz-neck);
+          n.yz=nod*n.yz;
+          p.z+=bite.x/12.;
+        }
+      }
+      // The regular stride already follows the reduced distance traveled.
+      // Flex above the anchored feet, lowering the live grip by the same
+      // amount as the head. Negative lift keeps the walking rig active.
+      if(bite.w<0.&&bite.y>0.&&kind!=5){
+        float flex=kind==0&&joint>=9.?smoothstep(.03,.16,p.y):1.;
+        p.y-=flex*bite.y*(.036+.009*cos(walk.x*.5235988));
+        if(kind==0&&joint>=2.&&joint<=8.&&walk.y==0.){
+          mat2 nod=turn(.109*bite.y);
+          vec2 neck=vec2(.217,.119);
+          p.yz=neck+nod*(p.yz-neck);
+          n.yz=nod*n.yz;
+        }
       }
       // The source worker faces local +Z, with +Y up.
       mat2 heading=mat2(place.w,-place.z,place.z,place.w);
@@ -526,7 +550,7 @@ function deepRig(gl,rooms=[],grove=false){
   }
   release();
 
-  const idle=[0,0,0,-1];
+  const idle=[0,0,0,-1],tired=[0,1,0,-1];
   function draw({vp,eye,focus,tracked,ants,time,cradle}){
     gl.useProgram(program);
     gl.uniformMatrix4fv(vpLoc,false,vp);gl.uniform3fv(eyeLoc,eye);
@@ -579,11 +603,12 @@ function deepRig(gl,rooms=[],grove=false){
       // cycles advance by 0.22 and 0.165 model lengths respectively.
       const digging=!loaded&&a.dig>=0&&a.dig<=1;
       // Remain on the loaded socket for the pickup tick, until she steps.
-      const brace=digging||(a.cargo==='soil'&&a.moving===false);
+      const meal=deepMealPose(a);
+      const brace=digging||meal||(a.cargo==='soil'&&a.moving===false);
       const phase=brace?0:24*((a.stride/(size*(loaded?.165:.22))+a.id*.371)%1);
       const age=a.age>=0?Math.min(a.age,90):90;
       const row=[a.x,a.y,Math.cos(a.angle),Math.sin(a.angle),phase,loaded?24:0,size,.86+.036*(a.id%8),
-        ...(digging?deepBite(a.dig):idle),age,alpha];
+        ...(digging?deepBite(a.dig):meal||(a.tired?tired:idle)),age,alpha];
       if(age<4){
         casing.instances.push(...row);
         cast.instances.push(...row);
@@ -601,6 +626,11 @@ function deepRig(gl,rooms=[],grove=false){
           if(dist2<112*112)eggShadow.instances.push(...row);
         }
         loads[a.cargo].instances.push(...row);
+      }
+      if(meal){
+        const portion=row.slice();
+        portion[7]=.86*(1-a.meal/4);
+        loads.food.instances.push(...portion);
       }
       if(dist2<112*112)shadow.instances.push(...row);
     }
