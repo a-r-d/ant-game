@@ -1127,4 +1127,5 @@ async function boot(){
   requestAnimationFrame(paint);
 }
 addEventListener('error',e=>fail(e.message));
-boot().catch(fail);
+if(new URLSearchParams(location.search).has('deep'))deepView();
+else boot().catch(fail);

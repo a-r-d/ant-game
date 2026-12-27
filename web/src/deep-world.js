@@ -1,0 +1,265 @@
+// The cutaway expedition has its own clock and never reads the free-play slot.
+// A task books both ends before departure. A piece can be waiting on a shelf,
+// promised to a worker, or actually on her back, but never in two places.
+function deepWorld(seed=2027,{closed=[]}={}){
+  const rooms=deepLayout(seed),ants=[],gate=rooms[0],fronts=[];
+  const active={gate:[],junction:[],garden:[],store:[],nursery:[],waste:[]};
+  const stats={harvested:0,delivered:0,processed:0,fed:0,born:0,composted:0,dug:0,opened:0,
+    meals:0,dumped:0,initialLeaves:0,initialFood:0,initialWaste:0};
+  let state=seed>>>0,serial=0;
+  const random=()=>((state=Math.imul(1664525,state)+1013904223>>>0)/4294967296);
+  // Start the field clock after 143 seconds of actual foraging and digging.
+  const world={rooms,ants,stats,time:-143,priority:-1,tick,prioritize,block};
+  for(const r of rooms){
+    r.need=r.open?0:Math.max(28,Math.round(r.length/9));
+    r.work=r.crew=r.traffic=r.deliveries=r.spoil=r.reserved=r.incoming=r.removal=0;
+    r.stock=r.brood=r.waste=r.meals=0;
+    r.leaves=[];
+    r.progress=r.open?1:0;
+    r.blocked=!r.open&&closed.includes(r.id);
+    if(!r.open)continue;
+    active[r.type].push(r);
+    if(r.type==='store'){
+      r.stock=54;
+      stats.initialLeaves+=r.stock;
+      for(let i=0;i<r.stock;i++)r.leaves.push(++serial);
+    }
+    if(r.type==='garden'){
+      r.stock=28;r.waste=16;
+      stats.initialFood+=r.stock;stats.initialWaste+=r.waste;
+    }
+    if(r.type==='nursery'){
+      r.stock=12;r.brood=8+Math.floor(8*random());
+      stats.initialFood+=r.stock;
+    }
+    if(r.type==='waste'){
+      r.stock=18;stats.initialWaste+=r.stock;
+    }
+  }
+  // Signed child IDs encode direction. These are the same curved edges the
+  // renderer cuts into the soil. A worker never shortcuts across a wall.
+  const chains=rooms.map(r=>{
+    const chain=[];
+    while(r.parent!==-1){chain.push(r.id);r=rooms[r.parent]}
+    return chain;
+  });
+  const routes=chains.map(a=>chains.map(b=>{
+    let i=a.length,j=b.length;
+    while(i&&j&&a[i-1]===b[j-1]){i--;j--}
+    const edges=a.slice(0,i).map(n=>-n).concat(b.slice(0,j).reverse());
+    return {edges,length:edges.reduce((n,e)=>n+rooms[Math.abs(e)].length,0)};
+  }));
+  function refresh(){
+    fronts.length=0;
+    for(const r of rooms)if(!r.open&&!r.blocked&&rooms[r.parent].open)fronts.push(r);
+  }
+  function block(id,closed=true){
+    const r=rooms[id];
+    if(!r||r.open||r.crew)return false;
+    r.blocked=closed;
+    if(closed&&world.priority===id)world.priority=-1;
+    refresh();
+    return true;
+  }
+  function prioritize(id){
+    const r=rooms[id];
+    if(id!==-1&&(!fronts.includes(r)||r.work+r.crew>=r.need))return false;
+    world.priority=id;
+    return true;
+  }
+  function expose(r){
+    r.open=true;r.openedAt=world.time;
+    active[r.type].push(r);
+    stats.opened++;
+    if(world.priority===r.id)world.priority=-1;
+    refresh();
+  }
+  // Scatter endpoints inside chambers, consistently on every visit. The
+  // offsets fade to directional lanes along each gallery.
+  function place(a){
+    const r=rooms[a.edge],p=rooms[r.parent];
+    const pos=deepPoint(r,a.distance);
+    const start=Math.max(0,1-a.distance/Math.min(p.rx,r.length*.4));
+    const end=Math.max(0,1-(r.length-a.distance)/Math.min(r.rx,r.length*.4));
+    const lane=a.lane*a.dir*(1-start-end);
+    const x=pos.x+(.72*a.u)*(start*p.rx+end*r.rx)-lane*Math.sin(pos.angle);
+    const y=pos.y+(.72*a.v)*(start*p.ry+end*r.ry)+lane*Math.cos(pos.angle);
+    a.angle=Math.atan2(y-a.y,x-a.x);a.x=x;a.y=y;
+  }
+  const jobs=['forager','gardener','nurse','cleaner','digger'];
+  function add(room,role,delay){
+    const angle=6.283185*random(),rad=Math.sqrt(random()),u=rad*Math.cos(angle),v=rad*Math.sin(angle);
+    ants.push({id:ants.length+1,role,job:'resting',u,v,lane:1+random()*14,
+      x:room.x+.72*u*room.rx,y:room.y+.72*v*room.ry,angle,
+      speed:16+random()*9,stride:0,moving:false,wait:delay,cargo:null,cargoId:0,
+      room:room.id,edge:0,distance:0,target:room.id,route:null,step:0,dir:1,
+      src:null,dst:null,face:0});
+  }
+  function go(a,id){
+    a.target=id;a.route=routes[a.room][id].edges;a.step=0;
+    if(a.route.length)enter(a);
+  }
+  function enter(a){
+    const edge=a.route[a.step];
+    a.dir=Math.sign(edge);a.edge=Math.abs(edge);
+    a.distance=edge>0?0:(a.edge===a.src.id&&a.job==='digger'?a.face:rooms[a.edge].length);
+  }
+  function arrive(a){
+    const r=rooms[a.target];
+    a.room=r.id;a.route=null;
+    if(r.open)r.traffic++;
+    if(!a.cargo){
+      a.wait=a.job==='digger'?3:1;
+      return;
+    }
+    r.deliveries++;
+    switch(a.job){
+      case 'forager':
+        r.incoming--;r.stock++;r.leaves.push(a.cargoId);stats.delivered++;break;
+      case 'gardener':
+        r.incoming--;r.stock++;r.waste++;stats.processed++;break;
+      case 'cleaner':
+        r.incoming--;r.stock++;stats.dumped++;break;
+      case 'nurse':
+        r.incoming--;r.stock++;stats.fed++;break;
+      case 'digger':{
+        const face=a.src;
+        r.spoil++;stats.dug++;
+        face.crew--;face.work++;face.progress=face.work/face.need;
+        if(face.work===face.need)expose(face);
+        break;
+      }
+    }
+    a.lastCargo=a.cargoId;a.lastRoom=r.id;a.lastDrop=world.time;
+    a.src=a.dst=null;a.cargo=null;a.cargoId=0;
+  }
+  function collect(a){
+    const r=a.src;
+    if(a.job==='gardener'){
+      r.stock--;r.reserved--;
+      a.cargoId=r.leaves.shift();
+    }else{
+      a.cargoId=++serial;
+      if(a.job==='nurse'){r.stock--;r.reserved--}
+      if(a.job==='cleaner'){r.waste--;r.removal--}
+      if(a.job==='forager')stats.harvested++;
+    }
+    a.cargo=['leaf','leaf','food','waste','soil'][jobs.indexOf(a.job)];
+    go(a,a.dst.id);
+  }
+  function walk(a){
+    let left=a.speed*(a.cargo ? .88 : 1);
+    while(left>0&&a.route){
+      const r=rooms[a.edge];
+      // A shaft can lengthen on the way here. Recheck the actual dig
+      // face until arrival. A loaded worker always returns from her cut.
+      if(a.dir>0&&!r.open){
+        a.face=r.length*r.progress;
+      }
+      const limit=a.dir<0?0:(r.open?r.length:a.face);
+      const remaining=Math.abs(limit-a.distance);
+      const step=Math.min(left,remaining);
+      a.distance+=a.dir*step;a.stride+=step;left-=step;
+      if(step>0){place(a);a.moving=true}
+      if(step===remaining){
+        if(++a.step<a.route.length){
+          rooms[a.dir<0?r.parent:r.id].traffic++;
+          enter(a);
+        }
+        else arrive(a);
+      }
+    }
+  }
+  // Prefer nearby shelves but include outstanding loads when comparing
+  // pressure. A busy chamber can redirect workers before it overflows.
+  function select(list,from,score){
+    let best=null,high=-Infinity;
+    for(const r of list){
+      const value=score(r);
+      if(value<0)continue;
+      const rank=value-routes[from][r.id].length*.009+random()*3;
+      if(rank>high){high=rank;best=r}
+    }
+    return best;
+  }
+  function book(a,role){
+    let src,dst;
+    switch(role){
+      case 0:
+        src=gate;
+        dst=select(active.store,0,r=>71-r.stock-r.incoming);
+        break;
+      case 1:
+        src=select(active.store,a.room,r=>r.stock-r.reserved-1);
+        if(src)dst=select(active.garden,src.id,r=>Math.min(47-r.stock,31-r.waste)-r.incoming);
+        break;
+      case 2:
+        src=select(active.garden,a.room,r=>r.stock-r.reserved-1);
+        if(src)dst=select(active.nursery,src.id,r=>15-r.stock-r.incoming);
+        break;
+      case 3:
+        src=select(active.garden,a.room,r=>r.waste-r.removal-1);
+        if(src)dst=select(active.waste,src.id,r=>47-r.stock-r.incoming);
+        break;
+      case 4:
+        src=select(fronts,a.room,r=>{
+          const preferred=r.id===world.priority;
+          if(r.work+r.crew>=r.need||r.crew>=(preferred?34:20))return -1;
+          return (preferred?200:0)+48-r.crew;
+        });
+        if(src)dst=select(active.waste,src.parent,()=>0);
+        break;
+    }
+    if(!dst)return false;
+    if(role===4){
+      src.crew++;
+      if(src.id===world.priority&&src.work+src.crew===src.need)world.priority=-1;
+    }else{
+      dst.incoming++;
+      if(role===3)src.removal++;
+      else if(role!==0)src.reserved++;
+    }
+    a.src=src;a.dst=dst;a.job=jobs[role];
+    go(a,src.id);
+    if(a.room===a.target)arrive(a);
+    return true;
+  }
+  function tick(){
+    world.time++;
+    for(const r of active.waste)if(r.stock&&(world.time+r.id)%4===0){
+      r.stock--;stats.composted++;
+    }
+    // Fungus carried to a nursery sustains its brood. Each nursery supports
+    // a bounded cohort. At capacity the workers continue feeding the colony.
+    for(const r of active.nursery)if(r.stock&&(world.time+r.id)%4===0){
+      r.stock--;r.meals++;stats.meals++;
+      if(r.meals%2===1&&r.brood<16)r.brood++;
+      if(r.meals%8===0&&r.brood&&stats.born<48*active.nursery.length){
+        r.brood--;stats.born++;add(r,stats.born%5,4);
+      }
+    }
+    for(const a of ants){
+      a.moving=false;
+      if(a.route)walk(a);
+      else if(a.wait)a.wait--;
+      else if(a.src)collect(a);
+      else if(!book(a,a.role)){
+        // Finished crews can work elsewhere without moving any loads that
+        // were already booked to other chambers.
+        const start=(a.id+world.time)&3;
+        for(let i=0;i<4;i++)if(book(a,(start+i)%4))break;
+        if(!a.src){a.wait=3;a.job='resting'}
+      }
+    }
+  }
+  refresh();
+  const open=rooms.filter(r=>r.open),deep=active.junction.filter(r=>r.level===6);
+  for(let i=0;i<1200;i++){
+    const role=i%20<7?0:i%20<10?1:i%20<13?2:i%20<16?3:4;
+    const room=role===4?deep[i%deep.length]:
+      open[Math.floor(random()*open.length)];
+    add(room,role,Math.floor(random()*48));
+  }
+  while(world.time<0)tick();
+  return world;
+}

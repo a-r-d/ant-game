@@ -27,6 +27,12 @@ Leafcutters is an open-source strategy game you can leave running like a screens
 
 On the crossing, zoom in until you can see the claws. Watch the downhill feet reach into a furrow while the worker tips her leaf back uphill. Press **Space** to freeze a step. For a view from the water, [look up through the fan maidenhair](https://a-r-d.github.io/ant-game/?view=fern).
 
+## The deep nest
+
+[Explore eight levels](https://a-r-d.github.io/ant-game/?deep=overview&start=3000) or [join a colony still digging](https://a-r-d.github.io/ant-game/?deep). Tap a worker, pick the next excavation, or [follow #44](https://a-r-d.github.io/ant-game/?deep=ant&id=44) with a cutting through five levels. **Overview** brings you back. The [expedition guide](docs/deep-nest.md) covers the 64 working chambers, colony growth and how to compare seed 2027 with a closed branch.
+
+[![The deep nest at 50 minutes](assets/scene/deep-nest.jpg)](https://a-r-d.github.io/ant-game/?deep=overview&start=3000)
+
 ## One second too late
 
 [Follow West scout #29 to Piper](https://a-r-d.github.io/ant-game/?case=rival&gpu=gl). East claims the last piece a second before she gets there. Choose **8×** for the trip home. At **16:28** tap **Follow #52** to take the other branch, then [ride back with the first Inga cutting](https://a-r-d.github.io/ant-game/?case=rival&start=1158&gpu=gl).

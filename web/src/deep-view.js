@@ -1,0 +1,365 @@
+// A self-contained expedition. No writes to the crossing's saved colony.
+function deepView(){
+  const params=new URLSearchParams(location.search);
+  const seed=Number(params.get('seed')??2027)>>>0;
+  const world=deepWorld(seed),{rooms,ants,stats}=world;
+  const start=Math.min(3600,Math.max(0,Number(params.get('start'))|0));
+  while(world.time<start)world.tick();
+  const sprig=document.querySelector('.sprig').outerHTML;
+  const icon=d=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"/></svg>';
+  document.title='The deep nest · Leafcutters';
+  document.body.className='deep';
+  document.body.innerHTML=`
+  <div id="message" hidden role="status"></div>
+  <canvas id="soil" aria-label="Living ant colony. Tap a chamber or a worker. Drag to explore."></canvas>
+  <main id="deepFrame">
+    <div id="deepBrand">${sprig}<div><h1>Leafcutters</h1><small>The deep nest</small></div></div>
+    <div class="glass" id="deepNav">
+      <button id="deepHome" title="Overview (Esc)" aria-label="Overview">${icon('M3 9V4h6m6 0h6v5M3 15v5h6m6 0h6v-5M8 12h8m-4-4v8')}<span>Overview</span></button>
+      <button id="deepJump" aria-expanded="false" aria-controls="deepList">${icon('M3 5h18M12 5v13m0-9H6v5m6-2h6v4M4 15h4m8 2h4m-10 3h4')}Explore</button>
+      <a href="?" title="Return to the forest" aria-label="Return to the forest">${icon('M12 20V4m-7 7 7-7 7 7M3 20h18')}<span>Forest</span></a>
+    </div>
+    <canvas id="deepMap" width="400" height="260" hidden aria-label="Locator map, tap to travel"></canvas>
+    <div id="deepPop" class="glass" role="status" hidden></div>
+    <div id="deepInfo"><small id="deepLocation"></small><strong id="deepSubject"></strong><span id="deepDetail"></span></div>
+    <div class="glass" id="deepActions">
+      <button id="deepRide" class="hot">Follow a leaf</button><button id="deepDig">Excavation</button>
+    </div>
+    <div class="glass" id="deepControls">
+      <button id="deepPause" aria-label="Pause"></button><time id="deepTime"></time>
+      <button data-rate="1">1×</button><button data-rate="4">4×</button><button data-rate="16">16×</button>
+      <i></i><button id="deepZoomOut" aria-label="Zoom out">−</button><button id="deepZoomIn" aria-label="Zoom in">+</button>
+    </div>
+    <div id="deepList" class="glass" hidden>
+      <small>Follow a worker</small>
+      <button data-job="forager">Leaf carrier<em></em></button><button data-job="nurse">Nurse<em></em></button>
+      <button data-job="digger">Digger<em></em></button><button data-job="cleaner">Waste carrier<em></em></button>
+      <small>Visit a chamber</small>
+      <button data-room="gate">Entrance<em></em></button><button data-room="store">Leaf store<em></em></button>
+      <button data-room="garden">Fungus garden<em></em></button><button data-room="nursery">Nursery<em></em></button>
+      <button data-room="waste">Waste vault<em></em></button>
+      <p>Tap a worker to follow her. Drag to roam. Pinch or scroll to zoom. Esc returns to the overview.</p>
+      <p>This expedition runs separately from your save.</p>
+    </div>
+  </main>`;
+  const canvas=$('soil'),ctx=canvas.getContext('2d',{alpha:false}),mini=$('deepMap'),mc=mini.getContext('2d');
+  const earth=deepEarth(rooms),life=deepLife(rooms);
+  const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n));
+  const types={gate:'Entrance',store:'Leaf store',garden:'Fungus garden',nursery:'Nursery',waste:'Waste vault',junction:'Gallery'};
+  const jobs={forager:'Forager',gardener:'Gardener',digger:'Digger',cleaner:'Waste carrier',nurse:'Nurse'};
+  const cargo={leaf:'Leaf',soil:'Soil',waste:'Scrap',food:'Fungus'};
+  const name=r=>types[r.type]+(r.id?' '+r.id:'');
+  const bankLabel=r=>r.level?'Level '+r.level+'  /  '+['West','Inner west','Inner east','East'][Math.floor((r.id-1)/24)]:'Surface';
+  let w,h,dpr,fit,x,y,z,tx,ty,tz,follow,room,wide,paused=false,rate=1,toast=0;
+  let prev=0,phase=0,dirty=true;
+  const poses=[];
+  function savePoses(){
+    for(const a of ants){
+      const p=poses[a.id]??={id:a.id};
+      p.x0=a.x;p.y0=a.y;p.a0=a.angle;p.s0=a.stride;
+    }
+  }
+  function interpolate(){
+    for(const a of ants){
+      const p=poses[a.id]??={id:a.id,x0:a.x,y0:a.y,a0:a.angle,s0:a.stride};
+      p.x=p.x0+(a.x-p.x0)*phase;p.y=p.y0+(a.y-p.y0)*phase;
+      const turn=a.angle-p.a0;
+      p.angle=p.a0+Math.atan2(Math.sin(turn),Math.cos(turn))*phase;
+      p.stride=p.s0+(a.stride-p.s0)*phase;
+      p.job=a.job;p.cargo=a.cargo;p.moving=a.moving;
+    }
+  }
+  savePoses();interpolate();
+  function menu(open){
+    $('deepList').hidden=!open;
+    $('deepJump').setAttribute('aria-expanded',String(open));
+    if(open){
+      for(const b of document.querySelectorAll('[data-room]'))
+        b.lastElementChild.textContent=rooms.filter(r=>r.open&&r.type===b.dataset.room).length+' open';
+      for(const b of document.querySelectorAll('[data-job]')){
+        const n=ants.filter(a=>a.job===b.dataset.job&&a.moving).length;
+        b.lastElementChild.textContent=n+' moving';
+        b.disabled=!n;
+      }
+    }
+  }
+  function message(text){
+    $('deepPop').textContent=text;
+    $('deepPop').hidden=false;toast=performance.now()+3000;
+  }
+  function aim(px,py,zoom){
+    tx=clamp(px,-2170,2170);ty=clamp(py,-100,2570);tz=clamp(zoom,fit,9);
+    menu(false);dirty=true;
+  }
+  function free(){follow=room=null;wide=false;dirty=true}
+  function overview(){
+    free();wide=true;
+    const bottom=Math.max(...rooms.filter(r=>r.open||r.progress).map(r=>r.y+r.ry))+55;
+    const scale=Math.min((w-48)/3990,(h-194)/(bottom+115));
+    aim(0,(bottom-115)/2+(w<690?55:18/scale),scale);
+  }
+  function face(r){
+    if(r.open)return r;
+    return deepPoint(r,r.length*r.progress);
+  }
+  function visit(r){
+    if(!r)return;
+    free();room=r;
+    const p=face(r);
+    aim(p.x,p.y,r.open?Math.min(3.6,w/295,h/235):Math.min(5,w/130));
+  }
+  function ride(a){
+    if(!a)return;
+    free();follow=a;
+    const p=poses[a.id];
+    aim(p.x,p.y,clamp(Math.min(w,h)/92,3.8,7.5));
+  }
+  const next=(items,current)=>items[(items.indexOf(current)+1)%items.length];
+  function findWorker(job){
+    const moving=ants.filter(a=>a.moving&&a.job===job);
+    const loaded=moving.filter(a=>a.cargo);
+    const deep=loaded.filter(a=>rooms[a.edge].level>=2&&a.distance>45&&rooms[a.edge].length-a.distance>45);
+    const pick=next(deep.length?deep:loaded.length?loaded:moving,follow);
+    if(pick)ride(pick);
+    else message('No '+jobs[job].toLowerCase()+' on the trail');
+  }
+  const frontier=()=>rooms.filter(r=>!r.open&&rooms[r.parent].open&&!r.blocked);
+  function dig(){
+    if(room&&!room.open&&room.work+room.crew<room.need){
+      const cancel=world.priority===room.id;
+      if(world.prioritize(cancel?-1:room.id))message(cancel?'Crews choose again':'Next crews favor '+name(room));
+      dirty=true;
+    }else{
+      const sites=frontier().sort((a,b)=>Number(b.work+b.crew<b.need)-Number(a.work+a.crew<a.need)||b.progress-a.progress);
+      if(sites.length)visit(next(sites,room));
+      else visit(next(rooms.filter(r=>r.openedAt!==undefined),room));
+    }
+  }
+  function size(){
+    w=innerWidth;h=innerHeight;dpr=Math.min(devicePixelRatio,2,Math.sqrt(3200000/(w*h)));
+    canvas.width=w*dpr;canvas.height=h*dpr;
+    fit=Math.max(.045,Math.min((w-38)/4250,(h-128)/2720));
+    if(wide)overview();
+    dirty=true;
+  }
+  function speed(n){
+    if(n)rate=n;
+    paused=!n;
+    $('deepPause').innerHTML=icon(paused?'M7 4v16l13-8Z':'M8 5v14m8-14v14');
+    $('deepPause').setAttribute('aria-label',paused?'Resume':'Pause');
+    for(const b of document.querySelectorAll('[data-rate]'))b.setAttribute('aria-pressed',String(n===+b.dataset.rate));
+    dirty=true;
+  }
+  $('deepJump').onclick=()=>menu($('deepList').hidden);
+  $('deepHome').onclick=overview;
+  $('deepDig').onclick=dig;
+  $('deepRide').onclick=()=>{
+    if(follow){free();aim(x,y,Math.min(z,1.7));return}
+    if(room&&!room.open)findWorkerAt(room);
+    else findWorker('forager');
+  };
+  function findWorkerAt(r){
+    const crew=ants.filter(a=>a.src===r&&a.job==='digger');
+    const selected=crew.find(a=>a.edge===r.id)||crew[0];
+    if(selected)ride(selected);else message('Awaiting a digging crew');
+  }
+  for(const b of document.querySelectorAll('[data-job]'))b.onclick=()=>findWorker(b.dataset.job);
+  for(const b of document.querySelectorAll('[data-room]'))b.onclick=()=>visit(next(rooms.filter(r=>r.open&&r.type===b.dataset.room),room));
+  for(const b of document.querySelectorAll('[data-rate]'))b.onclick=()=>speed(+b.dataset.rate);
+  $('deepPause').onclick=()=>speed(paused?rate:0);
+  function zoom(k,px=w/2,py=h/2){
+    wide=false;
+    const q=clamp(tz*k,fit,9);
+    if(follow||room)aim(tx,ty,q);
+    else aim(tx+(px-w/2)*(1/tz-1/q),ty+(py-h/2)*(1/tz-1/q),q);
+  }
+  $('deepZoomIn').onclick=()=>zoom(1.8);
+  $('deepZoomOut').onclick=()=>zoom(1/1.8);
+  canvas.onwheel=e=>{e.preventDefault();zoom(Math.exp(clamp(-e.deltaY*.002,-.65,.65)),e.clientX,e.clientY)};
+  const fingers=new Map();
+  let dragged=false;
+  const pinch=()=>{const [a,b]=fingers.values();return Math.hypot(a.x-b.x,a.y-b.y)};
+  canvas.onpointerdown=e=>{
+    menu(false);canvas.setPointerCapture(e.pointerId);
+    fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    dragged=fingers.size>1;
+  };
+  canvas.onpointermove=e=>{
+    const p=fingers.get(e.pointerId);
+    if(!p)return;
+    const dx=e.clientX-p.x,dy=e.clientY-p.y;
+    if(!dragged&&Math.hypot(dx,dy)<5)return;
+    dragged=true;
+    const distance=fingers.size===2&&pinch();
+    p.x=e.clientX;p.y=e.clientY;
+    if(distance)zoom(pinch()/distance);
+    else{
+      free();aim(x-dx/z,y-dy/z,z);x=tx;y=ty;
+    }
+  };
+  canvas.onpointercancel=e=>fingers.delete(e.pointerId);
+  canvas.onpointerup=e=>{
+    if(!fingers.delete(e.pointerId)||dragged)return;
+    const px=x+(e.clientX-w/2)/z,py=y+(e.clientY-h/2)/z;
+    const dist=p=>Math.hypot(p.x-px,p.y-py);
+    if(z>.75){
+      const a=ants.reduce((best,a)=>dist(poses[a.id])<dist(poses[best.id])?a:best);
+      if(dist(poses[a.id])<Math.max(10,18/z))return ride(a);
+    }
+    const candidates=rooms.filter(r=>r.open||r.progress);
+    const closest=candidates.sort((a,b)=>dist(face(a))-dist(face(b)))[0];
+    if(dist(face(closest))<Math.max(28/z,closest.rx))visit(closest);
+    else{free();aim(px,py,Math.max(z,1.2))}
+  };
+  mini.onclick=e=>{
+    const box=mini.getBoundingClientRect();
+    free();aim((e.clientX-box.left)/box.width*4400-2200,(e.clientY-box.top)/box.height*2860-200,Math.max(.68,z*.7));
+  };
+  addEventListener('resize',size);
+  addEventListener('keydown',e=>{
+    if(e.metaKey||e.altKey||e.ctrlKey)return;
+    if(e.key==='Escape'||e.key==='Home')overview();
+    if(e.key===' '&&e.target.tagName!=='BUTTON'){e.preventDefault();speed(paused?rate:0)}
+    if(e.key==='+'||e.key==='=')zoom(1.7);
+    if(e.key==='-')zoom(1/1.7);
+    if(e.key==='f')findWorker('forager');
+    if(e.key==='d')dig();
+    if(e.key.startsWith('Arrow')){
+      free();aim(tx+({'ArrowRight':1,'ArrowLeft':-1}[e.key]||0)*110/z,ty+({'ArrowDown':1,'ArrowUp':-1}[e.key]||0)*110/z,z);
+    }
+  });
+
+  function locator(){
+    mini.hidden=wide||!$('deepList').hidden;
+    if(mini.hidden)return;
+    mc.setTransform(1,0,0,1,0,0);mc.clearRect(0,0,400,260);
+    mc.setTransform(1/11,0,0,1/11,200,200/11);
+    mc.strokeStyle='#e7c68c86';mc.lineWidth=23;
+    mc.beginPath();
+    for(const r of rooms)if(r.open){
+      mc.moveTo(r.points[0].x,r.points[0].y);
+      for(const p of r.points)mc.lineTo(p.x,p.y);
+    }
+    mc.stroke();
+    for(const r of rooms)if(r.open){
+      mc.fillStyle=r.type==='junction'?'#dfac70':'#efd9a8';
+      mc.beginPath();mc.ellipse(r.x,r.y,r.rx*.76,r.ry*.81,0,0,7);mc.fill();
+    }
+    mc.strokeStyle='#dcff89';mc.lineWidth=23;
+    mc.strokeRect(x-w/(2*z),y-h/(2*z),w/z,h/z);
+    mc.fillStyle='#e1ffa4';mc.beginPath();mc.arc(x,y,51,0,7);mc.fill();
+  }
+  const put=(id,value)=>{if($(id).textContent!==value)$(id).textContent=value};
+  function describe(){
+    if(toast<performance.now())$('deepPop').hidden=true;
+    const moving=ants.filter(a=>a.moving).length;
+    const count=rooms.filter(r=>r.open).length;
+    const deepest=Math.max(...rooms.filter(r=>r.open).map(r=>r.level));
+    const site=room&&!room.open;
+    put('deepTime',clockTime(world.time));
+    put('deepRide',follow?'Release #'+follow.id:site?'Follow digger':'Follow a leaf');
+    put('deepDig',site?(room.work+room.crew>=room.need?'Next site':world.priority===room.id?'Clear priority':'Prioritize'):(count===rooms.length?'New chambers':'Excavation'));
+    let title,detail,label;
+    if(follow){
+      const a=follow,r=rooms[a.edge||a.room],dest=rooms[a.target];
+      label=bankLabel(r)+'  ·  '+(a.moving?'On the trail':'In chamber');
+      title=(jobs[a.job]||'Worker')+' #'+a.id;
+      detail=a.cargo?cargo[a.cargo]+' #'+a.cargoId+' → '+name(dest):
+        world.time-a.lastDrop<=4?'Deposited #'+a.lastCargo+' · '+name(rooms[a.lastRoom]):
+        a.src?'Heading to '+name(dest):'Waiting at '+name(rooms[a.room]);
+    }else if(room){
+      const r=room;
+      label=bankLabel(r);
+      title=name(r);
+      detail=site?r.work+' / '+r.need+' soil loads removed · '+r.crew+' assigned':
+        ({garden:r.stock+' fungus portions · '+r.waste+' scraps',store:r.stock+' stored leaves',
+          waste:r.stock+' scraps · '+r.spoil+' soil loads',nursery:r.brood+' brood · '+r.stock+(r.stock===1?' meal':' meals'),
+          gate:stats.harvested+' leaves gathered',junction:r.traffic+' journeys'})[r.type]+
+          (r.type==='junction'||!r.id?'':' · '+r.deliveries+' deliveries');
+    }else{
+      label=deepest+' levels  /  '+rooms.filter(r=>r.open&&r.type!=='gate'&&r.type!=='junction').length+' chambers';
+      title=ants.length.toLocaleString('en-US')+' workers';
+      detail=moving+' moving · '+ants.filter(a=>a.cargo).length+' carrying · '+stats.born+' emerged';
+    }
+    put('deepLocation',label);put('deepSubject',title);put('deepDetail',detail);
+  }
+  function draw(dt){
+    if(follow){tx=poses[follow.id].x;ty=poses[follow.id].y}
+    else if(room){const p=face(room);tx=p.x;ty=p.y}
+    const ease=1-Math.exp(-dt*7);
+    z*=Math.pow(tz/z,ease);
+    x+=(tx-x)*ease;y+=(ty-y)*ease;
+    if(follow&&z>tz*.98){
+      x+=(tx-x)*Math.min(1,dt*rate*22);
+      y+=(ty-y)*Math.min(1,dt*rate*22);
+    }
+    if(follow&&Math.hypot(tx-x,ty-y)*z>Math.min(w,h)*.3&&z>tz*.94){x=tx;y=ty}
+    const left=x-w/(2*z),right=x+w/(2*z),top=y-h/(2*z),bottom=y+h/(2*z);
+    ctx.setTransform(z*dpr,0,0,z*dpr,-left*z*dpr,-top*z*dpr);
+    earth(ctx,{left,right,top,bottom,scale:z,targetScale:tz});
+    const time=world.time+phase;
+    for(const r of rooms){
+      if(!r.open||r.x+r.rx*2<left||r.x-r.rx*2>right||r.y+r.ry*2<top||r.y-r.ry*2>bottom)continue;
+      life.room(ctx,r,time,z);
+    }
+    for(const a of ants){
+      const p=poses[a.id];
+      if(a===follow||p.x<left-20||p.x>right+20||p.y<top-20||p.y>bottom+20)continue;
+      life.ant(ctx,p,time,z);
+    }
+    if(follow){
+      const p=poses[follow.id];
+      ctx.save();ctx.translate(p.x,p.y);
+      ctx.lineWidth=1.8/z;ctx.strokeStyle='#f4ffaeef';
+      const radius=Math.max(10,17/z);
+      for(let i=0;i<4;i++){
+        ctx.beginPath();ctx.arc(0,0,radius,i*Math.PI/2+.43,i*Math.PI/2+1.14);ctx.stroke();
+      }
+      ctx.restore();
+      life.ant(ctx,p,time,z);
+    }
+    if(room&&!room.open){
+      const p=face(room);
+      ctx.lineWidth=2/z;ctx.strokeStyle='#f2c585';ctx.beginPath();
+      ctx.arc(p.x,p.y,Math.max(23,32/z),-Math.PI/2,Math.PI*(room.progress*2-.5));ctx.stroke();
+    }
+    locator();describe();
+  }
+  function run(now){
+    const dt=prev?Math.min(.25,Math.max(0,(now-prev)/1000)):0;prev=now;
+    if(!paused&&!document.hidden){
+      phase+=rate*dt;
+      const opened=stats.opened;
+      while(phase>=1){savePoses();world.tick();phase--}
+      if(stats.opened!==opened){
+        const newest=rooms.filter(r=>r.openedAt!==undefined).sort((a,b)=>b.openedAt-a.openedAt)[0];
+        message(name(newest)+' opened');
+        if(wide&&$('deepList').hidden)overview();
+      }
+      interpolate();dirty=true;
+    }
+    if(dirty||Math.hypot(tx-x,ty-y)*z>.05||Math.abs(tz-z)>.0001){
+      draw(dt);dirty=false;
+    }
+    if(toast<now)$('deepPop').hidden=true;
+    requestAnimationFrame(run);
+  }
+  size();overview();
+  const mode=params.get('deep');
+  // Start between the inner shafts on narrow screens. The locator shows
+  // both outer shafts and the overview control still fits all four.
+  if(!mode&&h>w*1.35){
+    wide=false;
+    aim(0,ty+130,Math.min(w/1850,(h-180)/(ty*2+130)));
+  }
+  if(mode==='dig')dig();
+  if(mode==='follow')findWorker('forager');
+  if(mode==='room'||mode==='ant'){
+    const id=Number(params.get('id'));
+    if(mode==='ant')ride(ants.find(a=>a.id===id));
+    else if(rooms[id]?.open||frontier().includes(rooms[id]))visit(rooms[id]);
+  }
+  x=tx;y=ty;z=tz;
+  speed(params.has('pause')?0:1);
+  requestAnimationFrame(run);
+}

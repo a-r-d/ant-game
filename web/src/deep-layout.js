@@ -1,0 +1,70 @@
+// Each excavated passage has one centerline, shared by the illustrator,
+// the route planner, the survey map and the pursuit camera.
+function deepLayout(seed=2027){
+  let state=seed>>>0;
+  function jitter(n){
+    state=(Math.imul(state,1664525)+1013904223)>>>0;
+    return n*(state/2147483648-1);
+  }
+  const rooms=[];
+  function add(parent,level,type,x,y,rx,ry,open){
+    const id=rooms.length,points=[];
+    let length=0;
+    if(parent>=0){
+      const {x:u,y:v}=rooms[parent];
+      const dx=x-u,dy=y-v;
+      const stem=type==='junction',fan=level===1&&stem;
+      const meander=jitter(stem?72:60);
+      const a=fan?(Math.abs(dx)>850 ? .51 : .18):stem?.18:.28;
+      const b=fan?.94:stem?.8:.77;
+      const x1=u+dx*a+(stem&&!fan?meander:0);
+      const y1=v+dy*(fan?.02:.25)+(stem?0:meander);
+      const x2=u+dx*b-(stem&&!fan?meander*.8:0);
+      const y2=v+dy*(fan?.22:.78)-(stem?0:meander*.7);
+      const count=Math.ceil(Math.hypot(dx,dy)/8);
+      for(let i=0;i<=count;i++){
+        const t=i/count,s=1-t,w=Math.sin(t*Math.PI);
+        const bend=7*w*Math.sin(t*10+id);
+        const px=u*s**3+3*x1*s*s*t+3*x2*s*t*t+x*t**3+(stem?bend:0);
+        const py=v*s**3+3*y1*s*s*t+3*y2*s*t*t+y*t**3+(stem?0:bend);
+        if(i)length+=Math.hypot(px-points[i-1].x,py-points[i-1].y);
+        points.push({x:px,y:py,d:length});
+      }
+    }else points.push({x,y,d:0});
+    rooms.push({id,parent,level,type,x,y,rx,ry,open,progress:+open,length,points});
+    return id;
+  }
+  add(-1,0,'gate',0,0,108,52,true);
+  const types=['store','garden','nursery','waste'];
+  for(let column=0;column<4;column++){
+    let parent=0;
+    const spine=(column-1.5)*990;
+    for(let level=1;level<=8;level++){
+      const x=spine+Math.sin(level*1.48+column*4)*68+jitter(44);
+      const y=270+300*(level-1)+(column%2?44:-24)+jitter(29);
+      parent=add(parent,level,'junction',x,y,62+jitter(14),43+jitter(8),level<=6);
+      for(let i=0;i<2;i++){
+        const type=types[(column+(level-1)*2+i)%4];
+        const xx=spine+(i?1:-1)*(313+jitter(31))+jitter(14);
+        const yy=Math.max(level>1?rooms[rooms.length-3].y+195:0,
+          y+(i?1:-1)*(level%2?66:-65)+jitter(29));
+        add(parent,level,type,xx,yy,124+jitter(20),69+jitter(13),level<=5);
+      }
+    }
+  }
+  return rooms;
+}
+
+function deepPoint(room,distance){
+  const {points,length}=room;
+  if(!length)return {x:room.x,y:room.y,angle:0};
+  const d=Math.min(length,Math.max(0,distance));
+  let lo=0,hi=points.length-1;
+  while(hi-lo>1){
+    const mid=(lo+hi)>>1;
+    if(points[mid].d<=d)lo=mid;
+    else hi=mid;
+  }
+  const a=points[lo],b=points[hi],k=(d-a.d)/(b.d-a.d);
+  return {x:a.x+(b.x-a.x)*k,y:a.y+(b.y-a.y)*k,angle:Math.atan2(b.y-a.y,b.x-a.x)};
+}

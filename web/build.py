@@ -83,8 +83,10 @@ def package():
         "const simulationBuild=" + json.dumps(simulation) + ";",
         validation, load("local-slot.js"), load("saves.js"),
         load("webgpu.js"), load("webgl.js"), load("trails.js"), load("territory.js"), load("forest.js"),
-        load("benchmark.js"), load("provisions.js"), load("journal-data.js"), load("journal.js"), load("main.js")])
-    html = load("index.html").replace("/*STYLE*/", load("style.css")).replace("/*BUNDLE*/", script)
+        load("benchmark.js"), load("provisions.js"), load("journal-data.js"), load("journal.js"),
+        load("deep-layout.js"), load("deep-world.js"), load("deep-earth.js"),
+        load("deep-life.js"), load("deep-view.js"), load("main.js")])
+    html = load("index.html").replace("/*STYLE*/", load("style.css") + "\n" + load("deep.css")).replace("/*BUNDLE*/", script)
     # Fingerprint the standalone build, including shaders, art and both Wasm modules.
     html = html.replace("/*BENCHMARK_BUILD*/", hashlib.sha256(html.encode("utf-8")).hexdigest())
     (DIST / "index.html").write_text(html, encoding="utf-8")
