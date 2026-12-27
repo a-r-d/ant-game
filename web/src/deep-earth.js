@@ -1,6 +1,7 @@
 // The gallery floor and the walkers share the same arc-length paths. Render
 // beyond the viewport so following an ant doesn't re-bake the soil every frame.
 function deepEarth(rooms){
+  const deep=rooms.some(r=>r.level>8);
   const tau=2*Math.PI, sin=Math.sin, cos=Math.cos;
   function noise(seed){
     let state=seed|0;
@@ -94,12 +95,37 @@ function deepEarth(rooms){
       ctx.fillRect(b.l,b.t,b.r-b.l,-192-b.t);
     }
   }
+  // Four weathering horizons mirror the pursuit camera's mineral palette.
+  function horizon(ctx,...inks){
+    const tint=ctx.createLinearGradient(0,2500,0,3550);
+    [0,100,250,320,520,640,830,940].forEach((z,i)=>tint.addColorStop(z/1050,inks[Math.ceil(i/2)]));
+    return tint;
+  }
+  function seams(ctx,b){
+    ctx.save();
+    ctx.beginPath();ctx.rect(b.l,2500,b.r-b.l,Math.max(0,b.b-2500));ctx.clip();
+    ctx.fillStyle=horizon(ctx,'#17262c','#522815','#53413b','#133632','#282035');
+    ctx.fillRect(b.l,2500,b.r-b.l,b.b-2500);
+    const ore=horizon(ctx,'#ffffff00','#faad53a3','#f2ddaeac','#83d5c3a9','#c7b1e2af');
+    for(let i=Math.max(25,Math.floor(b.t/94)-2);i<=Math.min(b.b/94+3,46);i++){
+      const p=new Path2D(),y=i*94;
+      for(let j=Math.floor(b.l/6)-1;j<b.r/6+2;j++){
+        const x=j*6;
+        p.lineTo(x,y+67*sin(i+x*.005)+24*cos(x*.013+i*.6)+4*sin(x*.104+y)+2*sin(j*1.4));
+      }
+      stroke(ctx,p,'#0c0b1647',19);
+      stroke(ctx,p,'#f4c8912a',8);
+      stroke(ctx,p,ore,1.28);
+    }
+    ctx.restore();
+  }
   function strata(ctx,b){
     ctx.fillStyle=gradient(ctx.createLinearGradient(0,-75,0,2600),
       '#45271d','#78432a','#733621','#5c3227','#45312b','#343039','#243139','#17262c');
     ctx.fillRect(b.l,b.t,b.r-b.l,b.b-b.t);
+    if(deep&&b.b>2500)seams(ctx,b);
     // Folded clay beds and seams of silt.
-    for(let i=Math.max(-6,Math.floor(b.t/42)-3);i<Math.min(75,b.b/42+3);i++){
+    for(let i=Math.max(-6,Math.floor(b.t/42)-3);i<Math.min(deep?100:75,b.b/42+3);i++){
       const r=noise(i*15473+136),y=i*42;
       const p=new Path2D(),a=2+r()*23;
       for(let x=Math.floor(b.l/8)*8-8;x<=b.r+8;x+=8){
@@ -155,11 +181,28 @@ function deepEarth(rooms){
     }
     ctx.restore();
   }
+  function druse(ctx,x,y,rand,size){
+    const ink=y<2780?'#f3aa50':y<3100?'#ffedce':y<3400?'#75dfce':'#c8a7f1';
+    ctx.save();ctx.translate(x,y);ctx.scale(size,size);
+    wash(ctx,0,-2,12,ink+'4d');
+    for(let k=-2;k<=2;k++){
+      const h=k===0?11:3+6*rand(),r=h*(.13+.08*rand());
+      ctx.save();ctx.translate(1.57*k,0);ctx.rotate(k*.34+rand()*.27);
+      const q=new Path2D();
+      q.moveTo(-r,0);q.lineTo(-r,-h*.73);q.lineTo(0,-h);q.lineTo(r,-h*.73);q.lineTo(r,0);q.closePath();
+      ctx.fillStyle=gradient(ctx.createLinearGradient(0,0,0,-h),'#291d29',ink,'#ffffeb');
+      ctx.fill(q);
+      ctx.beginPath();ctx.moveTo(0,-.69*h);ctx.lineTo(r,-.73*h);ctx.lineTo(r,0);ctx.lineTo(0,0);
+      ctx.fillStyle='#17162482';ctx.fill();
+      stroke(ctx,q,'#fcf5d557',.33);ctx.restore();
+    }
+    ctx.restore();
+  }
   function inclusions(ctx,b){
     const coarse=b.scale<.44;
     const size=200;
     for(let ix=Math.floor(b.l/size)-1;ix<=b.r/size+1;ix++){
-      for(let iy=Math.max(-1,Math.floor(b.t/size)-1);iy<=Math.min(16,b.b/size+1);iy++){
+      for(let iy=Math.max(-1,Math.floor(b.t/size)-1);iy<=Math.min(deep?21:16,b.b/size+1);iy++){
         const rand=noise((ix*12637)^(iy*98341)^0x6e61);
         const x0=ix*size,y0=iy*size;
         wash(ctx,x0+80,y0+110,120,rand()>.38?'#100a0f57':'#e4ac6726');
@@ -167,6 +210,11 @@ function deepEarth(rooms){
           const x=x0+rand()*size,y=y0+rand()*size,w=3+rand()**4*26;
           if(y<ground(x)+8)continue;
           stone(ctx,x,y,w,rand,y>1500||rand()<.2);
+        }
+        if(deep&&y0>=2400){
+          const ore=noise((ix*83651)^(iy*24617));
+          const x=x0+ore()*size,y=y0+ore()*size;
+          if(y>2520)druse(ctx,x,y,ore,1+ore()*1.5);
         }
         if(coarse)continue;
         for(let k=0;k<80;k++){
@@ -262,7 +310,7 @@ function deepEarth(rooms){
       ctx.fillStyle=gradient(ctx.createLinearGradient(0,-70,0,45),'#fffbc48a','#ffe2ab00');
       ctx.fill(shaft);
     }
-    if(type==='junction'||b.scale<.45)return;
+    if(type==='junction'||b.scale<.45||deep&&y>2500)return;
     const rand=noise(id*7687+788);
     for(let j=0;j<8;j++){
       const a=-.68-rand()*1.74;
@@ -280,7 +328,11 @@ function deepEarth(rooms){
       ctx.save();ctx.translate(x,y);ctx.rotate(a);
       stone(ctx,0,rand()*5-1,span,rand,y>1650);
       if(rand()<.47)stone(ctx,-span,rand()*6,1+span*.5,rand,y>1650);
-      if(rand()<.065)root(ctx,rand()*5,-25,rand()-.6,8+rand()*12,2+rand()*4,rand,2);
+      if(deep&&y>2500){
+        if(rand()<.087){
+          ctx.rotate(Math.PI);druse(ctx,0,0,rand,.43+.48*rand());
+        }
+      }else if(rand()<.065)root(ctx,rand()*5,-25,rand()-.6,8+rand()*12,2+rand()*4,rand,2);
       ctx.restore();
     }
     if(room.length)for(let d=8,j=0;d<limit;d+=5,j++){
@@ -311,6 +363,9 @@ function deepEarth(rooms){
     stroke(ctx,floor,depth('#7e482e','#884126','#4f3934','#31373b'),16);
     stroke(ctx,floor,depth('#c48953','#bb643f','#926350','#61717a'),8);
     stroke(ctx,floor,depth('#f4b568','#de844b','#ae7251','#7b888b'),2);
+    if(deep&&b.b>2500){
+      stroke(ctx,floor,horizon(ctx,'#ffffff00','#ce8749','#ffe2a8','#81cab8','#c49ddd'),4);
+    }
     if(b.scale>.54)for(const room of active)lip(ctx,room,b);
     ctx.fillStyle=depth('#2c1415','#351b18','#251b20','#0e151d');
     ctx.fill(floor);
@@ -321,6 +376,10 @@ function deepEarth(rooms){
     }
     ctx.fillStyle=depth('#9e603a','#934b2d','#684339','#3f515c');
     ctx.fill(rough);
+    if(deep&&b.b>2500){
+      ctx.fillStyle=horizon(ctx,'#ffffff00','#a05b37bb','#a98262aa','#3c8e86aa','#846aa5ab');
+      ctx.fill(rough);
+    }
     for(const room of inside)alcove(ctx,room,b);
     for(const room of active){
       if(!room.length)continue;
@@ -334,7 +393,7 @@ function deepEarth(rooms){
         // Hair roots reach through a broken bank. Keep their ends
         // above the bidirectional lanes and off the chamber contents.
         const parent=rooms[room.parent];
-        if(d>parent.rx&&d<room.length-room.rx&&rand()<.74){
+        if(d>parent.rx&&d<room.length-room.rx&&rand()<(deep&&p.y>2500 ? .06 : .74)){
           const side=rand()<.5?1:-1;
           const x=p.x+sin(p.angle)*side*22,y=p.y-cos(p.angle)*side*22;
           root(ctx,x,y,p.angle+(side===1?0:Math.PI)+rand()*.6-.3,
@@ -382,9 +441,10 @@ function deepEarth(rooms){
     // many intermediate zooms that would each last just a couple of frames.
     if(cache&&outside&&easing){
       const factor=Math.max(1,scale/targetScale);
-      const sw=Math.max(4100,w*factor),sh=Math.max(2850,h*factor);
-      const l=Math.min(left,-sw/2),t=Math.min(top,1200-sh/2);
-      prepare(l,t,Math.max(right,sw/2)-l,Math.max(bottom,1200+sh/2)-t,Math.min(scale,targetScale,.3));
+      const sw=Math.max(deep?6240:4100,w*factor),sh=Math.max(deep?4120:2850,h*factor);
+      const center=deep?1800:1200;
+      const l=Math.min(left,-sw/2),t=Math.min(top,center-sh/2);
+      prepare(l,t,Math.max(right,sw/2)-l,Math.max(bottom,center+sh/2)-t,Math.min(scale,targetScale,.3));
     }else if(outside||(!easing&&(scale>cache.zoom*1.45||scale<cache.zoom*.7))){
       prepare(left,top,w,h,scale);
     }

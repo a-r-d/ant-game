@@ -244,3 +244,24 @@ assert.equal(nursing.world.relief.mealAt,656);
 assert.equal(nursing.world.care(false),true);
 assert.throws(()=>nursing.save(careView));
 roundTrip(nursing,overview);
+
+// On the larger map, 206 is a dig site. It must never replay as a scout
+// order or be accepted by one of the original maps.
+const xl=deepMemory({mode:'rangeXL'});
+assert.equal(xl.world.ants.length,2400);
+assert(xl.world.prioritize(206));
+assert(!xl.world.prioritize(217));
+const priorityXL=roundTrip(xl,{...overview,wide:false,room:206});
+advance(priorityXL,62);
+assert(priorityXL.world.rooms[206].crew>0);
+roundTrip(priorityXL,{...rider,ant:2400});
+assert.throws(()=>xl.save({...overview,wide:false,room:227}));
+assert(!deepMemory({mode:'range'}).world.prioritize(206));
+const wetXL=deepMemory({mode:'rainXL'});
+advance(wetXL,1890);
+assert(wetXL.world.grove.ford.closed);
+assert.equal(wetXL.world.grove.ford.blockedAt,1890);
+const savedWet=roundTrip(wetXL,{...rider,ant:130});
+advance(savedWet,1926);
+assert.equal(savedWet.world.grove.reports.at(-1).blocked,true);
+assert(!savedWet.world.rooms[220].known);

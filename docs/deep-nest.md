@@ -6,6 +6,22 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## Giant colony
+
+[Begin at Piper](https://a-r-d.github.io/ant-game/?deep=range&giant&overview&pause) · [Ride to level 12](https://a-r-d.github.io/ant-game/?deep=range&giant&start=3418&id=2421&3d) · [Jump to all 144 rooms in use](https://a-r-d.github.io/ant-game/?deep=range&giant&start=5400&overview&pause) · [See the full population](https://a-r-d.github.io/ant-game/?deep=range&giant&start=10800&overview&pause)
+
+[![Three hours into the giant expedition](../assets/scene/giant-nest.jpg)](https://a-r-d.github.io/ant-game/?deep=range&giant&start=10800&overview&pause)
+
+From the forest choose **Controls → Visit all twelve levels**. For a quick start use **Begin at Piper** above. Later links grow the whole colony from seed 2027 on your device and can take a while. In **Overview**, try the **Atlas** to find a chamber and ride with an incoming worker. Press **Esc** for the big picture again.
+
+[<img src="../assets/scene/giant-quartz.jpg" width="68%" alt="Worker 2421 carrying a leaf beside the quartz seam">](https://a-r-d.github.io/ant-game/?deep=range&giant&start=3418&id=2421&3d&pause) [<img src="../assets/scene/giant-phone.jpg" width="21%" alt="Portrait view of the same worker on level twelve">](https://a-r-d.github.io/ant-game/?deep=range&giant&start=3418&id=2421&3d&pause)
+
+Follow #2421, born in the nest, through the blue mineral seam. At 56:58 she carries leaf #8913 from store 141. At 57:23 she delivers it to garden 143, opened only 42 seconds earlier. The quartz is scenery. Digging, routes, loads and delivery counts come from the simulation.
+
+The six shafts start with 2,400 workers and 96 working chambers. Workers open another 18 junctions and 48 chambers. At 90 minutes every one of the 144 stores, gardens, nurseries and waste rooms has received a delivery. The ordinary eight-level range has 1,663 workers at that point. The giant colony has 3,055, with 3,032 moving.
+
+At three hours the giant colony has 4,128 workers, 4,019 moving and 2,827 carrying cargo. The eleven stands have yielded 16,423 of 17,100 cuttings. Workers have deposited 14,561 and brood have eaten 14,305 meals. Food eventually runs out. Workers do not die. Counts include off-camera workers and the overview simplifies distant ants. Save before passing the three-hour replay limit. Add `&giant` to either range or rain to use this larger map. Run `node web/check-giant.mjs --long` to compare both sizes through three hours.
+
 ## Field atlas
 
 [Open at the first Guava cutting](https://a-r-d.github.io/ant-game/?deep=range&start=1501&pause&atlas) · [Explore the full network](https://a-r-d.github.io/ant-game/?deep=range&start=7200&pause&atlas) · [Watch supplies in the rain](https://a-r-d.github.io/ant-game/?deep=rain&start=1424&pause&atlas)

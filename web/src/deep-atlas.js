@@ -5,8 +5,7 @@ function deepAtlas({rooms,world,visit,ride,close}){
     gate:['Entrance','#fff6d7'],junction:['Gallery','#c09870'],patch:['Stand','#71dec4'],
     store:['Store','#bce572'],garden:['Garden','#ffba50'],nursery:['Nursery','#ffe6cb'],waste:['Waste','#ee805f']
   };
-  const labels=['West','Inner west','Inner east','East'];
-  const bank=r=>labels[Math.floor((r.id-1)/24)];
+  const bank=r=>deepBankName(r,world.giant);
   const title=r=>r.type==='patch'?r.name:types[r.type][0]+(r.id?' '+r.id:'');
   const visible=r=>r.open&&(r.type!=='patch'||r.known&&visible(rooms[r.parent]));
   const panel=document.createElement('dialog');
@@ -107,7 +106,7 @@ function deepAtlas({rooms,world,visit,ride,close}){
     g.clearRect(0,0,w,h);
     const low=Math.min(0,...sites.map(r=>r.y)),high=Math.max(...sites.map(r=>r.y));
     const pad=w<500?23:34;
-    const sx=(w-2*pad)/3920,sy=(h-2*pad)/(high-low);
+    const sx=(w-2*pad)/(world.giant?6010:3920),sy=(h-2*pad)/(high-low);
     const X=x=>w*.5+sx*x,Y=y=>pad+(y-low)*sy;
     const radius=Math.max(5,Math.min(15,138*sx,105*sy));
     nodes=sites.map(r=>({r,x:X(r.x),y:Y(r.y)}));

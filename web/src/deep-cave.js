@@ -2,6 +2,7 @@
 // The floor and the vaulted shell are tessellated in 128-unit tiles. Taking
 // the union *before* meshing leaves real openings between adjacent galleries.
 function deepCave(gl,rooms,grove=false){
+  const deep=rooms.some(r=>r.level>8);
   const vert=`#version 300 es
   layout(location=0) in vec3 position;
   layout(location=1) in vec3 normal;
@@ -112,6 +113,56 @@ function deepCave(gl,rooms,grove=false){
       rgb+=vec3(.18,.28,.3)*smoothstep(.46,1.,-N.y);
     }
     if(kind==5)rgb+=vec3(.14,.088,.024);
+    ${deep?`
+    if(p.z>2500.){
+      // Rusty iron pans fade into pale kaolinite, wet clay, and finally
+      // fractured quartz in the purple-grey weathering front.
+      float fade=smoothstep(2500.,2600.,p.z);
+      float layer=p.z+34.*sin(.012*p.x)+17.*cos(.029*p.z)+19.*bed.a;
+      float chalk=smoothstep(2750.,2820.,layer);
+      float wet=smoothstep(3020.,3140.,layer);
+      float violet=smoothstep(3330.,3440.,layer);
+      vec3 body=mix(vec3(.49,.225,.095),vec3(.47,.37,.31),chalk);
+      body=mix(body,vec3(.118,.301,.285),wet);
+      body=mix(body,vec3(.25,.207,.31),violet);
+      vec3 vein=mix(vec3(.98,.62,.26),vec3(.94,.84,.63),chalk);
+      vein=mix(vein,vec3(.51,.88,.76),wet);
+      vein=mix(vein,vec3(.86,.71,.99),violet);
+      if(kind<=2){
+        // Hard tilted planes cut through the softer horizontal strata.
+        vec3 at=liftPoint(p);
+        float band=dot(at,vec3(.112,.28,-.069))+2.8*bed.a+.24*soil.a;
+        float bedrock=.5+.5*sin(band*2.+.44*sin(band*6.));
+        float crack=abs(sin(band*.56+.16*sin(band*2.9)));
+        float branch=abs(sin(dot(at,vec3(.23,-.29,.14))+4.*bed.a+.22*grit.a));
+        float seam=(1.-smoothstep(.018,.086,crack))+.59*(1.-smoothstep(.011,.051,branch))*
+          (1.-smoothstep(.18,.61,crack));
+        float rim=smoothstep(.34,.94,bedrock)*(.54+.46*grit.a);
+        vec3 rock=mix(body*(.72+.39*bedrock),vein,.21*rim);
+        vec3 tint=mix(light,vec3(1.1),.57);
+        vec3 patina=rock*grain*tint*ao*(bounce+.12)*(.79+.42*grit.a);
+        patina+=vein*(.46*seam+.1*rim)*(.46+.54*soil.a);
+        patina+=(.13+.18*wet)*(edge*edge+.78*glint)*vein;
+        if(kind==0){
+          // The compressed road stays visually quiet below the ant.
+          float bank=1.-smoothstep(1.,8.,margin);
+          vec3 road=mix(rgb,body*grain*tint,.48);
+          patina=mix(road,patina,.13+.65*bank);
+          float film=wet*(1.-smoothstep(.31,.43,bed.a+.07*soil.a));
+          patina+=film*(.08+.31*edge*edge)*vein;
+        }
+        rgb=mix(rgb,patina,fade);
+      }else if(kind==6){
+        // Inclusions pick up the colour of their host; clear terminations
+        // brighten at grazing incidence and along the facet boundaries.
+        float height=clamp(margin,0.,1.);
+        float flash=pow(max(0.,dot(N,normalize(view+vec3(-.55,.49,.38)))),53.);
+        vec3 glass=mix(body*.54,vein,.21+.39*height);
+        glass*=.43+.59*entering+.37*height+.14*grit.a;
+        glass+=vec3(.94,.99,1.)*(flash+.15*edge*edge+.53*glint);
+        rgb=glass+.095*vein*height;
+      }
+    }`:''}
     // Sun flecks at the entrance are strongest directly under the mouth.
     float opening=1.-smoothstep(9.,46.,length(p.xz-vec2(.19,-.22)*p.y));
     rgb+=opening*vec3(.74,.59,.33)*(.74+.25*N.y)*(1.+.04*sin(clock*.7+bed.a*6.));
@@ -362,6 +413,28 @@ function deepCave(gl,rooms,grove=false){
         bulb(p[0],p[1]-r*.84,p[2],r,r*1.22,r,color,3,9,6);
       }
     }
+    // Short, intergrown six-sided quartz points. Each face has its
+    // own normal. Stay against the wall and outside the worker lanes.
+    function quartz(x,z,u,v,h,r,rand){
+      const lean=.14+rand()*.23,turn=rand()*2.1-1.05;
+      const dx=u*lean-v*turn*.42,dz=v*lean+u*turn*.42;
+      const tint=[1,1,1],spin=rand()*PI;
+      function corner(j,t){
+        const a=spin+j*PI/3;
+        return [x+dx*t*h+r*cos(a),-.42+t*h,z+dz*t*h+r*sin(a)];
+      }
+      const peak=[x+dx*h,h-.42,z+dz*h];
+      for(let j=0;j<6;j++){
+        const a=corner(j,0),b=corner(j+1,0),c=corner(j+1,.72),d=corner(j,.72);
+        const rim=spin+(j+.5)*PI/3;
+        const X=cos(rim),Z=sin(rim);
+        const side=normalize(X,-dx*X-dz*Z,Z);
+        const top=normalize(X,r/(.28*h)-dx*X-dz*Z,Z);
+        const point=(p,n,t)=>vertex(...p,n,tint,6,t);
+        quad(point(a,side,0),point(b,side,0),point(c,side,.72),point(d,side,.72));
+        indices.push(point(c,top,.72),point(d,top,.72),point(peak,top,1));
+      }
+    }
     // Soft earth contact under raised fragments. These short, low,
     // convex skirts sink into the ground, staying clear of the ant feet.
     function chip(x,z,r,light){
@@ -387,13 +460,21 @@ function deepCave(gl,rooms,grove=false){
       }
       if(d>10||h<5)continue;
       const [u,,v]=normalize(edges[k+1]-edges[k-1],0,edges[k+row]-edges[k-row]);
-      if(chance<.021&&d>2&&h>10){
+      if(deep&&z>2510&&d<3.2&&d>1&&chance<.068){
+        const size=Math.min(.55*h,2.8+rand()*5);
+        bulb(x,.2,z,2.1,1.25,1.82,color,2);
+        quartz(x,z,u,v,size,size*.176,rand);
+        for(const side of [-1,1]){
+          quartz(x-v*side*1.26,z+u*side*1.26,u,v,size*(.34+.39*rand()),size*.11,rand);
+        }
+      }
+      if(chance<(deep&&z>2500 ? .002 : .021)&&d>2&&h>10){
         root(x,h+1,z,u,v,rand,color);
       }else if(chance<.19){
         const size=.42+rand()**2*2.19;
         bulb(x,h+.08,z,size,size*(.65+rand()*.74),size*.85,color,2,6);
       }
-      if(d>2&&d<5&&chance>.204&&z>350){
+      if(d>2&&d<5&&chance>.204&&z>350&&(!deep||z<=2500)){
         for(let f=0;f<3;f++){
           const a=x+rand()*2-1,b=z+rand()*2-1,s=.4+rand()*.85;
           cord([[a,-.12,b],[a+u*.5,s,b+v*.5],[a+u,2*s,b+v]],.22*s,color,4,5);

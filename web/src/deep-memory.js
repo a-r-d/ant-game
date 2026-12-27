@@ -11,16 +11,17 @@ function deepShape(value,fields){
   return value!==null&&typeof value==='object'&&!Array.isArray(value)&&
     Object.keys(value).length===fields.length&&fields.every(k=>Object.hasOwn(value,k));
 }
-function deepRangeMode(mode){return mode==='range'||mode==='rain'}
+function deepGiantMode(mode){return mode==='rangeXL'||mode==='rainXL'}
+function deepRangeMode(mode){return mode==='range'||mode==='rain'||deepGiantMode(mode)}
 function deepOptions(seed,mode,manual){
-  deepRequire(deepInt(seed,0,0xffffffff)&&['nest','trace','grove','fork','emerge','range','rain'].includes(mode));
+  deepRequire(deepInt(seed,0,0xffffffff)&&['nest','trace','grove','fork','emerge','range','rain','rangeXL','rainXL'].includes(mode));
   deepRequire(!['trace','emerge'].includes(mode)||seed===2027);
   deepRequire(typeof manual==='boolean'&&(!manual||mode==='grove'||deepRangeMode(mode)));
 }
 function deepCheckView(view,mode,world,trace){
   deepRequire(deepShape(view,['ant','room','inside','branch','following','wide']));
   const {ant,room,inside,branch,following,wide}=view;
-  deepRequire(deepInt(ant,0,1968)&&deepInt(room,-1,deepRangeMode(mode)?107:mode==='grove'||mode==='fork'||mode==='emerge'?99:96));
+  deepRequire(deepInt(ant,0,deepGiantMode(mode)?4128:1968)&&deepInt(room,-1,deepGiantMode(mode)?227:deepRangeMode(mode)?107:mode==='grove'||mode==='fork'||mode==='emerge'?99:96));
   deepRequire([wide,inside,following].every(x=>typeof x==='boolean'));
   deepRequire(['stands','care'].includes(branch)&&deepRangeMode(mode)||branch==='food'||branch==='waste'&&mode!=='nest');
   const selected=ant>0||room>=0;
@@ -71,7 +72,7 @@ function deepMemory({mode='nest',seed=2027,manual=false}={}){
   deepOptions(seed,mode,manual);
   const range=deepRangeMode(mode),fork=mode==='fork',emerge=mode==='emerge',grove=mode==='grove'||fork||emerge||range;
   const trace=grove?deepTrace(0,emerge?1210:0):mode==='trace'?deepTrace(2575):null;
-  const world=deepWorld(seed,{grove,trace,fork,range,rain:mode==='rain'});
+  const world=deepWorld(seed,{grove,trace,fork,range,rain:mode==='rain'||mode==='rainXL',giant:deepGiantMode(mode)});
   const field=world.grove,orders=[];
   if(manual)field.auto=false;
   function record(action){
@@ -89,7 +90,7 @@ function deepMemory({mode='nest',seed=2027,manual=false}={}){
   }
   const prioritize=world.prioritize;
   world.prioritize=id=>{
-    if(emerge||!deepInt(id,-1,96)||!prioritize(id))return false;
+    if(emerge||!deepInt(id,-1,world.giant?216:96)||!prioritize(id))return false;
     record(id);
     return true;
   };
@@ -104,7 +105,7 @@ function deepMemory({mode='nest',seed=2027,manual=false}={}){
   function scout(){
     if(emerge)return false;
     if(fork)return false;
-    if(!field||field.pending||world.rooms[range?107:98].departedAt!=null)return false;
+    if(!field||field.pending||world.rooms[range?world.rooms.length-1:98].departedAt!=null)return false;
     if(!field.auto&&field.canSearch()&&!field.send())return false;
     field.auto=!field.auto;
     record(field.auto?'resume':'hold');
@@ -141,7 +142,7 @@ function* deepReplay(raw){
     previous=second;
     if(mode==='fork'&&(action===98||action===99))continue;
     if(deepRangeMode(mode)&&(action==='triage'||action==='ordinary'))continue;
-    if(!deepInt(action,-1,96)){
+    if(!deepInt(action,-1,deepGiantMode(mode)?216:96)){
       deepRequire((mode==='grove'||deepRangeMode(mode))&&action===(auto?'hold':'resume'));
       auto=!auto;
     }
@@ -157,7 +158,7 @@ function* deepReplay(raw){
       const action=orders[next++][1];
       const accepted=action==='triage'||action==='ordinary'?world.care(action==='triage'):
         typeof action!=='number'?session.scout():
-        action>96?world.grove.choose(action):world.prioritize(action);
+        mode==='fork'&&action>96?world.grove.choose(action):world.prioritize(action);
       deepRequire(accepted,
         'Order no longer possible in this expedition');
     }

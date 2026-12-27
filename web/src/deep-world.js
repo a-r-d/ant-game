@@ -1,11 +1,11 @@
 // The cutaway expedition has its own clock and never reads the free-play slot.
 // A task books both ends before departure. A piece can be waiting on a shelf,
 // promised to a worker, or actually on her back, but never in two places.
-function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false}={}){
-  if(rain)range=true;
+function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false}={}){
+  if(rain||giant)range=true;
   if(range){grove=true;fork=false}
   if(fork)grove=true;
-  const rooms=deepLayout(seed,grove,fork,range),ants=[],gate=rooms[0],fronts=[];
+  const rooms=deepLayout(seed,grove,fork,range,giant),ants=[],gate=rooms[0],fronts=[];
   const active={gate:[],patch:[],junction:[],garden:[],store:[],nursery:[],waste:[]};
   const stats={harvested:0,delivered:0,processed:0,fed:0,born:0,composted:0,dug:0,opened:0,
     meals:0,dumped:0,initialLeaves:0,initialFood:0,initialWaste:0};
@@ -60,7 +60,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
   const patches=active.patch;
   // A flooded crossing only affects dispatch after the scout has brought
   // word home. Keep that route on the map and try it again after drainage.
-  const ford=rain?rooms[100]:null;
+  const ford=rain?patches.find(r=>r.name==='Guava'):null;
   const water=rain?ford.ford={...deepPoint(ford,.48*ford.length),d:.48*ford.length,
     stop:.48*ford.length-42,start:1220,crest:1320,drain:1850,end:1950,level:0,closed:false}:null;
   function unexplored(r){
@@ -80,6 +80,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
   const field=grove?{reports:[],scout:null,auto:true,pending:false,send,canSearch,crossed:0}:null;
   if(field)world.grove=field;
   if(range)field.range=true;
+  if(giant)world.giant=field.giant=true;
   if(rain)Object.assign(field,{rain:true,ford:water});
   if(fork){
     Object.assign(field,{seed,fork:true,choice:patches[1].id,first:null,source:null,
@@ -471,8 +472,9 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     }
   }
   refresh();
-  const open=rooms.filter(r=>r.open&&r.type!=='patch'),deep=active.junction.filter(r=>r.level===6);
-  for(let i=0;i<1200;i++){
+  const open=rooms.filter(r=>r.open&&r.type!=='patch'),deep=active.junction.filter(r=>r.level===(giant?9:6));
+  const founders=giant?2400:1200;
+  for(let i=0;i<founders;i++){
     const role=i%20<7?0:i%20<10?1:i%20<13?2:i%20<16?3:4;
     const room=role===4?deep[i%deep.length]:
       open[Math.floor(random()*open.length)];

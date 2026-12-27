@@ -28,7 +28,7 @@ function deepGrove(rooms){
   const sites=rooms.filter(r=>r.type==='patch');
   if(!sites.length)return ()=>{};
   const wide=sites.length>3;
-  const span=wide?2080:1200,depth=wide?2020:1100;
+  const span=rooms.length>200?3180:wide?2080:1200,depth=wide?2020:1100;
   const {sin,cos,PI}=Math,tau=PI*2;
   let state=49893;
   const rand=()=>((state=Math.imul(state,1664525)+1013904223>>>0)/4294967296);

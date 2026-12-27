@@ -28,14 +28,16 @@ async function deepView(){
       return;
     }
   }else{
-    session=deepMemory({mode:['grove','trace','fork','emerge','range','rain'].includes(mode)?mode:'nest',
+    const expedition=['grove','trace','fork','emerge','range','rain'].includes(mode)?mode:'nest';
+    session=deepMemory({mode:params.has('giant')&&deepRangeMode(expedition)?expedition+'XL':expedition,
       seed:mode==='trace'||mode==='emerge'?2027:Number(params.get('seed')??2027)>>>0,
       manual:(mode==='grove'||deepRangeMode(mode))&&params.has('manual')});
   }
   const {world,trace,view}=session,{rooms,ants,stats}=world;
   const range=deepRangeMode(session.mode),ford=world.grove?.ford,grove=!!world.grove,guided=session.mode==='trace',emerge=session.mode==='emerge';
   const nest=grove?rooms.filter(r=>r.type!=='patch'):rooms;
-  const mapHeight=range?4660:grove?3700:2860,mapTop=range?2000:grove?1040:200;
+  const giant=world.giant,mapWidth=giant?6480:4400;
+  const mapHeight=giant?5900:range?4660:grove?3700:2860,mapTop=range?2000:grove?1040:200;
   if(!view){
     if(range&&params.has('care'))world.care(true);
     if(world.grove?.fork&&params.get('route')==='cacao')world.grove.choose(99);
@@ -64,7 +66,7 @@ async function deepView(){
   <canvas id="soil" aria-label="Living ant colony. Tap a chamber or a worker. Drag to explore."></canvas>
   <canvas id="tunnel" hidden aria-label="Worker height camera. Drag to look around."></canvas>
   <main id="deepFrame">
-    <div id="deepBrand">${sprig}<div><h1>Leafcutters</h1><small>The deep nest</small></div></div>
+    <div id="deepBrand">${sprig}<div><h1>Leafcutters</h1><small>${giant?'Giant colony':'The deep nest'}</small></div></div>
     <div class="glass" id="deepNav">
       <button id="deepMode" title="Worker height (V)" aria-pressed="false">3D</button>
       <button id="deepHome" title="Overview (Esc)" aria-label="Overview">${icon('M3 9V4h6m6 0h6v5M3 15v5h6m6 0h6v-5M8 12h8m-4-4v8')}<span>Overview</span></button>
@@ -87,6 +89,8 @@ async function deepView(){
       <small>On this device</small>
       <button id="expSave">Save expedition<em>One slot</em></button>
       <button id="expResume" hidden>Resume saved trip<em></em></button>
+      <a href="?deep=range&amp;giant&amp;start=5400&amp;pause&amp;overview" target="_blank" rel="noopener">Giant colony · six shafts ↗</a>
+      <a href="?deep=range&amp;giant&amp;start=3418&amp;id=2421&amp;3d" target="_blank" rel="noopener">Ride to level 12 ↗</a>
       <a href="?deep=rain&amp;start=1274&amp;3d&amp;pause" target="_blank" rel="noopener">Race the rain ↗</a>
       <a href="?deep=range&amp;start=1274&amp;pause" target="_blank" rel="noopener">Beyond the grove ↗</a>
       <a href="?deep=fork&amp;start=217&amp;pause" target="_blank" rel="noopener">Choose the next trail ↗</a>
@@ -117,7 +121,7 @@ async function deepView(){
   const jobs={scout:'Scout',forager:'Forager',gardener:'Gardener',digger:'Digger',cleaner:'Waste carrier',nurse:'Nurse'};
   const cargo={leaf:'Leaf',soil:'Soil',waste:'Scrap',food:'Fungus'};
   const name=r=>r.type==='patch'?r.name:types[r.type]+(r.id?' '+r.id:'');
-  const bankLabel=r=>r.level?'Level '+r.level+'  /  '+['West','Inner west','Inner east','East'][Math.floor((r.id-1)/24)]:'Surface';
+  const bankLabel=r=>r.level?'Level '+r.level+'  /  '+deepBankName(r,giant):'Surface';
   let w,h,dpr,fit,x,y,z,tx,ty,tz,follow,room,wide,paused=false,rate=1,toast=0;
   let prev=0,phase=0,dirty=true;
   let lens,inside=false,story;
@@ -204,7 +208,7 @@ async function deepView(){
     $('deepPop').hidden=false;toast=performance.now()+3000;
   }
   function aim(px,py,zoom){
-    tx=clamp(px,-2170,2170);ty=clamp(py,range?-1950:grove?-990:-100,2570);tz=clamp(zoom,fit,9);
+    tx=clamp(px,30-mapWidth/2,mapWidth/2-30);ty=clamp(py,range?-1950:grove?-990:-100,giant?3820:2570);tz=clamp(zoom,fit,9);
     menu(false);dirty=true;
   }
   function free(){story?.release();follow=room=null;wide=false;dirty=true}
@@ -212,7 +216,7 @@ async function deepView(){
     perspective(false);free();wide=true;
     const bottom=Math.max(...rooms.filter(r=>r.open||r.progress).map(r=>r.y+r.ry))+55;
     const top=range?1890:grove?960:115;
-    const scale=Math.min((w-48)/3990,(h-194)/(bottom+top));
+    const scale=Math.min((w-48)/(giant?6090:3990),(h-194)/(bottom+top));
     aim(0,(bottom-top)/2+(w<690?55:18/scale),scale);
   }
   function face(r){
@@ -257,7 +261,7 @@ async function deepView(){
     w=innerWidth;h=innerHeight;dpr=Math.min(devicePixelRatio,2,Math.sqrt(3200000/(w*h)));
     canvas.width=w*dpr;canvas.height=h*dpr;
     tunnel.width=w*dpr;tunnel.height=h*dpr;
-    fit=Math.max(.045,Math.min((w-38)/4250,(h-128)/(range?4660:2720)));
+    fit=Math.max(giant ? .022 : .045,Math.min((w-38)/(giant?6300:4250),(h-128)/(range?mapHeight:2720)));
     if(wide)overview();
     dirty=true;
   }
@@ -371,7 +375,7 @@ async function deepView(){
       story.update();dirty=true;
       return;
     }
-    free();aim((e.clientX-box.left)/box.width*4400-2200,(e.clientY-box.top)/box.height*mapHeight-mapTop,Math.max(.68,z*.7));
+    free();aim((e.clientX-box.left)/box.width*mapWidth-mapWidth/2,(e.clientY-box.top)/box.height*mapHeight-mapTop,Math.max(.68,z*.7));
   };
   let atlas;
   function openAtlas(){
@@ -426,7 +430,7 @@ async function deepView(){
       mc.restore();return;
     }
     mini.setAttribute('aria-label','Locator map, tap to travel');
-    mc.setTransform(1/11,0,0,260/mapHeight,200,260*mapTop/mapHeight);
+    mc.setTransform(400/mapWidth,0,0,260/mapHeight,200,260*mapTop/mapHeight);
     mc.strokeStyle='#e7c68c86';mc.lineWidth=23;
     mc.beginPath();
     for(const r of rooms)if(r.open&&r.known!==false){
@@ -439,7 +443,7 @@ async function deepView(){
       if(world.triage&&r.hungrySince!=null)mc.fillStyle=world.time-r.hungrySince>=120?'#ff8050':'#ffdc6b';
       mc.beginPath();mc.ellipse(r.x,r.y,r.rx*.76,r.ry*.81,0,0,7);mc.fill();
     }
-    if(ford?.reportedAt&&!rooms[100].known){
+    if(ford?.reportedAt&&!rooms.find(r=>r.ford).known){
       mc.fillStyle='#8be6ff';mc.beginPath();mc.arc(ford.x,ford.y,67,0,7);mc.fill();
     }
     mc.strokeStyle='#dcff89';mc.lineWidth=23;

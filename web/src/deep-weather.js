@@ -1,7 +1,7 @@
 // The Guava ford uses the simulation's water level and survey position.
 // Rain and expanding impact rings are clocked by replay time, never RAF.
 function deepWeather(gl,rooms){
-  const ford=rooms[100]?.ford;
+  const ford=rooms.find(r=>r.ford)?.ford;
   if(!ford)return ()=>{};
   const program=gl.createProgram();
   function compile(kind,source){
@@ -156,7 +156,7 @@ function deepWeather(gl,rooms){
 // Draw below the live workers, so a scout at the waterline stays readable
 // on a phone. The storm stops at the sill and never tints the galleries.
 function deepRainMap(c,rooms,time,scale){
-  const ford=rooms[100]?.ford;
+  const ford=rooms.find(r=>r.ford)?.ford;
   if(!ford?.level)return;
   const m=c.getTransform(),left=-m.e/m.a,top=-m.f/m.d;
   if(top>=-24)return;

@@ -1,6 +1,7 @@
 // Each excavated passage has one centerline, shared by the illustrator,
 // the route planner, the survey map and the pursuit camera.
-function deepLayout(seed=2027,grove=false,fork=false,range=false){
+function deepLayout(seed=2027,grove=false,fork=false,range=false,giant=false){
+  if(giant)range=true;
   if(range){grove=true;fork=false}
   let state=seed>>>0;
   function jitter(n){
@@ -38,43 +39,47 @@ function deepLayout(seed=2027,grove=false,fork=false,range=false){
   }
   add(-1,0,'gate',0,0,108,52,true);
   const types=['store','garden','nursery','waste'];
-  for(let column=0;column<4;column++){
+  const banks=giant?6:4,levels=giant?12:8,openLevels=giant?8:5;
+  for(let column=0;column<banks;column++){
     let parent=0;
-    const spine=(column-1.5)*990;
-    for(let level=1;level<=8;level++){
+    const spine=(column-(banks-1)/2)*990;
+    for(let level=1;level<=levels;level++){
       const x=spine+Math.sin(level*1.48+column*4)*68+jitter(44);
       const y=270+300*(level-1)+(column%2?44:-24)+jitter(29);
-      parent=add(parent,level,'junction',x,y,62+jitter(14),43+jitter(8),level<=6);
+      parent=add(parent,level,'junction',x,y,62+jitter(14),43+jitter(8),level<=openLevels+1);
       for(let i=0;i<2;i++){
         const type=types[(column+(level-1)*2+i)%4];
         const xx=spine+(i?1:-1)*(313+jitter(31))+jitter(14);
         const yy=Math.max(level>1?rooms[rooms.length-3].y+195:0,
           y+(i?1:-1)*(level%2?66:-65)+jitter(29));
-        add(parent,level,type,xx,yy,124+jitter(20),69+jitter(13),level<=5);
+        add(parent,level,type,xx,yy,124+jitter(20),69+jitter(13),level<=openLevels);
       }
     }
   }
+  const firstStand=rooms.length;
   if(grove){
     // The first two trails diverge at the mouth. The last runs high
     // above Piper. Keep the original underground room indices stable.
     for(const [name,x,y,capacity] of [['Piper',-420,-285,24],['Inga',650,-565,92],['Cacao',-890,-800,164]]){
       const r=rooms[add(0,0,'patch',x,y,60,45,true)];
       const known=name==='Piper';
-      Object.assign(r,{name,capacity:fork&&!known?null:capacity,known,crossed:0});
+      Object.assign(r,{name,capacity:fork&&!known?null:giant?capacity*2:capacity,known,crossed:0});
     }
   }
   // Beyond the first stands, a trail starts at an older stand. Keep all
   // new edges after the original grove to preserve its seeded geometry.
   if(range){
+    // Store parents as offsets from Piper so both maps keep their full
+    // underground graph contiguous before the surface trails.
     const branches=[
-      [97,'Guava',-989,-375,640],[98,'Cassia',1190,-389,704],
-      [99,'Cecropia',-567,-1350,768],[98,'Mango',610,-1290,800],
-      [99,'Fig',-1490,-1080,840],[100,'Avocado',-1760,-482,880],
-      [101,'Hibiscus',1730,-847,960],[102,'Kapok',0,-1700,1024],
+      [0,'Guava',-989,-375,640],[1,'Cassia',1190,-389,704],
+      [2,'Cecropia',-567,-1350,768],[1,'Mango',610,-1290,800],
+      [2,'Fig',-1490,-1080,840],[3,'Avocado',-1760,-482,880],
+      [4,'Hibiscus',1730,-847,960],[5,'Kapok',0,-1700,1024],
     ];
     for(const [parent,name,x,y,capacity] of branches){
-      const r=rooms[add(parent,0,'patch',x,y,60,45,true)];
-      Object.assign(r,{name,capacity,known:false,crossed:0});
+      const r=rooms[add(firstStand+parent,0,'patch',x,y,60,45,true)];
+      Object.assign(r,{name,capacity:giant?capacity*2.5:capacity,known:false,crossed:0});
     }
   }
   return rooms;
@@ -107,4 +112,10 @@ function deepPoint(room,distance){
   }
   const a=points[lo],b=points[hi],k=(d-a.d)/(b.d-a.d);
   return {x:a.x+(b.x-a.x)*k,y:a.y+(b.y-a.y)*k,angle:Math.atan2(b.y-a.y,b.x-a.x)};
+}
+
+function deepBankName(room,giant){
+  const names=giant?['Far west','West','Inner west','Inner east','East','Far east']:
+    ['West','Inner west','Inner east','East'];
+  return names[Math.floor((room.id-1)/(giant?36:24))];
 }

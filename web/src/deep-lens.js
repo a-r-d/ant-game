@@ -122,7 +122,7 @@ function deepLens(canvas,rooms){
   const nest=rooms.filter(r=>r.type!=='patch'),grove=nest.length!==rooms.length;
   const camera=deepCamera(rooms),cave=deepCave(gl,nest,grove),props=deepFurnish(gl,nest);
   const spoil=deepSpoil(gl,nest),rig=deepRig(gl,nest,grove);
-  const weather=rooms[100]?.ford?deepWeather(gl,rooms):null;
+  const weather=rooms.some(r=>r.ford)?deepWeather(gl,rooms):null;
   const outside=grove?[deepMouth(gl),deepLoam(gl,rooms),deepFlora(gl,rooms)]:[];
   let frame;
   function draw(target,ants,time,dt){
