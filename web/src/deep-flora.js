@@ -44,6 +44,16 @@ function deepFlora(gl,rooms,logs=[]){
         float scallop=1.+.039*sin(t*63.+v*1.4)+.045*sin(t*16.+tint.w);
         float d=v*profile*scallop;
         float fold=.24*abs(v)-.46*v*v+.08*sin(t*22.+v*3.)*v*v;
+        if(curve.w!=0.){
+          // Broad opposite guava blades with a corrugated surface and
+          // lateral veins that turn toward the tip near the margin.
+          kind=13.;
+          roll+=curve.w*.41*wave;
+          float band=10.*t-abs(v)*.48-.93*pow(abs(v),3.);
+          profile=pow(max(.00001,wave),.59)*(1.12-.27*t);
+          d=v*profile*(1.-.014*cos(6.283*band));
+          fold=.12*abs(v)-.31*v*v-.036*cos(6.283*band)*v*v;
+        }
         if(curve.z>0.){
           // Rolled margins lift clear of the midrib on tender blades.
           fold+=curve.z*abs(v)*1.28;
@@ -63,6 +73,13 @@ function deepFlora(gl,rooms,logs=[]){
           radial=pow(max(.00001,wave),.31)*(1.+.14*cos(6.*a+2.*t)+.064*sin(37.*t));
           p+=side*(1.72*wave+.44*sin(t*pi*2.));
         }
+        if(kind==11.){
+          // Rounded silhouette, narrowed neck and a small
+          // flattened blossom end underneath a persistent calyx.
+          radial=pow(max(.00001,wave),.49)*(.74+.44*t);
+          radial*=1.+.027*sin(5.*a+3.*t)+.023*sin(14.*a+8.*t);
+        }
+        if(kind==12.)radial=(1.-.43*t)*(1.+.09*cos(5.*a+4.*t)+.36*exp(-25.*t));
         if(kind==9.){
           // Ten flutes in alternating pairs, broad shoulders tapering
           // to a small beak. The grooves follow the twist of each fruit.
@@ -127,6 +144,32 @@ function deepFlora(gl,rooms,logs=[]){
         rgb*=vec3(.56,.63,.58)+vec3(.66,.63,.41)*max(diffuse,0.)+vec3(1.05,.72,.24)*glow;
         rgb+=vec3(.8,.95,.7)*(.13*pow(glint,8.)+.33*pow(glint,62.));
         rgb+=vec3(.46,.57,.13)*pow(max(0.,dot(-V,sun)),4.)*(.5+.5*v);
+      }else if(kind==13.){
+        float t=st.x,v=abs(st.y);
+        float phase=10.*t-.48*v-.93*v*v*v;
+        float vein=ridge(abs(fract(phase+.5)-.5),.019,.71*fwidth(phase));
+        float rib=ridge(v,.028*(1.21-t),fwidth(st.y));
+        float net=sin(55.*v+phase)*sin(27.*phase+6.*v);
+        float edge=ridge(v-.9,.014,fwidth(st.y));
+        rgb*=.91+.06*net+.12*cos(6.283*phase)+.05*sin(17.*t+pigment.w);
+        rgb=mix(rgb,vec3(.807,.923,.398),.63*rib+.31*vein*(1.-.6*v)+.21*edge);
+        rgb*=vec3(.58,.68,.54)+max(0.,diffuse)*vec3(.59,.79,.35)+glow*vec3(.82,.72,.27);
+        rgb+=vec3(.75,.91,.52)*(.13*pow(glint,7.)+.27*pow(glint,53.));
+      }else if(kind==11.){
+        float t=st.x,a=st.y*3.141593;
+        float freckle=sin(61.*a+3.*sin(t*71.))*sin(t*103.+3.*sin(33.*a));
+        float blush=smoothstep(.43,.96,t+.15*cos(3.*a)+.076*sin(21.*t-5.*a));
+        rgb=mix(rgb,vec3(.992,.593,.081),blush*rgb.r*.67);
+        rgb*=.94+.064*freckle-.36*smoothstep(.83,.96,freckle);
+        rgb*=.72+.49*max(0.,diffuse)+.32*glow;
+        float rim=1.-clamp(dot(V,N),0.,1.);
+        rgb+=vec3(.91,.992,.53)*(.23*pow(glint,9.)+.46*pow(glint,64.)+.36*rim*rim);
+      }else if(kind==12.){
+        float b=st.y*3.141593,t=st.x;
+        float peel=sin(4.*b+23.*t+1.5*sin(6.*b-38.*t))+.29*sin(17.*b-73.*t);
+        rgb=mix(vec3(.39,.201,.13),vec3(.74,.548,.313),smoothstep(.08,.19,peel));
+        rgb=mix(rgb,vec3(.364,.416,.122),smoothstep(.62,.84,-peel));
+        rgb*=.64+.58*max(0.,diffuse)+.053*sin(72.*b+9.*t);
       }else if(kind==2.){
         float rim=pow(1.-max(0.,dot(V,N)),2.);
         rgb=mix(vec3(.14,.28,.11),vec3(.8,.96,.94),rim)
@@ -269,6 +312,7 @@ function deepFlora(gl,rooms,logs=[]){
     const roll=rand()*1.7-.85,compound=patch?.name==='Inga';
     if(compound)ingaLeaf(p,a,l,h,color,rank,patch);
     else add(0,p,a,l,h,w,color,arch,roll,patch,rank);
+    if(patch?.name==='Guava')shapes.at(-1).data[15]=rank%2?-1:1;
     if(l>22&&rand()<.29){
       // Keep dew on the shallow fold near the midrib.
       const s=.22+rand()*.51,b=Math.sin(s*Math.PI);
@@ -311,8 +355,8 @@ function deepFlora(gl,rooms,logs=[]){
     return [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255);
   }
   function blossom(name,p,a,tint){
-    if(['Guava','Cassia','Hibiscus','Kapok'].includes(name)){
-      const size=name==='Hibiscus'?13:name==='Guava'?7:10;
+    if(['Cassia','Hibiscus','Kapok'].includes(name)){
+      const size=name==='Hibiscus'?13:10;
       for(let j=0;j<5;j++){
         const b=a+j*Math.PI*.4;
         add(4,p,b,size,size*(.26+.13*cos(b)),size*.41,tint,.43);
@@ -369,14 +413,76 @@ function deepFlora(gl,rooms,logs=[]){
     }
     seed=resume;
   }
+  // A shared twig has two segments and ends in an opposite pair.
+  // Each blade and its dew still own exactly one original harvest rank.
+  function guavaPair(r,x,z,yaw,j){
+    const pair=j>>1,side=j%2?1:-1;
+    const a=yaw+[3.22,1.64,4.79,2.61,.05,5.55,3.18,.91,5.13,1.21,2.29,.31][pair];
+    const d=[12,22,21,19,16,23,19,22,17,21,26,23][pair];
+    const h=[45,34,35,59,51,62,12,58,51,68,75,81][pair];
+    const t=side<0?0:.5;
+    const span=rand(),twist=rand();
+    add(1,[x+d*t*cos(a),h-11+11*t,z+d*t*sin(a)],a,d*.5,5.5,.9-.38*t,
+      [.392,.464,.133],1.28);
+    const p=[x+d*cos(a),h,z+d*sin(a)];
+    const color=pair%3===2?[.354,.608,.132]:[.196,.469,.148];
+    // Alternate planes along the shoot and give the young leaf tips
+    // a little copper via the existing seasonal flush, never a new clock.
+    const length=(pair===6?23:25)+rand()*13;
+    const b=a+side*(1.42+.08*twist);
+    blade(p,b,length,rand()*8-(pair===6?9+side*2:3),length*(.25+.04*span),color,pair===6?2.46:4,r,j);
+  }
+  function guavaFruit(x,z,yaw){
+    const resume=seed;
+    // The drying sepals hang below the blossom end of each fruit.
+    for(const [turn,h,d,radius,rind] of [
+      [3.59,35,16,6.46,[.968,.844,.142]],
+      [2.56,30,14,5.26,[.549,.773,.118]],
+      [4.52,28,21,4.57,[.314,.596,.114]],
+      [1.63,42,23,5.85,[.915,.764,.115]]
+    ]){
+      const a=yaw+turn,drop=radius*2.38;
+      const tip=[x+d*cos(a),h,z+d*sin(a)];
+      add(1,[x,h+3,z],a,d,-3,.64,reed,2.41);
+      add(11,tip,a,2.8,-drop,radius,rind);
+      const foot=[x+(d+2.8)*cos(a),h-drop+.62,z+(d+2.8)*sin(a)];
+      for(let j=0;j<5;j++){
+        const b=j*1.256637;
+        add(4,foot,b,1.69,-1.07,.65,[.325,.164,.056],-.63);
+      }
+    }
+    seed=resume;
+  }
+  function guavaFlower(p,yaw){
+    // Angle the five overlapping white petals out from the twig. Gold
+    // anthers terminate the slender filaments at their exact endpoints.
+    function polar(x,z){return yaw+Math.atan2(z,x)}
+    for(let j=0;j<5;j++){
+      const a=1.256637*j+.39,d=1.8+2*cos(a),w=6.72*sin(a);
+      add(4,p,polar(d,w),Math.hypot(d,w),6.72*cos(a),2.67,[1.,.971,.884],.51);
+    }
+    let resume;
+    for(let j=0;j<36;j++){
+      const a=j*2.4,r=1.06+rand()*3.15;
+      const d=3.7+rand()*2.37,w=r*sin(a),y=r*cos(a)-1.76;
+      const b=polar(d,w);
+      add(6,p,b,Math.hypot(d,w),y,.097,[1.,.94,.573],.87);
+      add(7,[p[0]+cos(yaw)*d-sin(yaw)*w,p[1]+y,p[2]+sin(yaw)*d+cos(yaw)*w],
+        b,.37,.32,.264,[1.,.638,.031]);
+      if(j===16)resume=seed;
+    }
+    seed=resume;
+  }
   for(const [site,r] of sites.entries()){
     const {yaw,profile}=wide?deepStand(sites,r):{yaw:Math.atan2(r.y,r.x)};
     const x=r.x+56*cos(yaw),z=r.y+56*sin(yaw);
-    const cacao=r.name==='Cacao';
+    const cacao=r.name==='Cacao',guava=r.name==='Guava';
+    if(guava)guavaFruit(x,z,yaw);
     if(cacao)cacaoFlowers(x,z,yaw);
-    add(cacao?10:1,[x,0,z],yaw,3,105,cacao?5.16:4,timber);
+    add(guava?12:cacao?10:1,[x,0,z],yaw,3,105,cacao?5.16:4,timber);
     // Keep petioles in place as each of the 24 canopy portions is clipped.
     for(let j=0;j<24;j++){
+      if(guava){guavaPair(r,x,z,yaw,j);continue}
       const a=yaw+j*2.4,len=6+rand()*23;
       // Keep the front of the trunk open underneath the leaf canopy.
       const h=cacao?44+rand()*39+Math.max(0,-cos(a-yaw))*15:
@@ -394,6 +500,13 @@ function deepFlora(gl,rooms,logs=[]){
       }else blade(p,a,size,rand()*22-9,size*(profile?.[0]??[.35,.22,.31][site]),color,12,r,j);
     }
     for(let i=0;i<4;i++){
+      if(guava){
+        const a=yaw+[2.71,4.03,1.45,4.72][i];
+        const h=[33,41,22,37][i]+rand()*1.94,d=[21,23,24,21][i];
+        add(1,[x,h-8,z],a,d,8,.73,reed,1.4);
+        guavaFlower([x+d*cos(a),h,z+d*sin(a)],yaw+Math.PI);
+        continue;
+      }
       if(cacao){
         const [bearing,height,span,drop,width,rind]=[
           [2.47,42,9,16,5.1,[.916,.113,.058]],
@@ -557,7 +670,7 @@ function deepFlora(gl,rooms,logs=[]){
         continue;
       }
       // Keep round fruit and the curl of petals legible from the approach.
-      const detail=(item.joint||data[3]>=4)?112:38;
+      const detail=(item.joint||data[3]>=4||data[15])?112:38;
       const close=d2<(detail+.6*radius)**2;
       const tier=data[3]>=9&&d2<137**2?fruit:close&&data[7]>.42?fine:small;
       tier.rows.push(...data);

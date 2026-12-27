@@ -32,6 +32,8 @@ On the crossing, zoom in until you can see the claws. Watch the downhill feet re
 
 [Build a garden on level 12](https://a-r-d.github.io/ant-game/?deep=works&pause) or [watch the diggers break the rock](https://a-r-d.github.io/ant-game/?deep=queen&start=62&id=1260&3d&pause). [Project controls and results](docs/deep-nest.md#dig-toward-level-12).
 
+[Choose a scout route](https://a-r-d.github.io/ant-game/?deep=paths&3d&pause) · Pick a known fork and follow #929 to her first survey and report.
+
 [Two banks](https://a-r-d.github.io/ant-game/?deep=ford&start=1340&line&3d&pause) · Watch both lines build at the flooded ford. Follow a cutting from the bank to its reserved store.
 
 [Before the rain](https://a-r-d.github.io/ant-game/?deep=living) · Lead a colony for 20 simulated minutes. Balance digging, nursery food and scouting before the low trail floods. Tap a goal to visit the colony.

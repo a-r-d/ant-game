@@ -48,6 +48,10 @@ function deepJourneys(){
           <svg class="journeySymbol" viewBox="0 0 32 32" aria-hidden="true"><path d="M2 9q4-4 9 0t10 0t9 0M2 16q4-4 9 0t10 0t9 0M2 23q4-4 9 0t10 0t9 0"/></svg>
           <div><h2>Two banks</h2><p>Wait out the flood with a loaded worker, then follow her home.</p></div>${arrow}
         </a>
+        <a id="journeyPaths" href="?deep=paths&amp;3d&amp;pause">
+          <svg class="journeySymbol" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 29V17L6 7M16 17 26 7M6 14V7h7m6 0h7v7"/></svg>
+          <div><h2>Choose a fork</h2><p>Send a scout beyond a known stand and follow her report home.</p></div>${arrow}
+        </a>
         <a id="journeyStorm" href="?deep=rain&amp;start=1383&amp;3d">
           <svg class="journeySymbol" viewBox="0 0 32 32" aria-hidden="true"><path d="M23 18h2a5 5 0 1 0-1-10A8 8 0 0 0 9 10a4 4 0 0 0-1 8h2m4-2-4 8m10-8-6 12m10-7-3 6"/></svg>
           <div><h2>The flooded ford</h2><p>Ride with a scout as rising water cuts off the trail.</p></div>${arrow}

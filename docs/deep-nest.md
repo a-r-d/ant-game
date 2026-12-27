@@ -10,6 +10,20 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## Choose a scout route
+
+[Give an order](https://a-r-d.github.io/ant-game/?deep=paths&3d&pause) · [The private survey](https://a-r-d.github.io/ant-game/?deep=paths&via=217&start=117&3d&pause) · [Compare three older trails](https://a-r-d.github.io/ant-game/?deep=paths&start=1871&plan&3d&pause)
+
+Choose **Via Piper**, then use **Next stop** to ride with #929. She surveys a stand at 01:57. Only when she returns at 02:44 does Guava appear on the map with 1,600 cuttings. Left to decide, the same ant takes the shorter trail from the entrance and reports 184 at Inga at 02:26. By 10:00 on seed 2027, 684 cuttings have reached stores via the first strategy and 183 via the second.
+
+**Choose fork** sets one departure. A scout already in the field finishes her trip and an order expires if she clears the last unknown trail at that fork. Only known junctions compete. Each costs one point per ten units up the trail, rounded up, plus 150 points for a fresh report, dropping one every eight seconds. A reported flood closes the route until drainage and adds a penalty that fades by one every five seconds from 180. At 31:11 the older Guava fork beats the shorter Inga route, 188 to 216. Hidden yields have no vote. After exploration, new crops still need fresh reports.
+
+[Stand beneath Guava](https://a-r-d.github.io/ant-game/?deep=queen&walk=220&start=700&pause). These matching views show the same 11:40 stock. The blossoms, speckled fruit and peeling bark identify the tree. Workers harvest leaves.
+
+| Earlier canopy | Guava in bloom |
+| --- | --- |
+| ![Earlier view up the trunk](../assets/scene/guava-before.jpg) | ![White stamens and ripening fruit](../assets/scene/guava-bloom.jpg) |
+
 ## Two banks
 
 [Join the queue](https://a-r-d.github.io/ant-game/?deep=ford&start=1340&line&3d&pause) · [The crossing closes](https://a-r-d.github.io/ant-game/?deep=ford&start=1266&id=685&3d) · [The first departure](https://a-r-d.github.io/ant-game/?deep=ford&start=1898&3d) · [The larger flood on seed 77](https://a-r-d.github.io/ant-game/?deep=ford&seed=77&start=1500&3d&line&pause)

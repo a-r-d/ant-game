@@ -1,6 +1,6 @@
 // A guided trip observes one real cutting. Seeking steps the whole world,
 // including diggers and any earlier priorities, until the selected event.
-function deepStory({line=false,outbound,ration,piper,newborn,trace,world,focus,seek,scout,refresh}){
+function deepStory({plan,line=false,outbound,ration,piper,newborn,trace,world,focus,seek,scout,refresh}){
   const field=world.grove;
   const [near,inga,cacao]=world.rooms.filter(r=>r.type==='patch');
   const fork=field?.fork,range=field?.range;
@@ -33,6 +33,9 @@ function deepStory({line=false,outbound,ration,piper,newborn,trace,world,focus,s
   }
   // A returned scout may immediately take the first load. Use stable
   // event identities so Next stop never invents a worker or a journey.
+  // The scout can visit a stand before the colony knows its identity.
+  // A blocked return reports the crossing alone.
+  const unnamed=r=>world.expedition&&!r.known;
   function frontier(){
     const r=field.scout?.src||currentPatch();
     if(ford){
@@ -41,7 +44,7 @@ function deepStory({line=false,outbound,ration,piper,newborn,trace,world,focus,s
         const back=!!ford.turnedAt;
         const kind=back?'turn':'ford';
         return stops[kind]??={kind,t:back?ford.turnedAt:ford.blockedAt,ant:field.scout.id,
-          text:back?'Turning back':'Flooded ford',detail:back?'Report in transit':r.name+' out of reach',
+          text:back?'Turning back':'Flooded ford',detail:back?'Report in transit':unnamed(r)?'Route cut off':r.name+' out of reach',
           room:0,to:-1,branch:'leaf',patch:r};
       }
       if(!field.scout&&report?.blocked){
@@ -61,8 +64,8 @@ function deepStory({line=false,outbound,ration,piper,newborn,trace,world,focus,s
     if(!stops[key]){
       const [t,ant,text,detail]={
         start:[0,0,r.name,r.capacity+' cuttings'],
-        search:[crop.departedAt,crop.scout,'Scout #'+crop.scout,(r.flush?'Revisit ':'To ')+r.name],
-        survey:[crop.surveyedAt,crop.scout,'Surveying '+r.name,'Report pending'],
+        search:[crop.departedAt,crop.scout,'Scout #'+crop.scout,unnamed(r)?'Beyond the trail':(r.flush?'Revisit ':'To ')+r.name],
+        survey:[crop.surveyedAt,crop.scout,unnamed(r)?'Surveying a new stand':'Surveying '+r.name,'Report pending'],
         report:[crop.reportedAt,0,r.name+(r.flush?' renewed':' found'),r.capacity+' cuttings'],
         first:[crop.cutAt,crop.firstAnt,'First '+r.name+' leaf','Cutting #'+crop.firstLeaf],
         crossed:[crop.gateAt,crop.firstAnt,'Through the gate','Cutting #'+crop.firstLeaf],
@@ -95,6 +98,15 @@ function deepStory({line=false,outbound,ration,piper,newborn,trace,world,focus,s
     if(!crop.gateAt)return marker('first',crop.cutAt,leaf,'Carrier #'+crop.firstAnt,crop.firstAnt);
     if(!crop.storedAt)return marker('crossed',crop.gateAt,'Through the gate',leaf,crop.firstAnt);
     return marker('end',crop.storedAt,leaf,'Stored in '+crop.firstStore,0,crop.firstStore);
+  }
+  function pathStop(){
+    const last=world.expedition.last;
+    if(field.scout||!last)return frontier();
+    const key='returned:'+last.departedAt;
+    const room=last.blocked?0:last.room;
+    return stops[key]??={kind:'returned',t:last.reportedAt,ant:0,room,to:room,branch:'leaf',
+      text:last.blocked?'Ford blocked':world.rooms[room].name+' · '+last.stock+' cuttings',
+      detail:'Report from #'+last.ant};
   }
   function crossingStop(){
     const banks=world.crossing,out=branch==='outbound';
@@ -238,7 +250,7 @@ function deepStory({line=false,outbound,ration,piper,newborn,trace,world,focus,s
       if(atBank()&&current().kind==='bank'){
         line=!line;update(true);refresh();return;
       }
-      if(branch==='diner'||branch==='renewal'||atBank()){update(true);return}
+      if(branch==='paths'||branch==='diner'||branch==='renewal'||atBank()){update(true);return}
       if(branch==='egg'){
         focus(null,world.rooms[world.queen.room]);following=false;return;
       }
@@ -265,11 +277,12 @@ function deepStory({line=false,outbound,ration,piper,newborn,trace,world,focus,s
     toggle.onclick=()=>{branch=branch==='stands'?'food':'stands';update(true)};
   }
   const atBank=()=>branch==='inbound'||branch==='outbound';
-  let branch=world.crossing?(outbound?'outbound':'inbound'):world.renewal?'renewal':works?'works':ration?'food':piper?'piper':world.sustain?'diner':world.queen?'egg':world.triage?'care':range&&trace.events.some(e=>e.kind==='meal')?'stands':'food',following=true,last=null;
+  let branch=world.expedition?'paths':world.crossing?(outbound?'outbound':'inbound'):world.renewal?'renewal':works?'works':ration?'food':piper?'piper':world.sustain?'diner':world.queen?'egg':world.triage?'care':range&&trace.events.some(e=>e.kind==='meal')?'stands':'food',following=true,last=null;
   const phrases={gate:'Through the gate',harvest:'Leaf on the move',store:'Leaf store',collect:'Bound for fungus',process:'Processed in garden',
     cleaner:'Scrap in transit',dump:'Scrap delivered',compost:'Composted',nurse:'Nurse on the move',
     feed:'Food delivered',meal:'Meal consumed'};
   function current(){
+    if(branch==='paths')return pathStop();
     if(atBank())return crossingStop();
     if(branch==='renewal')return firstEgg(true);
     if(branch==='works')return works.current();
@@ -332,6 +345,18 @@ function deepStory({line=false,outbound,ration,piper,newborn,trace,world,focus,s
       orderButton.title='Favor nearby diggers for the route to garden 108';
       toggle.hidden=true;
       if(weatherNote)weatherNote.hidden=true;
+    }else if(branch==='paths'){
+      const {preferred,last,stale}=world.expedition;
+      const via=i=>i?world.rooms[i].name:'Entrance';
+      badge.textContent=last?(last.ordered?'Your route':'Auto')+' · via '+via(last.parent):'Scout routes';
+      status.textContent=preferred>=0?'Next via '+via(preferred):stale&&world.time-stale.t<15?'Order expired · Auto':field.finished()?'Survey complete':
+        field.scout?'Awaiting report':'Automatic · '+field.reports.length+(field.reports.length===1?' report':' reports');
+      orderButton.hidden=false;
+      orderButton.textContent='Choose fork';
+      orderButton.title='Compare routes and choose the next departure';
+      toggle.hidden=true;
+      if(weatherNote)weatherNote.hidden=true;
+      if(!field.scout&&(!field.auto&&!field.pending||field.finished()))$('storyNext').hidden=true;
     }else if(atBank()){
       const q=world.crossing;
       badge.textContent=branch==='inbound'?'At the ford · Homebound':'At the ford · Outbound';
@@ -357,14 +382,15 @@ function deepStory({line=false,outbound,ration,piper,newborn,trace,world,focus,s
         if(ford){
           const fordTarget=world.rooms[ford.room]||stands[3];
           const note=ford.reportedAt&&!fordTarget.known?
-            fordTarget.name+' blocked · '+clockTime(ford.reportedAt)+(field.scout?' / '+field.scout.src.name:''):
+            (world.expedition?'Ford':fordTarget.name)+' blocked · '+clockTime(ford.reportedAt)+
+              (field.scout?' / '+(unnamed(field.scout.src)?'Scout #'+field.scout.id:field.scout.src.name):''):
             fordTarget.known&&ford.reportedAt?fordTarget.name+' reached · '+clockTime(fordTarget.reportedAt):
             world.time>=ford.start&&world.time<ford.end?'Rain over the forest':'';
           weatherNote.hidden=!note;
           if(weatherNote.textContent!==note)weatherNote.textContent=note;
         }
         toggle.hidden=!trace.id&&branch!=='diner'&&branch!=='care'&&branch!=='egg';
-        const action=branch==='stands'?'Trace '+source().name+' #'+trace.id:'Follow the frontier';
+        const action=branch==='stands'?(world.expedition&&!trace.id?'Awaiting a cutting':'Trace '+source().name+' #'+trace.id):'Follow the frontier';
         if(toggle.textContent!==action)toggle.textContent=action;
       }
       if(fork){
@@ -403,6 +429,7 @@ function deepStory({line=false,outbound,ration,piper,newborn,trace,world,focus,s
   for(const button of buttons)button.onclick=()=>{branch=button.dataset.product;update(true)};
   $('storyFocus').onclick=()=>update(true);
   $('storyOrder').onclick=()=>{
+    if(branch==='paths'){plan();return}
     if(atBank()){branch=branch==='inbound'?'outbound':'inbound';update(true);return}
     if(branch==='works'){
       world.setProject(!world.works.enabled);
@@ -418,11 +445,12 @@ function deepStory({line=false,outbound,ration,piper,newborn,trace,world,focus,s
   };
   $('storyNext').onclick=async ()=>{
     const before=current();
-    const pending=seek(()=>before!==current(),atBank()||branch==='renewal'||branch==='works'||branch==='diner'||branch==='piper'&&['opening','rest','wait'].includes(before.kind));
+    const pending=seek(()=>before!==current(),branch==='paths'||atBank()||branch==='renewal'||branch==='works'||branch==='diner'||branch==='piper'&&['opening','rest','wait'].includes(before.kind));
     if(pending)await pending;
     update(true);
   };
   return {
+    paths(){branch='paths';update(true);refresh()},
     banks(){branch='inbound';update(true);refresh()},
     renewal(){branch='renewal';update(true);refresh()},
     works(){branch='works';update(true);refresh()},

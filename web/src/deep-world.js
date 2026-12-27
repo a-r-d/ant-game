@@ -1,7 +1,8 @@
 // The cutaway expedition has its own clock and never reads the free-play slot.
 // A task books both ends before departure. A piece can be waiting on a shelf,
 // promised to a worker, or actually on her back, but never in two places.
-function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false,season=false,queen=false,sustain=false,works=false,renewal=false,crossing=false}={}){
+function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false,season=false,queen=false,sustain=false,works=false,renewal=false,crossing=false,expedition=false}={}){
+  if(expedition)crossing=true;
   if(crossing)rain=works=renewal=true;
   if(renewal)sustain=true;
   if(works)sustain=true;
@@ -104,11 +105,48 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
   function reachable(r){
     return !water||!water.reportedAt||world.time>=water.end||!chains[r.id].includes(ford.id);
   }
-  function unexplored(r){return !r.known&&reachable(r)}
+  function unexplored(r){
+    return !r.known&&reachable(r)&&(!expedition||r.parent===0||rooms[r.parent].known);
+  }
   // Knowledge of a trail survives exhaustion, but the previous report
   // says nothing about a new crop. Keep unverified leaves off the ledger
   // used for dispatch until the scout returns to the entrance.
   function verified(r){return r.known&&(!r.flush||r.flush.reportedAt!=null)}
+  // Compare only the immediate exits of surveyed stands and the gate.
+  // A scout in the field cannot refresh the map. No candidate needs a
+  // yield, a live water reading or a privately observed survey count.
+  function rating(r,parent){
+    const report=field.reports.findLast(e=>e.room===parent||rooms[e.room].parent===parent);
+    const age=world.time-(report?.t??0);
+    const distance=Math.round(routes[0][r.id].length);
+    const penalty=water.reportedAt&&chains[r.id].includes(ford.id)?
+      Math.max(0,180-Math.floor((world.time-water.reportedAt)/5)):0;
+    // Round trip at twenty units per second, with up to 150 seconds
+    // added for a recently checked fork. Ties are stable across browsers.
+    const score=Math.ceil(distance/10)+Math.max(0,150-Math.floor(age/8))+penalty;
+    return {parent,age,distance,penalty,score};
+  }
+  function candidates(){
+    return patches.filter(unexplored).map(r=>({r,choice:rating(r,r.parent)}))
+      .sort((a,b)=>a.choice.score-b.choice.score||a.choice.distance-b.choice.distance||a.r.id-b.r.id);
+  }
+  function choices(){
+    const exits=new Map();
+    for(const {choice} of candidates())if(!exits.has(choice.parent))exits.set(choice.parent,choice);
+    return [...exits.values()];
+  }
+  function mark(parent){
+    if(parent===paths.preferred||parent!==-1&&!choices().some(c=>c.parent===parent))return false;
+    paths.preferred=parent;paths.stale=null;
+    return true;
+  }
+  function expire(){
+    const parent=paths.preferred;
+    if(parent!==-1&&!patches.some(r=>r.parent===parent&&unexplored(r))){
+      paths.stale={parent,t:world.time};paths.preferred=-1;
+    }
+  }
+  const paths=expedition?world.expedition={preferred:-1,mark,choices,last:null,lastOrder:null,stale:null}:null;
   function nextStand(){
     const first=patches.find(unexplored);
     if(first||!season)return first;
@@ -121,6 +159,8 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     // Hold each relay report on screen for its own tick, including
     // an empty or impassable return that leaves no work to book.
     if((wild||fork||rain&&field.reports.at(-1)?.blocked)&&field.reports.at(-1)?.t===world.time)return false;
+    // Availability is cheap. Compute rankings only at dispatch or when
+    // the player asks to see the map, never once per idle worker.
     if(field.scout||field.pending||!nextStand())return false;
     if(!world.proactive)return patches.every(r=>!verified(r)||(r.flush||r).exhaustedAt!=null);
     // Ignore unseen stock and remove fully booked stands from both
@@ -166,7 +206,20 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       }});
   }
   function launch(a){
-    const r=fork&&field.first===null?rooms[field.choice]:nextStand();
+    let r=fork&&field.first===null?rooms[field.choice]:nextStand();
+    if(paths){
+      expire();
+      const options=candidates();
+      const marked=options.find(c=>c.choice.parent===paths.preferred);
+      const next=marked||options[0];
+      // No accessible unexplored exit: nextStand has already picked the
+      // oldest eligible finite flush. It needs a new scout report too.
+      if(next)r=next.r;
+      paths.last={...(next?.choice??rating(r,r.id)),ant:a.id,departedAt:world.time,
+        ordered:!!marked,renewal:!next};
+      if(marked)paths.lastOrder=paths.last;
+      paths.preferred=-1;
+    }
     if(fork&&field.first===null)field.first=r.id;
     if(fork||rain||season)a.survey=null;
     if(r===ford&&!water.departedAt){
@@ -383,6 +436,13 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
             if(a.survey===0)patch.exhaustedAt=world.time;
             else if(field.source===null)field.source=patch.id;
           }
+        }
+        if(paths){
+          const report=field.reports.at(-1);
+          paths.last.reportedAt=report.t;
+          if(report.blocked)paths.last.blocked=true;
+          else{paths.last.room=report.room;paths.last.stock=report.stock}
+          expire();
         }
         field.scout=null;a.src=a.dst=null;a.job='resting';
       }else{
