@@ -1,6 +1,39 @@
+// One tapered sightline for complete props, workers, loads and shadows.
+// All clearances are in ground units. Sample the center of the worker
+// and her moving grip, so a turn never leaves the leaf unprotected.
+function deepClearance(eye,focus,tracked,ants){
+  if(tracked==null)return null;
+  const a=ants?.find(p=>p.id===tracked);
+  const u=focus[0]-eye[0],v=focus[2]-eye[2],length=Math.max(1,Math.hypot(u,v));
+  const dx=u/length,dz=v/length;
+  const reach=a?.cargo?6.3:0;
+  const gx=focus[0]+(reach?reach*Math.cos(a.angle):0);
+  const gz=focus[2]+(reach?reach*Math.sin(a.angle):0);
+  // The blade projects wider than the body. Protect its near edge too.
+  const grip=a?.cargo==='leaf'?6.8:4;
+  return (x,z,r)=>{
+    const along=(x-eye[0])*dx+(z-eye[2])*dz;
+    const f=Math.max(0,Math.min(1,along/length));
+    let gap=Math.hypot(x-eye[0]-u*f,z-eye[2]-v*f)-r-(4.7+f*1.35);
+    if(reach)gap=Math.min(gap,Math.hypot(x-gx,z-gz)-r-grip);
+    const t=Math.max(0,Math.min(1,gap/3.8));
+    return t*t*(3-2*t);
+  };
+}
+// Screen-fixed coverage keeps opaque depth testing, including inside
+// overlapping meshes. No clock noise or draw-order dependent alpha.
+const deepCoverage=aa=>`
+  flat in float coverage;
+  bool concealed(){
+    if(${aa}||coverage>=1.)return false;
+    float noise=fract(52.982*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
+    return noise>=coverage;
+  }`;
+
 // Three-dimensional stores for the gallery camera. Template meshes and
 // placement use a private seed. Only open, live inventories add instances.
 function deepFurnish(gl,rooms){
+  const aa=gl.getParameter(gl.SAMPLES)>1;
   const vertex=`#version 300 es
     layout(location=0) in vec3 p;
     layout(location=1) in vec3 n;
@@ -9,6 +42,8 @@ function deepFurnish(gl,rooms){
     layout(location=4) in vec4 origin;
     layout(location=5) in vec4 shape;
     layout(location=6) in float reach;
+    layout(location=7) in float visibility;
+    flat out float coverage;
     ${deepRamp}
     uniform mat4 vp;
     uniform float time;
@@ -16,6 +51,7 @@ function deepFurnish(gl,rooms){
     out float phase;
 
     void main(){
+      coverage=visibility;
       vec3 scale=shape.xyz;
       float s=sin(origin.w),c=cos(origin.w);
       mat3 turn=mat3(c,0.,s,0.,1.,0.,-s,0.,c);
@@ -43,6 +79,7 @@ function deepFurnish(gl,rooms){
     ${deepRamp}
   uniform vec3 eye;
     out vec4 outColor;
+    ${deepCoverage(aa)}
     float hash(vec2 k){
       vec3 a=fract(k.xyx*vec3(.1031,.11369,.13787));
       a+=dot(a,a.yzx+19.19);
@@ -64,9 +101,10 @@ function deepFurnish(gl,rooms){
       if(m<.5){
         vec2 q=vec2(uvw.x*2.-1.,uvw.y);
         float shade=1.-smoothstep(.10,1.,dot(q,q));
-        outColor=vec4(.047,.018,.013,.7*(1.-fog)*shade);
+        outColor=vec4(.047,.018,.013,.7*coverage*(1.-fog)*shade);
         return;
       }
+      if(concealed())discard;
       vec3 v=normalize(liftPoint(eye)-liftPoint(world)),n=normalize(normal);
       if(dot(n,v)<0.)n=-n;
       vec3 key=normalize(vec3(-.56,.88,-.46));
@@ -144,7 +182,7 @@ function deepFurnish(gl,rooms){
       // Roll off the bright tops of the comb and the pearl highlights.
       vec3 hot=max(light-.72,vec3(0.));
       light=min(light,vec3(.72))+.28*hot/(hot+.28);
-      outColor=vec4(mix(light,vec3(.066,.038,.029),fog),1.);
+      outColor=vec4(mix(light,vec3(.066,.038,.029),fog),${aa?'coverage':'1.0'});
     }`;
   const program=gl.createProgram();
   for(const [kind,source] of [[gl.VERTEX_SHADER,vertex],[gl.FRAGMENT_SHADER,fragment]]){
@@ -209,10 +247,13 @@ function deepFurnish(gl,rooms){
       gl.vertexAttribPointer(i,3,gl.FLOAT,false,48,i*12);
     }
     gl.bindBuffer(gl.ARRAY_BUFFER,instances);
-    const stride=mobile?9:8;
+    const stride=mobile?10:9;
+    gl.enableVertexAttribArray(7);
+    gl.vertexAttribPointer(7,1,gl.FLOAT,false,stride*4,32);
+    gl.vertexAttribDivisor(7,1);
     if(mobile){
       gl.enableVertexAttribArray(6);
-      gl.vertexAttribPointer(6,1,gl.FLOAT,false,36,32);
+      gl.vertexAttribPointer(6,1,gl.FLOAT,false,40,36);
       gl.vertexAttribDivisor(6,1);
     }
     for(let i=4;i<6;i++){
@@ -352,7 +393,7 @@ function deepFurnish(gl,rooms){
 
   // Use a stable place for every inventory slot. Fill opposing banks in
   // alternating order and keep the center open to the approach gallery.
-  function contents(r,eye,focus,time){
+  function contents(r,eye,focus,time,clear){
     const dx=focus[0]-eye[0],dz=focus[2]-eye[2],length=Math.max(1,Math.hypot(dx,dz));
     seed=(Math.imul(r.id,9821)+117)>>>0;
     function put(b,x,z,y,angle,size,height,shadowX,shadowZ,reach=0){
@@ -362,15 +403,16 @@ function deepFurnish(gl,rooms){
       // The closest clump can loom over the lens even when just outside
       // the center ray. Leave room for the lens and its near plane.
       const distance=Math.hypot(px-eye[0],pz-eye[2]);
-      if(distance<shadowX*size+(b===comb?15:7))return;
+      const alpha=clear?clear(px,pz,shadowX*size*.83):1;
+      if(!alpha||!clear&&distance<shadowX*size+(b===comb?15:7))return;
       const t=((px-eye[0])*dx+(pz-eye[2])*dz)/(length*length);
-      if(t>-.12&&t<.82){
+      if(!clear&&t>-.12&&t<.82){
         const across=Math.abs((px-eye[0])*dz-(pz-eye[2])*dx)/length;
         if(across<shadowZ*size&&eye[1]+t*(focus[1]-eye[1])<y+shadowZ*height+3)return;
       }
-      b.rows.push(px,y,pz,angle,size,height,size,phase);
+      b.rows.push(px,y,pz,angle,size,height,size,phase,alpha);
       if(b===larva)b.rows.push(reach);
-      if(y<1)shade.rows.push(px,.21,pz,angle,shadowX*size,1,shadowZ*size,phase);
+      if(y<1)shade.rows.push(px,.21,pz,angle,shadowX*size,1,shadowZ*size,phase,alpha);
     }
     function slot(i,count,radius){
       const side=i%2?-1:1;
@@ -385,7 +427,7 @@ function deepFurnish(gl,rooms){
         const [x,z]=slot(i,12,i%24<12 ? .58 : .73);
         const size=.78+.41*rnd();
         put(comb,x+4*rnd(),z+5*rnd(),i<24?0:4,rnd()*tau,size,size,13,11);
-        if(i<24)fibers.rows.push(r.x+x,0,r.y+z,i*.81,size,1,size,.73);
+        if(i<24)fibers.rows.push(r.x+x,0,r.y+z,i*.81,size,1,size,.73,1);
       }
       seed=r.id*2309;
       for(let i=0;i<r.waste;i++){
@@ -396,7 +438,7 @@ function deepFurnish(gl,rooms){
       for(let i=0;i<r.brood;i++){
         const {x,z,angle,size,egg:isEgg,reach}=deepCradle(r,i,time);
         put(isEgg?egg:larva,x,z,0,angle,size,size,11,7,reach);
-        fibers.rows.push(r.x+x,0,r.y+z,i*1.23,.78,.63,.68,.46);
+        fibers.rows.push(r.x+x,0,r.y+z,i*1.23,.78,.63,.68,.46,1);
       }
       for(let i=0;i<r.stock;i++){
         const {mealX,mealZ}=deepCradle(r,i,time);
@@ -407,7 +449,7 @@ function deepFurnish(gl,rooms){
         const [x,z]=slot(i,8,i%4<2 ? .57 : .72);
         const size=.88+.27*rnd();
         put(i%3===1?egg:larva,x+rnd()*3,z+rnd()*4,0,(rnd()-.5)*1.7,size,size,12,8);
-        fibers.rows.push(r.x+x,0,r.y+z,i*1.23,.94,.69,.75,.46);
+        fibers.rows.push(r.x+x,0,r.y+z,i*1.23,.94,.69,.75,.46,1);
       }
       seed=r.id*1733;
       for(let i=0;i<r.stock;i++){
@@ -435,12 +477,13 @@ function deepFurnish(gl,rooms){
       }
     }
   }
-  function draw({vp,eye,focus,time=0}){
+  function draw({vp,eye,focus,time=0,tracked,ants}){
+    const clear=deepClearance(eye,focus,tracked,ants);
     for(const b of batches)b.rows.length=0;
     for(const r of rooms){
       if(!r.open||r.type==='junction'||r.type==='gate')continue;
       if(Math.hypot(eye[0]-r.x,eye[2]-r.y)>190+r.rx)continue;
-      contents(r,eye,focus,time);
+      contents(r,eye,focus,time,clear);
     }
     if(!batches.some(b=>b.rows.length))return;
     gl.enable(gl.DEPTH_TEST);
@@ -455,12 +498,16 @@ function deepFurnish(gl,rooms){
       if(b===shade){
         gl.depthMask(false);gl.enable(gl.BLEND);
         gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);
-      }else gl.disable(gl.BLEND);
+      }else{
+        gl.disable(gl.BLEND);
+        if(clear&&aa)gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+      }
       gl.bindVertexArray(b.vao);
       gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(b.rows),gl.STREAM_DRAW);
       gl.drawElementsInstanced(gl.TRIANGLES,b.count,gl.UNSIGNED_SHORT,0,b.rows.length/b.stride);
       if(b===shade)gl.depthMask(true);
     }
+    if(clear&&aa)gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
     gl.disable(gl.BLEND);
     gl.bindVertexArray(null);
     gl.bindBuffer(gl.ARRAY_BUFFER,null);

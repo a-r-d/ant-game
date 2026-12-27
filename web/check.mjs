@@ -2,6 +2,7 @@
 // Uses a fresh native trace as the reference for the compiled Wasm worker.
 import './check-deep.mjs';
 import './check-lens.mjs';
+import './check-clearance.mjs';
 import './check-grade.mjs';
 import './check-trace.mjs';
 import './check-dig.mjs';

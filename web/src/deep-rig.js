@@ -2,6 +2,7 @@
 // describes both the body pose and its load, including the animated grip.
 function deepRig(gl,rooms=[],grove=false){
   const queen=rooms.find(r=>r.type==='nursery'&&r.open);
+  const aa=gl.getParameter(gl.SAMPLES)>1;
   const vs=`#version 300 es
     precision highp float;
     layout(location=0) in vec3 vertex;
@@ -13,6 +14,8 @@ function deepRig(gl,rooms=[],grove=false){
     layout(location=6) in vec4 walk;
     layout(location=7) in vec4 bite; // reach, neck pitch, jaw spread, lift
     layout(location=8) in float age;
+    layout(location=9) in float visibility;
+    flat out float coverage;
     ${deepRamp}
     uniform mat4 vp;
     uniform highp sampler2D bones;
@@ -38,6 +41,7 @@ function deepRig(gl,rooms=[],grove=false){
     }
     void main(){
       vec3 p=vertex,n=normal;
+      coverage=visibility;
       albedo=paint*walk.w;
       local=vertex;uv=st;
       if(kind==0){
@@ -226,13 +230,15 @@ function deepRig(gl,rooms=[],grove=false){
     in vec2 uv;
 
     out vec4 pixel;
+    ${deepCoverage(aa)}
     void main(){
       float dist=distance(P,eye),fog=smoothstep(55.,190.,dist);
       if(kind==5){
         float r2=dot(uv,uv);
-        pixel=vec4(.034,.013,.008,albedo.x*(1.-fog)*(1.-smoothstep(.03,1.,r2)));
+        pixel=vec4(.034,.013,.008,coverage*albedo.x*(1.-fog)*(1.-smoothstep(.03,1.,r2)));
         return;
       }
+      if(concealed())discard;
       vec3 n=normalize(N),v=normalize(liftPoint(eye)-liftPoint(P));
       if(dot(n,v)<0.)n=-n;
       vec3 key=normalize(vec3(-.56,.88,-.46)),cool=normalize(vec3(.65,.4,.89));
@@ -313,7 +319,7 @@ function deepRig(gl,rooms=[],grove=false){
       display+=day*rim*vec3(.12,.155,.068);
       mist=mix(mist,vec3(.54,.65,.47),day);
       fog=mix(fog,smoothstep(62.,295.,dist),day);`:''}
-      pixel=vec4(mix(display,mist,fog),1.);
+      pixel=vec4(mix(display,mist,fog),${aa?'coverage':'1.0'});
     }`;
 
   const program=gl.createProgram();
@@ -379,9 +385,10 @@ function deepRig(gl,rooms=[],grove=false){
     [3,3,3,2,1].forEach((width,k)=>attr(k,width,48,[0,12,24,36,44][k]));
     const stream=upload(gl.ARRAY_BUFFER,0,gl.STREAM_DRAW);
     for(let k=0;k<3;k++){
-      attr(5+k,4,52,k*16);gl.vertexAttribDivisor(5+k,1);
+      attr(5+k,4,56,k*16);gl.vertexAttribDivisor(5+k,1);
     }
-    attr(8,1,52,48);gl.vertexAttribDivisor(8,1);
+    attr(8,1,56,48);gl.vertexAttribDivisor(8,1);
+    attr(9,1,56,52);gl.vertexAttribDivisor(9,1);
     const instances=[];
     function draw(){
       if(!instances.length)return;
@@ -389,7 +396,7 @@ function deepRig(gl,rooms=[],grove=false){
       gl.bindVertexArray(vao);
       gl.bindBuffer(gl.ARRAY_BUFFER,stream);
       gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(instances),gl.STREAM_DRAW);
-      gl.drawElementsInstanced(gl.TRIANGLES,i.length,gl.UNSIGNED_INT,0,instances.length/13);
+      gl.drawElementsInstanced(gl.TRIANGLES,i.length,gl.UNSIGNED_INT,0,instances.length/14);
       instances.length=0;
     }
     return {draw,instances};
@@ -485,27 +492,45 @@ function deepRig(gl,rooms=[],grove=false){
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D,cuttings[0].tex);
     draw.visible.length=0;
+    const clear=deepClearance(eye,focus,tracked,ants);
+    const nearby=[];
     const u=focus[0]-eye[0],v=focus[2]-eye[2],range=Math.max(1,Math.hypot(u,v));
     for(const a of ants){
       const dx=a.x-eye[0],dz=a.y-eye[2];
       const dist2=dx*dx+dz*dz;
       const followed=tracked===a.id||(tracked==null&&Math.hypot(a.x-focus[0],a.y-focus[2])<.1);
+      let alpha=1;
       if(!followed){
         if(dist2>190*190||dist2<8*8)continue;
-        // A nestmate passing within a body length can hide the subject
-        // even when both ants are the same distance from the lens.
-        if(tracked!=null&&Math.hypot(a.x-focus[0],a.y-focus[2])<8)continue;
-        if(a.cargo==='leaf'){
-          // Test the crown at the moving grip rather than the thorax.
-          const x=dx+5.6*Math.cos(a.angle),z=dz+5.6*Math.sin(a.angle);
-          if((x*u+z*v)/range<range+1&&Math.abs(x*v-z*u)/range<8.4)continue;
-        }
-        // Don't let a nearer cutting fill the entire lens as walkers pass.
         const along=(dx*u+dz*v)/range;
         if(along< -12)continue;
-        if(along<range-2.5&&Math.abs(dx*v-dz*u)/range<(a.cargo==='leaf'?6.2:3.3))continue;
+        if(clear){
+          if(dist2<100*100){
+            const x=Math.cos(a.angle),z=Math.sin(a.angle);
+            alpha=Math.min(clear(a.x,a.y,3.7),clear(a.x-4*x,a.y-4*z,2.4),
+              clear(a.x+5.6*x,a.y+5.6*z,a.cargo==='leaf'?9.3:2.4));
+            // Keep a clear silhouette in a knot of overlapping nestmates.
+            // Poses arrive in stable worker-ID order. Never move a worker
+            // off her route or let the crowd thin out in the distance.
+            if(dist2<40*40&&alpha>0){
+              const near=Math.min(1,(40-Math.sqrt(dist2))/11);
+              for(const q of nearby){
+                const d=Math.hypot(q.x-a.x,q.y-a.y);
+                if(d<9)alpha=Math.min(alpha,1-near*q.alpha*Math.min(1,(9-d)/4));
+              }
+              if(alpha>.001)nearby.push({x:a.x,y:a.y,alpha});
+            }
+            if(alpha<=.001)continue;
+          }
+        }else{
+          if(a.cargo==='leaf'){
+            const x=dx+5.6*Math.cos(a.angle),z=dz+5.6*Math.sin(a.angle);
+            if((x*u+z*v)/range<range+1&&Math.abs(x*v-z*u)/range<8.4)continue;
+          }
+          if(along<range-2.5&&Math.abs(dx*v-dz*u)/range<(a.cargo==='leaf'?6.2:3.3))continue;
+        }
       }
-      draw.visible.push(a);
+      if(alpha>.45)draw.visible.push(a);
       const size=11.6+.21*(a.id%5),loaded=!!a.cargo;
       // Keep the planted tarsus still over a flat floor. The two baked
       // cycles advance by 0.22 and 0.165 model lengths respectively.
@@ -515,7 +540,7 @@ function deepRig(gl,rooms=[],grove=false){
       const phase=brace?0:24*((a.stride/(size*(loaded?.165:.22))+a.id*.371)%1);
       const age=a.age>=0?Math.min(a.age,90):90;
       const row=[a.x,a.y,Math.cos(a.angle),Math.sin(a.angle),phase,loaded?24:0,size,.86+.036*(a.id%8),
-        ...(digging?deepBite(a.dig):idle),age];
+        ...(digging?deepBite(a.dig):idle),age,alpha];
       if(age<4){
         casing.instances.push(...row);
         cast.instances.push(...row);
@@ -531,10 +556,11 @@ function deepRig(gl,rooms=[],grove=false){
     }
     if(queen&&Math.hypot(queen.x-eye[0],queen.y-eye[2])<210){
       const x=queen.x-.27*queen.rx,z=queen.y-.02*queen.ry;
-      const row=[x,z,Math.cos(-.12),Math.sin(-.12),0,0,14,1,...idle,90];
+      const alpha=clear?clear(x,z,17):1;
+      const row=[x,z,Math.cos(-.12),Math.sin(-.12),0,0,14,1,...idle,90,alpha];
       royal.instances.push(...row);
       // A broad soft pool under the much larger queen.
-      shadow.instances.push(x,z,row[2],row[3],0,0,34,1,...idle,90);
+      shadow.instances.push(x,z,row[2],row[3],0,0,34,1,...idle,90,alpha);
     }
     gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);
     gl.depthMask(false);gl.enable(gl.BLEND);
@@ -542,6 +568,7 @@ function deepRig(gl,rooms=[],grove=false){
     shadow.draw();cast.draw();
     gl.disable(gl.BLEND);gl.depthMask(true);
     gl.enable(gl.CULL_FACE);
+    if(clear&&aa)gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
     near.draw();far.draw();
     gl.disable(gl.CULL_FACE);
     casing.draw();
@@ -558,6 +585,7 @@ function deepRig(gl,rooms=[],grove=false){
       gl.uniform4fv(cropLoc,item.crop);
       item.batch.draw();
     }
+    if(clear&&aa)gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
     release();
   }
   draw.visible=[];

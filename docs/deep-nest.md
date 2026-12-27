@@ -23,6 +23,12 @@ Compare the same 15 minutes [scouting early](https://a-r-d.github.io/ant-game/?d
 
 After 30 minutes on this seed, early scouting delivered 3,227 cuttings and fed 2,584 meals. Waiting delivered 432 and fed 1,233. Earlier discovery can also use up finite stock sooner. Run `node web/check-relay.mjs` for the paired simulation and flooded crossing controls, and `node web/check-wild-layout.mjs --long` for 132 layouts.
 
+### A clearer view through the crowd
+
+[<img src="../assets/scene/crowded.jpg" width="48%" alt="Store 111 before camera clearance">](https://github.com/a-r-d/ant-game/tree/425036472914f987812fa2923c329fe000701ea9) [<img src="../assets/scene/scout.jpg" width="48%" alt="Scout 6 leaving the same store with foreground objects faded">](https://a-r-d.github.io/ant-game/?deep=range&wild&start=390&3d&pause)
+
+[Ride with scout #6](https://a-r-d.github.io/ant-game/?deep=range&wild&start=390&3d&pause). Both frames show 06:30 in the same seed. On the right, the worker camera fades nearby bodies, cargo and chamber furnishings that would hide the worker or her cutting. The simulation still tracks every worker, reservation and stored leaf. Select the room itself to see its furnishings without the follow camera's fade. Run `node web/check-clearance.mjs` to check the sightlines.
+
 ## Giant colony
 
 [Begin at Piper](https://a-r-d.github.io/ant-game/?deep=range&giant&overview&pause) · [Ride to level 12](https://a-r-d.github.io/ant-game/?deep=range&giant&start=3418&id=2421&3d) · [Jump to all 144 rooms in use](https://a-r-d.github.io/ant-game/?deep=range&giant&start=5400&overview&pause) · [See the full population](https://a-r-d.github.io/ant-game/?deep=range&giant&start=10800&overview&pause)
