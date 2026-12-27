@@ -54,6 +54,7 @@ function deepLoam(gl,rooms,split=null){
   ${road?'uniform vec3 lanes[3];':''}
   out vec4 color;
   ${deepSill}
+  ${deepSun}
   void main(){
     vec3 view=eye-p;
     float dist=length(view);
@@ -64,7 +65,7 @@ function deepLoam(gl,rooms,split=null){
       color=vec4(.047,.021,.008,a.z*mask*(1.-fog));
       return;
     }
-    vec3 sun=normalize(vec3(-.43,.83,-.25));
+    vec3 sun=sunDirection();
     vec2 uv=p.xz+vec2(.35,.52)*p.y;
     vec4 bed=texture(grit,uv*.0041);
     vec4 soil=texture(grit,uv*.018);
@@ -72,9 +73,9 @@ function deepLoam(gl,rooms,split=null){
     vec4 sand=texture(grit,uv*.265);
     vec2 bump=(soil.xy-.5)*.58+(chips.xy-.5)*.86+(sand.xy-.5)*.54;
     float fleck=.6*chips.z+.4*sand.z;
-    float dapple=smoothstep(.36,.61,texture(grit,uv*.00133).z*.76+bed.z*.24);
+    float dapple=sunGap(p);
     float gate=smoothstep(24.,74.,-p.z);
-    float light=.3+.7*dapple;
+    float light=.255+.79*dapple;
     float spec=.15;
     vec3 base;
     vec3 N=normalize(n);
@@ -196,6 +197,7 @@ function deepLoam(gl,rooms,split=null){
     vec3 lit=base*(vec3(.432,.465,.473)+vec3(1.22,1.03,.76)*diffuse*light);
     lit+=spec*(vec3(1.,.91,.73)*gleam*light+vec3(.45,.66,.78)*rim*.61);
     lit*=mix(vec3(.51,.434,.39),vec3(1.),gate);
+    lit*=sunTint(dapple);
     lit=mix(lit,vec3(.54,.65,.47),fog);
     color=vec4(kind==0?threshold(lit,p,eye):lit,1.);
   }`);
@@ -416,7 +418,8 @@ function deepLoam(gl,rooms,split=null){
     }
     return true;
   }
-  return ({vp,eye,time=0})=>{
+  const illuminate=deepSunBinding(gl,program);
+  return ({vp,eye,time=0,sunlight})=>{
     // Only the observed link becomes a worn surface trail. Rebuild the
     // intersecting tiles, including their shared relief along the edges.
     if(spur?.open&&!joined){
@@ -439,6 +442,7 @@ function deepLoam(gl,rooms,split=null){
         !p.arrivedAt||p.pickupAt?0:Math.min(1,Math.max(0,(time-p.arrivedAt)/5))));
       gl.uniform3fv(wear,road.sections.flatMap(s=>[s.start,s.end,deepRoadWear(s)]));
     }
+    illuminate(sunlight);
     gl.uniformMatrix4fv(vpLoc,false,vp);gl.uniform3fv(eyeLoc,eye);
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.uniform1i(sampler,0);
     gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.enable(gl.DEPTH_TEST);gl.depthMask(true);

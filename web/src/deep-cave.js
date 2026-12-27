@@ -71,6 +71,7 @@ function deepCave(gl,rooms,grove=false){
   uniform sampler3D dust;
   out vec4 color;
   ${grove?deepSill:''}
+  ${deepSun}
   const vec3 haze=vec3(.066,.038,.029);
   void main(){
     ${grove?'if(p.z< -24.)discard;':''}
@@ -184,7 +185,10 @@ function deepCave(gl,rooms,grove=false){
     }
     N=normalize(N+relief-dot(N,relief)*N);
     float mineral=smoothstep(.65,.88,grit.a+.13*(soil.a-.5));
-    vec3 sun=normalize(vec3(.48,.79,-.36));
+    // Keep the existing indirect key below the landing. Near the
+    // threshold the sunlit face of the bank turns towards the canopy.
+    float access=sunExposure(p);
+    vec3 sun=normalize(mix(normalize(vec3(.48,.79,-.36)),sunDirection(),access));
     float entering=max(0.,dot(sun,N));
     float edge=1.-max(0.,dot(N,view));
     float glint=pow(max(0.,dot(normalize(sun+view),N)),30.);
@@ -289,18 +293,27 @@ function deepCave(gl,rooms,grove=false){
     }`:''}
     // Sun flecks at the entrance are strongest directly under the mouth.
     vec2 portal=vec2(eye.x>eastX*.5?eastX:0.,0.);
-    float opening=1.-smoothstep(9.,46.,length(p.xz-portal-vec2(.19,-.22)*p.y));
-    rgb+=opening*vec3(.74,.59,.33)*(.74+.25*N.y)*(1.+.04*sin(clock*.7+bed.a*6.));
+    vec3 axis=mix(vec3(.19,1.,-.22),sunDirection()/sunDirection().y,uSunlight.w);
+    float opening=1.-smoothstep(9.,46.,length(p.xz-portal-axis.xz*p.y));
+    float beam=1.;
+    if(access>0.){
+      float gap=sunGap(p);
+      beam=.28+.81*gap;
+      // Cool fill stays legible in rain. Warm clay bounce penetrates
+      // only as far as the nearest portal, never along the whole fan.
+      rgb*=mix(vec3(1.),sunTint(gap),.68*access);
+      rgb+=access*base*light*vec3(.42,.283,.116)*(.25+.92*gap)*(.62+.38*entering);
+    }
+    rgb+=opening*vec3(.74,.59,.33)*(.74+.25*N.y)*(1.+.04*sin(clock*.7+bed.a*6.))*beam;
     // Soft atmospheric shaft, confined to the upper mouth. Integrate an
     // approximate light cone along this sightline and stop at the wall.
     if(length(eye.xz-portal)<190.){
-      vec3 axis=vec3(.19,1.,-.22);
       vec2 offset=eye.xz-portal-axis.xz*eye.y;
       vec2 drift=ray.xz-axis.xz*ray.y;
       float u=clamp(-dot(offset,drift)/max(.001,dot(drift,drift)),0.,1.);
       float radial=length(offset+drift*u);
       float strength=(1.-smoothstep(4.,35.,radial))*(1.-exp(-dist*.023));
-      rgb+=vec3(.24,.16,.074)*strength;
+      rgb+=vec3(.24,.16,.074)*strength*(1.-.63*uSunlight.y);
     }
     // A soft shoulder keeps illuminated red clay from turning solid orange.
     rgb/=1.+.38*max(vec3(0.),rgb-.58);
@@ -794,8 +807,10 @@ function deepCave(gl,rooms,grove=false){
     }
     return true;
   }
-  function draw({vp,eye,time=0}){
+  const illuminate=deepSunBinding(gl,program);
+  function draw({vp,eye,time=0,sunlight}){
     gl.useProgram(program);
+    illuminate(sunlight);
     gl.uniform1f(eastLoc,east?.open?east.x:0);
     gl.uniformMatrix4fv(matrix,false,vp);gl.uniform3fv(camera,eye);gl.uniform1f(timeLoc,time);
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_3D,dust);

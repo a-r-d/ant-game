@@ -10,6 +10,22 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## Sunlight under the canopy
+
+[Ride the Inga trail](https://a-r-d.github.io/ant-game/?deep=grove&start=480&3d) · [Approach the arch](https://a-r-d.github.io/ant-game/?deep=grove&start=513&3d&pause) · [Head out to Piper](https://a-r-d.github.io/ant-game/?deep=east&start=66&id=2901&3d)
+
+A common, moving pattern of fern fronds, stems and leaves filters the light above the colony. It follows world positions and the simulation clock. Watch the cutting and worker pass from cool shade through the same shafts of sunlight as the ground. A storm damps the direct light. The entrance carries warm light partway down the slope, then chamber lighting takes over.
+
+| Earlier build | Shared canopy and projected shadows |
+| --- | --- |
+| ![Inga worker before](../assets/scene/sun-leaf-old.jpg) | ![Worker and cutting together under the canopy](../assets/scene/sun-leaf-soft.jpg) |
+| ![Piper trail before](../assets/scene/sun-trail-old.jpg) | ![Worker heading to Piper](../assets/scene/sun-trail-soft.jpg) |
+| ![Root arch before](../assets/scene/sun-arch-old.jpg) | ![Approaching the root arch in portrait](../assets/scene/sun-arch-soft.jpg) |
+
+Matched gameplay frames use the same seed, worker, clock and viewport. The canopy pattern represents overhead vegetation. It approximates the lighting of a forest beyond the visible plants. Nearby workers cast three overlapping projections of their walking pose and load. This uses the lower-detail body, the actual grip and the local floor or bridge ramp. The projected shadow fades at a distance. Overlooks and devices without a suitable stencil buffer retain the contact shadows.
+
+Settlement workers now keep a stable set of fields as they change jobs. A cold replay through 1,600 seconds took 60.2 seconds before and 44.8 after in one paired cloud Chromium run. Both produced the exact same save, including state value `3405643090`. Nine checkpoints in Node through second 1,600 also agreed. Timings vary with device and load. Long trips still simulate every tick.
+
 ## Second rain
 
 [Start with two storms](https://a-r-d.github.io/ant-game/?deep=city&monsoon&projects&strata) · [Follow the first new drop](https://a-r-d.github.io/ant-game/?deep=city&monsoon&drop&start=3804&3d&pause) · [Inspect the reserves](https://a-r-d.github.io/ant-game/?deep=city&monsoon&projects&start=4330&pause)

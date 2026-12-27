@@ -631,7 +631,8 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     if(!line.length)return;
     const a=ants[line.shift()-1];
     if(trip.ant===a.id)trip.releasedAt=world.time;
-    delete a.bankAt;banks.released++;
+    if(city)a.bankAt=undefined;else delete a.bankAt;
+    banks.released++;
   }
   function arrivalMark(a,key){
     if(!banks)return;
@@ -886,6 +887,18 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       }
       Object.assign(a,{effort:world.time===0?(a.id*577)%world.sustain.effort:0,
         tired:false,adultMeals:0,lastMealAt:null});
+      // City workers change roles many times. Keep one property layout for
+      // every worker, including new adults and retired workers. An unused
+      // field still reads as undefined. Other expeditions keep sparse records.
+      if(city){
+        a.local=a.bed=a.egg=a.shuttle=a.drop=a.piece=a.twig=undefined;
+        a.flush=a.bankAt=a.cutAt=a.fordBlocked=a.survey=a.waitLocal=undefined;
+        a.eastTrip=a.linkTrip=a.gateCargo=a.lastGate=undefined;
+        a.lastDrop=a.lastCargo=a.lastRoom=a.retiredAt=undefined;
+        a.replacement=a.replacementEgg=a.replaces=a.eggId=a.bornAt=a.nursery=undefined;
+        a.firstBooked=a.firstJob=a.firstSource=a.firstDestination=undefined;
+        a.firstPickup=a.firstCargo=a.firstCargoId=a.firstRoom=a.firstDrop=undefined;
+      }
     }
   }
   function go(a,id){
@@ -1065,7 +1078,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       case 'forager':{
         if(banks){
           arrivalMark(a,'deliveredAt');
-          delete a.cutAt;
+          if(city)a.cutAt=undefined;else delete a.cutAt;
         }
         const batch=a.flush||a.src;
         if(range&&a.cargoId===batch.firstLeaf){

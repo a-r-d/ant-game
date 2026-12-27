@@ -102,6 +102,7 @@ function deepFlora(gl,rooms,logs=[]){
   shader(gl.FRAGMENT_SHADER,`#version 300 es
     precision highp float;
     ${deepCanopyLight()}
+    ${deepSun}
     uniform vec3 eye,focus;
     uniform bool shade;
     in vec3 p;
@@ -122,12 +123,12 @@ function deepFlora(gl,rooms,logs=[]){
       vec3 V=normalize(ray),N=normalize(cross(dFdx(p),dFdy(p)));
       if(dot(V,N)<0.)N=-N;
       if(d<1.)discard;
-      const vec3 sun=vec3(-.43,.83,-.25);
+      vec3 sun=sunDirection();
       float diffuse=dot(N,sun);
       float glow=max(0.,-diffuse);
       float glint=max(0.,dot(N,normalize(V+sun)));
-      float fleck=.5+.24*sin(dot(p,vec3(.17,.048,.095)))+.26*sin(dot(p,vec3(-.05,.091,.12)));
-      float light=.66+.46*smoothstep(.3,.72,fleck);
+      float gap=sunGap(p);
+      vec3 light=(.74+.36*gap)*sunTint(gap);
       vec3 rgb=pigment.xyz;
       if(kind==0.){
         float t=st.x,v=abs(st.y);
@@ -618,7 +619,8 @@ function deepFlora(gl,rooms,logs=[]){
       }
     }
   }
-  return ({vp,eye,focus,time,crown})=>{
+  const illuminate=deepSunBinding(gl,program);
+  return ({vp,eye,focus,time,crown,sunlight})=>{
     if(eye[2]>145)return;
     // Cull an entire occluding blade, including its bead of dew. Cutting
     // a circular hole in a leaf makes the portal look like a flat mask.
@@ -691,6 +693,7 @@ function deepFlora(gl,rooms,logs=[]){
       tier.rows.push(...data);
     }
     gl.useProgram(program);
+    illuminate(sunlight);
     gl.uniformMatrix4fv(vpLoc,false,vp);
     gl.uniform3fv(eyeLoc,eye);gl.uniform3fv(focusLoc,focus);gl.uniform1f(clockLoc,time);
     gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);

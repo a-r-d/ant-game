@@ -16,6 +16,8 @@ function deepRig(gl,rooms=[],grove=false,packed=false,ford=null){
     layout(location=8) in float age;
     layout(location=9) in float visibility;
     flat out float coverage;
+    ${deepSun}
+    uniform vec3 castRay;
     ${deepRamp}
     uniform mat4 vp;
     ${ford?.timber?deepDeckShader+'uniform vec4 bridge; uniform float front;':''}
@@ -258,6 +260,13 @@ function deepRig(gl,rooms=[],grove=false,packed=false,ford=null){
       mat2 heading=mat2(place.w,-place.z,place.z,place.w);
       p.xz=heading*p.xz;n.xz=heading*n.xz;
       P=p*walk.z+vec3(place.x,0.,place.y);
+      // Project the skinned pose, including its grip transform, onto
+      // the same surface as the contacts before applying the grade.
+      if(castRay.z>0.){
+        vec3 sun=sunDirection();
+        P.xz+=P.y*(castRay.xy-sun.xz/sun.y);
+        P.y=.085;
+      }
       ${ford?.timber?`
       vec2 q=place.xy-bridge.xy;
       float along=dot(q,bridge.zw);
@@ -276,6 +285,8 @@ function deepRig(gl,rooms=[],grove=false,packed=false,ford=null){
     }`;
   const fs=`#version 300 es
     precision highp float;
+    ${deepSun}
+    uniform vec3 castRay;
     uniform sampler2D blade;
     uniform vec4 crop;
     ${deepRamp}
@@ -290,6 +301,12 @@ function deepRig(gl,rooms=[],grove=false,packed=false,ford=null){
     void main(){
       float dist=distance(P,eye),fog=smoothstep(55.,190.,dist);
       if(panorama)fog=smoothstep(109.,282.,dist);
+      if(castRay.z>0.){
+        float power=sunExposure(P)*(.08+.92*sunGap(P));
+        float fade=coverage*(1.-smoothstep(37.,63.,dist));
+        pixel=vec4(.029,.021,.041,castRay.z*fade*power);
+        return;
+      }
       if(kind==5){
         float r2=dot(uv,uv);
         pixel=vec4(.034,.013,.008,coverage*albedo.x*(1.-fog)*(1.-smoothstep(.03,1.,r2)));
@@ -298,7 +315,9 @@ function deepRig(gl,rooms=[],grove=false,packed=false,ford=null){
       if(concealed())discard;
       vec3 n=normalize(N),v=normalize(liftPoint(eye)-liftPoint(P));
       if(dot(n,v)<0.)n=-n;
-      vec3 key=normalize(vec3(-.56,.88,-.46)),cool=normalize(vec3(.65,.4,.89));
+      float outside=sunExposure(P);
+      vec3 key=normalize(mix(normalize(vec3(-.56,.88,-.46)),sunDirection(),outside));
+      vec3 cool=normalize(vec3(.65,.4,.89));
       float incidence=clamp(dot(n,v),0.,1.);
       float rim=pow(1.-incidence,3.);
       float sun=max(0.,dot(n,key)),sky=max(0.,dot(n,cool));
@@ -415,10 +434,12 @@ function deepRig(gl,rooms=[],grove=false,packed=false,ford=null){
       vec3 display=sqrt(max(color,vec3(0.))/(.87+.52*max(color,vec3(0.))));
       vec3 mist=vec3(.066,.038,.029);
       ${grove?`
-      float day=1.-smoothstep(-68.,-6.,P.z);
-      float sunspot=.5+.25*sin(.19*P.x+.09*P.z)+.25*sin(.43*P.z-.12*P.x);
-      display*=mix(vec3(1.),vec3(1.09,1.08,.98)*(.87+.28*sunspot),day);
-      display+=day*rim*vec3(.12,.155,.068);
+      float day=outside;
+      if(day>0.){
+        float gap=sunGap(P);
+        display*=mix(vec3(1.),sunTint(gap)*(.995+.15*gap),day);
+        display+=day*rim*mix(vec3(.083,.121,.151),vec3(.19,.149,.058),gap);
+      }
       mist=mix(mist,vec3(.54,.65,.47),day);
       fog=mix(fog,smoothstep(62.,295.,dist),day);`:''}
       if(panorama){
@@ -441,6 +462,8 @@ function deepRig(gl,rooms=[],grove=false,packed=false,ford=null){
   gl.linkProgram(program);
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
   const loc=key=>gl.getUniformLocation(program,key);
+  const canCast=grove&&gl.getParameter(gl.STENCIL_BITS)>=3;
+  const castRay=loc('castRay');
   const high=loc('panorama');
   const vpLoc=loc('vp'),eyeLoc=loc('eye'),kindLoc=loc('kind'),clockLoc=loc('clock');
   const front=loc('front');
@@ -502,14 +525,14 @@ function deepRig(gl,rooms=[],grove=false,packed=false,ford=null){
     attr(8,1,56,48);gl.vertexAttribDivisor(8,1);
     attr(9,1,56,52);gl.vertexAttribDivisor(9,1);
     const instances=[];
-    function draw(){
-      if(!instances.length)return;
+    function draw(rows=instances){
+      if(!rows.length)return;
       gl.uniform1i(kindLoc,kind);
       gl.bindVertexArray(vao);
       gl.bindBuffer(gl.ARRAY_BUFFER,stream);
-      gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(instances),gl.STREAM_DRAW);
-      gl.drawElementsInstanced(gl.TRIANGLES,i.length,gl.UNSIGNED_INT,0,instances.length/14);
-      instances.length=0;
+      gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(rows),gl.STREAM_DRAW);
+      gl.drawElementsInstanced(gl.TRIANGLES,i.length,gl.UNSIGNED_INT,0,rows.length/14);
+      if(rows===instances)instances.length=0;
     }
     return {draw,instances};
   }
@@ -653,8 +676,10 @@ function deepRig(gl,rooms=[],grove=false,packed=false,ford=null){
   release();
 
   const idle=[0,0,0,-1],tired=[0,1,0,-1];
-  function draw({vp,eye,focus,tracked,ants,time,cradle,panorama=false}){
+  const illuminate=deepSunBinding(gl,program);
+  function draw({vp,eye,focus,tracked,ants,time,cradle,panorama=false,sunlight}){
     gl.useProgram(program);
+    illuminate(sunlight);
     gl.uniform1i(high,panorama?1:0);
     gl.uniformMatrix4fv(vpLoc,false,vp);gl.uniform3fv(eyeLoc,eye);
     gl.uniform1f(clockLoc,time);
@@ -693,6 +718,13 @@ function deepRig(gl,rooms=[],grove=false,packed=false,ford=null){
             const x=Math.cos(a.angle),z=Math.sin(a.angle);
             alpha=Math.min(clear(a.x,a.y,3.7),clear(a.x-4*x,a.y-4*z,2.4),
               clear(a.x+5.6*x,a.y+5.6*z,a.cargo==='leaf'?9.3:2.4));
+            if(a.cargo==='twig'){
+              // The builder grips the middle. Fade the whole worker
+              // when either half of the stick occludes the follow target.
+              for(const offset of [-17,-9,9,17]){
+                alpha=Math.min(alpha,clear(a.x+6*x-offset*z,a.y+6*z+offset*x,3.6));
+              }
+            }
             // Keep a clear silhouette in a knot of overlapping nestmates.
             // Poses arrive in stable worker-ID order. Never move a worker
             // off her route or let the crowd thin out in the distance.
@@ -800,6 +832,33 @@ function deepRig(gl,rooms=[],grove=false,packed=false,ford=null){
     gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);
     gl.depthMask(false);gl.enable(gl.BLEND);
     gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);
+    if(canCast&&!panorama&&eye[2]<110){
+      // One stencil bit per solar sample. Folded leaves and overlapping
+      // limbs shade each pixel once per sample, regardless of winding.
+      const casts=[];
+      function queue(batch,source=batch.instances){
+        const rows=[];
+        for(let i=0;i<source.length;i+=14){
+          if(source[i+1]>65||(source[i]-eye[0])**2+(source[i+1]-eye[2])**2>85**2)continue;
+          for(let k=i;k<i+14;k++)rows.push(source[k]);
+        }
+        if(rows.length)casts.push({batch,rows});
+      }
+      queue(far,near.instances);queue(far);
+      for(const item of cuttings)queue(item.batch);
+      for(const batch of Object.values(loads))queue(batch);
+      if(casts.length){
+        gl.enable(gl.STENCIL_TEST);gl.clear(gl.STENCIL_BUFFER_BIT);
+        gl.stencilOp(gl.KEEP,gl.KEEP,gl.INVERT);
+        for(const [bit,x,y] of [[1,-.034,.02],[2,.034,.02],[4,0,-.04]]){
+          gl.stencilMask(bit);gl.stencilFunc(gl.EQUAL,0,bit);
+          gl.uniform3f(castRay,x,y,.151);
+          for(const {batch,rows} of casts)batch.draw(rows);
+        }
+        gl.stencilMask(255);gl.disable(gl.STENCIL_TEST);
+        gl.uniform3f(castRay,0,0,0);
+      }
+    }
     shadow.draw();cast.draw();eggShadow?.draw();
     gl.disable(gl.BLEND);gl.depthMask(true);
     gl.enable(gl.CULL_FACE);

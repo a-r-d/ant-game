@@ -18,6 +18,91 @@ const deepRamp=`
     return n;
   }`;
 
+// One projected canopy for the soil, living leaves, workers and both
+// thresholds. A point and its shadow sample exactly the same gap in
+// the branches. Coordinates here are the local ones before deepGrade.
+const deepSun=`
+  uniform highp sampler2D uCanopyMask;
+  uniform highp vec4 uSunlight; // replay time, rain, east mouth X, forest
+  vec3 sunDirection(){return normalize(vec3(-.43,.83,-.25));}
+  float sunExposure(vec3 p){
+    if(uSunlight.w<.5)return 0.;
+    float side=min(abs(p.x),abs(p.x-uSunlight.z));
+    float lip=(1.-smoothstep(66.,113.,side))*(1.-smoothstep(-21.,77.,p.z));
+    return mix(1.,lip,smoothstep(-43.,-10.,p.z));
+  }
+  float sunGap(vec3 p){
+    vec3 key=sunDirection();
+    vec2 q=p.xz-p.y*key.xz/key.y;
+    // Slow branch flex, locked to the same clock as individual leaves.
+    vec2 bend=sin(q.yx*.027+uSunlight.x*vec2(.49,.37));
+    vec2 uv=(q+2.75*bend)/358.;
+    float broad=textureLod(uCanopyMask,vec2(-uv.y,uv.x)*.48+.28,4.2).r;
+    // The crowns above the trail sit at different heights. Blend
+    // their penumbrae so a single leaflet never cuts a sharp edge.
+    float fine=textureLod(uCanopyMask,uv,2.52).r;
+    float lace=textureLod(uCanopyMask,vec2(uv.y,-uv.x)*1.85+.37,1.8).r;
+    float gap=smoothstep(.21,.91,.47*fine+.30*broad+.23*lace);
+    return gap*(1.-.78*uSunlight.y);
+  }
+  vec3 sunTint(float gap){
+    vec3 light=mix(vec3(.851,.929,1.061),vec3(1.142,1.046,.914),gap);
+    return light*mix(vec3(1.),vec3(.94,.967,1.),uSunlight.y);
+  }
+  vec3 sunTint(vec3 p){return sunTint(sunGap(p));}
+`;
+
+// A small, tileable transmission plate. Individual leaflets, their
+// rachises and larger bent twigs soften through the hardware mip chain.
+function deepSunMask(gl){
+  const plate=document.createElement('canvas'),n=512;
+  plate.width=plate.height=n;
+  const c=plate.getContext('2d',{alpha:false});
+  c.fillStyle='#fff';c.fillRect(0,0,n,n);
+  let seed=904631;
+  const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  c.lineCap='round';
+  for(let j=0;j<35;j++){
+    const x=rnd()*n,y=rnd()*n,angle=rnd()*Math.PI*2,fern=j%3===0;
+    const stem=83+rnd()*78,bend=44*(rnd()-.5);
+    const blades=fern?12:5;
+    const leaf=[];
+    for(let i=0;i<blades;i++){
+      const t=.16+.81*i/blades,len=(.65+.45*rnd())*(fern?43:65)*(1-.22*t);
+      leaf.push({t,len,r:len*(fern?.094:.214),a:.66+.63*rnd()-.36*t});
+    }
+    for(const dx of [-n,0,n])for(const dy of [-n,0,n]){
+      const u=x+dx,v=y+dy;
+      if(u< -235||u>n+235||v< -235||v>n+235)continue;
+      c.save();c.translate(u,v);c.rotate(angle);
+      c.beginPath();c.moveTo(0,0);c.quadraticCurveTo(stem*.47,bend,stem,0);
+      c.strokeStyle='#111';c.lineWidth=fern?1.8:4.6;c.stroke();
+      c.fillStyle=fern?'#393939dc':'#191919dc';
+      for(const {t,len,r,a} of leaf)for(const side of [-1,1]){
+        c.save();c.translate(stem*t,2*bend*t*(1-t));c.rotate(side*a);
+        c.beginPath();c.moveTo(-2,0);
+        c.bezierCurveTo(.26*len,r*1.68,.69*len,r*.95,len,-.42*r);
+        c.bezierCurveTo(.53*len,-1.04*r,.32*len,-1.6*r,-2,0);
+        c.fill();c.restore();
+      }
+      c.restore();
+    }
+  }
+  const texture=gl.createTexture();
+  gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,texture);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,plate);
+  gl.generateMipmap(gl.TEXTURE_2D);gl.activeTexture(gl.TEXTURE0);
+}
+function deepSunBinding(gl,program){
+  const mask=gl.getUniformLocation(program,'uCanopyMask');
+  const state=gl.getUniformLocation(program,'uSunlight');
+  const indoors=[0,0,0,0];
+  return sunlight=>{
+    gl.uniform1i(mask,6);
+    gl.uniform4fv(state,sunlight||indoors);
+  };
+}
+
 // Camera positions and collision tests are in the cutaway's units, with
 // its positive Y axis running into +Z and a vertical Y axis in the tunnel.
 function deepCamera(rooms){
@@ -369,7 +454,8 @@ function deepProjection(eye,focus,aspect,fov,far=210){
 }
 
 function deepLens(canvas,rooms,packed=false,cistern=null,split=null){
-  const gl=canvas.getContext('webgl2',{alpha:false,antialias:true});
+  const gl=(rooms.some(r=>r.type==='patch')&&canvas.getContext('webgl2',{alpha:false,antialias:true,stencil:true}))||
+    canvas.getContext('webgl2',{alpha:false,antialias:true});
   if(!gl)throw Error('WebGL 2 unavailable');
   const nest=rooms.filter(r=>r.type!=='patch'&&!r.spur),grove=nest.length!==rooms.length;
   const camera=deepCamera(rooms),cave=deepCave(gl,nest,grove),props=deepFurnish(gl,nest,cistern,rooms[cistern?.source],split?.basins.map(cup=>({room:rooms[cup.source],cup})));
@@ -380,12 +466,15 @@ function deepLens(canvas,rooms,packed=false,cistern=null,split=null){
   const geode=deepGeode(gl,nest);
   const logs=grove?deepDeadwood(rooms):null;
   const outside=grove?[deepCanopy(gl,rooms),deepMouth(gl,nest.find(r=>r.east)),deepLoam(gl,rooms,split),deepForestFloor(gl,logs),deepFlora(gl,rooms,logs.pieces)]:[];
+  deepSunMask(gl);
+  const rain=rooms.find(r=>r.ford)?.ford,east=nest.find(r=>r.east);
   const observer=deepWalkEye(rooms);
   let frame,active=camera;
   function draw(target,ants,time,dt,cinema=0,walking=false){
     const w=canvas.width,h=canvas.height;
     active=walking?observer:camera;
     frame={...active.frame(target,w/h,dt,cinema),time,ants,culture:target.culture||(target.working?target.bed:null),tracked:walking?0:target.type?null:target.id};
+    frame.sunlight=[time,rain?.level||0,east?.open?east.x:0,grove?1:0];
     gl.viewport(0,0,w,h);
     gl.clearColor(.066,.038,.029,1);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
