@@ -1,5 +1,9 @@
 # The deep nest
 
+[Choose a colony expedition](https://a-r-d.github.io/ant-game/?deep=explore) or select the Leafcutters title at the creek. Each preview is a frame from the game. Choose a walk, ride with a worker, or resume your last saved expedition. Opening the menu leaves the existing checkpoint untouched.
+
+[Visit Cacao at 10:00](https://a-r-d.github.io/ant-game/?deep=queen&walk=219&start=600&pause). Look for pink flowers and fluted pods growing along the trunk. Pods are scenery. The live count tracks leaf cuttings.
+
 [Enter at the surface](https://a-r-d.github.io/ant-game/?deep) · [See all eight levels](https://a-r-d.github.io/ant-game/?deep=overview&start=3000) · [Ride with #44](https://a-r-d.github.io/ant-game/?deep=ant&id=44)
 
 [![Eight levels of a mature leafcutter colony](../assets/scene/deep-nest.jpg)](https://a-r-d.github.io/ant-game/?deep=overview&start=3000)

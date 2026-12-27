@@ -91,6 +91,7 @@ async function deepView(){
       <i></i><button id="deepZoomOut" aria-label="Zoom out">−</button><button id="deepZoomIn" aria-label="Zoom in">+</button>
     </div>
     <div id="deepList" class="glass" hidden>
+      <a href="?deep=explore" target="_blank" rel="noopener">All expeditions ↗</a>
       <button id="startWalk">Walk the galleries<em>W</em></button>
       <button id="startFilm">Live colony tour<em>C</em></button>
       <small>On this device</small>

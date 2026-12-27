@@ -2,6 +2,7 @@
 <p align="center">Two colonies, a fallen twig, and a creek in the Belizean rainforest.</p>
 <p align="center">
   <strong><a href="https://a-r-d.github.io/ant-game/">Play in your browser</a></strong>
+  &nbsp; · &nbsp; <strong><a href="https://a-r-d.github.io/ant-game/?deep=explore">Colony expeditions</a></strong>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?seed=2027&amp;start=0">Start a colony</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=grove">Explore the forest</a>
   &nbsp; · &nbsp; <a href="https://a-r-d.github.io/ant-game/?view=harvest">Watch a cut</a>

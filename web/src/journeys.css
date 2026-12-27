@@ -1,0 +1,78 @@
+body.journeys{
+  overflow:auto;min-height:100dvh;color:#fff9e9;
+  background:radial-gradient(ellipse at 12% 0%,#2c3d2b,transparent 56%),#111a15
+}
+#journeys{
+  --edge:clamp(16px,4vw,54px);
+  width:min(100%,1250px);margin:auto;
+  padding:max(12px,env(safe-area-inset-top)) max(var(--edge),env(safe-area-inset-right)) max(22px,env(safe-area-inset-bottom)) max(var(--edge),env(safe-area-inset-left))
+}
+#journeys a{color:inherit;text-decoration:none}
+#journeys a:focus-visible{outline:3px solid var(--leaf);outline-offset:4px}
+.journeyBar,.journeyHeading,.journeyBar>div,.journeyBar a,#journeyResume{display:flex;align-items:center}
+.journeyBar,.journeyHeading{justify-content:space-between}
+.journeyBar{padding-bottom:10px;border-bottom:1px solid #f3e8be30}
+.journeyBar>div{gap:9px;font:normal 24px Georgia,serif;letter-spacing:-.04em}
+.journeyBar .sprig{height:29px;width:26px}
+.journeyBar a{min-height:44px;gap:8px;font-weight:560;font-size:13px}
+#journeyForest .journeyArrow{transform:rotate(180deg);width:17px}
+#journeyForest:hover,.journeyBar .sprig{color:var(--leaf)}
+.journeyHeading{flex-wrap:wrap;gap:14px;margin:clamp(19px,3.2vh,38px) 0}
+#journeyTitle{font:normal clamp(38px,4.6vw,67px)/1.05 Georgia,serif;letter-spacing:-.047em;text-wrap:balance}
+#journeys #journeyResume{
+  padding:0 17px;min-height:46px;gap:11px;border-radius:30px;background:var(--leaf);
+  font:650 14px system-ui;color:#1f2c18
+}
+#journeys #journeyResume:hover{background:#ecffbd}
+#journeyResume time{font-size:12px;font-variant-numeric:tabular-nums;opacity:.8}
+#journeyNotice{font-size:13px;color:#efcc99}
+.journeyGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(12px,1.6vw,21px)}
+.journeyGrid a{
+  display:flex;align-items:center;gap:16px;padding:clamp(15px,1.7vw,25px);
+  border-top:1px solid #f3e8be30
+}
+.journeyGrid a:has(img){
+  min-height:clamp(220px,29vh,335px);position:relative;isolation:isolate;
+  align-items:flex-end;border:0;border-radius:18px;overflow:hidden;
+  background:#26392d;text-shadow:0 1px 6px #070b07
+}
+.journeyGrid img,.journeyGrid a:has(img)::before{
+  position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover;object-position:50% 46%
+}
+.journeyGrid a:has(img)::before{
+  content:"";z-index:-1;background:linear-gradient(180deg,#111b1585,transparent 29%,#080f0b18 40%,#060c08b8 75%,#060c08f2);
+  box-shadow:inset 0 0 0 1px #fff7d024;border-radius:inherit
+}
+.journeyType{
+  position:absolute;top:18px;left:19px;text-transform:uppercase;
+  letter-spacing:.14em;font:700 11px system-ui;padding:6px 10px;border-radius:15px;
+  background:#10190fd4;color:#e4f6b4
+}
+.journeyGrid h2{font:normal clamp(23px,2.1vw,30px)/1.08 Georgia,serif;letter-spacing:-.028em;text-wrap:balance}
+.journeyGrid a:has(img) h2{font-size:clamp(26px,2.55vw,37px)}
+.journeyGrid p{margin:6px 0 0;color:#c9d3c6;line-height:1.45;font-size:14px}
+.journeyGrid a:has(img) p{color:#fff9e9}
+.journeyGrid .journeyArrow{margin-left:auto;flex:none;color:var(--leaf);width:23px;height:23px}
+.journeyGrid a:has(img) .journeyArrow{margin-bottom:4px}
+.journeySymbol{width:33px;height:33px;flex:none;color:#ebbf83}
+#journeyStorm .journeySymbol{color:#b4dcea}
+.journeyGrid a:is(:hover,:focus-visible) h2{color:var(--leaf)}
+.journeyNote{font-size:13px;color:#b8c4b6;margin:16px 0 0;line-height:1.6}
+@media(prefers-reduced-motion:no-preference){
+  .journeyGrid img,.journeyGrid .journeyArrow{transition:transform .3s ease}
+  .journeyGrid a:is(:hover,:focus-visible) img{transform:scale(1.035)}
+  .journeyGrid a:is(:hover,:focus-visible) .journeyArrow{transform:translateX(4px)}
+}
+@media(max-width:760px){
+  .journeyGrid{grid-template-columns:1fr}
+  #journeys .journeyGrid a:has(img){min-height:clamp(188px,47vw,265px)}
+  .journeyBar>div{font-size:21px;gap:6px}
+  .journeyBar a{font-size:12px;gap:5px}
+  .journeyHeading{margin:18px 0}
+  #journeyTitle{font-size:clamp(32px,9vw,44px)}
+  .journeyType{top:13px;left:14px;font-size:10px}
+  .journeyGrid a{gap:12px;padding:16px}
+  .journeyGrid p,.journeyNote{font-size:13px}
+  .journeyGrid a:not(:has(img)){padding:15px 3px}
+  .journeyGrid .journeyArrow{width:19px;height:19px}
+}

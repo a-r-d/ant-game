@@ -1,0 +1,79 @@
+// A lightweight entry page. Only opening an expedition starts a simulation.
+function deepJourneys(){
+  const sprig=document.querySelector('.sprig').outerHTML;
+  const arrow='<svg class="journeyArrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>';
+  document.title='Colony expeditions · Leafcutters';
+  document.body.className='journeys';
+  document.body.innerHTML=`
+    <main id="journeys" aria-labelledby="journeyTitle">
+      <div class="journeyBar">
+        <div>${sprig} Leafcutters</div>
+        <a href="?" id="journeyForest">${arrow} Creek crossing</a>
+      </div>
+      <div class="journeyHeading">
+        <h1 id="journeyTitle">Colony expeditions</h1>
+        <a hidden id="journeyResume" href="?deep=resume">Resume expedition <time></time>${arrow}</a>
+        <span hidden id="journeyNotice"></span>
+      </div>
+      <div class="journeyGrid">
+        <a id="journeyTrail" href="?deep=queen&amp;walk=0&amp;to=218&amp;start=300">
+          <img src="__JOURNEY_FOREST__" alt="">
+          <span class="journeyType">Trail walk</span>
+          <div><h2>Under the canopy</h2><p>Walk from the nest entrance to the Inga tree.</p></div>${arrow}
+        </a>
+        <a id="journeyGallery" href="?deep=queen&amp;walk=22&amp;to=23&amp;start=86">
+          <img src="__JOURNEY_GALLERY__" alt="">
+          <span class="journeyType">Gallery walk</span>
+          <div><h2>The crystal nursery</h2><p>Follow a tunnel on level eight, then choose a passage.</p></div>${arrow}
+        </a>
+        <a id="journeyRenewal" href="?deep=renewal&amp;start=47&amp;3d&amp;pause">
+          <img src="__JOURNEY_NURSERY__" alt="">
+          <span class="journeyType">Changing shifts</span>
+          <div><h2>The next generation</h2><p>Follow a retiring worker’s successor from egg to first job.</p></div>${arrow}
+        </a>
+        <a id="journeyTour" href="?deep=queen&amp;cinema">
+          <img src="__JOURNEY_QUEEN__" alt="">
+          <span class="journeyType">Live tour</span>
+          <div><h2>From the queen’s chamber</h2><p>Let the camera follow the colony, or stay with one worker.</p></div>${arrow}
+        </a>
+        <a id="journeyWorks" href="?deep=works&amp;project&amp;start=2&amp;3d&amp;pause">
+          <svg class="journeySymbol" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 26h26M7 26v-9a9 9 0 0 1 18 0v9M12 26v-9a4 4 0 1 1 8 0v9M6 9l-2-2m12-3V1m10 8 2-2"/></svg>
+          <div><h2>Dig to level twelve</h2><p>Join the crew clearing a route to a new garden.</p></div>${arrow}
+        </a>
+        <a id="journeyStorm" href="?deep=rain&amp;start=1383&amp;3d">
+          <svg class="journeySymbol" viewBox="0 0 32 32" aria-hidden="true"><path d="M23 18h2a5 5 0 1 0-1-10A8 8 0 0 0 9 10a4 4 0 0 0-1 8h2m4-2-4 8m10-8-6 12m10-7-3 6"/></svg>
+          <div><h2>The flooded ford</h2><p>Ride with a scout as rising water cuts off the trail.</p></div>${arrow}
+        </a>
+      </div>
+      <p class="journeyNote">Save a trip in Explore → Save expedition. Starting another trip leaves your checkpoint intact.</p>
+    </main>`;
+  const slot='leafcutters.expedition.v1';
+  const resume=document.getElementById('journeyResume'),notice=document.getElementById('journeyNotice');
+  function bookmark(){
+    resume.hidden=notice.hidden=true;
+    let raw;
+    try{raw=localStorage.getItem(slot)}
+    catch{
+      notice.textContent='Device saves unavailable';
+      notice.hidden=false;return;
+    }
+    if(raw==null)return;
+    try{
+      // Inspect only the small envelope. Resume performs full replay checks.
+      deepRequire(raw.length<=16384);
+      const {check,...save}=JSON.parse(raw);
+      deepRequire(save.version===1&&deepCheck(save)===check);
+      deepOptions(save.seed,save.mode,save.manual);
+      deepRequire(deepInt(save.time,0,deepRangeMode(save.mode)?10800:deepReplayLimit));
+      deepCheckView(save.view,save.mode);
+      resume.querySelector('time').textContent=clockTime(save.time);
+      resume.hidden=false;
+    }catch{
+      notice.textContent='Could not read the saved expedition';
+      notice.hidden=false;
+    }
+  }
+  bookmark();
+  addEventListener('pageshow',e=>{if(e.persisted)bookmark()});
+  addEventListener('storage',e=>{if(e.key===slot||e.key===null)bookmark()});
+}

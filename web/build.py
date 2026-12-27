@@ -74,6 +74,11 @@ def package():
     simulation = hashlib.sha256((target / "ant_worker.wasm").read_bytes()).hexdigest()
     validation = load("save-format.js")
     shaders = {key: load("scene." + key) for key in ("wgsl", "vert", "frag")}
+    journeys = load("journeys.js")
+    for scene in ("forest", "gallery", "nursery", "queen"):
+        photo = (ROOT / "assets/scene" / f"journey-{scene}.jpg").read_bytes()
+        uri = "data:image/jpeg;base64," + base64.b64encode(photo).decode("ascii")
+        journeys = journeys.replace(f"__JOURNEY_{scene.upper()}__", uri)
     script = "\n".join([
         "'use strict';",
         "const files=" + json.dumps(files) + ";",
@@ -89,8 +94,8 @@ def package():
         load("deep-canopy.js"), load("deep-mouth.js"), load("deep-loam.js"), load("deep-deadwood.js"), load("deep-flora.js"), load("deep-weather.js"),
         load("deep-cave.js"), load("deep-furnish.js"),
         load("deep-rig.js"), load("deep-geode.js"), load("deep-walk.js"), load("deep-walk-eye.js"), load("deep-walk-ui.js"), load("deep-lens.js"), load("deep-atlas.js"),
-        load("deep-director.js"), load("deep-cinema.js"), load("deep-view.js"), load("main.js")])
-    html = load("index.html").replace("/*STYLE*/", load("style.css") + "\n" + load("deep.css") + "\n" + load("deep-atlas.css") + "\n" + load("deep-history.css") + "\n" + load("deep-cinema.css") + "\n" + load("deep-walk-ui.css")).replace("/*BUNDLE*/", script)
+        load("deep-director.js"), load("deep-cinema.js"), load("deep-view.js"), journeys, load("main.js")])
+    html = load("index.html").replace("/*STYLE*/", load("style.css") + "\n" + load("deep.css") + "\n" + load("deep-atlas.css") + "\n" + load("deep-history.css") + "\n" + load("deep-cinema.css") + "\n" + load("deep-walk-ui.css") + "\n" + load("journeys.css")).replace("/*BUNDLE*/", script)
     # Fingerprint the standalone build, including shaders, art and both Wasm modules.
     html = html.replace("/*BENCHMARK_BUILD*/", hashlib.sha256(html.encode("utf-8")).hexdigest())
     (DIST / "index.html").write_text(html, encoding="utf-8")

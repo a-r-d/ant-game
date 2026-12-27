@@ -63,6 +63,18 @@ function deepFlora(gl,rooms,logs=[]){
           radial=pow(max(.00001,wave),.31)*(1.+.14*cos(6.*a+2.*t)+.064*sin(37.*t));
           p+=side*(1.72*wave+.44*sin(t*pi*2.));
         }
+        if(kind==9.){
+          // Ten flutes in alternating pairs, broad shoulders tapering
+          // to a small beak. The grooves follow the twist of each fruit.
+          float b=a+.11*sin(3.*t+tint.w)+.17*t;
+          float furrow=.5+.5*cos(b*10.);
+          radial=pow(max(.00001,wave),.62)*(1.29-.54*t);
+          radial*=.855+.179*pow(furrow,.46)+.047*cos(b*5.)+.022*sin(35.*t+3.*a);
+          p+=side*(wave*curve.y);
+          st.y=b;
+        }else if(kind==10.){
+          radial=(1.-.3*t+.72*exp(-t*19.))*(1.+.108*cos(a*7.+2.*t)+.037*sin(a*14.-t*3.));
+        }
         p+=radial*r*(side*cos(a)+up*sin(a));
       }
       if(shade){
@@ -136,6 +148,25 @@ function deepFlora(gl,rooms,logs=[]){
         rgb*=.78+.59*max(diffuse,0.)+.29*glow;
         rgb+=vec3(.17,.226,.057)*smoothstep(.56,.96,rib)*(.58+.28*sin(st.x*35.));
         rgb+=vec3(.61,.67,.24)*(.21*pow(glint,17.)+.1*max(0.,rib));
+      }else if(kind==9.){
+        float t=st.x,b=st.y;
+        float rib=.5+.5*cos(10.*b);
+        float rind=sin(56.*t+2.*cos(7.*b))*sin(33.*b+13.*t);
+        float pores=sin(173.*t+8.*sin(22.*b))*sin(68.*b+t*37.);
+        float speck=smoothstep(.61,.9,pores+.22*rind);
+        // Colour breaks first on raised ridges. Deep purple furrows
+        // and patches of green remain between the ripening lobes.
+        float honey=smoothstep(.22,.89,rib*.49+.45*t+.18*rind+.21*pigment.g);
+        rgb=mix(rgb,vec3(1.,.729,.095),honey*.68);
+        rgb*=.67+.36*rib+.08*rind+.09*pores-.19*speck;
+        rgb=mix(rgb,vec3(.225,.085,.047),.74*smoothstep(.81,1.,t));
+        rgb*=.71+.63*max(0.,diffuse)+.33*glow;
+        float rim=1.-clamp(dot(V,N),0.,1.);
+        rgb+=vec3(.91,.76,.39)*(.23*pow(glint,9.)+.49*pow(glint,57.)+.37*rim*rim);
+      }else if(kind==10.){
+        float fibre=sin(51.*st.y+sin(67.*st.x)*.83);
+        float scale=sin(103.*st.x+8.*sin(st.y*15.))*sin(37.*st.y);
+        rgb*=.72+.18*fibre+.116*scale+.68*max(diffuse,0.);
       }else if(kind>=4.){
         float rim=1.-clamp(dot(V,N),0.,1.);
         float speck=sin(143.*st.x+pigment.w)*sin(78.*st.y+st.x*7.);
@@ -196,7 +227,7 @@ function deepFlora(gl,rooms,logs=[]){
     }
     return {rows,paint};
   }
-  const small=grid(5,4),fine=grid(17,8),shade=grid(5,2);
+  const small=grid(5,4),fine=grid(17,8),shade=grid(5,2),fruit=grid(22,44);
   gl.bindVertexArray(null);
   const {cos,sin}=Math;
   let seed=904631;
@@ -303,16 +334,55 @@ function deepFlora(gl,rooms,logs=[]){
       }
     }
   }
+  // Cacao is cauliflorous. Flower cushions sprout directly from old
+  // wood. The five striped cups, pale sepals and violet staminodes
+  // share an attachment; neither blossoms nor fruit are cutting stock.
+  function cacaoFlowers(x,z,yaw){
+    const resume=seed;
+    for(const [angle,height] of [[3.14,36],[2.49,19],[3.88,29],[3.11,44],[1.71,27],[4.76,14]]){
+      for(let j=0;j<3;j++){
+        const a=yaw+angle+.41*(j-1),h=height+2.16*j;
+        const l=6.8+rand()*2.8;
+        const point=(d,y)=>[x+d*cos(a),y,z+d*sin(a)];
+        add(1,point(2,h-1),a,l-2,1,.23,reed,.28);
+        const p=point(l,h);
+        if(j===2){
+          add(5,p,a,.81,.64,.66,[.92,.435,.374]);
+          continue;
+        }
+        const size=1.12+.27*rand();
+        for(let k=0;k<5;k++){
+          const b=k*1.256637+.22*j;
+          const u=.63+.27*size*cos(b),v=1.69*size*sin(b);
+          const arm=a+Math.atan2(v,u);
+          add(4,p,arm,Math.hypot(u,v),1.76*size*cos(b),.48*size,[1.,.904,.812],.19);
+          add(4,point(l+.31,h),arm,.69*Math.hypot(u,v),1.13*size*cos(b),.24*size,[.97,.443,.544],-.085);
+          add(7,p,a+.36*sin(b),1.45,.48*cos(b),.114,[.398,.044,.112]);
+        }
+        add(7,point(l+.78,h),a,.65,.1,.37,cream);
+      }
+    }
+    // Narrow basal buttresses give the fruits a sense of scale.
+    for(let i=0;i<7;i++){
+      const y=14+rand()*9;
+      add(1,[x,y,z],yaw+i*.898,11+rand()*8,-y-2,2.47,timber,-3.4);
+    }
+    seed=resume;
+  }
   for(const [site,r] of sites.entries()){
     const {yaw,profile}=wide?deepStand(sites,r):{yaw:Math.atan2(r.y,r.x)};
     const x=r.x+56*cos(yaw),z=r.y+56*sin(yaw);
-    add(1,[x,0,z],yaw,3,105,4,timber);
+    const cacao=r.name==='Cacao';
+    if(cacao)cacaoFlowers(x,z,yaw);
+    add(cacao?10:1,[x,0,z],yaw,3,105,cacao?5.16:4,timber);
     // Keep petioles in place as each of the 24 canopy portions is clipped.
     for(let j=0;j<24;j++){
       const a=yaw+j*2.4,len=6+rand()*23;
       // Keep the front of the trunk open underneath the leaf canopy.
-      const h=site===1?31+rand()*38+Math.max(0,-cos(a-yaw))*12:11+rand()*57;
-      add(1,[x,0,z],a,len,h,.99,reed,6);
+      const h=cacao?44+rand()*39+Math.max(0,-cos(a-yaw))*15:
+        site===1?31+rand()*38+Math.max(0,-cos(a-yaw))*12:11+rand()*57;
+      const branch=cacao?Math.min(41+j%5,h-2):0;
+      add(1,[x,branch,z],a,len,h-branch,.99,reed,6);
       const p=[x+len*cos(a),h,z+len*sin(a)];
       const color=profile?(j%5===0?lime:pigment(profile[1])):
         site===0?lime:site===1?teal:j%4===0?ruby:olive;
@@ -324,13 +394,25 @@ function deepFlora(gl,rooms,logs=[]){
       }else blade(p,a,size,rand()*22-9,size*(profile?.[0]??[.35,.22,.31][site]),color,12,r,j);
     }
     for(let i=0;i<4;i++){
+      if(cacao){
+        const [bearing,height,span,drop,width,rind]=[
+          [2.47,42,9,16,5.1,[.916,.113,.058]],
+          [4.02,49,11,16,4.87,[.636,.741,.109]],
+          [3.36,30,8,20,5.46,[1.,.434,.028]],
+          [4.92,27,11,12,3.92,[.566,.112,.125]]
+        ][i];
+        const a=yaw+bearing,h=height+rand()*1.78;
+        const p=[x+6.9*cos(a),h,z+6.9*sin(a)];
+        add(1,[x,h+.9,z],a,6.9,-.9,.65,reed,.43);
+        add(9,p,a,span,-drop,width,rind,0,i%2?-1.29:1.2);
+        continue;
+      }
       const a=yaw+(site===1?[3.49,2.46,4.31,1.76][i]:1.3+i*1.23);
       const h=site===1?[15,22,29,34][i]+rand()*2:(profile?19:9)+rand()*20;
       const d=site===1?[21,23,27,30][i]:19;
       const p=[x+d*cos(a),h,z+d*sin(a)];
       add(1,[x,0,z],a,d,h,.75,reed,4);
       if(profile)blossom(r.name,p,a,pigment(profile[2]));
-      if(site===2)add(3,p,a,2,-h*.88,5.4,ruby);
       if(site===0){
         for(let j=0;j<17;j++)add(3,[p[0]+cos(a)*j*.37,h+j*.79,p[2]+sin(a)*j*.37],a,.23,1.35,1.9-j*.056,cream);
       }
@@ -476,7 +558,8 @@ function deepFlora(gl,rooms,logs=[]){
       }
       // Keep round fruit and the curl of petals legible from the approach.
       const detail=(item.joint||data[3]>=4)?112:38;
-      const tier=d2<(detail+.6*radius)**2&&data[7]>.42?fine:small;
+      const close=d2<(detail+.6*radius)**2;
+      const tier=data[3]>=9&&d2<137**2?fruit:close&&data[7]>.42?fine:small;
       tier.rows.push(...data);
     }
     gl.useProgram(program);
@@ -487,7 +570,7 @@ function deepFlora(gl,rooms,logs=[]){
     gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);
     gl.uniform1i(shadeLoc,1);shade.paint();
     gl.depthMask(true);gl.disable(gl.BLEND);gl.uniform1i(shadeLoc,0);
-    small.paint();fine.paint();
+    small.paint();fine.paint();fruit.paint();
     gl.bindVertexArray(null);gl.useProgram(null);
   };
 }
