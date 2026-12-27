@@ -4,7 +4,7 @@ async function deepView(){
   const mode=params.get('deep');
   const key='leafcutters.expedition.v1';
   const sprig=document.querySelector('.sprig').outerHTML;
-  let session;
+  let session,enterEarly=false;
   if(mode==='resume'){
     document.body.className='deep';
     document.body.innerHTML=`<main class="expLoad glass" role="status">
@@ -28,8 +28,8 @@ async function deepView(){
       return;
     }
   }else{
-    const expedition=mode==='living'||mode==='ford'||mode==='paths'||mode==='balance'||mode==='shuttle'||mode==='district'||mode==='mature'||mode==='passage'||mode==='cistern'||mode==='catchment'?'rain':['queen','sustain','works','renewal'].includes(mode)?'range':['grove','trace','fork','emerge','range','rain'].includes(mode)?mode:'nest';
-    const variant=mode==='catchment'?'Catchment':mode==='cistern'?'Cistern':mode==='passage'?'Passage':mode==='mature'?'Mature':mode==='district'?'District':mode==='shuttle'?'Shuttle':mode==='balance'?'Balance':mode==='paths'?'Paths':mode==='ford'?'Crossing':mode==='living'?'Living':mode==='renewal'||params.has('renewal')?'Renewal':mode==='works'||params.has('works')?'Works':mode==='sustain'||params.has('sustain')?'Sustain':mode==='queen'||params.has('queen')?'Queen':params.has('season')?'Season':params.has('wild')?'Wild':params.has('giant')?'XL':'';
+    const expedition=mode==='living'||mode==='ford'||mode==='paths'||mode==='balance'||mode==='shuttle'||mode==='district'||mode==='mature'||mode==='passage'||mode==='cistern'||mode==='catchment'||mode==='highway'?'rain':['queen','sustain','works','renewal'].includes(mode)?'range':['grove','trace','fork','emerge','range','rain'].includes(mode)?mode:'nest';
+    const variant=mode==='highway'?'Highway':mode==='catchment'?'Catchment':mode==='cistern'?'Cistern':mode==='passage'?'Passage':mode==='mature'?'Mature':mode==='district'?'District':mode==='shuttle'?'Shuttle':mode==='balance'?'Balance':mode==='paths'?'Paths':mode==='ford'?'Crossing':mode==='living'?'Living':mode==='renewal'||params.has('renewal')?'Renewal':mode==='works'||params.has('works')?'Works':mode==='sustain'||params.has('sustain')?'Sustain':mode==='queen'||params.has('queen')?'Queen':params.has('season')?'Season':params.has('wild')?'Wild':params.has('giant')?'XL':'';
     session=deepMemory({mode:deepRangeMode(expedition)?expedition+variant:expedition,
       seed:mode==='trace'||mode==='emerge'?2027:Number(params.get('seed')??(mode==='ford'?1:2027))>>>0,
       manual:(mode==='grove'||deepRangeMode(mode))&&params.has('manual')});
@@ -48,6 +48,7 @@ async function deepView(){
     if(world.works&&params.has('project'))world.setProject(true);
     if(world.cistern)world.setCistern(Number(params.get('water')??3000));
     if(world.catchment)world.setCatchment(Number(params.get('split')??50));
+    if(world.highway&&!params.has('uncleared'))world.setHighway(true);
     if(world.link&&!world.cistern&&!params.has('closed'))world.setLink(true);
     if(world.sustain&&params.has('reserve'))world.setReserveBrood(true);
     if(world.queen&&params.has('rest'))world.laying(false);
@@ -60,14 +61,24 @@ async function deepView(){
       document.body.innerHTML=`<main class="expLoad glass" role="status">
         ${sprig}<small>Leafcutters · Forest range</small>
         <h1>Growing the colony</h1><progress max="${start}"></progress>
-        <span></span><a href="?deep=range">Start at Piper</a></main>`;
+        <canvas width="720" height="500" aria-label="Live colony as time advances"></canvas>
+        <b></b><span></span><button>Enter now</button></main>`;
       const loading=document.querySelector('.expLoad');
-      while(world.time<start){
+      const paint=deepTimeLapse(loading,world);
+      loading.classList.add('expGrowth');
+      loading.querySelector('button').onclick=()=>{enterEarly=true};
+      while(world.time<start&&!enterEarly){
         const end=performance.now()+35;
         do{world.tick()}while(world.time<start&&performance.now()<end);
+        paint();
         loading.querySelector('progress').value=world.time;
         loading.querySelector('span').textContent=(world.renewal?.active??world.ants.length)+' workers · '+clockTime(world.time);
         await new Promise(resolve=>setTimeout(resolve,0));
+      }
+      if(enterEarly){
+        // Begin in a paused overview. Leave the URL and any saved game intact.
+        for(const flag of [...params.keys()])params.delete(flag);
+        params.set('pause','');
       }
     }else while(world.time<start)world.tick();
   }
@@ -79,7 +90,7 @@ async function deepView(){
   <canvas id="soil" aria-label="Living ant colony. Tap a chamber or a worker. Drag to explore."></canvas>
   <canvas id="tunnel" hidden aria-label="Worker height camera. Drag to look around."></canvas>
   <main id="deepFrame">
-    <div id="deepBrand">${sprig}<div><h1>Leafcutters</h1><small>${world.catchment?'Two rain trails':world.cistern?'Catch the rain':world.link?'The crosscut':world.mature?'Fungus harvest':world.district?'Supply routes':world.shuttle?'Queen’s couriers':world.balance?'Nursery relief':world.expedition?'Scout routes':world.crossing?'Two banks':world.preparation?'Before the rain':world.renewal?'Changing shifts':world.works?'The twelfth level':world.sustain?'Worker meals':world.queen?'The queen’s chamber':world.season?'Leaf season':world.wild?'Wild colony':giant?'Giant colony':'The deep nest'}</small></div></div>
+    <div id="deepBrand">${sprig}<div><h1>Leafcutters</h1><small>${world.highway?'Piper highway':world.catchment?'Two rain trails':world.cistern?'Catch the rain':world.link?'The crosscut':world.mature?'Fungus harvest':world.district?'Supply routes':world.shuttle?'Queen’s couriers':world.balance?'Nursery relief':world.expedition?'Scout routes':world.crossing?'Two banks':world.preparation?'Before the rain':world.renewal?'Changing shifts':world.works?'The twelfth level':world.sustain?'Worker meals':world.queen?'The queen’s chamber':world.season?'Leaf season':world.wild?'Wild colony':giant?'Giant colony':'The deep nest'}</small></div></div>
     <div class="glass" id="deepNav">
       <button id="deepMode" title="Worker height (V)" aria-pressed="false">3D</button>
       <button id="deepHome" title="Overview (Esc)" aria-label="Overview">${icon('M3 9V4h6m6 0h6v5M3 15v5h6m6 0h6v-5M8 12h8m-4-4v8')}<span>Overview</span></button>
@@ -100,6 +111,7 @@ async function deepView(){
     </div>
     <div id="deepList" class="glass" hidden>
       ${world.preparation?'<button id="prepOpen">Before the rain<em>Goals</em></button>':''}
+      ${world.highway?'<button id="roadOrder">Piper highway</button><button data-job="clearer">Trail crew<em></em></button>':'<a href="?deep=highway&amp;start=55&amp;3d&amp;pause" target="_blank" rel="noopener">Clear the highway ↗</a>'}
       ${world.catchment?'<button id="rainOrder">Divide the rain</button>':'<a href="?deep=catchment&amp;start=1370&amp;3d&amp;pause" target="_blank" rel="noopener">Two rain trails ↗</a>'}
       ${world.cistern?'<button id="trailLook">Trail overlook</button>':''}
       ${world.cistern?'<button id="waterOrder">Water crew</button><button data-job="collector">Water collector<em></em></button>':'<a href="?deep=cistern&amp;start=1441&amp;3d&amp;pause" target="_blank" rel="noopener">Catch the rain ↗</a>'}
@@ -165,7 +177,7 @@ async function deepView(){
   const earth=deepEarth(nest),life=deepLife(rooms),spoil=deepFace(rooms);
   const clamp=(n,lo,hi)=>Math.min(hi,Math.max(lo,n));
   const types={gate:'Entrance',store:'Leaf store',garden:'Fungus garden',nursery:'Nursery',waste:'Waste vault',junction:'Gallery'};
-  const jobs={collector:'Collector',tender:'Garden tender',returning:'Returning courier',retired:'Retired worker',diner:'Hungry worker',courier:'Egg courier',scout:'Scout',forager:'Forager',gardener:'Gardener',digger:'Digger',cleaner:'Waste carrier',nurse:'Nurse'};
+  const jobs={clearer:'Trail crew',collector:'Collector',tender:'Garden tender',returning:'Returning courier',retired:'Retired worker',diner:'Hungry worker',courier:'Egg courier',scout:'Scout',forager:'Forager',gardener:'Gardener',digger:'Digger',cleaner:'Waste carrier',nurse:'Nurse'};
   const cargo={water:'Water',egg:'Egg',leaf:'Leaf',soil:'Soil',waste:'Scrap',food:'Fungus'};
   const name=r=>r.join!=null?'Crosscut':giant&&r.id===76?'Taproot gallery':r.queen?'Queen’s nursery':r.type==='patch'?(world.expedition&&!r.known?'a new stand':r.name):types[r.type]+(r.id?' '+r.id:'');
   const bankLabel=r=>r.join!=null?'Crosscut · '+r.parent+' ↔ '+r.join:r.level?'Level '+r.level+'  /  '+deepBankName(r,giant):'Surface';
@@ -223,7 +235,10 @@ async function deepView(){
         p.bed=a.bed;
         p.working=!!a.bed?.rounds.at(-1)?.arrivedAt;
       }
-      p.dig=deepDigPhase(a,phase);
+      // Trail crews brace and pry for five ticks. Reuse the jaw
+      // cycle without an underground clay face on an open path.
+      p.dig=a.piece?.arrivedAt&&!a.cargo?
+        Math.min(1,(world.time-a.piece.arrivedAt+phase)/5):deepDigPhase(a,phase);
       p.age=a.bornAt===undefined?90:world.time-a.bornAt+phase;
       if(world.sustain){
         p.tired=a.tired;
@@ -654,9 +669,11 @@ async function deepView(){
       const a=follow,r=rooms[a.edge||a.room],dest=rooms[a.target];
       const digging=a.job==='digger'&&!a.cargo&&!a.route&&a.src===r;
       label=bankLabel(r)+'  ·  '+(a.bankAt?'Waiting at the ford':a.job==='resting'&&a.lastMealAt!=null&&world.time-a.lastMealAt<=4?'In the garden':a.fordBlocked?(ford.turnedAt?'Returning':'At the ford'):r.type==='patch'&&a.room===r.id&&(!a.route||!a.moving)?'At the plant':a.moving?'On the trail':digging?'At the dig face':'In chamber');
+      if(a.piece&&!a.cargo)label='Surface · Piper shoulder';
       title=(jobs[a.job]||'Worker')+' #'+a.id;
       detail=a.bankAt?(a.cargo?'Leaf #'+a.cargoId:'To '+name(a.src))+' · Waiting since '+clockTime(a.bankAt):
         a.retiredAt!=null?'Retired '+clockTime(a.retiredAt)+(a.replacement?' · Succeeded by #'+a.replacement:a.replacementEgg?' · Egg #'+a.replacementEgg:' · Waiting for an egg'):
+        a.piece&&!a.cargo?(a.piece.arrivedAt?'Loosening':'Approaching')+' litter '+a.piece.id+' · Piper':
         a.drop&&!a.cargo?(a.drop.queuedAt?'Queued at ':'To ')+name(a.src)+' · Garden '+a.drop.room:
         a.bed?(a.bed.rounds.at(-1).arrivedAt?'Tending leaf #'+a.bed.leaf:'To leaf #'+a.bed.leaf+' · Garden '+a.bed.room):
         a.job==='returning'?(a.route?'Returning to the clutch':'Waiting for an egg'):
@@ -708,7 +725,7 @@ async function deepView(){
           return;
         }
         let subject=follow?poses[follow.id]:room;
-        if(overlook)subject={...rooms[0],panorama:true,seconds:sweepTime};
+        if(overlook||world.highway&&story?.branch==='highway'&&story.following&&room?.id===0&&!film?.on)subject={...rooms[0],panorama:true,seconds:sweepTime};
         if(!film?.on&&follow?.bankAt&&story?.line){
           subject={...subject,queue:true};
         }
@@ -799,7 +816,7 @@ async function deepView(){
   async function seekHarvest(stop,challenge=false){
     const panel=document.createElement('dialog');
     panel.id='seasonSeek';panel.className='glass expLoad';
-    panel.innerHTML='<h2>'+(challenge?'Before the rain':story?.branch==='catchment'?'Two rain trails':story?.branch==='cistern'?'Catch the rain':story?.branch==='passage'?'The crosscut':story?.branch==='mature'?'Following a harvest':story?.branch==='district'?'Following a nurse':story?.branch==='shuttle'?'Following a courier':story?.branch==='balance'?'Following relief':story?.branch==='paths'?'Following a scout':world.crossing&&['inbound','outbound'].includes(story?.branch)?'Waiting at the ford':story?.branch==='renewal'?'Changing shifts':story?.branch==='works'?'Excavating level 12':story?.branch==='diner'?'Following the worker':'Following Piper')+'</h2><span role="status"></span><button>Stop here</button>';
+    panel.innerHTML='<h2>'+(challenge?'Before the rain':story?.branch==='highway'?'Piper highway':story?.branch==='catchment'?'Two rain trails':story?.branch==='cistern'?'Catch the rain':story?.branch==='passage'?'The crosscut':story?.branch==='mature'?'Following a harvest':story?.branch==='district'?'Following a nurse':story?.branch==='shuttle'?'Following a courier':story?.branch==='balance'?'Following relief':story?.branch==='paths'?'Following a scout':world.crossing&&['inbound','outbound'].includes(story?.branch)?'Waiting at the ford':story?.branch==='renewal'?'Changing shifts':story?.branch==='works'?'Excavating level 12':story?.branch==='diner'?'Following the worker':'Following Piper')+'</h2><span role="status"></span><button>Stop here</button>';
     document.body.append(panel);
     const stamp=panel.querySelector('span'),start=world.time;
     panel.querySelector('button').onclick=()=>panel.close();
@@ -873,7 +890,7 @@ async function deepView(){
     else if(view.room>=0)visit(rooms[view.room]);
     story?.restore(view);
   }
-  if(!view&&range&&params.has('overview'))overview();
+  if(enterEarly||!view&&range&&params.has('overview'))overview();
   if(!view&&giant&&params.has('root'))visit(rooms[76]);
   if(!view&&giant&&params.has('geode'))visit(rooms[23]);
   if(!view&&grove&&params.has('id'))ride(ants[Number(params.get('id'))-1]);
@@ -928,6 +945,7 @@ async function deepView(){
     $('waterOrder').onclick=open;
     if(!view&&!walking&&!film?.on&&!document.querySelector('dialog[open]')&&params.has('watercrew'))open();
   }
+  if(world.highway)$('roadOrder').onclick=()=>{menu(false);film?.stop();story.highway()};
   if(world.catchment){
     const open=deepCatchment(world,{pause:()=>{menu(false);film?.stop();speed(0)},
       focus:()=>story.catchment(),ride,visit,water:()=>$('waterOrder').click(),panorama});

@@ -70,6 +70,17 @@ function deepMouth(gl){
     }
   }
   for(const sign of [-1,1]){
+    // Return the ragged outer bank around the side of the vault.
+    // The exterior soil reaches several units farther out than the
+    // floor seam. At grazing angles the gap otherwise shows the sky.
+    const edge=(600+54*sign)*21;
+    for(let i=0;i<=7;i++)for(let j=0;j<=7;j++){
+      const u=i/7,index=(edge+j)*6;
+      const x=data[index]+sign*u*(1.12+1.2*sin(j+4*u));
+      const y=data[index+1],z=data[index+2]*(1-u)-17*u;
+      const k=vertex(x,y,z,x+sign*u*7,y,0);
+      if(i&&j)quad(k-9,k-8,k,k-1);
+    }
     for(let n=0;n<9;n++){
       const path=[];
       const y0=rand()*46+68;

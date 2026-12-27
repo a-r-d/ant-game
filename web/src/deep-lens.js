@@ -176,6 +176,13 @@ function deepCamera(rooms){
       const focus=[cx,4,y];
       return {eye,focus,vp:deepProjection(deepLift(eye),deepLift(focus),aspect,aspect<.8?1.34:.84,330)};
     }
+    if(target.job==='clearer'&&target.dig>=0){
+      const a=target.angle+Math.sign(Math.sin(target.angle))*1.26+turn;
+      const distance=(aspect<.8?26:22)*zoom;
+      const eye=[x+Math.cos(a)*distance,clamp(15+height,8,21),y+Math.sin(a)*distance];
+      const focus=[x,1.65,y];
+      return {eye,focus,vp:deepProjection(eye,focus,aspect,aspect<.8?1.36:1.06,330)};
+    }
     const digging=target.dig>=0;
     const light=grove?clamp((-y-4)/44,0,1):0;
     const radius=digging?19:chamber?Math.min(target.ry*.78,58):

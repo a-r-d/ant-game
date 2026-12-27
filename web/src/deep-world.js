@@ -1,7 +1,8 @@
 // The cutaway expedition has its own clock and never reads the free-play slot.
 // A task books both ends before departure. A piece can be waiting on a shelf,
 // promised to a worker, or actually on her back, but never in two places.
-function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false,season=false,queen=false,sustain=false,works=false,renewal=false,crossing=false,expedition=false,balance=false,shuttle=false,district=false,mature=false,link=false,cistern=false,catchment=false}={}){
+function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false,season=false,queen=false,sustain=false,works=false,renewal=false,crossing=false,expedition=false,balance=false,shuttle=false,district=false,mature=false,link=false,cistern=false,catchment=false,highway=false}={}){
+  if(highway)catchment=true;
   if(catchment)cistern=true;
   if(cistern)link=true;
   if(link)mature=true;
@@ -548,6 +549,74 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     const edges=a.slice(0,i).map(n=>-n).concat(b.slice(0,j).reverse());
     return {edges,length:edges.reduce((n,e)=>n+rooms[Math.abs(e)].length,0)};
   }));
+  // The twenty-four loose fragments exist before any worker sets out.
+  // They join the ordinary waste and compost ledger only once, carrying
+  // the original piece number until pickup gives the load a serial.
+  const piper=highway?patches[0]:null;
+  const road=highway?world.highway=piper.highway={room:piper.id,enabled:false,since:null,crew:0,
+    opened:0,picked:0,delivered:0,savedMs:0,first:null,arrival:null,haul:null,
+    sections:[68,164,260].map((start,j)=>({start,end:start+96,done:0,openedAt:null,
+      pieces:Array.from({length:8},(_,i)=>({id:1+8*j+i,d:start+6+i*12,side:i%2?-17:17}))}))}:null;
+  if(road){
+    stats.initialWaste+=24;
+    world.setHighway=enabled=>{
+      if(typeof enabled!=='boolean'||enabled===road.enabled||road.opened===3)return false;
+      road.enabled=enabled;
+      if(enabled)road.since=world.time;
+      return true;
+    };
+  }
+  function clearTrail(a){
+    if(road.crew>=8||a.room===piper.id)return false;
+    const s=road.sections[road.opened];
+    const p=s.pieces.find(v=>!v.ant);
+    if(!p)return false;
+    // Give available entrance workers first call, then admit distant
+    // crews if the surface team is occupied.
+    if(world.time-road.since<90&&routes[a.room][0].length>2200)return false;
+    let dst=null,best=Infinity;
+    for(const r of active.waste){
+      if(r.stock+r.incoming>=48)continue;
+      const length=routes[0][r.id].length;
+      if(length<best){best=length;dst=r}
+    }
+    if(!dst)return false;
+    Object.assign(p,{ant:a.id,from:a.room,to:dst.id,bookedAt:world.time});
+    road.first??=p;road.crew++;dst.incoming++;
+    a.src=piper;a.dst=dst;a.job='clearer';a.piece=p;a.face=p.d;
+    go(a,piper.id);
+    return true;
+  }
+  function dumpLitter(a){
+    const p=a.piece,s=road.sections[road.opened];
+    p.deliveredAt=world.time;road.delivered++;road.crew--;a.piece=null;
+    if(++s.done===s.pieces.length){
+      s.openedAt=world.time;road.opened++;
+      road.since=world.time;
+      if(road.opened===road.sections.length)road.enabled=false;
+    }
+  }
+  // The highway opens in order. Spend the tick's walking budget in
+  // three possible parts: approach, paid stretch, then ordinary trail.
+  function roadStep(a,limit,budget,speed){
+    const lo=road.sections[0].start,hi=road.sections[road.opened-1].end;
+    const dir=a.dir,entry=dir>0?lo:hi,exit=dir>0?hi:lo;
+    const total=Math.abs(limit-a.distance);
+    const approach=Math.min(total,Math.max(0,dir*(entry-a.distance)));
+    const stretch=Math.min(total,Math.max(0,dir*(exit-a.distance)))-approach;
+    if(stretch<=0||approach>=budget)return [Math.min(total,budget),Math.min(total,budget)];
+    const paid=Math.min(stretch,(budget-approach)*1.35);
+    const gain=paid-paid/1.35;
+    const step=Math.min(total,budget+gain);
+    const saved=Math.round(1000*gain/speed);
+    road.savedMs+=saved;
+    const h=road.haul;
+    if(h&&h.ant===a.id&&h.cargoId===a.cargoId){
+      h.enteredAt??=world.time;h.savedMs+=saved;
+      if(paid===stretch)h.exitedAt=world.time;
+    }
+    return [step,Math.max(0,step-gain)];
+  }
   // One player-directed branch, using the same fronts, diggers and spoil
   // trips as ordinary excavation. Its history also records unaided work.
   const project=works?world.works={enabled:false,stage:100,since:null,
@@ -638,6 +707,10 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     const end=r.open?Math.max(0,1-(r.length-a.distance)/Math.min(r.rx,r.length*.4)):0;
     // Retrace the last few steps in the same lane. Switching lanes at
     // the turn would move the scout sideways by up to 30 world units.
+    if(r===piper&&road.opened){
+      const lo=road.sections[0].start,hi=road.sections[road.opened-1].end;
+      lateral*=1+.4*Math.max(0,Math.min(1,(a.distance-lo)/40,(hi-a.distance)/40));
+    }
     const lane=lateral*(a.fordBlocked&&r===ford?1:a.dir)*(1-start-end);
     const x=pos.x+(.72*a.u)*(start*p.rx+end*r.rx)-lane*Math.sin(pos.angle);
     const y=pos.y+(.72*a.v)*(start*p.ry+end*r.ry)+lane*Math.cos(pos.angle);
@@ -679,13 +752,16 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
         oldLength:Math.round(path.oldLength),length:Math.round(path.length),dir:path.dir};
       passage.planned++;passage.departure??=a.linkTrip;
     }
+    if(road?.opened&&!road.haul&&(a.cargo==='leaf'||a.cargo==='water')&&path.edges.includes(-piper.id)){
+      road.haul={ant:a.id,cargo:a.cargo,cargoId:a.cargoId,from:a.room,to:id,pickupAt:world.time,savedMs:0};
+    }
     a.target=id;a.route=path.edges;a.step=0;
     if(a.route.length)enter(a);
   }
   function enter(a){
     const edge=a.route[a.step];
     a.dir=Math.sign(edge);a.edge=Math.abs(edge);
-    a.distance=edge>0?0:(a.edge===a.src.id&&a.job==='digger'?a.face:rooms[a.edge].length);
+    a.distance=edge>0?0:(a.edge===a.src.id&&(a.job==='digger'||a.piece)?a.face:rooms[a.edge].length);
   }
   // Walk the last few body lengths between the gallery endpoint, the
   // laying site and the cradle. Never snap a worker onto the clutch.
@@ -701,7 +777,10 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     }
     if(step===d){
       a.local=null;
-      if(kind==='tend'){
+      if(kind==='debris'){
+        a.piece.arrivedAt=world.time;road.arrival??=a.piece;
+        a.wait=4;
+      }else if(kind==='tend'){
         a.bed.rounds.at(-1).arrivedAt=world.time;
         a.angle=Math.atan2(a.bed.y-a.y,a.bed.x-a.x);a.wait=8;
       }else if(kind==='pickup'||kind==='drop')arrive(a,true);
@@ -720,6 +799,11 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     if(a.job==='courier'&&!atCradle){
       if(a.cargo)chamberWalk(a,'drop',r.x+.09*r.rx,r.y+.5*r.ry);
       else chamberWalk(a,'pickup',r.x-.27*r.rx-28,r.y-.02*r.ry+5);
+      return;
+    }
+    if(a.piece&&!a.cargo){
+      const p=deepPoint(r,a.face),side=a.piece.side;
+      chamberWalk(a,'debris',p.x-side*Math.sin(p.angle),p.y+side*Math.cos(p.angle));
       return;
     }
     if(r.open)r.traffic++;
@@ -796,6 +880,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     }
     if(a.linkTrip){a.linkTrip.deliveredAt=world.time;a.linkTrip=null}
     if(beds)revision++;
+    if(road?.haul&&a.id===road.haul.ant&&a.cargoId===road.haul.cargoId)road.haul.deliveredAt=world.time;
     trace?.deposit(a,world.time);
     r.deliveries++;
     switch(a.job){
@@ -832,6 +917,9 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
         }
         if(sustain)noMealsAt=-1;
         break;
+      case 'clearer':
+        dumpLitter(a);
+        r.incoming--;r.stock++;stats.dumped++;break;
       case 'cleaner':
         r.incoming--;r.stock++;stats.dumped++;break;
       case 'courier':
@@ -955,7 +1043,10 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
         }
       }
     }
-    a.cargo=a.job==='collector'?'water':['leaf','leaf','food','waste','soil','egg'][jobs.indexOf(a.job)];
+    if(a.piece){
+      a.piece.pickupAt=world.time;a.piece.cargoId=a.cargoId;road.picked++;
+    }
+    a.cargo=a.piece?'waste':a.job==='collector'?'water':['leaf','leaf','food','waste','soil','egg'][jobs.indexOf(a.job)];
     if(a.bornAt!==undefined&&a.firstPickup===undefined){
       a.firstPickup=world.time;a.firstCargo=a.cargo;a.firstCargoId=a.cargoId;
     }
@@ -975,6 +1066,11 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     }
     trace?.pickup(a,world.time);
     go(a,a.dst.id);
+    if(a.piece){
+      // Walk back from the exact shoulder to the return lane before
+      // advancing on the trail. The return starts at the same arc length.
+      const pose={...a};place(pose);chamberWalk(a,'shoulder',pose.x,pose.y);
+    }
     if(split&&a.drop)endpoint(a,r);
     if(a.job==='courier'){
       if(a.src===a.dst)arrive(a);
@@ -993,7 +1089,8 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       }
       return;
     }
-    let left=a.speed*(a.cargo ? .88 : 1)*(sustain&&a.tired ? .7 : 1);
+    const speed=a.speed*(a.cargo ? .88 : 1)*(sustain&&a.tired ? .7 : 1);
+    let left=speed;
     while(left>0&&a.route){
       const r=rooms[a.edge];
       // A shaft can lengthen on the way here. Recheck the actual dig
@@ -1003,6 +1100,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       }
       const stop=r===ford&&water.closed&&a.job==='scout'&&a.dir>0&&a.distance<=water.stop;
       let limit=stop?water.stop:a.dir<0?0:(r.open?r.length:a.face);
+      if(a.piece&&r===piper&&a.dir===1)limit=a.face;
       const cupTrail=split&&a.drop&&!a.cargo&&r===a.src&&a.dir===1;
       if(cupTrail)limit=Math.max(a.distance,tail(r,Math.floor(cup(r.id).queue.length/lanes)));
       let line=null;
@@ -1021,8 +1119,9 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
         }
       }
       const remaining=Math.abs(limit-a.distance);
-      const step=Math.min(left,remaining);
-      a.distance+=a.dir*step;a.stride+=step;left-=step;
+      let step=Math.min(left,remaining),cost=step;
+      if(r===piper&&road.opened)[step,cost]=roadStep(a,limit,left,speed);
+      a.distance+=a.dir*step;a.stride+=step;left=step===remaining?Math.max(0,left-cost):0;
       if(step>0){
         if(r===cut&&r.open&&a.linkTrip&&!a.linkTrip.enteredAt){
           a.linkTrip.enteredAt=world.time;
@@ -1476,6 +1575,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       else if(field&&(field.pending||field.auto&&canSearch()))launch(a);
       else if(sustain&&a.tired&&dine(a))continue;
       else if(beds&&tend(a))continue;
+      else if(road?.enabled&&clearTrail(a))continue;
       else if(!book(a,a.role)){
         // Finished crews can work elsewhere without moving any loads that
         // were already booked to other chambers.

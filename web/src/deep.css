@@ -120,3 +120,9 @@ body.deep{background:#211912;--glow:#e1f5a7;--pad:clamp(14px,2.4vw,32px);font-va
 #worksProgress{display:grid;grid-column:1/-1;grid-template-columns:1fr 1fr 1fr 1.35fr;gap:4px;padding:0 5px 5px}
 #worksProgress span{padding:3px 0 6px;color:#e8d1ad;text-align:center;font:600 10px system-ui;background:linear-gradient(to right,#f6a968 var(--dug),#ffffff29 var(--dug)) bottom / 100% 3px no-repeat}
 #worksProgress span.open{color:var(--glow);background-image:linear-gradient(var(--glow),var(--glow))}
+
+.deep .expGrowth{width:min(450px,92vw);max-height:94dvh;overflow:auto;align-items:center;gap:10px;padding:20px}
+.expGrowth canvas{display:block;position:static;width:100%;height:auto;max-height:40dvh;object-fit:contain;border-radius:14px}
+.expGrowth b{font-size:14px;color:#def495}
+.expGrowth button{border-radius:16px;background:var(--glow);color:#17271b;padding:10px 22px}
+.expGrowth svg{height:28px}

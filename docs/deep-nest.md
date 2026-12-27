@@ -10,6 +10,25 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## Piper highway
+
+[Pick up the first load](https://a-r-d.github.io/ant-game/?deep=highway&start=55&3d&pause) · [Ride the cleared lane](https://a-r-d.github.io/ant-game/?deep=highway&start=242&3d&pause) · [Leave the litter in place](https://a-r-d.github.io/ant-game/?deep=highway&uncleared&start=614&overlook&pause)
+
+[![Worker 661 loosening a curled fragment near the entrance](../assets/scene/piper-clear.jpg)](https://a-r-d.github.io/ant-game/?deep=highway&start=55&3d&pause)
+
+Eight workers can clear the Piper trail in three stages. Each carries one fragment to a waste vault. Choose **Pause crew** to stop assigning new trips. Workers already on the job finish their deliveries. Each section widens and gains 35% walking speed only after its eighth fragment reaches a vault. Travel outside the cleared stretch stays at normal speed.
+
+On seed 2027, follow #661 from the trail shoulder at 00:55 to vault 110 at 01:56. The first section opens at 03:22. Worker #2844 brings cutting #1297 down the faster section at 04:02 and delivers it to store 111 at 05:44. The last two sections open at 06:38 and 10:14. Use **Next stop** to follow those events.
+
+| Same seed at 10:14 | |
+| --- | --- |
+| [![Uncleared Piper trail](../assets/scene/piper-before.jpg)](https://a-r-d.github.io/ant-game/?deep=highway&uncleared&start=614&overlook&pause) | [![Three cleared sections](../assets/scene/piper-after.jpg)](https://a-r-d.github.io/ant-game/?deep=highway&start=614&overlook&pause) |
+| No crew | All 24 loads delivered |
+
+At 25:50, workers have saved nearly five combined hours of walking on the improved trail. This sums the distance gained at each worker's normal pace. Other jobs compete for the same workers. The highway colony has stored 2,106 cuttings and raised 227 workers by then. Leaving the litter in place gives 2,127 deliveries and 233 births.
+
+Long starting jumps now show the actual colony growing. **Enter now** pauses at the current second in overview and leaves the saved expedition alone.
+
 ## Two rain trails
 
 [Look down on the Piper rush](https://a-r-d.github.io/ant-game/?deep=cistern&start=1550&overlook) · [Choose where to catch rain](https://a-r-d.github.io/ant-game/?deep=catchment&start=199&basins&pause) · [Meet collector #10](https://a-r-d.github.io/ant-game/?deep=catchment&start=1370&3d&pause) · [Join #4933 at the back of the line](https://a-r-d.github.io/ant-game/?deep=catchment&start=1636&id=4933&3d&pause)

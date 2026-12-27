@@ -50,6 +50,10 @@ function deepJourneys(){
           <span class="journeyType">Live tour</span>
           <div><h2>From the queen’s chamber</h2><p>Let the camera follow the colony, or stay with one worker.</p></div>${arrow}
         </a>
+        <a id="journeyHighway" href="?deep=highway&amp;start=55&amp;3d&amp;pause">
+          <svg class="journeySymbol" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 28 12 4m16 24L20 4M16 4v4m0 6v4m0 5v5"/></svg>
+          <div><h2>Clear the highway</h2><p>Move fallen leaves off the Piper trail and ride the faster route.</p></div>${arrow}
+        </a>
         <a id="journeyOverlook" href="?deep=cistern&amp;start=1550&amp;overlook">
           <svg class="journeySymbol" viewBox="0 0 32 32" aria-hidden="true"><path d="M2 16q14-20 28 0-14 20-28 0Z"/><circle cx="16" cy="16" r="5"/></svg>
           <div><h2>Trail overlook</h2><p>Watch the storm rush from above. Pick a worker and follow her home.</p></div>${arrow}

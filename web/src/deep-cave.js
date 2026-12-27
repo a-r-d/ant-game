@@ -301,8 +301,20 @@ function deepCave(gl,rooms,grove=false){
     }
     // A soft shoulder keeps illuminated red clay from turning solid orange.
     rgb/=1.+.38*max(vec3(0.),rgb-.58);
-    rgb=mix(rgb,haze,smoothstep(55.,190.,dist));
-    ${grove?'rgb=mix(rgb,vec3(.54,.65,.47),smoothstep(75.,300.,-eye.z));':''}
+    ${grove?`
+    // A grazing view across the arch travels over two hundred units
+    // before reaching the opposite pier. Model outdoor haze down to
+    // the sill and cave extinction by penetration into the galleries.
+    float lip=1.-smoothstep(2.,91.,p.z);
+    float day=lip*(1.-smoothstep(-13.,52.,eye.z));
+    float mouth=1.-smoothstep(-22.,58.,p.z);
+    vec3 bounced=vec3(.16,.109,.059)*(.37+.88*stain)*(.42+.58*edge);
+    rgb+=day*mouth*(bounced+.28*base*light*grain);
+    float fog=mix(smoothstep(55.,190.,dist),smoothstep(89.,342.,dist),day);
+    rgb=mix(rgb,haze,fog);
+    float air=max(smoothstep(75.,300.,-eye.z),day*mouth*smoothstep(76.,296.,dist)*.81);
+    rgb=mix(rgb,vec3(.54,.65,.47),air);
+    `:'rgb=mix(rgb,haze,smoothstep(55.,190.,dist));'}
     ${grove?'if(kind==0)rgb=threshold(rgb,p,eye);':''}
     color=vec4(rgb,1.);
   }`;

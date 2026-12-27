@@ -43,6 +43,23 @@ function deepStand(sites,r){
   return {yaw,profile};
 }
 
+// These picked-up leaves are the finite clearing jobs, separate from
+// the decorative litter in the undergrowth. Keep signed offsets identical
+// in both lenses, even as the real workers turn around at the site.
+function deepRoadLitter(piper){
+  return piper.highway.sections.flatMap((s,j)=>s.pieces.map((piece,i)=>{
+    const p=deepPoint(piper,piece.d),n=j*8+i;
+    const x=p.x-Math.sin(p.angle)*piece.side,z=p.y+Math.cos(p.angle)*piece.side;
+    const angle=p.angle+Math.sign(piece.side)*(.23+.37*Math.cos(n*9.1));
+    return {piece,x,z,angle,n,length:16+3.2*Math.sin(3.92*n)};
+  }));
+}
+function deepRoadWear(section){
+  if(section.openedAt!=null)return 1;
+  const cleared=section.pieces.filter(p=>p.pickupAt!=null).length;
+  return .52*cleared/section.pieces.length;
+}
+
 // The grove shares a plane with the gate. Trails are the actual routing
 // polylines. Ground and understory are baked once, then only each plant's
 // harvestable canopy changes as workers cut it down.
@@ -332,6 +349,67 @@ function deepGrove(rooms){
   seam.globalCompositeOperation='destination-in';
   seam.fillStyle=color(seam.createLinearGradient(0,-58,0,0),'#000','transparent');
   seam.fillRect(0,-58,640,58);
+  const piper=sites.find(r=>r.highway);
+  const debris=piper?deepRoadLitter(piper):[];
+  function highway(c){
+    // Lay the twin berms along the same arc table as the workers.
+    c.save();c.lineCap='round';c.lineJoin='round';
+    for(const s of piper.highway.sections){
+      const work=deepRoadWear(s);
+      if(!work)continue;
+      c.globalAlpha=work;
+      const opened=s.openedAt!=null;
+      const lo=piper.highway.sections[0].start;
+      const hi=opened?piper.highway.sections[piper.highway.opened-1].end:s.end;
+      const width=d=>18+7*(opened?Math.max(0,Math.min(1,(d-lo)/40,(hi-d)/40)):0);
+      const points=[];
+      for(let d=s.start;d<s.end;d+=4)points.push({...deepPoint(piper,d),d});
+      points.push({...deepPoint(piper,s.end),d:s.end});
+      function track(offset,weight,color){
+        c.beginPath();
+        for(const p of points){
+          const h=width(p.d)*offset;
+          c.lineTo(p.x-sin(p.angle)*h,p.y+cos(p.angle)*h);
+        }
+        ink(c,color,weight);
+      }
+      function swath(extra,tint){
+        c.beginPath();
+        for(const side of [-1,1])for(let i=0;i<points.length;i++){
+          const p=points[side<0?i:points.length-1-i],h=side*(width(p.d)+extra);
+          c.lineTo(p.x-sin(p.angle)*h,p.y+cos(p.angle)*h);
+        }
+        c.closePath();c.fillStyle=tint;c.fill();
+      }
+      swath(3,'#55301fe0');
+      swath(0,'#b37039e6');
+      swath(-2.5,'#c88a50');
+      for(const side of [-1,1]){
+        track(side,1.6,'#efbc72ad');
+        track(side*.42,8,'#f8c67d61');
+        track(side*.48,1.3,'#f8d49d50');
+        for(let i=0;i<42;i++){
+          const p=points[i*13%points.length];
+          const v=sin(i*13.34+s.start),q=cos(i*7.65+side);
+          const across=side*(width(p.d)+2+3*v);
+          dot(c,p.x-sin(p.angle)*across+q,p.y+cos(p.angle)*across+v,
+            1.24+.85*q,i%3?'#694223ab':'#f3cf918a');
+        }
+      }
+    }
+    c.globalAlpha=1;
+    for(const {piece,x,z,angle,length} of debris){
+      if(piece.pickupAt!=null)continue;
+      c.save();c.translate(x,z);c.rotate(angle);
+      glow(c,0,1,11,'#22170bdb');
+      leaf(c,-length*.5,0,0,length,length*.31,5);
+      c.beginPath();c.moveTo(-length*.58,0);
+      c.quadraticCurveTo(0,length*.04,length*.45,-length*.045);
+      ink(c,'#ffdf86',.68);
+      c.restore();
+    }
+    c.restore();
+  }
   const foliage=new Map();
   return (c,{left,right,top,bottom,scale,time=0})=>{
     if(top>=0)return;
@@ -358,6 +436,7 @@ function deepGrove(rooms){
       }
     }
     c.drawImage(floor.canvas,-span,-depth,2*span,depth);
+    if(piper&&left<70&&right>piper.x-65&&bottom>piper.y-65)highway(c);
     for(const [i,r] of sites.entries()){
       if(r.x<left-170||r.x>right+170||r.y<top-170||r.y>bottom+170)continue;
       const n=deepCrown(r);

@@ -9,6 +9,8 @@ function deepLoam(gl,rooms,split=null){
     const {x,z}=deepWaterCup(rooms[b.source],b);
     paths.push({x,y:z});
   }
+  const piper=sites.find(r=>r.highway),road=piper?.highway;
+  const debris=road?deepRoadLitter(piper):[];
   const program=gl.createProgram();
   function add(type,source){
     const shader=gl.createShader(type);
@@ -24,9 +26,23 @@ function deepLoam(gl,rooms,split=null){
   out vec3 p,n,a;
   flat out int kind;
   uniform mat4 vp;
+  ${road?'uniform highp int removed;uniform float pry[24];':''}
   void main(){
     p=xyz;n=norm;a=attr;kind=int(material);
     gl_Position=vp*vec4(xyz,1.);
+    ${road?`
+    if(kind>=10){
+      int piece=kind/10-1;
+      kind=kind%10;
+      if((removed&(1<<piece))!=0)gl_Position=vec4(0.,0.,2.,1.);
+      else if(kind==5){
+        float t=pry[piece];
+        float pull=smoothstep(.1,.24,t)-smoothstep(.24,.36,t);
+        pull+=1.6*(smoothstep(.37,.55,t)-smoothstep(.55,.76,t));
+        p.y+=(.68*pull+2.1*smoothstep(.74,1.,t))*smoothstep(.4,1.,attr.x);
+        gl_Position=vp*vec4(p,1.);
+      }
+    }`:''}
   }`);
   add(gl.FRAGMENT_SHADER,`#version 300 es
   precision highp float;
@@ -34,6 +50,7 @@ function deepLoam(gl,rooms,split=null){
   flat in int kind;
   uniform sampler2D grit;
   uniform vec3 eye;
+  ${road?'uniform vec3 lanes[3];':''}
   out vec4 color;
   ${deepSill}
   void main(){
@@ -94,6 +111,43 @@ function deepLoam(gl,rooms,split=null){
       base=mix(base,vec3(.49,.65,.69)*(.37+sky),film*(.15+.6*pow(1.-view.y,3.)));
       base+=vec3(.26,.24,.19)*edge*light;
       spec=.08+.19*wet+.66*film;
+      ${road?`
+      // Fine scratches follow the direction of traffic. Clay burnishes
+      // where the two streams tread; the scraped banks stay rough.
+      float along=a.y,side=a.z;
+      float work=0.,widening=0.;
+      for(int i=0;i<3;i++){
+        vec3 section=lanes[i];
+        float d=min(along-section.x,section.y-along);
+        work=max(work,section.z*smoothstep(-5.,4.,d));
+        if(section.z>.99){
+          float lead=along-section.x,tail=section.y-along;
+          if(i>0&&lanes[i-1].z>.99)lead+=40.;
+          if(i<2&&lanes[i+1].z>.99)tail+=40.;
+          widening=max(widening,clamp(min(lead,tail)/40.,0.,1.));
+        }
+      }
+      float bank=6.*(1.-widening)+abs(side)+2.8*(soil.z-.5)+4.4*(bed.z-.5);
+      float shoulder=smoothstep(19.,23.,bank)*(1.-smoothstep(24.,31.,bank));
+      float brushed=1.-smoothstep(19.,25.,bank);
+      float wheel=abs(abs(side)-7.1-3.1*widening+1.85*(bed.z-.5));
+      float path=1.-smoothstep(1.,7.8,wheel);
+      float fiber=texture(grit,vec2(along*.00083,side*.015)).z;
+      float run=texture(grit,vec2(along*.00021,side*.0038)).z;
+      float scratch=smoothstep(.61,.92,fiber)*(.56+.44*run);
+      vec3 terra=vec3(.679,.41,.206)*(.49+.49*grain+.19*run);
+      float streak=abs(texture(grit,vec2(along*.00059,side*.028)).z-.5);
+      float scrape=1.-smoothstep(.016,.052,streak);
+      terra*=.86+.24*path+.22*fiber-.23*scrape;
+      terra+=vec3(.179,.162,.139)*(path+.64*scratch);
+      terra*=1.-.24*wet;
+      base=mix(base,terra,work*brushed*.91);
+      base=mix(base,vec3(.173,.083,.041)*(.53+grain),work*shoulder*.96);
+      float lip=1.-smoothstep(.21,1.53,abs(bank-21.6));
+      base+=vec3(.27,.165,.089)*lip*work*(.38+grain);
+      bump*=1.+work*(.62*shoulder-.61*brushed);
+      spec+=work*brushed*(.18+.32*path+.18*scratch);
+      `:''}
     }else if(kind==1){
       base=mix(vec3(.227,.148,.105),vec3(.63,.396,.218),a.z);
       if(a.z>.82)base=mix(base,vec3(.46,.425,.39),.75);
@@ -115,6 +169,20 @@ function deepLoam(gl,rooms,split=null){
       base+=vec3(.27,.146,.057)*(vein*.55+spine);
       bump*=.28;
       spec=.19;
+    ${road?`
+    }else if(kind==5){
+      // A coppery cuticle peels away from the old lemon-coloured ribs.
+      float t=a.x,v=a.y,border=abs(v);
+      float vein=abs(fract(t*8.7-1.61*border+.164*sign(v)+.08*soil.z)-.5);
+      float rib=1.-smoothstep(.036,.118,vein);
+      float mid=1.-smoothstep(.027,.092,border);
+      float bruise=smoothstep(.49,.77,.71*soil.z+.29*chips.z);
+      base=mix(vec3(.744,.251,.072),vec3(1.,.598,.093),.44*a.z);
+      base*=.64+.69*fleck-.39*bruise;
+      base+=vec3(.46,.336,.139)*(.61*rib+mid);
+      base+=vec3(.28,.21,.073)*smoothstep(.89,.99,border);
+      bump*=.27;spec=.294;
+    `:''}
     }else{
       float bark=.13*sin(43.*a.y+2.*soil.z)+.3*soil.z+.31*fleck;
       base=vec3(.315,.174,.093)*(.46+bark);
@@ -134,6 +202,9 @@ function deepLoam(gl,rooms,split=null){
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
   const vpLoc=gl.getUniformLocation(program,'vp'),eyeLoc=gl.getUniformLocation(program,'eye');
   const sampler=gl.getUniformLocation(program,'grit');
+  const prying=road&&gl.getUniformLocation(program,'pry[0]');
+  const gone=road&&gl.getUniformLocation(program,'removed');
+  const wear=road&&gl.getUniformLocation(program,'lanes[0]');
   function seed(i){
     return ()=>((i=Math.imul(i,1664525)+1013904223|0)>>>0)/4294967296;
   }
@@ -163,6 +234,27 @@ function deepLoam(gl,rooms,split=null){
       for(const p of local)d=Math.min(d,(x-p.x)**2+(z-p.y)**2);
       return Math.sqrt(d);
     }
+    // Orthogonal projection onto the actual marching polyline. Keep a
+    // signed lane coordinate and *arc length*, including on curved seeds.
+    const segments=[];
+    if(road){
+      for(let i=1;i<piper.points.length;i++){
+        const a=piper.points[i-1],b=piper.points[i];
+        if(a.x<x0-73||a.x>x0+width+73||a.y<z0-73||a.y>z0+width+73)continue;
+        const l=b.d-a.d;
+        segments.push({a,u:(b.x-a.x)/l,v:(b.y-a.y)/l,l});
+      }
+    }
+    function project(x,z){
+      let best=Infinity,along=0,side=0;
+      for(const {a,u,v,l} of segments){
+        const dx=x-a.x,dz=z-a.y;
+        const f=Math.max(0,Math.min(l,u*dx+v*dz));
+        const d=(dx-u*f)**2+(dz-v*f)**2;
+        if(d<best){best=d;along=a.d+f;side=u*dz-v*dx}
+      }
+      return [along,side];
+    }
     const rand=seed(Math.imul(ix,832553)^Math.imul(iz,918779)^101893);
     const vertices=[],tri=[],shade=[];
     function point(x,y,z,nx,ny,nz,u,v,t,k){
@@ -177,7 +269,8 @@ function deepLoam(gl,rooms,split=null){
       const x=x0+i*pitch,z=z0+j*pitch,d=distance(x,z);
       const slope=Math.max(0,Math.min(1,(d-21)/20,(-24-z)/45));
       const rise=slope*(1.32+.62*sin(x*.14+z*.18)+.47*cos(z*.25)+.21*sin(x*.37-z*.3));
-      const k=point(x,rise,z,0,1,0,d,0,0,0);
+      const [along,side]=segments.length?project(x,z):[0,0];
+      const k=point(x,rise,z,0,1,0,d,along,side,0);
       if(i&&j)link(k,steps+1);
     }
     function floor(x,z){
@@ -267,7 +360,40 @@ function deepLoam(gl,rooms,split=null){
       const d=distance(x,z);
       if(z>-40||d<18)continue;
       const l=Math.min(7+rand()**2*22,1.28*(d-12));
+      const v=vertices.length,t=tri.length,b=shade.length;
       if(j%4)leaf(x,z,l);else twig(x,z,l*1.25,tau*rand(),.38+.52*rand());
+      if(segments.length){
+        const [along,side]=project(x,z);
+        // Keep purely decorative fragments out of the work zone.
+        // Consume the seeded stream either way so nearby props stay put.
+        if(along>54&&along<370&&Math.abs(side)<26+l*.28){
+          vertices.length=v;tri.length=t;shade.length=b;
+        }
+      }
+    }
+    if(road)for(const {n,x,z,angle,length} of debris){
+      // A few lip positions straddle the bank at z=-24. Keep one owner
+      // tile for the entire dry fragment and its shadow in either case.
+      if(Math.floor(x/width)!==ix||Math.min(-1,Math.floor((z+24)/width))!==iz)continue;
+      const first=vertices.length;
+      const c=cos(angle),s=sin(angle),base=floor(x,z),flip=n%2?-1:1;
+      shadow(x+.37,z+.24,angle,length*.69,length*.42,.83);
+      for(let j=0;j<=22;j++){
+        const t=j/22,u=(t-.5)*length,mid=sin(PI*t);
+        for(let i=0;i<=10;i++){
+          const v=(i-5)/5;
+          const tear=v*flip>0?Math.max(0,1-Math.abs(22*t-15)):0;
+          const lane=v*length*.315*(.076+mid**.66)*(.93+.087*sin(t*48+n)-.56*tear);
+          const dx=u+.68*mid*v*v,dy=lane+.46*sin(6*t);
+          const h=.059+.58*v*v+.39*sin(8*t+v)*v+.048*mid
+            +2.68*t**5+1.26*(1-mid)+.19*flip*v*mid;
+          const normal=.42*v+.23*sin(t*8+v);
+          const k=point(x+c*dx-s*dy,base+h,z+s*dx+c*dy,s*normal,1,-c*normal,t,v,n%3,5);
+          if(i&&j)link(k,11);
+        }
+      }
+      // Encode the same piece on every vertex, including the shadow.
+      for(let i=first+9;i<vertices.length;i+=10)vertices[i]+=10*(n+1);
     }
     const vao=gl.createVertexArray(),vbo=gl.createBuffer(),ibo=gl.createBuffer();
     gl.bindVertexArray(vao);
@@ -289,8 +415,16 @@ function deepLoam(gl,rooms,split=null){
     }
     return true;
   }
-  return ({vp,eye})=>{
+  return ({vp,eye,time=0})=>{
     gl.useProgram(program);
+    if(road){
+      let mask=0;
+      for(const {n,piece} of debris)if(piece.pickupAt!=null)mask|=1<<n;
+      gl.uniform1i(gone,mask);
+      gl.uniform1fv(prying,debris.map(({piece:p})=>
+        !p.arrivedAt||p.pickupAt?0:Math.min(1,Math.max(0,(time-p.arrivedAt)/5))));
+      gl.uniform3fv(wear,road.sections.flatMap(s=>[s.start,s.end,deepRoadWear(s)]));
+    }
     gl.uniformMatrix4fv(vpLoc,false,vp);gl.uniform3fv(eyeLoc,eye);
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,tex);gl.uniform1i(sampler,0);
     gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.enable(gl.DEPTH_TEST);gl.depthMask(true);
