@@ -1,6 +1,6 @@
 // Third-person view of the same workers used by the cutaway. One instance
 // describes both the body pose and its load, including the animated grip.
-function deepRig(gl,rooms=[],grove=false,packed=false,ford=null){
+function deepRig(gl,rooms=[],grove=false,packed=false,ford=null,raised=false){
   const queen=rooms.find(r=>r.type==='nursery'&&r.open);
   const aa=gl.getParameter(gl.SAMPLES)>1;
   const vs=`#version 300 es
@@ -15,6 +15,7 @@ function deepRig(gl,rooms=[],grove=false,packed=false,ford=null){
     layout(location=7) in vec4 bite; // reach, neck pitch, jaw spread, lift
     layout(location=8) in float age;
     layout(location=9) in float visibility;
+    ${raised?deepButtressShader:''}
     flat out float coverage;
     ${deepSun}
     uniform vec3 castRay;
@@ -259,13 +260,25 @@ function deepRig(gl,rooms=[],grove=false,packed=false,ford=null){
       // The source worker faces local +Z, with +Y up.
       mat2 heading=mat2(place.w,-place.z,place.z,place.w);
       p.xz=heading*p.xz;n.xz=heading*n.xz;
+      ${raised?`
+      // Cant the skinned pose and the cargo together. Use the same slope
+      // for the whole worker so the grip stays rigid at the crest.
+      float baseLift=buttress(place.xy);
+      float grade=buttressSlope(place.xy);
+      mat2 pitch=turn(-atan(grade));
+      p.yz=pitch*p.yz;n.yz=pitch*n.yz;
+      `:''}
       P=p*walk.z+vec3(place.x,0.,place.y);
       // Project the skinned pose, including its grip transform, onto
       // the same surface as the contacts before applying the grade.
       if(castRay.z>0.){
         vec3 sun=sunDirection();
-        P.xz+=P.y*(castRay.xy-sun.xz/sun.y);
-        P.y=.085;
+        vec2 drift=castRay.xy-sun.xz/sun.y;
+        ${raised?`
+        float above=P.y-grade*(P.z-place.y);
+        P.xz+=drift*above/(1.-grade*drift.y);
+        P.y=.085+grade*(P.z-place.y);
+        `:'P.xz+=P.y*drift;P.y=.085;'}
       }
       ${ford?.timber?`
       vec2 q=place.xy-bridge.xy;
@@ -279,6 +292,7 @@ function deepRig(gl,rooms=[],grove=false,packed=false,ford=null){
         float lift=kind==5?footing:mix(footing,body,smoothstep(.28,1.72,P.y));
         P.y+=lift;
       }`:''}
+      ${raised?'P.y+=baseLift;':''}
       N=n;
       N=liftNormal(N,P.z);
       gl_Position=vp*vec4(liftPoint(P),1.);

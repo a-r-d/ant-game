@@ -105,7 +105,7 @@ function deepSunBinding(gl,program){
 
 // Camera positions and collision tests are in the cutaway's units, with
 // its positive Y axis running into +Z and a vertical Y axis in the tunnel.
-function deepCamera(rooms){
+function deepCamera(rooms,raised=false){
   const tau=2*Math.PI;
   const difference=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
   const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
@@ -247,8 +247,9 @@ function deepCamera(rooms){
       const cx=x+56*Math.cos(yaw),cz=y+56*Math.sin(yaw);
       const angle=yaw+Math.PI+turn+.13+.27*sweep;
       const range=zoom*(aspect<.8?123:96)*(1+.13*wide);
-      const eye=[cx+range*Math.cos(angle),13+height+rise,cz+range*Math.sin(angle)];
-      const focus=[cx,40,cz];
+      const platform=raised?deepButtress(x,y):0;
+      const eye=[cx+range*Math.cos(angle),platform+13+height+rise,cz+range*Math.sin(angle)];
+      const focus=[cx,platform+40,cz];
       return {eye,focus,crown:target,vp:deepProjection(eye,focus,aspect,aspect<.8?1.39:1.1,330)};
     }
     if(target.id===76&&target.type==='junction'&&rooms.length>216&&typeof deepTaproot==='function'){
@@ -339,6 +340,18 @@ function deepCamera(rooms){
     const digging=target.dig>=0;
     const light=grove?clamp((-y-4)/44,0,1):0;
     const deck=water&&!chamber?deepDeckHeight(water,x,y):0;
+    // Offset the camera along the bend even when a shoulder orbit puts
+    // the eye outside the root. The worker always sets the local horizon.
+    function liftBoom(eye,focus){
+      if(!raised||y> -950)return;
+      const h=deepButtress(x,y);
+      if(!h&&deepButtress(eye[0],eye[2])===0)return;
+      const z=eye[2],dz=z-y;
+      const floor=deepButtress(eye[0],z);
+      const tangent=h+dz*deepButtressSlope(x,y);
+      eye[1]=Math.max(eye[1]+tangent,floor+4);
+      focus[1]+=h;
+    }
     const radius=digging?19:chamber?Math.min(target.ry*.78,58):
       aspect<.8?35-3*light:28-2*light;
     const wanted=film?zoom*radius*(chamber?1.02+.19*wide:1+.14*wide):zoom*radius;
@@ -419,6 +432,7 @@ function deepCamera(rooms){
       const eye=[x+Math.cos(heading)*boom,deck+clamp(10.4+rise*.63-2.4*light+height,5,15),
         y+Math.sin(heading)*boom];
       const focus=[x,look,y];
+      liftBoom(eye,focus);
       return {eye,focus,vp:deepProjection(deepLift(eye),deepLift(focus),aspect,aspect<.8?1.42:1.12,grove?330:210)};
     }
     // Endpoint scatter can reverse an ant in a single tick at the gate.
@@ -430,6 +444,7 @@ function deepCamera(rooms){
     const range=Math.max(6,reach(heading));
     const eye=[x+Math.cos(heading)*range,deck+clamp((chamber?16:10-2.5*light)+height,5,17),y+Math.sin(heading)*range];
     const focus=[x,deck+(chamber?5:target.cargo==='leaf'?6-light:3.4),y];
+    liftBoom(eye,focus);
     const fov=aspect<.8?1.42:1.12;
     return {eye,focus,vp:deepProjection(deepLift(eye),deepLift(focus),aspect,fov,grove?330:210)};
   }
@@ -453,22 +468,23 @@ function deepProjection(eye,focus,aspect,fov,far=210){
   return result;
 }
 
-function deepLens(canvas,rooms,packed=false,cistern=null,split=null){
+function deepLens(canvas,rooms,packed=false,cistern=null,split=null,raised=false){
   const gl=(rooms.some(r=>r.type==='patch')&&canvas.getContext('webgl2',{alpha:false,antialias:true,stencil:true}))||
     canvas.getContext('webgl2',{alpha:false,antialias:true});
   if(!gl)throw Error('WebGL 2 unavailable');
   const nest=rooms.filter(r=>r.type!=='patch'&&!r.spur),grove=nest.length!==rooms.length;
-  const camera=deepCamera(rooms),cave=deepCave(gl,nest,grove),props=deepFurnish(gl,nest,cistern,rooms[cistern?.source],split?.basins.map(cup=>({room:rooms[cup.source],cup})));
+  const camera=deepCamera(rooms,raised),cave=deepCave(gl,nest,grove),props=deepFurnish(gl,nest,cistern,rooms[cistern?.source],split?.basins.map(cup=>({room:rooms[cup.source],cup})));
   const ford=rooms.find(r=>r.ford?.timber)?.ford;
   const bridge=ford?deepBridge(gl,ford,rooms.some(r=>r.east)):null;
-  const spoil=deepSpoil(gl,nest),rig=deepRig(gl,nest,grove,packed,ford);
+  const spoil=deepSpoil(gl,nest),rig=deepRig(gl,nest,grove,packed,ford,raised);
   const weather=rooms.some(r=>r.ford)?deepWeather(gl,rooms):null;
   const geode=deepGeode(gl,nest);
   const logs=grove?deepDeadwood(rooms):null;
-  const outside=grove?[deepCanopy(gl,rooms),deepMouth(gl,nest.find(r=>r.east)),deepLoam(gl,rooms,split),deepForestFloor(gl,logs),deepFlora(gl,rooms,logs.pieces)]:[];
+  const outside=grove?[deepCanopy(gl,rooms),deepMouth(gl,nest.find(r=>r.east)),deepLoam(gl,rooms,split),deepForestFloor(gl,logs),deepFlora(gl,rooms,logs.pieces,raised)]:[];
+  if(raised)outside.push(deepRoot(gl,rooms));
   deepSunMask(gl);
   const rain=rooms.find(r=>r.ford)?.ford,east=nest.find(r=>r.east);
-  const observer=deepWalkEye(rooms);
+  const observer=deepWalkEye(rooms,raised);
   let frame,active=camera;
   function draw(target,ants,time,dt,cinema=0,walking=false){
     const w=canvas.width,h=canvas.height;
@@ -492,7 +508,7 @@ function deepLens(canvas,rooms,packed=false,cistern=null,split=null){
     let best=Infinity,id;
     for(const a of rig.visible){
       // Project the rendered thorax, ignoring ants behind the camera.
-      const point=[a.x,2.1+deepGrade(a.y)+(ford?deepDeckHeight(ford,a.x,a.y):0),a.y,1];
+      const point=[a.x,2.1+deepGrade(a.y)+(raised?deepButtress(a.x,a.y):0)+(ford?deepDeckHeight(ford,a.x,a.y):0),a.y,1];
       const axis=j=>point.reduce((s,x,i)=>s+x*vp[4*i+j],0);
       const depth=axis(3);
       if(depth<1||depth>(frame.panorama?236:148))continue;

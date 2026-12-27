@@ -278,7 +278,7 @@ async function deepView(){
     if(inside)return perspective(false);
     try{
       if(!lens){
-        lens=deepLens(tunnel,rooms,!!world.mature,world.cistern,world.catchment);
+        lens=deepLens(tunnel,rooms,!!world.mature,world.cistern,world.catchment,!!world.city);
         lens.ready.then(()=>{dirty=true});
       }
       if(!follow&&(!room||!room.open)){

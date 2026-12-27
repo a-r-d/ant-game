@@ -2,6 +2,17 @@
 
 [Choose a colony expedition](https://a-r-d.github.io/ant-game/?deep=explore) or select the Leafcutters title at the creek. Each preview is a frame from the game. Choose a walk, ride with a worker, or resume your last saved expedition. Opening the menu leaves the existing checkpoint untouched.
 
+## Over the Mango root
+
+[Ride down with #500](https://a-r-d.github.io/ant-game/?deep=city&start=3202&id=500&3d&pause) · [Climb with the scout](https://a-r-d.github.io/ant-game/?deep=city&start=2975&id=2208&3d&pause) · [Walk back to Inga](https://a-r-d.github.io/ant-game/?deep=city&start=3081&walk=223&to=218&pause)
+
+![Leaf #23949 descending through the canopy](../assets/scene/mango-load.jpg)
+<img src="../assets/scene/mango-scout.jpg" width="275" alt="Scout climbing between the cup fungi">
+
+In the default settlement, scout #2208 surveys Mango at 49:45. The walking route opens on the returned report at 51:21. Worker #500 lifts cutting #23949 at 53:14, crosses the gate at 54:39 and reaches store 117 at 56:25. These links replay over 49 minutes of colony history and may take a few minutes to open.
+
+The WebGL view raises the spur by 68 scene units, with a peak slope of about 26°. Workers, cargo and the walking camera tilt with the grade. The cutaway and travel times still use plan distance. Run `node web/check-mango.mjs --long` to check both lanes, the report and delivery.
+
 [Visit Cacao at 10:00](https://a-r-d.github.io/ant-game/?deep=queen&walk=219&start=600&pause). Look for pink flowers and fluted pods growing along the trunk. Pods are scenery. The live count tracks leaf cuttings.
 
 [Enter at the surface](https://a-r-d.github.io/ant-game/?deep) · [See all eight levels](https://a-r-d.github.io/ant-game/?deep=overview&start=3000) · [Ride with #44](https://a-r-d.github.io/ant-game/?deep=ant&id=44)

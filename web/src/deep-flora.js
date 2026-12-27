@@ -1,6 +1,6 @@
 // Living surface botany. One parametric grid per detail tier, with the
 // same instance data for a leaf blade and its projected shadow.
-function deepFlora(gl,rooms,logs=[]){
+function deepFlora(gl,rooms,logs=[],raised=false){
   // Trim whole plants after generation to preserve the seeded stream.
   const occupied=(x,z)=>logs.some(log=>{
     const dx=x-log.x,dz=z-log.z;
@@ -477,6 +477,7 @@ function deepFlora(gl,rooms,logs=[]){
   for(const [site,r] of sites.entries()){
     const {yaw,profile}=wide?deepStand(sites,r):{yaw:Math.atan2(r.y,r.x)};
     const x=r.x+56*cos(yaw),z=r.y+56*sin(yaw);
+    const firstTree=shapes.length;
     const cacao=r.name==='Cacao',guava=r.name==='Guava';
     if(guava)guavaFruit(x,z,yaw);
     if(cacao)cacaoFlowers(x,z,yaw);
@@ -561,6 +562,57 @@ function deepFlora(gl,rooms,logs=[]){
         seed=resume;
       }
     }
+    if(raised&&r.name==='Mango'){
+      // Lift every crop component together, including the fruit and
+      // dew drops. Keep the same 24 harvest ranks and random sequence.
+      const lift=deepButtress(r.x,r.y);
+      for(let j=firstTree;j<shapes.length;j++){
+        const item=shapes[j],a=item.data;
+        item.y+=lift;a[1]+=lift;
+        if(j===firstTree){a[3]=10;a[7]=8.6}
+        if(a[3]===5){
+          a[3]=11;a[5]-=6;a[7]=7.1;item.y-=3;item.radius+=5;
+        }
+      }
+      const resume=seed;
+      // Edge colonies of glossy epiphytes and slender orange cup
+      // fungi grow outside the walking lane, rooted in the cambium.
+      for(const side of [-1,1])for(let i=0;i<23;i++){
+        const z=-1044-i*13-rand()*8;
+        const mid=610+.055*(z+1290),w=deepRootWidth(z);
+        const x=mid+side*(w-.8),y=deepButtress(mid,z);
+        const b=side>0?0:Math.PI;
+        for(let j=0;j<8;j++){
+          const a=rand()*6.28,d=rand()*2.5;
+          add(5,[x+d*cos(a),y-.41,z+d*sin(a)],a,1.41,1.22+rand(),.77+rand()*.65,j%3?moss:olive);
+        }
+        if(i%3===0){
+          for(let j=0;j<10;j++){
+            const a=b+2.4*j,f=j/10,l=4+rand()*4+6*f;
+            const reach=Math.max(0,.5+.5*cos(a-b));
+            add(0,[x,y-.31,z],a,l*(.27+.73*reach),12-18*f-4*reach,
+              1+rand()*1.27,j%3?teal:lime,2+rand()*5,rand()-.5);
+          }
+          // Pale curling feeder roots descend beyond the rim.
+          for(let j=0;j<6;j++){
+            const d=7+rand()*4,a=b+.91*(rand()-.5);
+            const h=5+rand()*Math.min(31,y*.55);
+            add(6,[x,y+.43,z],a,d,-2,.27,olive,2.36);
+            add(6,[x+d*cos(a),y-1.57,z+d*sin(a)],a,2+rand()*4,-h,.19,cream,-h*.21);
+          }
+        }else if(i%3===1){
+          for(let j=0;j<4;j++){
+            const a=b+2.4*j,h=1.5+rand()*4,d=1+rand()*2;
+            add(6,[x,y,z],a,d,h,.18,cream);
+            const p=[x+d*cos(a),y+h,z+d*sin(a)];
+            add(4,p,a,.32,1.17,1.4,[.96,.32,.056]);
+            add(7,[p[0]+.32*cos(a),p[1]+1.15,p[2]+.32*sin(a)],
+              a,.04,.19,1.65,[1.,.64,.091]);
+          }
+        }
+      }
+      seed=resume;
+    }
     for(let j=9;j<r.points.length;j+=3){
       const p=r.points[j],q=r.points[j-1];
       const a=Math.atan2(p.y-q.y,p.x-q.x);
@@ -570,7 +622,7 @@ function deepFlora(gl,rooms,logs=[]){
         const first=shapes.length;
         if(rand()<.25)fern(x,z,a+.5*side,18+rand()*25);
         else fan(x,z,6+rand()*18,true);
-        if(occupied(x,z))shapes.length=first;
+        if(occupied(x,z)||(raised&&r.name==='Mango'&&z< -1006))shapes.length=first;
         if(j%2===1){
           const start=shapes.length,X=x-off*sin(a),Z=z+off*cos(a);
           fan(X,Z,37+rand()*56,false);
@@ -616,6 +668,24 @@ function deepFlora(gl,rooms,logs=[]){
         if(rand()<.62)fern(x,z,a+side*.44,20+rand()*32);
         else fan(x,z,14+rand()*15,true);
         if(d>322&&rand()<.4)fan(x-off*sin(a),z+off*cos(a),45+rand()*31,false);
+      }
+    }
+  }
+  // Drop whole background blades which pierce the bark, including their
+  // attached dew. Do this after generation to keep the seeded stream.
+  if(raised){
+    for(let i=shapes.length-1;i>=0;i--){
+      const a=shapes[i].data;
+      if(a[3]!==0||(a[1]!==0&&a[7]<4)||shapes[i].patch||a[2]>-905||a[2]<-1470||Math.abs(a[0]-610)>173)continue;
+      for(let j=0;j<=12;j++){
+        const t=j/12,v=sin(t*Math.PI);
+        const x=a[0]+t*a[4],z=a[2]+t*a[6],y=a[1]+t*a[5]+v*a[12];
+        const w=a[7]*Math.max(0,v)**.69;
+        const mid=610+.055*(z+1290);
+        if(z>=-1010||z< -1364||Math.abs(x-mid)>deepRootWidth(z)+w)continue;
+        if(Math.abs(y-deepButtress(mid,z))>w+4)continue;
+        shapes.splice(i,shapes[i+1]?.data[3]===2?2:1);
+        break;
       }
     }
   }
