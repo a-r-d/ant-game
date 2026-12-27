@@ -144,7 +144,25 @@ function deepWeather(gl,rooms){
       }
       mat2 turn=mat2(bank.z,bank.w,-bank.w,bank.z);
       float width=3.+36.*level;
-      if(kind==5){
+      if(kind==6){
+        // A shallow sheet at the clay datum, below banks, fallen leaves
+        // and carried loads. Its edge follows the low surface via depth.
+        world=vec3(eye.x+uv.x*151.,.048+.035*level,eye.z+uv.y*151.);
+      }else if(kind==7){
+        // Coarse ground mist occupies fixed forest cells. Draw beyond
+        // the workers and below the high canopy, never over the lens.
+        int n=gl_InstanceID;
+        vec2 cell=floor(eye.xz/29.)+vec2(n%13-6,n/13-6);
+        vec2 center=(cell+vec2(hash(cell+3.),hash(cell-9.)))*29.;
+        vec2 axis=eye.xz-center;
+        float d=length(axis);
+        seed=hash(cell+47.);
+        float h=8.+19.*seed;
+        alpha=smoothstep(22.,67.,d)*(1.-smoothstep(116.,168.,d))*smoothstep(31.,62.,-center.y);
+        if(alpha<.004){gl_Position=vec4(2.,2.,2.,1.);return;}
+        world=vec3(center.x,h*(.5+.93*uv.y),center.y);
+        world.xz+=vec2(axis.y,-axis.x)/d*uv.x*(28.+16.*seed);
+      }else if(kind==5){
         world.xz=bank.xy+turn*debris.xz;
         world.y=debris.y;
         uv=detail.xy;seed=detail.z;age=detail.w;
@@ -159,7 +177,8 @@ function deepWeather(gl,rooms){
       }else{
         // World-locked shower. The same drop reaches the ground, sends
         // up a pair of beads and spreads into an annular capillary wave.
-        int id=gl_InstanceID;
+        // Only the close drops need resolved three-dimensional crowns.
+        int id=kind==8?(gl_InstanceID/14+9)*32+9+gl_InstanceID%14:gl_InstanceID;
         vec2 cell=floor(eye.xz/5.)+vec2(id%32-16,id/32-16);
         float speed=1.32+hash(cell+9.)*.85;
         float tick=clock*speed+hash(cell);
@@ -178,11 +197,26 @@ function deepWeather(gl,rooms){
         alpha=(1.-smoothstep(48.,76.,dist))*smoothstep(3.,12.,dist)*smoothstep(25.,69.,-hit.y);
         float splash=clamp((t-.64)/.36,0.,1.);
         float gust=hash(cell+43.);age=splash;seed=gust;
-        if(kind==2){
-          float y=42.*(1.-t/.64)+corner.y*(3.+5.*gust);
+        if(kind==8){
+          if(t<.64||splash>.56||gust<.27||alpha<.004){
+            gl_Position=vec4(2.,2.,2.,1.);return;
+          }
+          float f=splash/.56;
+          float a=float(gl_VertexID/2)*.224399475+6.283*seed;
+          float peak=pow(.5+.5*cos(a*7.+seed),3.);
+          float rim=corner.x;
+          float swell=4.*f*(1.-f);
+          float r=(.17+.88*f+rim*.32*swell)*(.83+.67*gust+.44*ford);
+          float h=swell*rim*(.56+.77*gust+.42*ford)*(.61+.83*peak);
+          world=vec3(hit.x+r*cos(a),floorY+h,hit.y+r*sin(a));
+          uv=vec2(peak,rim);
+          alpha*=smoothstep(0.,.08,f)*(1.-smoothstep(.4,1.,f))*(1.-smoothstep(23.,32.,dist));
+        }else if(kind==2){
+          float y=48.*(1.-t/.64)+corner.y*(3.+7.*gust);
           vec2 side=normalize(vec2(eye.z-hit.y,hit.x-eye.x)+vec2(.0001));
-          world=vec3(hit.x,floorY,hit.y)+vec3(-.19,1.,.075)*y;
-          world.xz+=uv.x*side*(.062+.0018*dist);
+          float wind=.138+.11*sin(.89*clock+cell.x*.18+cell.y*.13)+.06*gust;
+          world=vec3(hit.x,floorY,hit.y)+vec3(-wind,1.,.075)*y;
+          world.xz+=uv.x*side*(.057+.096*gust*gust+.00167*dist);
           alpha*=smoothstep(0.,.16,t)*(1.-smoothstep(.57,.665,t))*(.31+.42*gust);
         }else if(kind==3){
           world=vec3(hit.x,floorY,hit.y);
@@ -190,7 +224,7 @@ function deepWeather(gl,rooms){
           alpha*=step(.64,t)*(1.-splash)*(.21+.47*ford);
         }else{
           vec2 side=normalize(vec2(eye.z-hit.y,hit.x-eye.x)+vec2(.0001));
-          world=vec3(hit.x,floorY+corner.y*(.51+.94*gust),hit.y);
+          world=vec3(hit.x,floorY+corner.y*(.67+2.1*gust*gust),hit.y);
           world.xz+=side*uv.x*1.32;
           alpha*=step(.64,t)*(1.-smoothstep(.19,.42,splash))*(.48+.34*ford);
         }
@@ -224,7 +258,53 @@ function deepWeather(gl,rooms){
     }
     void main(){
       if(kind==0){
-        color=vec4(.024,.093,.159,storm*(.35+.075*uv.y));
+        color=vec4(.017,.087,.135,storm*(.267+.068*uv.y));
+      }else if(kind==6){
+        // Intermittent rivulets catch canopy light between the grains.
+        // This is a thin wet film, never a second flooded crossing.
+        vec2 p=world.xz;
+        float dist=distance(eye,world);
+        if(p.y> -24.||dist>145.)discard;
+        vec3 v=normalize(eye-world);
+        float aa=length(fwidth(p));
+        float light=1.-smoothstep(.32,1.4,aa);
+        vec2 curl=vec2(surfaceNoise(.12*p),surfaceNoise(.18*p+17.))-.5;
+        vec2 q=p+curl*3.4;
+        float grit=surfaceNoise(p*2.7);
+        float furrow=surfaceNoise(q*vec2(.115,.041)+.49*curl);
+        float puddle=.31*surfaceNoise(p*.19)+.19*surfaceNoise(q*.52)+.50*furrow;
+        float edge=puddle-.636+.117*level+.078*(grit-.5)*light;
+        float coverage=smoothstep(-.053,.029,edge);
+        float lip=1.-smoothstep(.005,.022+.048*min(1.,aa),abs(edge));
+        vec2 flow=vec2(.38,-.76)*clock;
+        vec2 ripple=vec2(surfaceNoise(q*.62+flow),surfaceNoise(q*.71-flow*1.2+15.))-.5;
+        vec2 slope=.109*curl+.19*ripple+.11*(grit-.5)*light;
+        vec3 n=normalize(vec3(slope.x,1.,slope.y));
+        vec3 ray=reflect(-v,n);
+        float glint=pow(max(0.,dot(ray,normalize(vec3(-.59,.34,-.76)))),38.);
+        float fresnel=pow(1.-clamp(dot(n,v),0.,1.),3.);
+        vec3 sky=canopyLight(ray,eye);
+        vec3 mud=vec3(.137,.071,.038)*(.56+.83*grit);
+        vec3 reflection=sky*vec3(.79,.96,1.07)+vec3(.032,.085,.104);
+        vec3 film=mix(mud,reflection,.27+.68*fresnel);
+        film+=vec3(.74,.92,1.)*(glint*.72+lip*light*(.063+.28*fresnel));
+        vec3 rgb=mix(mud,film,coverage);
+        float strength=storm*smoothstep(24.,64.,-p.y)*(1.-smoothstep(58.,145.,dist));
+        color=vec4(rgb,(.15+.39*coverage+.22*fresnel*coverage+.06*lip)*strength);
+      }else if(kind==7){
+        vec2 q=world.xz*.045+vec2(-.17,.06)*clock;
+        float shape=surfaceNoise(q+world.y*.072);
+        float veil=.61*shape+.39*surfaceNoise(q*2.1-.09*clock-world.y*.104);
+        float weight=(1.-smoothstep(.13,1.,dot(uv,uv)))*smoothstep(0.,4.,world.y);
+        weight*=smoothstep(.16,.88,veil)*smoothstep(24.,57.,-world.z);
+        // A high overview must still resolve workers below the haze.
+        weight*=smoothstep(24.+eye.y*.96,54.+eye.y*1.52,distance(eye,world));
+        color=vec4(mix(vec3(.23,.41,.46),vec3(.79,.94,.83),shape),storm*alpha*weight*.28);
+      }else if(kind==8){
+        float rim=smoothstep(.62,.99,uv.y);
+        float shine=uv.x*uv.y;
+        color=vec4(mix(vec3(.27,.603,.727),vec3(.86,1.,1.),rim+.15*shine),
+          storm*alpha*(.27+.57*rim+.16*shine));
       }else if(kind==5){
         vec3 n=normalize(cross(dFdx(world),dFdy(world)));
         vec3 view=normalize(eye-world);
@@ -318,7 +398,10 @@ function deepWeather(gl,rooms){
           (1.-smoothstep(115.,265.,distance(eye,world))));
       }else{
         float glow;
-        if(kind==2)glow=(1.-abs(uv.x))*(.65-.35*uv.y);
+        if(kind==2){
+          float head=1.-smoothstep(.0,.31,length(vec2(uv.x*.46,uv.y+.78)));
+          glow=(1.-abs(uv.x))*(.57-.38*uv.y)+.36*head;
+        }
         else if(kind==3){
           float r=length(uv);
           float aa=min(.29,fwidth(r));
@@ -379,9 +462,12 @@ function deepWeather(gl,rooms){
     gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);
     gl.uniform1i(kind,0);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     gl.enable(gl.DEPTH_TEST);
+    gl.uniform1i(kind,6);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     if(nearby){
       gl.uniform1i(kind,1);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,194,128);
     }
+    gl.uniform1i(kind,7);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,169);
+    gl.uniform1i(kind,8);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,58,196);
     for(let i=2;i<=4;i++){
       gl.uniform1i(kind,i);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,1024);

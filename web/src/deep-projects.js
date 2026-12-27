@@ -13,6 +13,9 @@ function deepProjects(session,{halt,resume,watch,save,advance}){
         <section><h3>Below ground <em>One dig priority</em></h3><div id="cityDigs"></div></section>
         <section><h3>Forest floor <em>Separate crews</em></h3><div id="cityTrails"></div></section>
       </div>
+      ${w.monsoon?`<div id="cityStorm"><span></span>
+        <button data-watch="rainOrder">Inspect cups</button>
+        <button data-watch="monsoon">Follow drop</button></div>`:''}
       <div id="citySupply">
         <label>Water carriers<select id="cityWater"><option value="0">Off</option><option>600</option><option>1500</option><option>3000</option></select></label>
         <label>Rain goes to<select id="citySplit"><option value="50">Both cups</option><option value="0">Piper</option><option value="100">Second cup</option></select></label>
@@ -41,7 +44,14 @@ function deepProjects(session,{halt,resume,watch,save,advance}){
     const blocked=!rooms[cut.parent].open||!rooms[cut.join].open;
     const sites=works.sites.map(s=>rooms[s.room]);
     const sum=key=>sites.reduce((n,r)=>n+r[key],0);
-    const after=w.time>f.crest&&!f.closed;
+    const m=w.monsoon;
+    const after=(!m||m.prior)&&w.time>f.crest&&!f.closed;
+    if(m){
+      if(!m.prior&&w.time>=f.end)$('Weather').textContent='Rain returns in '+clockTime(m.start-w.time);
+      $('Storm').querySelector('span').textContent=m.prior?
+        'Storm 2 · '+m.collected+' caught · '+m.delivered+' stored · '+m.fruited+' portions':
+        'Second rain at '+clockTime(m.start)+' · Earlier drops stay in line';
+    }
     const action=(id,title,n,total,job,info,who,lock=false)=>{
       const done=n===total;
       const text=done?'Done':job.enabled?'Pause':lock?'Held':'Start';
@@ -74,7 +84,7 @@ function deepProjects(session,{halt,resume,watch,save,advance}){
     }
     for(const [id,value,fn] of [['Water',cistern.limit,w.setCistern],['Split',catchment.share,w.setCatchment],['Beds',mature.level,w.setTending]]){
       const el=$(id);el.value=value;
-      el.disabled=full||id==='Split'&&w.time>=f.end;
+      el.disabled=full||id==='Split'&&w.time>=(m?.end??f.end);
       el.onchange=()=>render(fn(+el.value)?'New assignments use this setting. Current loads continue.':'Setting unchanged.');
     }
     $('Note').textContent=full?'Order limit reached. Save before making further changes.':

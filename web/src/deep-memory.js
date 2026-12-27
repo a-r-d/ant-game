@@ -12,8 +12,9 @@ function deepShape(value,fields){
     Object.keys(value).length===fields.length&&fields.every(k=>Object.hasOwn(value,k));
 }
 function deepLivingMode(mode){return mode==='rangeLiving'||mode==='rainLiving'}
-function deepTimberMode(mode){return mode==='rainTimber'||mode==='rainCity'}
-function deepEastMode(mode){return mode==='rainEast'||mode==='rainCity'}
+function deepCityMode(mode){return mode==='rainCity'||mode==='rainMonsoon'}
+function deepTimberMode(mode){return mode==='rainTimber'||deepCityMode(mode)}
+function deepEastMode(mode){return mode==='rainEast'||deepCityMode(mode)}
 function deepHighwayMode(mode){return mode==='rainHighway'||deepEastMode(mode)}
 function deepCatchmentMode(mode){return mode==='rainCatchment'||deepHighwayMode(mode)}
 function deepCisternMode(mode){return mode==='rainCistern'||deepCatchmentMode(mode)}
@@ -34,8 +35,8 @@ function deepGiantMode(mode){return deepWildMode(mode)||mode==='rangeXL'||mode==
 function deepRangeMode(mode){return mode==='range'||mode==='rain'||deepGiantMode(mode)}
 function deepOptions(seed,mode,manual){
   deepRequire(deepInt(seed,0,0xffffffff)&&['nest','trace','grove','fork','emerge','range','rain','rangeXL','rainXL','rangeWild','rainWild','rangeSeason','rainSeason','rangeQueen','rainQueen',
-    'rangeSustain','rainSustain','rangeWorks','rainWorks','rangeRenewal','rainRenewal','rangeLiving','rainLiving','rainCrossing','rainTimber','rainPaths','rainBalance','rainShuttle','rainDistrict','rainMature','rainPassage','rainCistern','rainCatchment','rainHighway','rainEast','rainCity'].includes(mode));
-  deepRequire(!['trace','emerge','rainEast','rainCity'].includes(mode)||seed===2027);
+    'rangeSustain','rainSustain','rangeWorks','rainWorks','rangeRenewal','rainRenewal','rangeLiving','rainLiving','rainCrossing','rainTimber','rainPaths','rainBalance','rainShuttle','rainDistrict','rainMature','rainPassage','rainCistern','rainCatchment','rainHighway','rainEast','rainCity','rainMonsoon'].includes(mode));
+  deepRequire(!['trace','emerge','rainEast','rainCity','rainMonsoon'].includes(mode)||seed===2027);
   deepRequire(mode!=='rainTimber'||seed===1);
   deepRequire(typeof manual==='boolean'&&(!manual||mode==='grove'||deepRangeMode(mode)));
 }
@@ -45,7 +46,7 @@ function deepCheckView(view,mode,world,trace){
   deepRequire(deepInt(ant,0,deepMatureMode(mode)?8748:deepRenewalMode(mode)?5028:deepGiantMode(mode)?4128:1968)&&
     (deepEastMode(mode)&&room===229||deepInt(room,-1,deepGiantMode(mode)?227:deepRangeMode(mode)?107:mode==='grove'||mode==='fork'||mode==='emerge'?99:96)));
   deepRequire([wide,inside,following].every(x=>typeof x==='boolean'));
-  deepRequire(deepTimberMode(mode)&&branch==='timber'||deepEastMode(mode)&&branch==='east'||deepHighwayMode(mode)&&branch==='highway'||deepCatchmentMode(mode)&&branch==='catchment'||deepCisternMode(mode)&&branch==='cistern'||deepPassageMode(mode)&&branch==='passage'||deepMatureMode(mode)&&branch==='mature'||deepDistrictMode(mode)&&branch==='district'||deepShuttleMode(mode)&&branch==='shuttle'||deepBalanceMode(mode)&&branch==='balance'||deepPathsMode(mode)&&branch==='paths'||deepCrossingMode(mode)&&['inbound','outbound'].includes(branch)||branch==='renewal'&&deepRenewalMode(mode)||branch==='works'&&deepWorksMode(mode)||
+  deepRequire(mode==='rainMonsoon'&&branch==='monsoon'||deepTimberMode(mode)&&branch==='timber'||deepEastMode(mode)&&branch==='east'||deepHighwayMode(mode)&&branch==='highway'||deepCatchmentMode(mode)&&branch==='catchment'||deepCisternMode(mode)&&branch==='cistern'||deepPassageMode(mode)&&branch==='passage'||deepMatureMode(mode)&&branch==='mature'||deepDistrictMode(mode)&&branch==='district'||deepShuttleMode(mode)&&branch==='shuttle'||deepBalanceMode(mode)&&branch==='balance'||deepPathsMode(mode)&&branch==='paths'||deepCrossingMode(mode)&&['inbound','outbound'].includes(branch)||branch==='renewal'&&deepRenewalMode(mode)||branch==='works'&&deepWorksMode(mode)||
     branch==='diner'&&deepSustainMode(mode)||branch==='egg'&&deepQueenMode(mode)||
     branch==='piper'&&deepSeasonMode(mode)||['stands','care'].includes(branch)&&deepRangeMode(mode)||
     branch==='food'||branch==='waste'&&mode!=='nest');
@@ -59,6 +60,7 @@ function deepCheckView(view,mode,world,trace){
     if(room===229)deepRequire(r?.east&&world.east?.commissioned!=null);
     deepRequire(r&&r.known!==false&&(r.open||!inside&&!r.blocked&&world.rooms[r.parent].open));
   }
+  if(branch==='monsoon')deepRequire(world.monsoon);
   if(branch==='timber')deepRequire(world.timber);
   if(branch==='east')deepRequire(world.east);
   if(branch==='highway')deepRequire(world.highway);
@@ -81,7 +83,7 @@ function deepLedger(world,trace){
   const {rooms,ants,grove,stats,time,priority}=world;
   // A bed's position derives entirely from room and slot. Leave
   // trigonometric roundoff out of the portable replay check.
-  const bed=b=>b&&[b.room,b.slot,b.leaf,b.plantedAt,b.limit,b.rounds,...(world.cistern?[b.waterId]:[]),...(world.catchment?[b.waterSource]:[])];
+  const bed=b=>b&&[b.room,b.slot,b.leaf,b.plantedAt,b.limit,b.rounds,...(world.cistern?[b.waterId]:[]),...(world.catchment?[b.waterSource]:[]),...(world.monsoon?[b.waterStorm]:[])];
   function culture({first,picked,...counts}){
     return [counts,bed(first),bed(picked),rooms.filter(r=>r.beds).map(r=>
       [r.id,r.freshAt,r.growing,r.beds.map(bed)]),ants.map(a=>a.bed?.leaf)];
@@ -107,6 +109,7 @@ function deepLedger(world,trace){
     grove&&[grove.auto,grove.pending,grove.crossed,grove.scout?.id,grove.reports,
       // Only include fields owned by this mode to preserve older ledgers.
       ...(world.works?[world.works]:[]),
+      ...(world.monsoon?[world.monsoon]:[]),
       ...(world.city?[grove.ford.start,grove.ford.crest,grove.ford.drain,grove.ford.end]:[]),
       ...(world.timber?[world.timber,ants.map(a=>a.twig?.id)]:[]),
       ...(world.crossing?[world.crossing,ants.map(a=>[a.bankAt,a.cutAt])]:[]),
@@ -196,7 +199,7 @@ function deepMemory({mode='nest',seed=2027,manual=false}={}){
   const trace=grove?deepTrace(0,emerge?1210:deepSustainMode(mode)?121:0):mode==='trace'?deepTrace(2575):null;
   const world=deepWorld(seed,{grove,trace,fork,range,rain:mode.startsWith('rain'),
     giant:deepGiantMode(mode),wild:deepWildMode(mode),season:deepSeasonMode(mode),queen:deepQueenMode(mode),
-    sustain:deepSustainMode(mode),works:deepWorksMode(mode),renewal:deepRenewalMode(mode),crossing:deepCrossingMode(mode),timber:deepTimberMode(mode),expedition:deepPathsMode(mode),balance:deepBalanceMode(mode),shuttle:deepShuttleMode(mode),district:deepDistrictMode(mode),mature:deepMatureMode(mode),link:deepPassageMode(mode),cistern:deepCisternMode(mode),catchment:deepCatchmentMode(mode),highway:deepHighwayMode(mode),east:deepEastMode(mode),city:mode==='rainCity'});
+    sustain:deepSustainMode(mode),works:deepWorksMode(mode),renewal:deepRenewalMode(mode),crossing:deepCrossingMode(mode),timber:deepTimberMode(mode),expedition:deepPathsMode(mode),balance:deepBalanceMode(mode),shuttle:deepShuttleMode(mode),district:deepDistrictMode(mode),mature:deepMatureMode(mode),link:deepPassageMode(mode),cistern:deepCisternMode(mode),catchment:deepCatchmentMode(mode),highway:deepHighwayMode(mode),east:deepEastMode(mode),city:deepCityMode(mode),monsoon:mode==='rainMonsoon'});
   const field=world.grove,orders=[];
   if(manual)field.auto=false;
   function record(action){
@@ -367,7 +370,7 @@ function deepMemory({mode='nest',seed=2027,manual=false}={}){
     record(field.auto?'resume':'hold');
     return true;
   }
-  function save({ant=0,room=-1,inside=false,branch=mode==='rainCity'?'east':'food',following=false,wide=false}={}){
+  function save({ant=0,room=-1,inside=false,branch=deepCityMode(mode)?'east':'food',following=false,wide=false}={}){
     deepRequire(deepInt(world.time,mode==='trace'?310:emerge?32:0,range?10800:deepReplayLimit),
       range?'Forest range saves cover three simulated hours':'Expedition saves cover the first two simulated hours');
     deepRequire(orders.length<=deepOrderLimit,'Too many orders to save this expedition');

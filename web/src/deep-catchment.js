@@ -25,7 +25,7 @@ function deepCatchment(world,{pause,focus,visit,ride,water,panorama}){
   }
   return ()=>{
     pause();
-    const over=world.time>=world.grove.ford.end;
+    const over=world.time>=(world.monsoon?.end??world.grove.ford.end);
     for(const b of section.children){
       b.disabled=over;
       b.setAttribute('aria-pressed',String(+b.value===split.share));

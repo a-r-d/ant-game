@@ -10,6 +10,39 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## Second rain
+
+[Start with two storms](https://a-r-d.github.io/ant-game/?deep=city&monsoon&projects&strata) · [Follow the first new drop](https://a-r-d.github.io/ant-game/?deep=city&monsoon&drop&start=3804&3d&pause) · [Inspect the reserves](https://a-r-d.github.io/ant-game/?deep=city&monsoon&projects&start=4330&pause)
+
+**Run one colony** now starts the two-storm settlement. Existing one-storm links and saves retain their original weather. The second shower reaches the same forest at 01:00:00. The bridge, cleared paths and eastern gate remain where the crews left them. Surface cups drain between storms. A collector's reservation still stands, and water in the galleries stays in line. Choose **Projects → Inspect cups** to divide the next shower. The same 1,200-drop capacity applies to each cup.
+
+[![Collector 93 carrying #28550 during the second rain in the phone layout](../assets/scene/second-rain.jpg)](https://a-r-d.github.io/ant-game/?deep=city&monsoon&drop&start=3804&3d&pause)
+
+**Follow drop** tracks the first booking of the second rain. Time jumps simulate the intervening work, so later links and replaying a long save can take minutes. Try **Next stop** on the default orders.
+
+| Clock | Event |
+| --- | --- |
+| 01:00:09 | Worker #93 leaves for the cup. |
+| 01:03:23 | She picks up water #28550. |
+| 01:09:09 | She delivers it to garden 177. |
+| 01:26:55 | A bed grown from cutting #18218 takes that drop. |
+| 01:27:07 | Tender #13 finishes work. |
+| 01:29:40 | A shelf opens for the ripe portion. |
+| 01:35:23 | Worker #4849 eats it. |
+
+Someone else can finish first. Collector #515 delivered #27696 to the same room. That drop helped cutting #16933 feed worker #2092 at 01:11:40. The journal sticks with #93's booking.
+
+At two hours, the second shower has produced 7,464 drops. Of those, 2,903 spilled, 1,696 evaporated, and 2,865 reached the gardens. Of the delivered drops, 2,126 are still stored, 185 have gone into beds awaiting fruit and 554 have yielded portions. The colony has 6,326 active workers, including 3,254 moving. These totals come from 6,000 founders, 1,701 emergences and 1,375 retirements. At 90 minutes, the same orders in a single storm gave 8,851 adult meals and 6,323 active workers. With two storms the colony had served 9,572 adult meals but counted only 6,253 active workers. The busier crew also retired sooner, with 1,002 retirements against 931.
+
+| Before | After |
+| --- | --- |
+| ![Ford before the rain lighting update](../assets/scene/rain-bank-before.jpg) | ![Splash crowns and river mist at the same clock](../assets/scene/rain-bank-after.jpg) |
+| ![Piper trail before the rain lighting update](../assets/scene/rain-trail-before.jpg) | ![Rainwater collecting in low patches beside the builder](../assets/scene/rain-trail-after.jpg) |
+
+These are matched WebGL2 renderer captures with the interface hidden. The first pair places the walking camera at the ford stop at 22:00. The second follows [builder #463 at Piper at 22:32](https://a-r-d.github.io/ant-game/?deep=timber&start=1352&3d&pause). Ripples, splash crowns, wet trail film and mist illustrate the current storm. They add no water to the ledger. The two-storm settlement has a different schedule.
+
+Run `node web/check-second-storm.mjs --long` for the two-hour ledger and `node web/check-second-rain-save.mjs --long` for a changed split and in-flight replay.
+
 ## Forest settlement
 
 [Run one colony](https://a-r-d.github.io/ant-game/?deep=city&projects&strata) · [The last twig](https://a-r-d.github.io/ant-game/?deep=city&start=1221&projects&pause) · [Follow the east gate delivery](https://a-r-d.github.io/ant-game/?deep=city&start=1441&3d) · [See all six shafts at 21:40](https://a-r-d.github.io/ant-game/?deep=city&start=1300&strata&pause)

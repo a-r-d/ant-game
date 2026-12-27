@@ -1,7 +1,8 @@
 // The cutaway expedition has its own clock and never reads the free-play slot.
 // A task books both ends before departure. A piece can be waiting on a shelf,
 // promised to a worker, or actually on her back, but never in two places.
-function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false,season=false,queen=false,sustain=false,works=false,renewal=false,crossing=false,expedition=false,balance=false,shuttle=false,district=false,mature=false,link=false,cistern=false,catchment=false,highway=false,east=false,timber=false,city=false}={}){
+function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false,season=false,queen=false,sustain=false,works=false,renewal=false,crossing=false,expedition=false,balance=false,shuttle=false,district=false,mature=false,link=false,cistern=false,catchment=false,highway=false,east=false,timber=false,city=false,monsoon=false}={}){
+  if(monsoon)city=true;
   if(city)east=timber=true;
   if(timber)crossing=true;
   if(east){
@@ -90,6 +91,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
           p.readyAt=world.time;
           if(b.rounds.length===1)beds.fruited++;
           beds.extra++;beds.picked??=b;
+          if(b.waterStorm===2)second.fruited++;
           if(b.waterId){tank.fruited++;if(split)cup(b.waterSource).fruited++}
           if(b===beds.first||b===beds.picked||observedDrop(b))p.ahead=r.stock;
           r.freshAt=world.time;r.growing--;r.stock++;noMealsAt=-1;
@@ -98,6 +100,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
         }
         if(world.time-(p?.readyAt??b.plantedAt)>120){
           const drop=observedDrop(b);
+          if(b.waterStorm===2)second.expired++;
           if(b.waterId){tank.expired++;if(split)cup(b.waterSource).expired++}
           if(drop)drop.expiredAt=world.time;
           r.beds.splice(i,1);beds.expired++;
@@ -157,6 +160,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       // The same drop may be first in several categories, and its bed
       // may already be tracked. Advance each observed queue just once.
       const drops=[harvest,arrival,first];
+      if(second?.prior)drops.push(second.first,second.arrival,second.harvest);
       if(split)for(const c of split.basins)drops.push(c.harvest,c.arrival,c.first,c.line);
       for(let i=0;i<drops.length;i++){
         const d=drops[i];
@@ -258,6 +262,24 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     world.city=true;
     Object.assign(water,{start:910,crest:1010,drain:1540,end:1640});
   }
+  // The second storm feeds the same two cups. Counters below refer to
+  // the second rain alone, even if a drop from the first is still in a
+  // worker's jaws or at the front of a garden's FIFO.
+  const second=monsoon?world.monsoon={start:3600,crest:3700,drain:4230,end:4330,
+    prior:null,collected:0,overflow:0,evaporated:0,booked:0,picked:0,delivered:0,
+    used:0,fruited:0,expired:0,first:null,arrival:null,harvest:null}:null;
+  function returnRain(){
+    const {start,crest,drain,end}=water;
+    const prior=second.prior={start,crest,drain,end,active:shifts.active,born:stats.born,
+      retired:shifts.retired,delivered:stats.delivered,processed:stats.processed,
+      collected:tank.collected,overflow:tank.overflow,used:tank.used,fruited:tank.fruited};
+    // A ford report belongs to a particular blockage. Preserve the
+    // history but don't forbid a new survey because of the old water.
+    for(const key of ['room','scout','departedAt','blockedAt','turnedAt','reportedAt']){
+      if(water[key]!=null){prior[key]=water[key];delete water[key]}
+    }
+    for(const key of ['start','crest','drain','end'])water[key]=second[key];
+  }
   // The finite loose wood beside Piper belongs to this ford. The river
   // continues to rise and drain even when a paid span carries traffic.
   const bridge=timber?world.timber=water.timber={room:ford.id,source:patches[0].id,
@@ -272,7 +294,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     }
     world.setTimber=enabled=>{
       if(typeof enabled!=='boolean'||bridge.enabled===enabled||bridge.openedAt||
-         enabled&&(world.time>water.crest&&!water.closed||bridge.crew+bridge.laid===bridge.need))return false;
+         enabled&&((!second||second.prior)&&world.time>water.crest&&!water.closed||bridge.crew+bridge.laid===bridge.need))return false;
       bridge.enabled=enabled;
       return true;
     };
@@ -327,7 +349,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       queue:[],peak:0,peakAt:null,line:null,crew:0,collected:0,overflow:0,evaporated:0,picked:0,delivered:0,
       used:0,fruited:0,expired:0,first:null,arrival:null,harvest:null}))}:null;
   if(split)world.setCatchment=share=>{
-    if(![0,50,100].includes(share)||share===split.share||world.time>=water.end)return false;
+    if(![0,50,100].includes(share)||share===split.share||world.time>=(second?.end??water.end))return false;
     split.share=share;
     return true;
   };
@@ -341,6 +363,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     split.remainder=parts%100;
     for(const b of split.basins){
       const rain=b===far?east:incoming-east,caught=Math.min(b.capacity-b.stock,rain);
+      if(second?.prior){second.collected+=caught;second.overflow+=rain-caught}
       for(const bin of [b,tank]){
         bin.collected+=caught;bin.stock+=caught;bin.overflow+=rain-caught;
       }
@@ -349,6 +372,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       const b=near.stock-near.reserved>=far.stock-far.reserved?near:far;
       if(b.stock===b.reserved)break;
       b.evaporated++;b.stock--;tank.evaporated++;tank.stock--;
+      if(second?.prior)second.evaporated++;
     }
   }
   // Stable lanes keep a worker on the same side while advancing to
@@ -426,6 +450,11 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     if(b){
       b.crew++;b.reserved++;a.drop.source=src.id;b.first??=a.drop;
     }
+    // The 1960-second dry interval removes up to 5880 unreserved
+    // drops (capacity 2400). Older promises retain their original tags.
+    if(second?.prior){
+      a.drop.storm=2;second.booked++;second.first??=a.drop;
+    }
     tank.first??=a.drop;
     a.job='collector';a.src=src;a.dst=dst;
     go(a,src.id);
@@ -438,6 +467,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     if(b.waterId||!r.water.length)return false;
     const drop=r.water.shift();
     b.waterId=drop.cargoId;b.limit++;tank.used++;
+    if(drop.storm===2){b.waterStorm=2;second.used++;second.harvest??=drop}
     drop.usedAt=world.time;drop.leaf=b.leaf;drop.slot=b.slot;
     if(split){
       const bsrc=cup(drop.source);
@@ -448,6 +478,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
   }
   function observedDrop(b){
     if(!b.waterId)return;
+    if(b.waterStorm===2)for(const d of [second.first,second.arrival,second.harvest])if(d?.cargoId===b.waterId)return d;
     for(const d of [tank.harvest,tank.first,tank.arrival])if(d?.cargoId===b.waterId)return d;
     if(split){
       const c=cup(b.waterSource);
@@ -1047,6 +1078,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       case 'collector':
         tank.crew--;tank.delivered++;r.waterIncoming--;
         a.drop.deliveredAt=world.time;
+        if(a.drop.storm===2){second.delivered++;second.arrival??=a.drop}
         if(split){
           const b=cup(a.drop.source);
           b.crew--;b.delivered++;b.arrival??=a.drop;
@@ -1154,6 +1186,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
           b.reserved--;b.stock--;b.picked++;
         }
         tank.reserved--;tank.stock--;tank.picked++;
+        if(a.drop.storm===2)second.picked++;
         a.drop.pickupAt=world.time;a.drop.cargoId=a.cargoId;
       }
       if(a.job==='nurse'){
@@ -1655,11 +1688,13 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       field.flushes++;field.regrown+=r.capacity;
     }
     if(water){
+      const wasClosed=water.closed;
+      if(second&&world.time===second.start)returnRain();
       const {start,crest,drain,end}=water;
       water.level=Math.max(0,Math.min(1,(world.time-start)/(crest-start),(end-world.time)/(end-drain)));
       water.closed=water.level>=.5;
       if(tank)rainfall();
-      if(bridge&&world.time>water.crest&&!water.closed)bridge.enabled=false;
+      if(bridge&&world.time>water.crest&&!water.closed&&(!second||second.prior||wasClosed))bridge.enabled=false;
       if(banks&&(!water.closed||bridge?.openedAt)){
         // Admit one worker from each bank per second, in arrival order.
         release(banks.inbound,banks.first);

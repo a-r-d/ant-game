@@ -145,21 +145,28 @@ function deepStory({divide,water,walkPassage,farm,dispatch,court,plan,relief:cho
   function waterStop(){
     const {source,limit,stock}=world.cistern;
     const split=world.catchment;
-    const d=branch==='catchment'?split.basins[1].first:world.cistern.first;
+    const d=branch==='monsoon'?world.monsoon.first:branch==='catchment'?split.basins[1].first:world.cistern.first;
     const key=branch+':'+(d?.source??source)+':';
     function stop(kind,t,text,detail,ant=0,room=d?.room??source){
       return stops[key+kind]??={kind,t,text,detail,ant,room,to:ant?-1:room,branch:'leaf'};
     }
+    if(!d&&branch==='monsoon'){
+      const m=world.monsoon;
+      if(world.time>=m.end&&!stock)return stop('end',m.end,'Storm over','No new collection');
+      if(!limit)return stop('off',null,'Collection off','Choose a water crew');
+      return m.prior?stop('rain',m.start,'Second rain','Awaiting a collector'):
+        stop('forecast',null,'Second rain','Starts at '+clockTime(m.start));
+    }
     if(!d&&branch==='catchment'){
       const b=split.basins[1];
-      if(world.time>=ford.end&&!b.stock)return stop('end',null,'Storm over','No eastern collection');
+      if(world.time>=(world.monsoon?.end??ford.end)&&!b.stock)return stop('end',null,'Storm over','No eastern collection');
       if(!split.openedAt)return stop('reporting',null,'Scout trails','Waiting for Inga');
       if(!limit)return stop('off',null,'Collection off','Choose a water crew',0,b.source);
       if(!split.share&&!b.stock)return stop('west',null,'Only Piper','Choose Both or Inga',0,b.source);
       return stop('cloud',split.openedAt,'Inga reported','Awaiting a collector',0,b.source);
     }
     if(!d){
-      if(world.time>=ford.end&&!stock)return stop('end',null,'Basin dry','The storm has passed');
+      if(world.time>=(world.monsoon?.end??ford.end)&&!stock)return stop('end',null,'Basin dry','The storm has passed');
       return limit?stop('cloud',null,'Piper basin','Waiting for rain'):stop('dry',null,'Collection off','Choose a crew');
     }
     if(!d.pickupAt&&d.queuedAt)return stop('queue',d.queuedAt,'Collector #'+d.ant,'Joined the queue',d.ant);
@@ -473,7 +480,7 @@ function deepStory({divide,water,walkPassage,farm,dispatch,court,plan,relief:cho
       if(branch==='egg'){
         focus(null,world.rooms[world.queen.room]);following=false;return;
       }
-      if(branch==='timber'||branch==='east'||branch==='highway'||branch==='catchment'||branch==='cistern'){update(true);return}
+      if(branch==='timber'||branch==='east'||branch==='highway'||branch==='monsoon'||branch==='catchment'||branch==='cistern'){update(true);return}
       if(branch==='passage'){
         const inside=a=>a.route&&a.edge===world.link.room;
         const a=world.ants.find(a=>a.cargo&&inside(a))||world.ants.find(inside);
@@ -519,7 +526,7 @@ function deepStory({divide,water,walkPassage,farm,dispatch,court,plan,relief:cho
     if(branch==='timber')return timberStop();
     if(branch==='east')return eastStop();
     if(branch==='highway')return roadStop();
-    if(branch==='catchment'||branch==='cistern')return waterStop();
+    if(branch==='monsoon'||branch==='catchment'||branch==='cistern')return waterStop();
     if(branch==='passage')return passageStop();
     if(branch==='mature')return harvestStop();
     if(branch==='district')return districtStop();
@@ -594,7 +601,7 @@ function deepStory({divide,water,walkPassage,farm,dispatch,court,plan,relief:cho
       badge.textContent='Twig bridge · '+b.laid+' / '+b.need;
       status.textContent=b.openedAt||q.first?q.inbound.length+' in · '+q.outbound.length+' out waiting':
         b.crew+' builders · '+b.picked+' collected';
-      orderButton.hidden=b.laid+b.crew>=b.need||world.time>ford.crest&&!ford.closed;
+      orderButton.hidden=b.laid+b.crew>=b.need||(!world.monsoon||world.monsoon.prior)&&world.time>ford.crest&&!ford.closed;
       orderButton.textContent=b.enabled?'Pause crew':'Build bridge';
       orderButton.title='Up to eight workers build from Piper twigs. Promised pieces still travel.';
       toggle.hidden=true;
@@ -628,7 +635,7 @@ function deepStory({divide,water,walkPassage,farm,dispatch,court,plan,relief:cho
       if(!h.enabled&&!h.crew&&h.opened<3&&!['load','fast','exit'].includes(e.kind))$('storyNext').hidden=true;
     }else if(branch==='catchment'){
       const {openedAt,share,basins:[p,i]}=world.catchment;
-      badge.textContent=world.time>=ford.end?'After the rain':share===50?'Both basins':share?'Inga only':'Piper only';
+      badge.textContent=world.time>=(world.monsoon?.end??ford.end)?'After the rain':share===50?'Both basins':share?'Inga only':'Piper only';
       status.textContent=openedAt?'Queued · '+p.queue.length+' west / '+i.queue.length+' east':'Piper · '+p.stock+' drops';
       orderButton.hidden=false;
       orderButton.textContent='Basins';
@@ -636,6 +643,20 @@ function deepStory({divide,water,walkPassage,farm,dispatch,court,plan,relief:cho
       toggle.hidden=true;
       if(weatherNote)weatherNote.hidden=true;
       if(['off','west'].includes(e.kind)||e.kind==='pool'&&!world.mature.level&&!world.rooms[i.first.room].beds.length)$('storyNext').hidden=true;
+    }else if(branch==='monsoon'){
+      const m=world.monsoon,c=world.cistern;
+      badge.textContent='Storm 2 · '+m.delivered+' drops in';
+      status.textContent=m.prior?m.used+' used · '+m.fruited+' portions':'Rain in '+clockTime(m.start-world.time);
+      orderButton.hidden=false;
+      orderButton.textContent='Water crew';
+      orderButton.title='Change the water crew or inspect the cups';
+      toggle.hidden=true;
+      if(weatherNote)weatherNote.hidden=true;
+      if(!c.limit&&!m.first)$('storyNext').hidden=true;
+      if(e.kind==='pool'&&!world.mature.level&&!world.rooms[m.first.room].beds.length){
+        status.textContent='Enable tending for new beds';
+        $('storyNext').hidden=true;
+      }
     }else if(branch==='cistern'){
       const c=world.cistern;
       badge.textContent=c.crew+' collectors · '+c.delivered+' drops in';
@@ -800,7 +821,7 @@ function deepStory({divide,water,walkPassage,farm,dispatch,court,plan,relief:cho
       update();refresh();return;
     }
     if(branch==='catchment'){divide();return}
-    if(branch==='cistern'){water();return}
+    if(branch==='monsoon'||branch==='cistern'){water();return}
     if(branch==='passage'){
       const p=world.link,r=world.rooms[p.room];
       if(r.open)walkPassage(r);
@@ -827,7 +848,7 @@ function deepStory({divide,water,walkPassage,farm,dispatch,court,plan,relief:cho
   };
   $('storyNext').onclick=async ()=>{
     const before=current();
-    const pending=seek(()=>before!==current(),branch==='timber'||branch==='east'||branch==='highway'||branch==='catchment'||branch==='cistern'||branch==='passage'||branch==='mature'||branch==='district'||branch==='shuttle'||branch==='balance'||branch==='paths'||atBank()||branch==='renewal'||branch==='works'||branch==='diner'||branch==='piper'&&['opening','rest','wait'].includes(before.kind));
+    const pending=seek(()=>before!==current(),branch==='timber'||branch==='east'||branch==='highway'||branch==='monsoon'||branch==='catchment'||branch==='cistern'||branch==='passage'||branch==='mature'||branch==='district'||branch==='shuttle'||branch==='balance'||branch==='paths'||atBank()||branch==='renewal'||branch==='works'||branch==='diner'||branch==='piper'&&['opening','rest','wait'].includes(before.kind));
     if(pending)await pending;
     update(true);
   };
@@ -836,6 +857,7 @@ function deepStory({divide,water,walkPassage,farm,dispatch,court,plan,relief:cho
     east(){branch='east';update(true);refresh()},
     highway(){branch='highway';update(true);refresh()},
     catchment(){branch='catchment';update(true);refresh()},
+    monsoon(){branch='monsoon';update(true);refresh()},
     cistern(){branch='cistern';update(true);refresh()},
     passage(){branch='passage';update(true);refresh()},
     mature(){branch='mature';update(true);refresh()},
