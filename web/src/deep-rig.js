@@ -1,0 +1,401 @@
+// Third-person view of the same workers used by the cutaway. One instance
+// describes both the body pose and its load, including the animated grip.
+function deepRig(gl,rooms=[]){
+  const queen=rooms.find(r=>r.type==='nursery'&&r.open);
+  const vs=`#version 300 es
+    precision highp float;
+    layout(location=0) in vec3 vertex;
+    layout(location=1) in vec3 normal;
+    layout(location=2) in vec3 paint;
+    layout(location=3) in vec2 st;
+    layout(location=4) in float joint;
+    layout(location=5) in vec4 place;
+    layout(location=6) in vec4 walk;
+    uniform mat4 vp;
+    uniform highp sampler2D bones;
+    uniform highp int kind;
+    uniform float clock;
+    out vec3 P,N,albedo,local;
+    out vec2 uv;
+
+
+    mat4 pose(int frame,int index){
+      ivec2 p=ivec2(4*index,frame);
+      return mat4(texelFetch(bones,p,0),texelFetch(bones,p+ivec2(1,0),0),
+                  texelFetch(bones,p+ivec2(2,0),0),texelFetch(bones,p+ivec2(3,0),0));
+    }
+    mat4 skin(int index){
+      int base=int(walk.y),frame=int(walk.x)%24;
+      float t=fract(walk.x);
+      return (1.-t)*pose(base+frame,index)+t*pose(base+(frame+1)%24,index);
+    }
+    mat2 turn(float t){
+      float c=cos(t),s=sin(t);
+      return mat2(c,s,-s,c);
+    }
+    void main(){
+      vec3 p=vertex,n=normal;
+      albedo=paint*walk.w;
+      local=vertex;uv=st;
+      if(kind==0){
+        // The worker has 27 rigid bones, including three links per leg.
+        mat4 m=skin(int(joint));
+        p=(m*vec4(vertex,1.)).xyz;
+        n=mat3(m)*normal;
+      }else if(kind==5){
+        // Soft contact ellipses. Each foot's center follows its ankle,
+        // and the contact fades as the foot clears the ground.
+        if(joint>=0.&&walk.z>30.){
+          albedo.x=0.;
+        }else if(joint>=0.){
+          vec3 foot=(skin(int(joint))*vec4(vertex,1.)).xyz;
+          if(paint.y>0.){
+            // A projected, feathered limb reaches from the shoulder
+            // to the claw. It softens during the recovery stroke.
+            vec2 axis=normalize(foot.xz);
+            p.xz=foot.xz*(.57+.5*st.x)+vec2(-axis.y,axis.x)*st.y*.088;
+            albedo.x*=1.-.52*smoothstep(.008,.048,foot.y);
+          }else{
+            p.xz=foot.xz+st*.052;
+            albedo.x*=1.-smoothstep(.006,.042,foot.y);
+          }
+        }
+        p.y=.008;
+      }else if(kind==6){
+        // As on the nest cutaway, six stationary feet support a slowly
+        // rocking gaster and two independently sweeping antennae.
+        if(joint<=-123.){
+          float side=joint==-123.?-1.:1.;
+          mat2 sweep=turn(.14*sin(clock*2.7+side));
+          vec2 socket=vec2(side*.113,1.042);
+          p.xz=socket+sweep*(p.xz-socket);
+          n.xz=sweep*n.xz;
+        }
+        if(joint<=-121.){
+          bool tail=joint==-121.;
+          vec2 hinge=tail?vec2(.54,-.25):vec2(.46,.64);
+          mat2 rock=turn(tail?.022*sin(1.56*clock):.047*sin(1.7*clock));
+          p.yz=hinge+rock*(p.yz-hinge);
+          n.yz=rock*n.yz;
+        }
+      }else{
+        // Grip 27 follows the loaded head. Fold the blade around its
+        // lower edge before canting it, exactly at the mandible socket.
+        if(kind==1){
+          float bite=1.-smoothstep(.095,.24,p.y);
+          p-=vec3(p.x,.032,.026)*bite;
+          mat2 sway=turn(.22*sin(walk.z)+.047*sin(walk.x*.261799+walk.z));
+          p.xy=sway*p.xy;n.xy=sway*n.xy;
+          albedo=vec3(.44+.56*smoothstep(.04,.26,p.y))*vec3(walk.w,1.,walk.w);
+        }else if(kind==2){
+          p=p*.109+vec3(0.,.003,.06);
+        }else if(kind==3){
+          // Lift the cut stem above its carrier's feelers.
+          mat2 lift=turn(-.42);
+          p.yz=lift*p.yz;n.yz=lift*n.yz;
+        }
+        mat4 m=skin(27);
+        p=(m*vec4(p,1.)).xyz;
+        n=mat3(m)*n;
+      }
+      // The source worker faces local +Z, with +Y up.
+      mat2 heading=mat2(place.w,-place.z,place.z,place.w);
+      p.xz=heading*p.xz;n.xz=heading*n.xz;
+      P=p*walk.z+vec3(place.x,0.,place.y);
+      N=n;
+      gl_Position=vp*vec4(P,1.);
+    }`;
+  const fs=`#version 300 es
+    precision highp float;
+    uniform sampler2D blade;
+    uniform vec4 crop;
+    uniform vec3 eye;
+    uniform highp int kind;
+    in vec3 P,N,albedo,local;
+    in vec2 uv;
+
+    out vec4 pixel;
+    void main(){
+      float dist=distance(P,eye),fog=smoothstep(55.,190.,dist);
+      if(kind==5){
+        float r2=dot(uv,uv);
+        pixel=vec4(.034,.013,.008,albedo.x*(1.-fog)*(1.-smoothstep(.03,1.,r2)));
+        return;
+      }
+      vec3 n=normalize(N),v=normalize(eye-P);
+      if(dot(n,v)<0.)n=-n;
+      vec3 key=normalize(vec3(-.56,.88,-.46)),cool=normalize(vec3(.65,.4,.89));
+      float incidence=clamp(dot(n,v),0.,1.);
+      float rim=pow(1.-incidence,3.);
+      float sun=max(0.,dot(n,key)),sky=max(0.,dot(n,cool));
+      float glint=max(0.,dot(n,normalize(v+key)));
+      float glint2=max(0.,dot(n,normalize(v+cool)));
+      vec3 copper=vec3(1.,.68,.34),slate=vec3(.36,.67,1.);
+      vec3 light=.31*vec3(1.,.72,.66)+sun*vec3(1.64,1.27,.92)+sky*vec3(.43,.62,.92);
+      vec3 color=albedo*light;
+      if(kind==0||kind==6){
+        bool eyePlate=uv.y>.5&&uv.y<1.5;
+        bool hair=uv.y>1.5;
+        float polish=clamp(1.-.61*uv.x,.18,1.);
+        float grain=sin(198.*local.x+4.*sin(63.*local.z)+92.*local.y);
+        float closeUp=1.-smoothstep(22.,60.,dist);
+        color*=1.+grain*.088*closeUp*max(uv.x,0.);
+        vec3 window=reflect(-v,n);
+        float soft=smoothstep(.31,.88,window.y);
+        color+=polish*(.016*slate*soft+.034*copper*pow(glint,12.));
+        color+=copper*(.29*pow(glint,118.)*polish+.104*rim*sun);
+        color+=slate*(.24*pow(glint2,82.)*polish+.084*rim*sky);
+        if(eyePlate){
+          color*=.45;
+          color+=vec3(.82,.91,1.)*(pow(glint,69.)+.48*pow(glint2,96.)+.071*soft);
+        }
+        if(hair)color+=copper*uv.x*(.14+.58*sun+.35*rim);
+        color*=.6+.4*smoothstep(.0,1.45,P.y);
+      }else if(kind==1){
+        vec3 leaf=texture(blade,uv).rgb;
+        float through=max(0.,-dot(n,key));
+        // Recover this cutting's exact crop of the original intact blade.
+        // Curved secondary veins continue across both faces of the cut.
+        vec2 sheet=(crop.xy+uv*crop.zw)/vec2(1280.,640.);
+        float t=sheet.x,x=(sheet.y-.5)*5.;
+        float width=2.06*pow(sin(3.141593*t),.79)*(1.31-.68*t);
+        float wave=.026*sin(24.*t+sign(x))+.014*sin(53.*t-sign(x));
+        float u=min(1.1,abs(x)/(width*(1.+wave+.042*sign(x)*sin(8.*t))));
+        float phase=11.*(t-.115*u-.075*u*u*u)+.12*sign(x)+.11*sin(11.*t);
+        float fork=9.2*u+.57*phase+.16*sin(5.*phase+u)+.09*cos(31.*u+phase*6.);
+        float footprint=length(fwidth(uv));
+        float detail=1.-smoothstep(.007,.04,footprint);
+        float rib=1.-smoothstep(.012,.049+footprint,abs(fract(phase+.5)-.5));
+        float net=1.-smoothstep(.016,.068+footprint,abs(fract(fork+.5)-.5));
+        float vein=detail*(rib*(1.-.64*u*u)+.29*net);
+        float edge=smoothstep(.91,1.,u);
+        float mottling=sin(22.*u-4.*phase)+cos(34.*u+8.*phase);
+        float thin=1.-.59*vein-.17*edge;
+        vec3 sunlight=through*vec3(1.37,1.18,.38)*thin;
+        color=leaf*leaf*albedo*(light+.25+sunlight)*(.83+.063*mottling);
+        color+=vec3(.18,.17,.026)*(vein+.4*edge);
+        color+=vec3(.65,.85,.23)*rim*.12+vec3(.8,.94,.52)*pow(glint,48.)*.19;
+      }else if(kind==2){
+        color*=.86+.14*sin(dot(floor(local*72.),vec3(72.,39.,18.)));
+      }else if(kind==3){
+        float rib=1.-smoothstep(.015,.07,abs(uv.y-.5));
+        color*=vec3(.71,.44,.32)*(.87+.13*cos(local.z*179.));
+        color+=vec3(.15,.077,.016)*rib;
+      }else if(kind==4){
+        float grain=fract(sin(dot(floor(local*441.),vec3(15.32,8.27,93.5)))*4357.);
+        color*=vec3(1.04,.95,.76)*(.74+.24*grain);
+        color+=vec3(.11,.055,.011)+.15*pow(glint,9.);
+      }
+      vec3 display=sqrt(max(color,vec3(0.))/(.87+.52*max(color,vec3(0.))));
+      pixel=vec4(mix(display,vec3(.066,.038,.029),fog),1.);
+    }`;
+
+  const program=gl.createProgram();
+  for(const [type,source] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){
+    const shader=gl.createShader(type);
+    gl.shaderSource(shader,source);gl.compileShader(shader);
+    if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader));
+    gl.attachShader(program,shader);gl.deleteShader(shader);
+  }
+  gl.linkProgram(program);
+  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+  const loc=key=>gl.getUniformLocation(program,key);
+  const vpLoc=loc('vp'),eyeLoc=loc('eye'),kindLoc=loc('kind'),clockLoc=loc('clock');
+  gl.useProgram(program);
+  gl.uniform1i(loc('bones'),0);gl.uniform1i(loc('blade'),1);
+  function texture(unit,filter){
+    const t=gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0+unit);
+    gl.bindTexture(gl.TEXTURE_2D,t);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,filter);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,filter===gl.NEAREST?gl.NEAREST:gl.LINEAR);
+    for(const p of [gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])
+      gl.texParameteri(gl.TEXTURE_2D,p,gl.CLAMP_TO_EDGE);
+    return t;
+  }
+  const bones=texture(0,gl.NEAREST);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32F,112,48,0,gl.RGBA,gl.FLOAT,
+    new Float32Array(decode(files['poses.bin']).buffer));
+  const cropLoc=loc('crop');
+  const crops=[[288,455,227,136],[376,42,194,167],[657,390,208,190],[760,66,201,144]];
+  const cuttings=crops.map((crop,i)=>{
+    const name='cargo'+(i+1),tex=texture(1,gl.LINEAR_MIPMAP_LINEAR);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,1,1,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array([133,180,42,255]));
+    return {name,tex,crop,batch:mesh(1,read(name)),bitmap:null};
+  });
+  const ready=Promise.all(cuttings.map(async item=>{
+    const blob=new Blob([decode(files[item.name+'.png'])],{type:'image/png'});
+    try{
+      item.bitmap=await createImageBitmap(blob,{colorSpaceConversion:'none'});
+    }catch{
+      console.warn('Using plain leaf pigment for '+item.name);
+    }
+  }));
+
+  function read(name){
+    const buffer=decode(files[name+'.bin']).buffer,n=info[name].vertices*12;
+    return {v:new Float32Array(buffer,0,n),i:new Uint32Array(buffer,n*4)};
+  }
+  function mesh(kind,{v,i}){
+    const vao=gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    function upload(target,data,usage){
+      const b=gl.createBuffer();
+      gl.bindBuffer(target,b);gl.bufferData(target,data,usage);
+      return b;
+    }
+    function attr(index,width,stride,offset){
+      gl.enableVertexAttribArray(index);
+      gl.vertexAttribPointer(index,width,gl.FLOAT,false,stride,offset);
+    }
+    upload(gl.ELEMENT_ARRAY_BUFFER,i,gl.STATIC_DRAW);
+    upload(gl.ARRAY_BUFFER,v,gl.STATIC_DRAW);
+    [3,3,3,2,1].forEach((width,k)=>attr(k,width,48,[0,12,24,36,44][k]));
+    const stream=upload(gl.ARRAY_BUFFER,0,gl.STREAM_DRAW);
+    for(let k=0;k<2;k++){
+      attr(5+k,4,32,k*16);gl.vertexAttribDivisor(5+k,1);
+    }
+    const instances=[];
+    function draw(){
+      if(!instances.length)return;
+      gl.uniform1i(kindLoc,kind);
+      gl.bindVertexArray(vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER,stream);
+      gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(instances),gl.STREAM_DRAW);
+      gl.drawElementsInstanced(gl.TRIANGLES,i.length,gl.UNSIGNED_INT,0,instances.length/8);
+      instances.length=0;
+    }
+    return {draw,instances};
+  }
+  // A bite of cultivated fungus is a tight bunch of pale gongylidia.
+  function cluster(clod){
+    const v=[],i=[];
+    for(let k=0;k<10;k++){
+      const angle=2.4*k,spread=.107*Math.sqrt(k/10),radius=.06+.008*(k%3);
+      const x=Math.cos(angle)*spread,y=Math.sin(angle)*spread,z=.126-.007*k;
+      const offset=v.length/12;
+      for(const index of clod.i)i.push(offset+index);
+      for(let j=0;j<clod.v.length;j+=12){
+        const p=clod.v;
+        v.push(x+p[j]*radius,.035+y+p[j+1]*radius,z+p[j+2]*radius,
+          p[j+3],p[j+4],p[j+5],.73,.46+.018*k,.185+.019*k,0,0,27);
+      }
+    }
+    return {v:new Float32Array(v),i:new Uint32Array(i)};
+  }
+  function contacts(body){
+    const v=[],i=[];
+    function patch(x,y,z,w,h,strength,j=-1,limb=0){
+      const base=v.length/12;
+      for(const [a,b] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
+        v.push(x+a*w,y,z+b*h,0,1,0,strength,limb,0,a,b,j);
+      }
+      i.push(base,base+1,base+2,base+2,base+3,base);
+    }
+    patch(0,0,-.02,.41,.72,.57);
+    patch(0,0,-.365,.21,.27,.53);
+    patch(0,0,.316,.195,.209,.48);
+    // Anchor the contact to the lowest rest-pose vertex of each toe.
+    for(let joint=11;joint<=26;joint+=3){
+      let tip=-1;
+      for(let j=0;j<body.v.length;j+=12){
+        if(body.v[j+11]===joint&&(tip<0||body.v[j+1]<body.v[tip+1]))tip=j;
+      }
+      if(tip>=0){
+        const pos=body.v.subarray(tip,tip+3);
+        patch(...pos,0,0,.61,joint);
+        patch(...pos,0,0,.28,joint,1);
+      }
+    }
+    return {v:new Float32Array(v),i:new Uint32Array(i)};
+  }
+  const worker=read('worker'),clod=read('clod');
+  const near=mesh(0,worker),far=mesh(0,read('worker-low')),shadow=mesh(5,contacts(worker));
+  const loads={soil:mesh(2,clod),waste:mesh(3,read('husk')),food:mesh(4,cluster(clod))};
+  const royal=queen&&mesh(6,read('queen'));
+  function release(){
+    gl.bindVertexArray(null);
+    gl.bindBuffer(gl.ARRAY_BUFFER,null);
+    gl.activeTexture(gl.TEXTURE1);gl.bindTexture(gl.TEXTURE_2D,null);
+    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,null);
+    gl.useProgram(null);
+  }
+  release();
+
+  function draw({vp,eye,focus,tracked,ants,time}){
+    gl.useProgram(program);
+    gl.uniformMatrix4fv(vpLoc,false,vp);gl.uniform3fv(eyeLoc,eye);
+    gl.uniform1f(clockLoc,time);
+    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,bones);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D,cuttings[0].tex);
+    draw.visible.length=0;
+    const u=focus[0]-eye[0],v=focus[2]-eye[2],range=Math.max(1,Math.hypot(u,v));
+    for(const a of ants){
+      const dx=a.x-eye[0],dz=a.y-eye[2];
+      const dist2=dx*dx+dz*dz;
+      const followed=tracked===a.id||(tracked==null&&Math.hypot(a.x-focus[0],a.y-focus[2])<.1);
+      if(!followed){
+        if(dist2>190*190||dist2<8*8)continue;
+        // A nestmate passing within a body length can hide the subject
+        // even when both ants are the same distance from the lens.
+        if(tracked!=null&&Math.hypot(a.x-focus[0],a.y-focus[2])<8)continue;
+        if(a.cargo==='leaf'){
+          // Test the crown at the moving grip rather than the thorax.
+          const x=dx+5.6*Math.cos(a.angle),z=dz+5.6*Math.sin(a.angle);
+          if((x*u+z*v)/range<range+1&&Math.abs(x*v-z*u)/range<8.4)continue;
+        }
+        // Don't let a nearer cutting fill the entire lens as walkers pass.
+        const along=(dx*u+dz*v)/range;
+        if(along< -12)continue;
+        if(along<range-2.5&&Math.abs(dx*v-dz*u)/range<(a.cargo==='leaf'?6.2:3.3))continue;
+      }
+      draw.visible.push(a);
+      const size=11.6+.21*(a.id%5),loaded=!!a.cargo;
+      // Keep the planted tarsus still over a flat floor. The two baked
+      // cycles advance by 0.22 and 0.165 model lengths respectively.
+      const phase=24*((a.stride/(size*(loaded?.165:.22))+a.id*.371)%1);
+      const row=[a.x,a.y,Math.cos(a.angle),Math.sin(a.angle),phase,loaded?24:0,size,.86+.036*(a.id%8)];
+      (followed||dist2<40*40?near:far).instances.push(...row);
+      // Hash worker identity so a cutting stays attached through seeks
+      // and LOD changes even when the visible worker list is reordered.
+      if(a.cargo==='leaf'){
+        const index=(Math.imul(a.id,2654435761)>>>30)^2;
+        cuttings[index].batch.instances.push(...row);
+      }else if(loaded)loads[a.cargo].instances.push(...row);
+      if(dist2<112*112)shadow.instances.push(...row);
+    }
+    if(queen&&Math.hypot(queen.x-eye[0],queen.y-eye[2])<210){
+      const x=queen.x-.27*queen.rx,z=queen.y-.02*queen.ry;
+      const row=[x,z,Math.cos(-.12),Math.sin(-.12),0,0,14,1];
+      royal.instances.push(...row);
+      // A broad soft pool under the much larger queen.
+      shadow.instances.push(x,z,row[2],row[3],0,0,34,1);
+    }
+    gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);
+    gl.depthMask(false);gl.enable(gl.BLEND);
+    gl.blendFuncSeparate(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA,gl.ZERO,gl.ONE);
+    shadow.draw();
+    gl.disable(gl.BLEND);gl.depthMask(true);
+    gl.enable(gl.CULL_FACE);
+    near.draw();far.draw();
+    gl.disable(gl.CULL_FACE);
+    if(royal)royal.draw();
+    for(const b of Object.values(loads))b.draw();
+    for(const item of cuttings){
+      if(!item.batch.instances.length)continue;
+      gl.bindTexture(gl.TEXTURE_2D,item.tex);
+      if(item.bitmap){
+        gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,item.bitmap);
+        gl.generateMipmap(gl.TEXTURE_2D);
+        item.bitmap.close();item.bitmap=null;
+      }
+      gl.uniform4fv(cropLoc,item.crop);
+      item.batch.draw();
+    }
+    release();
+  }
+  draw.visible=[];
+  draw.ready=ready;
+  return draw;
+}

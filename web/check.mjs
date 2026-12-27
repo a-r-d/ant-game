@@ -1,6 +1,7 @@
 // End-to-end protocol test without a browser or npm dependencies.
 // Uses a fresh native trace as the reference for the compiled Wasm worker.
 import './check-deep.mjs';
+import './check-lens.mjs';
 import { trackWilds, checkWildViews } from './check-wilds.mjs';
 import { chartSurface, checkCanopyViews, checkCacaoTraffic } from './check-canopy.mjs';
 import { trackBrood, checkNurses } from './check-brood.mjs';

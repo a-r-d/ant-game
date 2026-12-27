@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 
 const source=['deep-layout','deep-world'].map(name=>
   readFileSync(new URL('./src/'+name+'.js',import.meta.url),'utf8')).join('\n');
-const create=new Function(source+'\nreturn deepWorld;')();
+const {create,deepPoint}=new Function(source+'\nreturn {create:deepWorld,deepPoint};')();
 const world=create(),replay=create(),control=create(2027,{closed:[67]});
 const {rooms,ants,stats}=world;
 const sum=f=>rooms.reduce((n,r)=>n+f(r),0);
@@ -109,6 +109,11 @@ for(let t=0;t<=3000;t++){
     if(!r.open){
       assert.equal(a.job,'digger');
       assert(a.distance<=r.length*r.progress+1e-6);
+      const p=deepPoint(r,a.distance),parent=rooms[r.parent];
+      const offset=Math.hypot(a.x-p.x,a.y-p.y);
+      // No sideways spread inside an unopened service chamber.
+      if(a.distance>=Math.min(parent.rx,r.length*.4))assert(offset<16);
+      if(!a.route&&!a.cargo)assert.equal(a.angle,p.angle);
     }
   }
   minimum=Math.min(minimum,moving);

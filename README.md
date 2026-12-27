@@ -29,6 +29,10 @@ On the crossing, zoom in until you can see the claws. Watch the downhill feet re
 
 ## The deep nest
 
+[Walk the east gallery in 3D](https://a-r-d.github.io/ant-game/?deep=ant&id=81&start=350&3d). Drag around the gardener and tap another worker to follow her. Choose **2D** to see the same worker on the cutaway.
+
+[![A leaf on its way to a fungus garden](assets/scene/at-worker-height.jpg)](https://a-r-d.github.io/ant-game/?deep=ant&id=81&start=350&3d)
+
 [Explore eight levels](https://a-r-d.github.io/ant-game/?deep=overview&start=3000) or [join a colony still digging](https://a-r-d.github.io/ant-game/?deep). Tap a worker, pick the next excavation, or [follow #44](https://a-r-d.github.io/ant-game/?deep=ant&id=44) with a cutting through five levels. **Overview** brings you back. The [expedition guide](docs/deep-nest.md) covers the 64 working chambers, colony growth and how to compare seed 2027 with a closed branch.
 
 [![The deep nest at 50 minutes](assets/scene/deep-nest.jpg)](https://a-r-d.github.io/ant-game/?deep=overview&start=3000)

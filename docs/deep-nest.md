@@ -6,6 +6,18 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## At worker height
+
+[Walk the east gallery](https://a-r-d.github.io/ant-game/?deep=ant&id=81&start=350&3d) · [Turn beneath a root](https://a-r-d.github.io/ant-game/?deep=ant&id=44&start=85&3d) · [Watch the nursery](https://a-r-d.github.io/ant-game/?deep=room&id=5&3d)
+
+[![The warm banks of fungus garden 83](../assets/scene/amber-garden.jpg)](https://a-r-d.github.io/ant-game/?deep=room&id=83&3d)
+
+[<img src="../assets/scene/below-the-roots.jpg" alt="A worker carrying a cutting around a root-lined bend" width="300">](https://a-r-d.github.io/ant-game/?deep=ant&id=44&start=85&3d)
+
+Choose **3D** or press **V** to descend. Drag to orbit, pinch or scroll to zoom, and tap a visible worker to switch subjects. **Explore** jumps to another active chamber or worker. **2D** preserves the selection, and **Overview** steps back to all four shafts. A link with `&pause` starts on a still frame.
+
+The WebGL 2 camera uses the same workers and clock as the cutaway. It joins the excavated paths into vaults on demand. Depth on the map changes the soil from warm clay to cool rock. The local 3D floor is level. A few nestmates near the camera are hidden to keep the subject visible. The four leaf meshes use the existing animated jaw socket. The queen and root droplets are scenery. If WebGL 2 is unavailable the cutaway remains playable.
+
 ## Three things to try
 
 1. [Follow leaf #1233](https://a-r-d.github.io/ant-game/?deep=ant&id=44&pause). Choose 4×. Forager #44 threads five levels and deposits the cutting at store 14 at 02:23. [Skip to the last bend](https://a-r-d.github.io/ant-game/?deep=ant&id=44&start=130). The camera stays with the worker when she takes her next job.

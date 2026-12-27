@@ -85,7 +85,8 @@ def package():
         load("webgpu.js"), load("webgl.js"), load("trails.js"), load("territory.js"), load("forest.js"),
         load("benchmark.js"), load("provisions.js"), load("journal-data.js"), load("journal.js"),
         load("deep-layout.js"), load("deep-world.js"), load("deep-earth.js"),
-        load("deep-life.js"), load("deep-view.js"), load("main.js")])
+        load("deep-life.js"), load("deep-cave.js"), load("deep-furnish.js"),
+        load("deep-rig.js"), load("deep-lens.js"), load("deep-view.js"), load("main.js")])
     html = load("index.html").replace("/*STYLE*/", load("style.css") + "\n" + load("deep.css")).replace("/*BUNDLE*/", script)
     # Fingerprint the standalone build, including shaders, art and both Wasm modules.
     html = html.replace("/*BENCHMARK_BUILD*/", hashlib.sha256(html.encode("utf-8")).hexdigest())

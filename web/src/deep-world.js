@@ -80,7 +80,9 @@ function deepWorld(seed=2027,{closed=[]}={}){
     const r=rooms[a.edge],p=rooms[r.parent];
     const pos=deepPoint(r,a.distance);
     const start=Math.max(0,1-a.distance/Math.min(p.rx,r.length*.4));
-    const end=Math.max(0,1-(r.length-a.distance)/Math.min(r.rx,r.length*.4));
+    // A gallery under construction has no room at its far end yet.
+    // Keep diggers within their lanes until the last soil load is home.
+    const end=r.open?Math.max(0,1-(r.length-a.distance)/Math.min(r.rx,r.length*.4)):0;
     const lane=a.lane*a.dir*(1-start-end);
     const x=pos.x+(.72*a.u)*(start*p.rx+end*r.rx)-lane*Math.sin(pos.angle);
     const y=pos.y+(.72*a.v)*(start*p.ry+end*r.ry)+lane*Math.cos(pos.angle);
@@ -109,6 +111,7 @@ function deepWorld(seed=2027,{closed=[]}={}){
     a.room=r.id;a.route=null;
     if(r.open)r.traffic++;
     if(!a.cargo){
+      if(a.job==='digger')a.angle=deepPoint(r,a.face).angle;
       a.wait=a.job==='digger'?3:1;
       return;
     }

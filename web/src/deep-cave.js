@@ -1,0 +1,469 @@
+// This cutaway uses the very same polyline distances as the simulation.
+// The floor and the vaulted shell are tessellated in 128-unit tiles. Taking
+// the union *before* meshing leaves real openings between adjacent galleries.
+function deepCave(gl,rooms){
+  const vert=`#version 300 es
+  layout(location=0) in vec3 position;
+  layout(location=1) in vec3 normal;
+  layout(location=2) in vec3 tint;
+  layout(location=3) in float surface;
+  layout(location=4) in float edge;
+  uniform mat4 vp;
+  out vec3 p,n,light;
+  out float margin;
+  flat out int kind;
+  void main(){
+    p=position;
+    n=normal;
+    light=tint;
+    kind=int(surface);
+    margin=edge;
+    gl_Position=vp*vec4(position,1.);
+  }`;
+  const frag=`#version 300 es
+  precision highp float;
+  precision highp sampler3D;
+  in vec3 p,n,light;
+  in float margin;
+  flat in int kind;
+  uniform vec3 eye;
+  uniform float clock;
+  uniform sampler3D dust;
+  out vec4 color;
+  const vec3 haze=vec3(.066,.038,.029);
+  void main(){
+    vec3 ray=p-eye;
+    float dist=length(ray);
+    vec3 view=-ray/max(.001,dist);
+    vec3 N=normalize(n);
+    // A seamless volume stores height in alpha, and the local gradient in
+    // RGB. Strata bend through the roof without a UV seam at a junction.
+    vec3 q=p*.0074;
+    vec4 bed=texture(dust,q);
+    vec4 soil=texture(dust,q*5.1);
+    vec4 grit=texture(dust,q*23.7);
+    vec4 fines=texture(dust,q*92.1);
+    float stain=.55*bed.a+.32*soil.a+.13*grit.a;
+    vec3 relief=(soil.xyz-.5)*.65+(grit.xyz-.5)*.92+(fines.xyz-.5)*.72;
+    float depth=smoothstep(750.,2430.,p.z);
+    vec3 loam=mix(vec3(.59,.306,.17),vec3(.315,.342,.38),depth);
+    vec3 base;
+    float shine=.045;
+    float ao=clamp(.42+.58*smoothstep(-1.,7.,margin),.25,1.);
+    if(kind==0){
+      // The worn road has a fine compacted center and a coarser,
+      // broken crust near the banks. Hairline cracks follow local grain.
+      float wear=smoothstep(2.,13.,margin)*(1.-smoothstep(22.,32.,margin));
+      float split=abs(soil.a*.79+grit.a*.21-.46);
+      float hair=(1.-smoothstep(.008,.046,split))*smoothstep(.37,.66,bed.a);
+      hair*=1.-smoothstep(10.,40.,dist);
+      base=loam*vec3(.86,1.,1.13)*(.96+.1*wear-.26*hair);
+      relief*=1.28-.42*wear;
+      shine+=.1*smoothstep(.48,.72,bed.a);
+    }else if(kind==1){
+      float seam=.47*p.y+.105*p.x-.074*p.z+5.2*bed.a+1.2*soil.a;
+      float clay=sin(seam)+.34*sin(seam*3.27+.45);
+      base=loam*(.83+.145*clay);
+      base+=vec3(.15,.12,.068)*smoothstep(.78,1.21,clay);
+      ao=.56+.44*smoothstep(0.,10.,p.y);
+      ao*=1.-.34*smoothstep(19.,46.,p.y);
+      shine=.08+.25*smoothstep(.42,.75,bed.a);
+    }else if(kind==2){
+      base=mix(vec3(.22,.175,.163),vec3(.53,.4,.29),smoothstep(.02,.98,stain));
+      base=mix(base,base.bgr,depth*.7);
+      base=mix(base,loam,.35*smoothstep(1.,3.,p.y));
+      shine=.17;
+      ao=.38+.62*smoothstep(.015,.68,p.y);
+      relief*=.62;
+    }else if(kind==3){
+      base=vec3(.54,.7,.68);
+      relief*=.035;
+      shine=1.25;
+      ao=1.;
+    }else if(kind==4){
+      base=mix(vec3(.45,.245,.14),vec3(.95,.74,.41),smoothstep(.2,.8,stain));
+      shine=.085;
+      ao=.89;
+    }else{
+      base=vec3(.9,.72,.47);
+      relief*=.3;
+      shine=.16;
+      ao=.95;
+    }
+    N=normalize(N+relief-dot(N,relief)*N);
+    float mineral=smoothstep(.65,.88,grit.a+.13*(soil.a-.5));
+    vec3 sun=normalize(vec3(.48,.79,-.36));
+    float entering=max(0.,dot(sun,N));
+    float edge=1.-max(0.,dot(N,view));
+    float glint=pow(max(0.,dot(normalize(sun+view),N)),30.);
+    float bounce=.34+.28*max(0.,N.y)+.24*entering+.27*max(0.,dot(N,view));
+    float grain=.39+1.1*stain+.34*(grit.a-.5)+.42*(fines.a-.5);
+    vec3 rgb=base*grain*light*ao*bounce;
+    rgb+=shine*(.07+.95*glint+.14*edge*edge)*vec3(1.,.86,.65);
+    rgb+=mineral*vec3(.1,.077,.03)*ao;
+    if(kind==3){
+      float reflected=pow(max(0.,dot(N,normalize(view+vec3(-.7,.6,.23)))),65.);
+      rgb=mix(rgb*.72,vec3(.6,.9,.94),.8*edge*edge)+reflected;
+      rgb+=vec3(.18,.28,.3)*smoothstep(.46,1.,-N.y);
+    }
+    if(kind==5)rgb+=vec3(.14,.088,.024);
+    // Sun flecks at the entrance are strongest directly under the mouth.
+    float opening=1.-smoothstep(9.,46.,length(p.xz-vec2(.19,-.22)*p.y));
+    rgb+=opening*vec3(.74,.59,.33)*(.74+.25*N.y)*(1.+.04*sin(clock*.7+bed.a*6.));
+    // Soft atmospheric shaft, confined to the upper mouth. Integrate an
+    // approximate light cone along this sightline and stop at the wall.
+    if(length(eye.xz)<190.){
+      vec3 axis=vec3(.19,1.,-.22);
+      vec2 offset=eye.xz-axis.xz*eye.y;
+      vec2 drift=ray.xz-axis.xz*ray.y;
+      float u=clamp(-dot(offset,drift)/max(.001,dot(drift,drift)),0.,1.);
+      float radial=length(offset+drift*u);
+      float strength=(1.-smoothstep(4.,35.,radial))*(1.-exp(-dist*.023));
+      rgb+=vec3(.24,.16,.074)*strength;
+    }
+    // A soft shoulder keeps illuminated red clay from turning solid orange.
+    rgb/=1.+.38*max(vec3(0.),rgb-.58);
+    rgb=mix(rgb,haze,smoothstep(55.,190.,dist));
+    color=vec4(rgb,1.);
+  }`;
+  function compile(type,source){
+    const shader=gl.createShader(type);
+    gl.shaderSource(shader,source);gl.compileShader(shader);
+    if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader));
+    return shader;
+  }
+  const program=gl.createProgram();
+  for(const s of [compile(gl.VERTEX_SHADER,vert),compile(gl.FRAGMENT_SHADER,frag)]){
+    gl.attachShader(program,s);gl.deleteShader(s);
+  }
+  gl.linkProgram(program);
+  if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
+  const uniform=name=>gl.getUniformLocation(program,name);
+  const matrix=uniform('vp'),camera=uniform('eye'),timeLoc=uniform('clock'),noiseLoc=uniform('dust');
+  function random(seed){
+    let v=seed;
+    return ()=>((v=Math.imul(v,1664525)+1013904223|0)>>>0)/4294967296;
+  }
+  function texture(){
+    const rand=random(242),n=64;
+    const source=Uint8Array.from({length:n**3},()=>rand()*256);
+    const pixels=new Uint8ClampedArray(source.length*4);
+    let i=0;
+    for(let z=0;z<n;z++)for(let y=0;y<n;y++)for(let x=0;x<n;x++){
+      const h=(a,b,c)=>source[(a&63)+64*((b&63)+64*(c&63))];
+      pixels[i++]=128+.6*(h(x-1,y,z)-h(x+1,y,z));
+      pixels[i++]=128+.6*(h(x,y-1,z)-h(x,y+1,z));
+      pixels[i++]=128+.6*(h(x,y,z-1)-h(x,y,z+1));
+      pixels[i++]=h(x,y,z);
+    }
+    const tex=gl.createTexture(),target=gl.TEXTURE_3D;
+    gl.bindTexture(target,tex);
+    gl.texImage3D(target,0,gl.RGBA8,n,n,n,0,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(pixels.buffer));
+    gl.texParameteri(target,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(target,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    gl.generateMipmap(target);
+    gl.bindTexture(target,null);
+    return tex;
+  }
+  const dust=texture();
+  const {PI,cos,sin,sqrt}=Math;
+  const width=128,pitch=2,cells=width/pitch,row=cells+3;
+  const palette={
+    garden:[1.49,1.47,1.16],nursery:[.94,1.48,1.87],store:[1.26,1.53,.98],
+    waste:[1.61,.94,.68],junction:[1.24,1.3,1.47],gate:[1.58,1.52,1.35],
+  };
+  const clamp=n=>Math.min(1,Math.max(0,n));
+  function warp(x,z){
+    return .82*sin(.33*x+.44*z)+.57*cos(.58*x-.29*z)+.63*sin(.15*x-.26*z);
+  }
+  const bounds=rooms.map(r=>{
+    let l=r.x-r.rx,h=r.x+r.rx,t=r.y-r.ry,b=r.y+r.ry;
+    for(const p of r.points){
+      l=Math.min(l,p.x);h=Math.max(h,p.x);
+      t=Math.min(t,p.y);b=Math.max(b,p.y);
+    }
+    return {l:l-30,h:h+30,t:t-30,b:b+30};
+  });
+  function terrain(x0,z0,local){
+    // One extra sample around each tile for matching normals at the join.
+    const size=row*row;
+    const edges=new Float32Array(size).fill(-30),heights=new Float32Array(size).fill(-6);
+    const glow=new Float32Array(size),type=new Array(size);
+    function stamp(left,right,top,bottom,sample){
+      const l=Math.max(0,Math.ceil((left-x0)/pitch)+1),h=Math.min(row-1,Math.floor((right-x0)/pitch)+1);
+      const t=Math.max(0,Math.ceil((top-z0)/pitch)+1),b=Math.min(row-1,Math.floor((bottom-z0)/pitch)+1);
+      if(h<l||b<t)return;
+      for(let j=t;j<=b;j++)for(let i=l;i<=h;i++)
+        sample(x0+pitch*(i-1),z0+pitch*(j-1),i+j*row);
+    }
+    function vault(k,d,limit,height){
+      if(d< -6)return;
+      edges[k]=Math.max(edges[k],d);
+      const arc=clamp(d/limit);
+      const y=d<=0?Math.max(d*4,-6):height*sqrt(1-(1-arc)**3);
+      if(y>heights[k])heights[k]=y;
+    }
+    for(const r of local){
+      if(r.open){
+        const {x,y,rx,ry}=r;
+        stamp(x-rx-26,x+rx+26,y-ry-26,y+ry+26,(u,v,k)=>{
+          const a=(u-x)/rx,b=(v-y)/ry,radius=sqrt(a*a+b*b);
+          const d=(1-radius)*ry;
+          vault(k,d,ry,50);
+          const amount=clamp(1.18-radius*.95);
+          if(amount>glow[k]){glow[k]=amount;type[k]=palette[r.type]}
+        });
+      }
+      const limit=r.open?r.length:r.length*r.progress;
+      for(let i=1;i<r.points.length;i++){
+        const p=r.points[i-1];
+        if(p.d>=limit)break;
+        const q=r.points[i].d>limit?deepPoint(r,limit):r.points[i];
+        const dx=q.x-p.x,dz=q.y-p.y,len=dx*dx+dz*dz;
+        if(len<1e-9)continue;
+        stamp(Math.min(p.x,q.x)-29,Math.max(p.x,q.x)+29,Math.min(p.y,q.y)-29,Math.max(p.y,q.y)+29,
+          (x,z,k)=>{
+            const a=x-p.x,b=z-p.y;
+            const f=clamp((a*dx+b*dz)/len);
+            const d=23-sqrt((a-f*dx)**2+(b-f*dz)**2);
+            vault(k,d,23,33);
+          });
+      }
+    }
+    for(let k=0;k<size;k++){
+      if(edges[k]<-5)continue;
+      const x=x0+((k%row)-1)*pitch,z=z0+((k/row|0)-1)*pitch;
+      heights[k]+=warp(x,z)*.84+.94*sin(.087*x+.072*z);
+    }
+    return {edges,heights,glow,type};
+  }
+  function luminance(x,z,mix,tint){
+    const wave=.5+.5*sin(.083*x+.067*z+sin(.028*x-.083*z)*2.);
+    const light=.77+.52*wave;
+    const temp=clamp((z-500)/1700);
+    const cool=[1.2-.44*temp,1.02+.13*temp,.87+.58*temp];
+    return cool.map((v,i)=>light*(mix?tint[i]*mix+v*(1-mix):v));
+  }
+  function normalize(x,y,z){
+    const d=sqrt(x*x+y*y+z*z)||1;
+    return [x/d,y/d,z/d];
+  }
+  function cross(a,b){
+    return normalize(a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]);
+  }
+  function mesh(x0,z0,local){
+    const {edges,heights,glow,type}=terrain(x0,z0,local);
+    const vertices=[],indices=[];
+    function vertex(x,y,z,n,tint,kind,margin){
+      const i=vertices.length/11;
+      vertices.push(x,y,z,n[0],n[1],n[2],tint[0],tint[1],tint[2],kind,margin);
+      return i;
+    }
+    function quad(a,b,c,d){
+      indices.push(a,b,c,a,c,d);
+    }
+    const corners=new Int32Array(row*row).fill(-1);
+    function corner(k){
+      if(corners[k]!==-1)return corners[k];
+      const x=x0+(k%row-1)*pitch,z=z0+((k/row|0)-1)*pitch;
+      const n=normalize(heights[k+1]-heights[k-1],-pitch*2,heights[k+row]-heights[k-row]);
+      const light=luminance(x,z,glow[k],type[k]);
+      const i=vertex(x,warp(x,z)*.03,z,[0,1,0],light,0,edges[k]);
+      vertex(x,heights[k],z,n,light,1,edges[k]);
+      corners[k]=i;
+      return i;
+    }
+    for(let j=1;j<=cells;j++)for(let i=1;i<=cells;i++){
+      const k=j*row+i;
+      if(Math.max(edges[k],edges[k+1],edges[k+row],edges[k+row+1])< -1)continue;
+      const a=corner(k),b=corner(k+1),c=corner(k+row+1),d=corner(k+row);
+      quad(a,d,c,b);
+      quad(a+1,b+1,c+1,d+1);
+    }
+    if(!indices.length)return null;
+    // Solid clasts, gnarly tapering roots and beads all sit in the same
+    // depth buffer as the ants. A cell owns its variation forever, even
+    // when the next cell has just been dug.
+    function bulb(x,y,z,rx,ry,rz,color,kind,sides=6,rings=3){
+      let prev=vertex(x,y-ry,z,[0,-1,0],color,kind,7);
+      for(let j=1;j<rings;j++){
+        const lat=PI*(j/rings-.5),r=cos(lat),h=sin(lat);
+        const start=vertices.length/11;
+        for(let i=0;i<sides;i++){
+          const a=2*PI*i/sides;
+          const u=r*cos(a),v=r*sin(a);
+          vertex(x+rx*u,y+h*ry,z+rz*v,normalize(u/rx,h/ry,v/rz),color,kind,7);
+        }
+        for(let i=0;i<sides;i++){
+          const k=(i+1)%sides;
+          if(j===1)indices.push(prev,start+i,start+k);
+          else quad(prev+i,start+i,start+k,prev+k);
+        }
+        prev=start;
+      }
+      const cap=vertex(x,y+ry,z,[0,1,0],color,kind,7);
+      for(let i=0;i<sides;i++)indices.push(prev+i,cap,prev+(i+1)%sides);
+    }
+    function cord(path,radius,color,sides=6,kind=4){
+      const last=path.length-1;
+      let prev;
+      for(let j=0;j<=last;j++){
+        const p=path[j],a=path[Math.max(0,j-1)],b=path[Math.min(last,j+1)];
+        const dir=normalize(b[0]-a[0],b[1]-a[1],b[2]-a[2]);
+        const u=cross(dir,[0,0,1]),v=cross(dir,u);
+        const start=vertices.length/11,r=radius*(1-.91*j/last);
+        for(let i=0;i<sides;i++){
+          const t=2*PI*i/sides+.35*j;
+          const n=u.map((d,h)=>d*cos(t)+v[h]*sin(t));
+          vertex(p[0]+r*n[0],p[1]+r*n[1],p[2]+r*n[2],n,color,kind,7);
+        }
+        if(j)for(let i=0;i<sides;i++){
+          const k=(i+1)%sides;
+          quad(prev+i,prev+k,start+k,start+i);
+        }
+        prev=start;
+      }
+    }
+    function root(x,y,z,u,v,rand,color){
+      const length=Math.min(y-3,9+rand()*19);
+      const sway=rand()*2.9-1.45,thick=.37+rand()**2*1.06;
+      const path=[];
+      for(let j=0;j<=9;j++){
+        const t=j/9;
+        const a=sin(t*PI)*2.1+t,side=t*sway*3+sin(t*9)*.75;
+        const p=[x+u*a-v*side,y-length*t,z+v*a+u*side];
+        path.push(p);
+        if(j===4||j===6){
+          const w=j===4?1:-1;
+          const twig=[p];
+          const l=length*.33;
+          for(let h=1;h<=4;h++){
+            const t=h*.25,s=w*sin(t*1.92)*2.7;
+            twig.push([p[0]+u*t-s*v,p[1]-t*l,p[2]+v*t+s*u]);
+          }
+          cord(twig,thick*.27,color,4);
+        }
+      }
+      cord(path,thick,color);
+      if(rand()<.56){
+        const p=path[9],r=.36+rand()*.68;
+        bulb(p[0],p[1]-r*.84,p[2],r,r*1.22,r,color,3,9,6);
+      }
+    }
+    // Soft earth contact under raised fragments. These short, low,
+    // convex skirts sink into the ground, staying clear of the ant feet.
+    function chip(x,z,r,light){
+      bulb(x,-.035,z,r,r*.59,r*.74,light,2,5);
+    }
+    for(let j=1;j<=cells;j++)for(let i=1;i<=cells;i++){
+      const k=j*row+i,d=edges[k];
+      if(d<0)continue;
+      const x=x0+(i-1)*pitch,z=z0+(j-1)*pitch;
+      const rand=random(Math.imul(x,73856093)^Math.imul(z,19349663));
+      const chance=rand();
+      if(chance>.23)continue;
+      const color=luminance(x,z,glow[k],type[k]);
+      const h=heights[k];
+      if(chance<.076){
+        const size=d>7?.1+rand()**3*.5:.24+rand()**2*1.72;
+        const px=x+rand()-.5,pz=z+rand()-.5;
+        chip(px,pz,size,color);
+        if(size>.45){
+          chip(px+size,pz-.35,size*.43,color);
+          chip(px+size*.61,pz+size*.65,size*.29,color);
+        }
+      }
+      if(d>10||h<5)continue;
+      const [u,,v]=normalize(edges[k+1]-edges[k-1],0,edges[k+row]-edges[k-row]);
+      if(chance<.021&&d>2&&h>10){
+        root(x,h+1,z,u,v,rand,color);
+      }else if(chance<.19){
+        const size=.42+rand()**2*2.19;
+        bulb(x,h+.08,z,size,size*(.65+rand()*.74),size*.85,color,2,6);
+      }
+      if(d>2&&d<5&&chance>.204&&z>350){
+        for(let f=0;f<3;f++){
+          const a=x+rand()*2-1,b=z+rand()*2-1,s=.4+rand()*.85;
+          cord([[a,-.12,b],[a+u*.5,s,b+v*.5],[a+u,2*s,b+v]],.22*s,color,4,5);
+          bulb(a+u,2*s,b+v,.73*s,.43*s,.73*s,color,5);
+        }
+      }
+    }
+    const vao=gl.createVertexArray(),vbo=gl.createBuffer(),ibo=gl.createBuffer();
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER,vbo);
+    gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(vertices),gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ibo);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(indices),gl.STATIC_DRAW);
+    for(let i=0,offset=0;i<5;i++){
+      const n=i<3?3:1;
+      gl.enableVertexAttribArray(i);
+      gl.vertexAttribPointer(i,n,gl.FLOAT,false,44,offset);
+      offset+=4*n;
+    }
+    return {vao,vbo,ibo,count:indices.length};
+  }
+  const tiles=new Map();
+  function discard(tile){
+    if(tile.data){
+      gl.deleteBuffer(tile.data.ibo);gl.deleteBuffer(tile.data.vbo);
+      gl.deleteVertexArray(tile.data.vao);
+    }
+    tiles.delete(tile.key);
+  }
+  function visible(x,z,vp){
+    // Reject a tile only if all eight corners fall beyond one clip plane.
+    const u=x+width/2,v=z+width/2;
+    for(let i=0;i<3;i++)for(let s=-1;s<=1;s+=2){
+      const a=vp[3]+s*vp[i],b=vp[7]+s*vp[i+4],c=vp[11]+s*vp[i+8],d=vp[15]+s*vp[i+12];
+      const r=(width/2+18)*(Math.abs(a)+Math.abs(c))+33*Math.abs(b);
+      if(a*u+b*26+c*v+d< -r)return false;
+    }
+    return true;
+  }
+  function draw({vp,eye,time=0}){
+    gl.useProgram(program);
+    gl.uniformMatrix4fv(matrix,false,vp);gl.uniform3fv(camera,eye);gl.uniform1f(timeLoc,time);
+    gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_3D,dust);
+    gl.uniform1i(noiseLoc,0);
+    gl.disable(gl.CULL_FACE);gl.enable(gl.DEPTH_TEST);gl.depthMask(true);gl.disable(gl.BLEND);
+    const firstX=Math.floor((eye[0]-210)/width),firstZ=Math.floor((eye[2]-210)/width);
+    for(let iz=firstZ;iz<=(eye[2]+210)/width;iz++)for(let ix=firstX;ix<=(eye[0]+210)/width;ix++){
+      const x=ix*width,z=iz*width;
+      if(!visible(x,z,vp))continue;
+      const key=ix+','+iz;
+      let tile=tiles.get(key);
+      if(!tile){
+        const relevant=rooms.filter(r=>{
+          const b=bounds[r.id];
+          return b.l<=x+width+3&&b.h>=x-3&&b.t<=z+width+3&&b.b>=z-3;
+        });
+        tile={key,relevant};
+      }
+      // Local stamps make distant digging free. Reuse unchanged buffers
+      // while following a carrier, including on a return along this path.
+      const signature=tile.relevant.map(r=>r.open?'o':r.progress).join(';');
+      if(tile.signature!==signature){
+        if(tile.data)discard(tile);
+        const local=tile.relevant.filter(r=>r.open||r.progress>0);
+        tile.data=local.length?mesh(x,z,local):null;
+        tile.signature=signature;
+      }
+      tiles.delete(key);tiles.set(key,tile);
+      if(tile.data){
+        gl.bindVertexArray(tile.data.vao);
+        gl.drawElements(gl.TRIANGLES,tile.data.count,gl.UNSIGNED_INT,0);
+      }
+    }
+    while(tiles.size>32)discard(tiles.values().next().value);
+    gl.bindVertexArray(null);
+    gl.bindBuffer(gl.ARRAY_BUFFER,null);
+    gl.bindTexture(gl.TEXTURE_3D,null);
+    gl.useProgram(null);
+  }
+  draw.dispose=()=>{
+    for(const tile of tiles.values())discard(tile);
+    gl.deleteTexture(dust);gl.deleteProgram(program);
+  };
+  return draw;
+}
