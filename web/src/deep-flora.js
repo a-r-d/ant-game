@@ -57,6 +57,12 @@ function deepFlora(gl,rooms,logs=[]){
         if(kind==3.)radial*=1.+.12*sin(10.*a);
         if(kind==4.)radial*=.58+.69*t;
         if(kind==5.)radial*=.93+.15*sin(a*5.+4.*t);
+        if(kind==6.)radial=.89+.33*wave-.45*t;
+        if(kind==8.){
+          // Inga pods have strong ribs along the entire indehiscent fruit.
+          radial=pow(max(.00001,wave),.31)*(1.+.14*cos(6.*a+2.*t)+.064*sin(37.*t));
+          p+=side*(1.72*wave+.44*sin(t*pi*2.));
+        }
         p+=radial*r*(side*cos(a)+up*sin(a));
       }
       if(shade){
@@ -113,6 +119,23 @@ function deepFlora(gl,rooms,logs=[]){
         float rim=pow(1.-max(0.,dot(V,N)),2.);
         rgb=mix(vec3(.14,.28,.11),vec3(.8,.96,.94),rim)
           +vec3(.32,.51,.42)*max(0.,N.y)+1.8*pow(glint,30.);
+      }else if(kind==6.){
+        // Pale tubes opening into a white brush. Narrow silk catches
+        // light from either side instead of reading as a woody stem.
+        rgb=mix(vec3(.52,.64,.126),rgb,smoothstep(.04,.58,st.x));
+        rgb*=.70+.23*st.x+.26*abs(diffuse);
+        rgb+=.21*pow(glint,10.);
+      }else if(kind==7.){
+        rgb*=.83+.51*max(diffuse,0.);
+        rgb+=vec3(.62,.44,.11)*pow(glint,9.);
+      }else if(kind==8.){
+        float rib=cos(st.y*18.84956+2.*st.x);
+        float silk=sin(149.*st.y+sin(st.x*15.));
+        rgb*=.78+.18*rib+.07*silk+.08*sin(st.x*37.);
+        rgb=mix(rgb,vec3(.51,.269,.06),smoothstep(.82,1.,st.x));
+        rgb*=.78+.59*max(diffuse,0.)+.29*glow;
+        rgb+=vec3(.17,.226,.057)*smoothstep(.56,.96,rib)*(.58+.28*sin(st.x*35.));
+        rgb+=vec3(.61,.67,.24)*(.21*pow(glint,17.)+.1*max(0.,rib));
       }else if(kind>=4.){
         float rim=1.-clamp(dot(V,N),0.,1.);
         float speck=sin(143.*st.x+pigment.w)*sin(78.*st.y+st.x*7.);
@@ -190,13 +213,44 @@ function deepFlora(gl,rooms,logs=[]){
     shapes.push({x,y,z,radius,patch,rank,
       data:[...p,kind,dx,h,dz,r,...color,rand()*6.28,arch,roll,0,0]});
   }
+  // One harvest rank owns one compound leaf, including the entire
+  // rachis. Paired leaflets grow from points on its curved centerline.
+  function ingaLeaf(p,a,l,h,color,rank,patch){
+    const len=l*.66,arch=5;
+    add(1,p,a,len,h,.46,reed,arch,0,patch,rank);
+    // Isolate the extra detail from the seeded trees and trail litter.
+    const resume=seed;
+    for(let pair=0;pair<4;pair++){
+      const t=.17+.24*pair,arc=arch*sin(t*Math.PI);
+      const branch=[len*t*cos(a),h*t,len*t*sin(a)];
+      const joint=[p[0]+branch[0],p[1]+branch[1]+arc,p[2]+branch[2]];
+      for(const sign of [-1,1]){
+        const len2=len*(.32+.081*pair);
+        const hue=color.map(k=>k*(.85+.055*pair));
+        add(0,joint,a+sign*(1.21-.112*pair),len2,rand()*4-2,len2*.25,hue,
+          len2*.17,sign*(.46+rand()*.61),patch,rank);
+        shapes.at(-1).joint={p,t,branch,arc};
+      }
+    }
+    seed=resume;
+  }
   function blade(p,a,l,h,w,color,arch,patch,rank){
-    add(0,p,a,l,h,w,color,arch,rand()*1.7-.85,patch,rank);
+    const roll=rand()*1.7-.85,compound=patch?.name==='Inga';
+    if(compound)ingaLeaf(p,a,l,h,color,rank,patch);
+    else add(0,p,a,l,h,w,color,arch,roll,patch,rank);
     if(l>22&&rand()<.29){
       // Keep dew on the shallow fold near the midrib.
       const s=.22+rand()*.51,b=Math.sin(s*Math.PI);
       const r=.42+rand()*.71;
       const offset=.14*w*b;
+      if(compound){
+        // Dew rests on the winged rachis rather than a leaflet tip.
+        const joint={p,t:s,branch:[s*l*.66*cos(a),s*h,s*l*.66*sin(a)],arc:5*b};
+        const [x,y,z]=joint.branch;
+        add(2,[p[0]+x,p[1]+y+joint.arc,p[2]+z],a,.001,1.8*r,r,cream,0,0,patch,rank);
+        shapes.at(-1).joint=joint;
+        return;
+      }
       add(2,[p[0]+s*l*cos(a)-sin(a)*offset,p[1]+s*h+b*arch-r*.55,
         p[2]+s*l*sin(a)+cos(a)*offset],a,.001,1.8*r,r,cream,0,0,patch,rank);
     }
@@ -255,7 +309,9 @@ function deepFlora(gl,rooms,logs=[]){
     add(1,[x,0,z],yaw,3,105,4,timber);
     // Keep petioles in place as each of the 24 canopy portions is clipped.
     for(let j=0;j<24;j++){
-      const a=yaw+j*2.4,len=6+rand()*23,h=11+rand()*57;
+      const a=yaw+j*2.4,len=6+rand()*23;
+      // Keep the front of the trunk open underneath the leaf canopy.
+      const h=site===1?31+rand()*38+Math.max(0,-cos(a-yaw))*12:11+rand()*57;
       add(1,[x,0,z],a,len,h,.99,reed,6);
       const p=[x+len*cos(a),h,z+len*sin(a)];
       const color=profile?(j%5===0?lime:pigment(profile[1])):
@@ -268,20 +324,45 @@ function deepFlora(gl,rooms,logs=[]){
       }else blade(p,a,size,rand()*22-9,size*(profile?.[0]??[.35,.22,.31][site]),color,12,r,j);
     }
     for(let i=0;i<4;i++){
-      const a=yaw+1.3+i*1.23,h=(profile?19:9)+rand()*20;
-      const p=[x+19*cos(a),h,z+19*sin(a)];
-      add(1,[x,0,z],a,19,h,.75,reed,4);
+      const a=yaw+(site===1?[3.49,2.46,4.31,1.76][i]:1.3+i*1.23);
+      const h=site===1?[15,22,29,34][i]+rand()*2:(profile?19:9)+rand()*20;
+      const d=site===1?[21,23,27,30][i]:19;
+      const p=[x+d*cos(a),h,z+d*sin(a)];
+      add(1,[x,0,z],a,d,h,.75,reed,4);
       if(profile)blossom(r.name,p,a,pigment(profile[2]));
       if(site===2)add(3,p,a,2,-h*.88,5.4,ruby);
       if(site===0){
         for(let j=0;j<17;j++)add(3,[p[0]+cos(a)*j*.37,h+j*.79,p[2]+sin(a)*j*.37],a,.23,1.35,1.9-j*.056,cream);
       }
       if(site===1){
-        for(let j=0;j<42;j++){
-          const b=rand()*6.28,l=rand()*12,dy=7+rand()*10;
-          add(1,p,b,l,dy,.125,cream,1.6);
-          add(3,[p[0]+l*cos(b),h+dy,p[2]+l*sin(b)],b,.03,.64,.31,cream);
+        // Each flower spike carries six green cups. Fan the stamens
+        // from the actual cups in staggered rings, with gold anthers.
+        // Preserve the original 42 pairs of draws on the global
+        // stream. Extra florets and pods consume only their local tail.
+        let resume;
+        for(let j=0;j<84;j++){
+          const cup=j%6,ring=Math.floor(j/6),az=cup*2.4;
+          const base=[p[0]+cos(az)*1.48,h+cup*.46+1.56,p[2]+sin(az)*1.48];
+          const b=az+.66*sin(ring*2.4)+rand()*.33;
+          const span=.36+1.01*(ring/14),length=7.4+rand()*3.7;
+          const l=length*sin(span),dy=length*cos(span)+rand()*1.31;
+          add(6,base,b,l,dy,.116,[1.,.981,.88],.82+.63*sin(span));
+          add(7,[base[0]+l*cos(b),base[1]+dy,base[2]+l*sin(b)],b,.31,.47,.207,[1.,.73,.193]);
+          if(j===41)resume=seed;
         }
+        for(let j=0;j<6;j++){
+          const az=j*2.4;
+          add(4,p,az,1.48,j*.46+1.84,1.02,[.48,.68,.121]);
+          add(5,p,az+.25,2.1,1+j*.32,1.26,[.297,.534,.064]);
+        }
+        if(i===1||i===2){
+          // Hanging pods are woody scenery, never another food store.
+          for(let j=0;j<2;j++){
+            const dir=a+(i===1?.64:-.53)+1.02*j;
+            add(8,p,dir,4.6+j*3.4,-h*.69+3*j,1.71-.19*j,[.61,.69,.148]);
+          }
+        }
+        seed=resume;
       }
     }
     for(let j=9;j<r.points.length;j+=3){
@@ -360,7 +441,16 @@ function deepFlora(gl,rooms,logs=[]){
           // Preserve the mature template for scrubbing and for later
           // crops. Shadows and sightline tests use the unfurling mesh.
           data=data.slice();
-          if(data[3]===0){
+          if(item.joint){
+            const {branch,p,arc,t}=item.joint;
+            data[0]=p[0]+branch[0]*growth.length;
+            data[1]=p[1]+branch[1]+17*t*growth.fold+arc*growth.length;
+            data[2]=p[2]+branch[2]*growth.length;
+          }
+          if(data[3]===1){
+            data[4]*=growth.length;data[6]*=growth.length;
+            data[5]+=growth.fold*17;data[12]*=growth.length;
+          }else if(data[3]===0){
             data[4]*=growth.length;data[6]*=growth.length;
             data[5]+=growth.fold*17;
             data[7]*=growth.width;data[12]*=growth.length;
@@ -385,7 +475,7 @@ function deepFlora(gl,rooms,logs=[]){
         continue;
       }
       // Keep round fruit and the curl of petals legible from the approach.
-      const detail=data[3]>=4?112:38;
+      const detail=(item.joint||data[3]>=4)?112:38;
       const tier=d2<(detail+.6*radius)**2&&data[7]>.42?fine:small;
       tier.rows.push(...data);
     }

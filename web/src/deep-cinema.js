@@ -35,7 +35,7 @@ function deepCinema({world,show,pause,paused,home}){
     const worker=shot.ant&&world.ants[shot.ant-1];
     const site=world.rooms[worker?(worker.edge||worker.room):shot.room];
     const where=site?.level?'Level '+site.level+'  /  '+deepBankName(site,world.giant):'Surface';
-    line.textContent=where+(worker?'  ·  #'+worker.id:'')+'  ·  '+world.ants.length.toLocaleString('en-US')+' workers';
+    line.textContent=where+(worker?'  ·  #'+worker.id:'')+'  ·  '+(world.renewal?.active??world.ants.length).toLocaleString('en-US')+' workers';
   }
   function next(){
     age=0;last=-1;ended=null;

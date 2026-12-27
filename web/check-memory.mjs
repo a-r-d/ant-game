@@ -429,3 +429,23 @@ for(const orders of [[[0,'disband']],[[0,'project'],[0,'project']],[[0,'project'
 assert.throws(()=>deepResume(reseal({orders:[[0,'projects']]},projectRaw)),/Invalid expedition/);
 assert.throws(()=>deepResume(reseal({orders:[]},projectRaw)),/no longer matches/);
 roundTrip(wetWorks,{...overview,branch:'works'});
+
+// An off-duty adult keeps her identity. An egg in transit and its assigned
+// courier must resume exactly once. Only this mode admits larger worker IDs.
+{
+  const m=deepMemory({mode:'rangeRenewal'});
+  advance(m,56);
+  const v={ant:472,branch:'renewal',following:true,inside:true};
+  const raw=m.save(v),copy=deepResume(raw);
+  assert.equal(copy.save(v),raw);
+  assert.equal(copy.world.renewal.first.egg,copy.world.ants[471].egg);
+  assert.equal(copy.world.ants[2399].job,'retired');
+  assert.throws(()=>m.save({...v,ant:5029}));
+  assert.throws(()=>deepMemory({mode:'rangeSustain'}).save({branch:'renewal'}));
+  if(process.argv.includes('--long')){
+    advance(m,440);advance(copy,440);
+    assert.equal(copy.world.renewal.first.egg.worker,2461);
+    assert.equal(copy.save(v),m.save(v));
+  }
+  console.log('Shift change save and courier replay passed.');
+}

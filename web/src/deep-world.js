@@ -1,7 +1,8 @@
 // The cutaway expedition has its own clock and never reads the free-play slot.
 // A task books both ends before departure. A piece can be waiting on a shelf,
 // promised to a worker, or actually on her back, but never in two places.
-function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false,season=false,queen=false,sustain=false,works=false}={}){
+function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false,season=false,queen=false,sustain=false,works=false,renewal=false}={}){
+  if(renewal)sustain=true;
   if(works)sustain=true;
   if(sustain)queen=true;
   if(queen)season=true;
@@ -28,6 +29,10 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     };
     Object.assign(stats,{adultMeals:0,dining:0,tired:0,tiredSeconds:0});
   }
+  // Workers keep their permanent IDs. The queue is vacancies in order
+  // of retirement, not a second pool of assignable ants.
+  const shifts=renewal?world.renewal={shift:28800,active:0,retired:0,assigned:0,
+    replaced:0,pending:[],first:null}:null;
   // Triage changes only future bookings. A new order also starts a new
   // observation period, without touching portions already on the trail.
   if(range){
@@ -270,6 +275,12 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       // Founders arrive at different points in their feeding cycle.
       // Adults emerging here start rested. Neither draws from the RNG.
       const a=ants[ants.length-1];
+      if(shifts){
+        // Stagger the founders across one eight-hour shift. Multiplication
+        // by 1637 permutes the 2400 positions independently of the RNG.
+        a.shiftEnd=world.time===0?1+12*((a.id*1637)%2400):world.time+shifts.shift;
+        shifts.active++;
+      }
       Object.assign(a,{effort:world.time===0?(a.id*577)%world.sustain.effort:0,
         tired:false,adultMeals:0,lastMealAt:null});
     }
@@ -304,6 +315,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     if(step===d){
       a.local=null;
       if(kind==='pickup'||kind==='drop')arrive(a,true);
+      else if(shifts&&!a.route&&!a.src&&!a.cargo&&world.time>=a.shiftEnd)retire(a);
     }
   }
   function endpoint(a,r){
@@ -421,6 +433,16 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     }
     a.lastCargo=a.cargoId;a.lastRoom=r.id;a.lastDrop=world.time;
     a.src=a.dst=null;a.cargo=null;a.cargoId=0;
+    // Only a completed delivery in a working chamber ends a shift. An
+    // egg courier still has to walk out of the cradle before stepping down.
+    if(shifts&&world.time>=a.shiftEnd&&!a.local)retire(a);
+  }
+  function retire(a){
+    shifts.first??={ant:a.id,role:a.role,job:a.job,room:a.room,cargoId:a.lastCargo,
+      retiredAt:world.time,egg:null};
+    shifts.active--;shifts.retired++;shifts.pending.push(a.id);
+    if(a.tired){a.tired=false;stats.tired--}
+    a.retiredAt=world.time;a.job='retired';a.moving=false;
   }
   function collect(a){
     const r=a.src;
@@ -625,11 +647,18 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     const q=world.queen;
     // Never promise more adults than the open nurseries can support.
     if(q.laying&&world.time%16===4){
-      const count=Math.min(4,12-royal.clutch.length,48*active.nursery.length-q.initial-q.laid);
+      const count=Math.min(4,12-royal.clutch.length,48*active.nursery.length+(shifts?.retired??0)-q.initial-q.laid);
       for(let i=0;i<count;i++){
         let slot=0;
         while(royal.clutch.some(e=>e.slot===slot))slot++;
         const egg={id:++serial,slot,laidAt:world.time,meals:0};
+        // Fill the oldest vacancy before assigning any new growth.
+        // The egg still needs a real courier, a cradle and eight meals.
+        if(shifts?.pending.length){
+          egg.replaces=shifts.pending.shift();shifts.assigned++;
+          ants[egg.replaces-1].replacementEgg=egg.id;
+          if(egg.replaces===shifts.first.ant)shifts.first.egg=egg;
+        }
         royal.clutch.push(egg);royal.lastLaidAt=world.time;
         q.laid++;q.first??=egg;
       }
@@ -648,7 +677,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     let carrier=null;
     best=Infinity;
     for(const a of ants){
-      if(a.route||a.local||a.wait||a.src||a.cargo)continue;
+      if(a.retiredAt||a.route||a.local||a.wait||a.src||a.cargo)continue;
       const eta=routes[a.room][royal.id].length/a.speed;
       if(eta<best){best=eta;carrier=a}
     }
@@ -729,7 +758,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
         egg.firstFedAt??=world.time;egg.lastFedAt=world.time;egg.meals++;
       }
       const ready=queen?r.eggs[0].meals===8:r.meals%8===0;
-      if(ready&&r.brood&&stats.born<48*active.nursery.length){
+      if(ready&&r.brood&&stats.born<48*active.nursery.length+(shifts?.retired??0)){
         r.brood--;stats.born++;add(r,stats.born%5,4);
         const newborn=ants[ants.length-1];
         newborn.bornAt=world.time;newborn.nursery=r.id;
@@ -738,11 +767,17 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
           const egg=r.eggs.shift();
           egg.bornAt=world.time;egg.worker=newborn.id;newborn.eggId=egg.id;
           if(egg.id>0)world.queen.emerged++;
+          if(egg.replaces){
+            const prior=ants[egg.replaces-1];
+            newborn.role=prior.role;newborn.replaces=prior.id;
+            prior.replacement=newborn.id;shifts.replaced++;
+          }
         }
       }
     }
     if(queen)tendQueen();
     for(const a of ants){
+      if(a.retiredAt)continue;
       if(sustain&&a.tired)stats.tiredSeconds++;
       a.moving=false;
       if(a.local)localStep(a);

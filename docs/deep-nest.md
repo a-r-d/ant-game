@@ -6,6 +6,28 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## Changing shifts
+
+[Meet the retiring digger](https://a-r-d.github.io/ant-game/?deep=renewal&start=47&3d&pause) · [Follow her replacement egg](https://a-r-d.github.io/ant-game/?deep=renewal&start=56&3d) · [The eighth meal](https://a-r-d.github.io/ant-game/?deep=renewal&start=438&3d) · [Ride home from Guava](https://a-r-d.github.io/ant-game/?deep=renewal&start=690&3d)
+
+Digger #2400 finishes a final soil delivery to vault 203. Choose **Rest queen** at 00:47 to leave the vacancy unfilled. **Resume laying** allows new clutches. The oldest openings get the first eggs. Each needs a courier, an available place in a nursery and eight meals. Pausing laying leaves eggs already in development alone.
+
+On the uninterrupted seed 2027 route, choose **Next stop** to follow egg #844 from the queen to courier #472 at 00:56. Watch her reach nursery 45 at 06:49. Worker #2461 emerges at 07:19. She inherits the digger's specialty and takes the available foraging job, carrying cutting #2976 from Guava at 11:30 to store 146 at 14:48.
+
+Founders start at different points in an eight-hour work shift. This is a gameplay timescale. Workers finish a delivery before retiring. They remain visible in their chambers with their original IDs and leave the active roster. A successor receives a new ID. The other expeditions retain their previous workforce rules.
+
+On seed 2027 at three hours the colony has 2,604 active adults, with 875 retired and 1,079 births. Of those births, 825 filled vacancies. Another 46 replacement eggs are in development and four openings await an egg. Run `node web/check-renewal.mjs --long` for the inventory and workforce checks. The expedition save stores the seed and orders, including when you rested the queen.
+
+## Inga in bloom
+
+[Look up from the trail](https://a-r-d.github.io/ant-game/?deep=queen&walk=218&start=300&pause) · [Ride with #1596](https://a-r-d.github.io/ant-game/?deep=queen&start=309&id=1596&3d&pause)
+
+| Before | Paired leaflets, pollen and ribbed pods |
+| --- | --- |
+| ![Inga from the reported stand](../assets/scene/inga-before.jpg) | ![Inga with curved flowers and hanging pods at the same time](../assets/scene/inga-bloom.jpg) |
+
+Both views show 145 remaining cuttings at 05:00. The flower brushes and pods are landmarks. Only leaves enter the food supply.
+
 ## Dig toward level 12
 
 [Choose whether to prioritize](https://a-r-d.github.io/ant-game/?deep=works&pause) · [Join the first crew](https://a-r-d.github.io/ant-game/?deep=works&project&start=2&3d&pause) · [Ride the first garden cutting](https://a-r-d.github.io/ant-game/?deep=works&project&start=2701&3d&pause)

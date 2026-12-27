@@ -12,7 +12,8 @@ function deepShape(value,fields){
     Object.keys(value).length===fields.length&&fields.every(k=>Object.hasOwn(value,k));
 }
 function deepWorksMode(mode){return mode==='rangeWorks'||mode==='rainWorks'}
-function deepSustainMode(mode){return deepWorksMode(mode)||mode==='rangeSustain'||mode==='rainSustain'}
+function deepRenewalMode(mode){return mode==='rangeRenewal'||mode==='rainRenewal'}
+function deepSustainMode(mode){return deepRenewalMode(mode)||deepWorksMode(mode)||mode==='rangeSustain'||mode==='rainSustain'}
 function deepQueenMode(mode){return deepSustainMode(mode)||mode==='rangeQueen'||mode==='rainQueen'}
 function deepSeasonMode(mode){return deepQueenMode(mode)||mode==='rangeSeason'||mode==='rainSeason'}
 function deepWildMode(mode){return deepSeasonMode(mode)||mode==='rangeWild'||mode==='rainWild'}
@@ -20,16 +21,16 @@ function deepGiantMode(mode){return deepWildMode(mode)||mode==='rangeXL'||mode==
 function deepRangeMode(mode){return mode==='range'||mode==='rain'||deepGiantMode(mode)}
 function deepOptions(seed,mode,manual){
   deepRequire(deepInt(seed,0,0xffffffff)&&['nest','trace','grove','fork','emerge','range','rain','rangeXL','rainXL','rangeWild','rainWild','rangeSeason','rainSeason','rangeQueen','rainQueen',
-    'rangeSustain','rainSustain','rangeWorks','rainWorks'].includes(mode));
+    'rangeSustain','rainSustain','rangeWorks','rainWorks','rangeRenewal','rainRenewal'].includes(mode));
   deepRequire(!['trace','emerge'].includes(mode)||seed===2027);
   deepRequire(typeof manual==='boolean'&&(!manual||mode==='grove'||deepRangeMode(mode)));
 }
 function deepCheckView(view,mode,world,trace){
   deepRequire(deepShape(view,['ant','room','inside','branch','following','wide']));
   const {ant,room,inside,branch,following,wide}=view;
-  deepRequire(deepInt(ant,0,deepGiantMode(mode)?4128:1968)&&deepInt(room,-1,deepGiantMode(mode)?227:deepRangeMode(mode)?107:mode==='grove'||mode==='fork'||mode==='emerge'?99:96));
+  deepRequire(deepInt(ant,0,deepRenewalMode(mode)?5028:deepGiantMode(mode)?4128:1968)&&deepInt(room,-1,deepGiantMode(mode)?227:deepRangeMode(mode)?107:mode==='grove'||mode==='fork'||mode==='emerge'?99:96));
   deepRequire([wide,inside,following].every(x=>typeof x==='boolean'));
-  deepRequire(branch==='works'&&deepWorksMode(mode)||
+  deepRequire(branch==='renewal'&&deepRenewalMode(mode)||branch==='works'&&deepWorksMode(mode)||
     branch==='diner'&&deepSustainMode(mode)||branch==='egg'&&deepQueenMode(mode)||
     branch==='piper'&&deepSeasonMode(mode)||['stands','care'].includes(branch)&&deepRangeMode(mode)||
     branch==='food'||branch==='waste'&&mode!=='nest');
@@ -70,6 +71,7 @@ function deepLedger(world,trace){
     grove&&[grove.auto,grove.pending,grove.crossed,grove.scout?.id,grove.reports,
       // Only include fields owned by this mode to preserve older ledgers.
       ...(world.works?[world.works]:[]),
+      ...(world.renewal?[world.renewal,ants.map(a=>[a.shiftEnd,a.retiredAt,a.replacementEgg,a.replacement,a.replaces])]:[]),
       ...(world.sustain?[world.reserveBrood,world.sustain,
         ants.map(a=>[a.effort,a.tired,a.adultMeals,a.lastMealAt])]:[]),
       ...(world.queen?[world.queen,rooms.filter(r=>r.eggs).map(r=>
@@ -107,7 +109,7 @@ function deepHistory(world){
         if(oldest===-1||age>wait){oldest=r.id;wait=age}
       }
     }
-    return {t,population:world.ants.length,delivered:stats.delivered,
+    return {t,population:world.renewal?.active??world.ants.length,delivered:stats.delivered,
       adultMeals:stats.adultMeals,broodMeals:stats.meals,tired:stats.tired,
       hungry,oldest,wait,free,protectedCount,dining:stats.dining,reserve};
   }
@@ -138,7 +140,7 @@ function deepMemory({mode='nest',seed=2027,manual=false}={}){
   const trace=grove?deepTrace(0,emerge?1210:deepSustainMode(mode)?121:0):mode==='trace'?deepTrace(2575):null;
   const world=deepWorld(seed,{grove,trace,fork,range,rain:mode.startsWith('rain'),
     giant:deepGiantMode(mode),wild:deepWildMode(mode),season:deepSeasonMode(mode),queen:deepQueenMode(mode),
-    sustain:deepSustainMode(mode),works:deepWorksMode(mode)});
+    sustain:deepSustainMode(mode),works:deepWorksMode(mode),renewal:deepRenewalMode(mode)});
   const field=world.grove,orders=[];
   if(manual)field.auto=false;
   function record(action){

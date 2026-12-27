@@ -98,12 +98,14 @@ function deepStory({ration,piper,newborn,trace,world,focus,seek,scout,refresh}){
   }
   // Follow one egg's own courier, nursery queue and emerging worker.
   // Stable keys advance the tour only when this individual changes.
-  function firstEgg(){
-    const q=world.queen,egg=q.first;
+  function firstEgg(shift=false){
+    const q=world.queen,retired=shift&&world.renewal.first,egg=shift?retired?.egg:q.first;
     function event(kind,t,text,detail,room=q.room,ant=0){
-      const key='egg:'+kind;
+      const key=(shift?'shift:':'egg:')+kind;
       return stops[key]??={kind,t,text,detail,ant,room,to:ant?-1:room,branch:'leaf'};
     }
+    if(shift&&!retired)return event('duty',0,'The first shift','Waiting for a last delivery');
+    if(shift&&!egg&&q.laying)return event('retire',retired.retiredAt,'Retired #'+retired.ant,'Delivered #'+retired.cargoId,retired.room,retired.ant);
     if(!egg)return q.laying?event('clutch',0,'The queen','Waiting for an egg'):
       event('resting',world.time,'Queen resting','Resume to lay eggs');
     if(!egg.pickupAt)return event('laid',egg.laidAt,'Egg #'+egg.id,'In the clutch');
@@ -213,7 +215,7 @@ function deepStory({ration,piper,newborn,trace,world,focus,seek,scout,refresh}){
         const worker=crew.find(a=>deepDigPhase(a,0)>=0)||crew.find(a=>a.edge===r.id)||crew[0];
         focus(worker,world.rooms[r.parent]);following=false;return;
       }
-      if(branch==='diner'){update(true);return}
+      if(branch==='diner'||branch==='renewal'){update(true);return}
       if(branch==='egg'){
         focus(null,world.rooms[world.queen.room]);following=false;return;
       }
@@ -239,11 +241,12 @@ function deepStory({ration,piper,newborn,trace,world,focus,seek,scout,refresh}){
     panel.append(toggle);
     toggle.onclick=()=>{branch=branch==='stands'?'food':'stands';update(true)};
   }
-  let branch=works?'works':ration?'food':piper?'piper':world.sustain?'diner':world.queen?'egg':world.triage?'care':range&&trace.events.some(e=>e.kind==='meal')?'stands':'food',following=true,last=null;
+  let branch=world.renewal?'renewal':works?'works':ration?'food':piper?'piper':world.sustain?'diner':world.queen?'egg':world.triage?'care':range&&trace.events.some(e=>e.kind==='meal')?'stands':'food',following=true,last=null;
   const phrases={gate:'Through the gate',harvest:'Leaf on the move',store:'Leaf store',collect:'Bound for fungus',process:'Processed in garden',
     cleaner:'Scrap in transit',dump:'Scrap delivered',compost:'Composted',nurse:'Nurse on the move',
     feed:'Food delivered',meal:'Meal consumed'};
   function current(){
+    if(branch==='renewal')return firstEgg(true);
     if(branch==='works')return works.current();
     if(branch==='diner')return firstDinner();
     if(branch==='egg')return firstEgg();
@@ -302,6 +305,15 @@ function deepStory({ration,piper,newborn,trace,world,focus,seek,scout,refresh}){
       orderButton.hidden=!site;
       orderButton.textContent=enabled?'Release crew':'Prioritize';
       orderButton.title='Favor nearby diggers for the route to garden 108';
+      toggle.hidden=true;
+      if(weatherNote)weatherNote.hidden=true;
+    }else if(branch==='renewal'){
+      const {retired,replaced,active,first}=world.renewal;
+      badge.textContent=first?'Shift change · #'+first.ant+(first.egg?.worker?' → #'+first.egg.worker:''):'Changing shifts';
+      status.textContent=active+' active · '+retired+' retired · '+replaced+' replaced';
+      orderButton.hidden=false;
+      orderButton.textContent=world.queen.laying?'Rest queen':'Resume laying';
+      orderButton.title='Let the queen rest or resume egg laying';
       toggle.hidden=true;
       if(weatherNote)weatherNote.hidden=true;
     }else if(field){
@@ -363,18 +375,19 @@ function deepStory({ration,piper,newborn,trace,world,focus,seek,scout,refresh}){
       world.setReserveBrood(!world.reserveBrood);
       refresh();
     }
-    else if(branch==='egg')world.laying(!world.queen.laying);
+    else if(branch==='egg'||branch==='renewal')world.laying(!world.queen.laying);
     else if(field)scout();
     else world.prioritize(world.priority===68?-1:68);
     update();
   };
   $('storyNext').onclick=async ()=>{
     const before=current();
-    const pending=seek(()=>before!==current(),branch==='works'||branch==='diner'||branch==='piper'&&['opening','rest','wait'].includes(before.kind));
+    const pending=seek(()=>before!==current(),branch==='renewal'||branch==='works'||branch==='diner'||branch==='piper'&&['opening','rest','wait'].includes(before.kind));
     if(pending)await pending;
     update(true);
   };
   return {
+    renewal(){branch='renewal';update(true);refresh()},
     works(){branch='works';update(true);refresh()},
     diner(){branch='diner';update(true);refresh()},
     egg(){branch='egg';update(true);refresh()},

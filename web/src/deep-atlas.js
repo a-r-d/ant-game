@@ -111,7 +111,7 @@ function deepAtlas({rooms,world,visit,ride,close,policyChanged,walkable}){
       for(const [type,b] of guides)b.hidden=!sites.some(r=>r.type===type);
     }
     const leaves=world.ants.filter(a=>a.cargo==='leaf'&&visible(rooms[a.edge]));
-    get('#atlasPopulation').textContent=world.ants.length.toLocaleString()+' workers';
+    get('#atlasPopulation').textContent=(world.renewal?.active??world.ants.length).toLocaleString()+' workers';
     get('#atlasMissed').hidden=!sites.some(r=>r.hungrySince!=null);
     leaf.textContent=leaves.length+(leaves.length===1?' leaf moving':' leaves moving');
     leaf.disabled=!leaves.length;
