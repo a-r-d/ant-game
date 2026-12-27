@@ -29,6 +29,8 @@ On the crossing, zoom in until you can see the claws. Watch the downhill feet re
 
 ## The deep nest
 
+[Walk through the nest](https://a-r-d.github.io/ant-game/?deep=queen&walk=22&to=23&start=86). At the next fork choose a passage or use **Atlas → Walk to** for a longer journey. [Walking controls](docs/deep-nest.md#walk-the-galleries).
+
 [Enter the crystal nursery](https://a-r-d.github.io/ant-game/?deep=queen&start=86&id=521&3d&pause) with nurse #521 or [look for the longest wait](https://a-r-d.github.io/ant-game/?deep=sustain&history&start=1200&pause) in the atlas. [Screenshots and controls](docs/deep-nest.md#crystal-nursery).
 
 [Feed the workers](https://a-r-d.github.io/ant-game/?deep=sustain&start=43&3d&pause) or [reserve food for brood](https://a-r-d.github.io/ant-game/?deep=sustain&reserve&start=43&3d&pause). [Trace a meal through both colonies](docs/deep-nest.md#worker-meals).

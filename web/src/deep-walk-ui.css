@@ -1,0 +1,54 @@
+/* Only the two control strips intercept pointers. Leave the ground and the
+   sightline above the walking surface available for dragging. */
+#deepFrame.walking > :not(#deepWalk){display:none!important}
+#deepFrame.walking{background:linear-gradient(#100d09a1,transparent 21%,transparent 76%,#100e0b88)}
+#deepFrame #deepWalk{
+  position:absolute;inset:0;pointer-events:none;
+  --walk-top:max(var(--pad),env(safe-area-inset-top));
+  --walk-bottom:max(var(--pad),env(safe-area-inset-bottom));
+  --walk-left:max(var(--pad),env(safe-area-inset-left));
+  --walk-right:max(var(--pad),env(safe-area-inset-right))
+}
+#deepWalk .glass{pointer-events:auto}
+#deepWalk .walkPlace{position:absolute;left:var(--walk-left);top:var(--walk-top);text-shadow:0 2px 7px #140e08,0 0 18px #120d08}
+#deepWalk #walkLevel{letter-spacing:.14em}
+#deepWalk #walkName{display:block;font:normal clamp(23px,2.4vw,32px)/1.12 Georgia,serif;letter-spacing:-.025em;margin-top:4px}
+#deepWalk #walkTime{color:var(--glow);font-variant-numeric:tabular-nums}
+#deepWalk .walkNav{position:absolute;right:var(--walk-right);top:var(--walk-top)}
+#deepWalk .walkFoot{position:absolute;bottom:var(--walk-bottom);left:var(--walk-left);right:var(--walk-right);display:flex;align-items:center;justify-content:space-between;gap:12px}
+#deepWalk .walkHint{font-size:12px;line-height:1.4;text-shadow:0 1px 7px #140e08,0 0 12px #140e08;color:#f6edd6}
+#deepWalk .walkBar{flex:none;max-width:100%;border-radius:28px}
+#deepWalk .walkBar button{height:42px;padding:0 14px}
+#deepWalk #walkCenter{padding:0;width:42px;color:var(--glow)}
+#deepWalk #walkForward{min-width:86px}
+#deepWalk button:disabled{opacity:.42;cursor:default;background:transparent}
+#deepWalk .walkRoute{width:clamp(200px,23vw,305px);padding:0 12px 0 8px;min-width:0;border-left:1px solid #fff2}
+#deepWalk #walkChoice{display:block;width:100%;height:38px;font:600 13px system-ui;text-overflow:ellipsis;color:#ffefd0}
+#deepWalk #walkChoice option{background:#22271c;color:#fff9eb}
+#walkTarget{display:block;font:600 13px system-ui;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#deepWalk .walkTrack{height:3px;border-radius:3px;background:#f0f5c129;overflow:hidden;margin-top:6px}
+#deepWalk .walkTrack i{display:block;height:100%;background:var(--glow);transform-origin:left}
+@media(max-width:890px){
+  #deepWalk .walkHint span{display:none}
+}
+@media(max-width:760px){
+  #deepWalk .walkFoot{flex-direction:column;gap:7px}
+  #deepWalk .walkHint{font-size:11px}
+  #deepWalk .walkBar{width:100%;max-width:490px}
+  #deepWalk .walkRoute{width:auto;flex:1;padding:0 7px}
+  #deepWalk .walkBar button,#deepWalk .walkNav button{padding:0 8px;font-size:12px}
+  #deepWalk #walkForward{min-width:68px}
+  #deepWalk #walkCenter{min-width:34px;width:34px}
+  #deepWalk #walkChoice,#walkTarget{font-size:12px}
+  #deepWalk .walkPlace{top:calc(var(--walk-top) + 56px)}
+  #deepWalk .walkNav{right:auto;left:var(--walk-left)}
+  #deepFrame.walking{background:linear-gradient(#100e0b81,#100e0b61 14%,transparent 25%,transparent 75%,#100e0b81)}
+}
+@media(max-height:490px){
+  #deepWalk .walkHint{display:none}
+  #deepWalk .walkFoot{align-items:flex-end;justify-content:flex-end}
+  #deepWalk .walkPlace{top:var(--walk-top)}
+  #deepWalk .walkNav{right:var(--walk-right);left:auto}
+  #deepWalk #walkName{font-size:20px}
+  #deepWalk #walkLevel{font-size:9px;letter-spacing:.06em}
+}

@@ -231,10 +231,12 @@ function deepLens(canvas,rooms){
   const geode=deepGeode(gl,nest);
   const logs=grove?deepDeadwood(rooms):null;
   const outside=grove?[deepCanopy(gl,rooms),deepMouth(gl),deepLoam(gl,rooms),deepForestFloor(gl,logs),deepFlora(gl,rooms,logs.pieces)]:[];
-  let frame;
-  function draw(target,ants,time,dt,cinema=0){
+  const observer=deepWalkEye(rooms);
+  let frame,active=camera;
+  function draw(target,ants,time,dt,cinema=0,walking=false){
     const w=canvas.width,h=canvas.height;
-    frame={...camera.frame(target,w/h,dt,cinema),time,ants,tracked:target.type?null:target.id};
+    active=walking?observer:camera;
+    frame={...active.frame(target,w/h,dt,cinema),time,ants,tracked:walking?0:target.type?null:target.id};
     gl.viewport(0,0,w,h);
     gl.clearColor(.066,.038,.029,1);
     gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
@@ -272,5 +274,5 @@ function deepLens(canvas,rooms){
     }
     return id;
   }
-  return {draw,pick,ready:Promise.resolve(rig.ready),orbit:camera.orbit,zoom:camera.zoom};
+  return {draw,pick,ready:Promise.resolve(rig.ready),orbit:(x,y)=>active.orbit(x,y),zoom:k=>active.zoom(k),centerWalk:observer.reset};
 }

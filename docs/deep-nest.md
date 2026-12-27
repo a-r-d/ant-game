@@ -6,6 +6,28 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## Walk the galleries
+
+[Walk to the crystal nursery](https://a-r-d.github.io/ant-game/?deep=queen&walk=22&to=23&start=86) · [Descend from the entrance](https://a-r-d.github.io/ant-game/?deep=queen&walk=0&to=23&start=600) · [Walk a mature colony](https://a-r-d.github.io/ant-game/?deep=range&giant&walk=34&to=1&start=5400)
+
+Press **W** or choose **Explore → Walk the galleries**. Your view starts at an open underground room or the entrance. Pick an exit and press **Walk**. Use **Atlas → Walk to** to cross several levels in one trip. The visitor follows the same bends and ramps the workers use. Newly excavated rooms become available as they open. Selecting a surface stand returns to the regular camera.
+
+[<img src="../assets/scene/gallery-desktop.jpg" width="68%" alt="Looking down the passage from the level-eight junction">](https://a-r-d.github.io/ant-game/?deep=queen&walk=22&to=23&start=86) [<img src="../assets/scene/gallery-portrait.jpg" width="21%" alt="Holding position on the way to Nursery 23">](https://a-r-d.github.io/ant-game/?deep=queen&walk=22&to=23&start=86)
+
+| To | Use |
+| --- | --- |
+| Look around and reset the view | Drag, then use the crosshair or **R** |
+| Choose an exit | The passage list or left and right arrows |
+| Start or continue | **Walk**, **Resume** or **W** |
+| Stop to watch the traffic | **Hold** |
+| Retrace the current passage | **Reverse** or **S** |
+| Freeze the colony while walking | The clock button at the top |
+| Follow a passing worker | Tap the ant |
+| Return to the last room reached | **Leave** or **Esc** |
+| Get a full map | **Overview** or **Home** |
+
+The visitor is a camera. It claims no cargo, issues no work orders and adds no workers. The walk needs WebGL 2. Without it the opening room remains visible in the cutaway. The camera position along a passage is temporary. Leave the walk to save the expedition. Run `node web/check-walk.mjs` for the route, reversal, camera and excavation checks.
+
 ## Crystal nursery
 
 [Ride with nurse #521](https://a-r-d.github.io/ant-game/?deep=queen&start=86&id=521&3d&pause) · [Visit Nursery 23](https://a-r-d.github.io/ant-game/?deep=queen&geode&start=45&3d&pause)

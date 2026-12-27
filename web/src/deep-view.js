@@ -90,6 +90,7 @@ async function deepView(){
       <i></i><button id="deepZoomOut" aria-label="Zoom out">−</button><button id="deepZoomIn" aria-label="Zoom in">+</button>
     </div>
     <div id="deepList" class="glass" hidden>
+      <button id="startWalk">Walk the galleries<em>W</em></button>
       <button id="startFilm">Live colony tour<em>C</em></button>
       <small>On this device</small>
       <button id="expSave">Save expedition<em>One slot</em></button>
@@ -146,9 +147,10 @@ async function deepView(){
   const bankLabel=r=>r.level?'Level '+r.level+'  /  '+deepBankName(r,giant):'Surface';
   let w,h,dpr,fit,x,y,z,tx,ty,tz,follow,room,wide,paused=false,rate=1,toast=0;
   let prev=0,phase=0,dirty=true;
-  let lens,inside=false,story,film;
+  let lens,inside=false,story,film,walker,walkUI,walking=false;
   const tunnel=$('tunnel');
   function perspective(on){
+    if(!on&&walking)leaveWalk();
     inside=on;
     tunnel.hidden=!on;canvas.hidden=on;
     $('deepMode').setAttribute('aria-pressed',String(on));
@@ -270,6 +272,7 @@ async function deepView(){
   }
   function ride(a){
     if(!a)return;
+    if(walking)leaveWalk();
     free();follow=a;
     const p=poses[a.id];
     aim(p.x,p.y,clamp(Math.min(w,h)/92,3.8,7.5));
@@ -450,17 +453,57 @@ async function deepView(){
     }
     free();aim((e.clientX-box.left)/box.width*mapWidth-mapWidth/2,(e.clientY-box.top)/box.height*mapHeight-mapTop,Math.max(.68,z*.7));
   };
+  // The visitor observes open paths. It never enters the worker list,
+  // changes reservations or takes ownership of the simulation clock.
+  function leaveWalk(){
+    if(!walking)return;
+    walking=false;
+    walkUI.hide();
+    visit(rooms[walker.room]);
+  }
+  function centerWalk(){lens.centerWalk();dirty=true}
+  function startWalk(id,to){
+    if(walking)return;
+    menu(false);film?.stop();
+    walker??=deepWalk(rooms);
+    const from=rooms[id]||room||rooms[follow?.room];
+    if(!walker.start(from?.id??0))walker.start(0);
+    visit(rooms[walker.room]);
+    if(!inside)toggleView();
+    if(!inside)return;
+    walking=true;
+    walkUI??=deepWalkUI({world,walker,leave:leaveWalk,home:overview,
+      atlas:openAtlas,recenter:centerWalk,paused:()=>paused,toggleTime:()=>speed(paused?rate:0),refresh:()=>{dirty=true}});
+    if(Number.isInteger(to))walker.go(to);
+    walker.update(1/60,0);centerWalk();walkUI.show();
+  }
+  function atlasVisit(r){
+    if(walking){
+      if(walker.go(r.id)||walker.room===r.id){
+        walkUI.resume();centerWalk();return;
+      }
+      leaveWalk();
+    }
+    visit(r);
+  }
+  $('startWalk').onclick=()=>startWalk();
   let atlas;
   function openAtlas(history=false){
     menu(false);
-    atlas??=deepAtlas({world,rooms,visit,ride,policyChanged:()=>{story.update();dirty=true},close:()=>{dirty=true}});
-    const place=room||follow&&rooms[follow.edge||follow.room];
+    atlas??=deepAtlas({world,rooms,visit:atlasVisit,ride,policyChanged:()=>{story.update();dirty=true},close:()=>{dirty=true}});
+    const place=walking?rooms[walker.room]:room||follow&&rooms[follow.edge||follow.room];
+    $('atlasVisit').dataset.walking=walking?'1':'0';
     atlas.open(place?.known===false?rooms[0]:place||rooms[0],history===true&&!!world.history);
   }
   $('atlasOpen').onclick=openAtlas;
   addEventListener('resize',size);
   addEventListener('keydown',e=>{
     if(e.defaultPrevented||$('seasonSeek')?.open||$('deepAtlas')?.open||e.metaKey||e.altKey||e.ctrlKey)return;
+    if(walking){
+      walkUI.key(e);
+      return;
+    }
+    if(e.key.toLowerCase()==='w'&&!e.repeat){startWalk();return}
     if(e.key.toLowerCase()==='c'&&!e.repeat){
       if(film?.on)film.stop();else startFilm();
       return;
@@ -576,6 +619,10 @@ async function deepView(){
     if(inside){
       x=tx;y=ty;z=tz;
       try{
+        if(walking){
+          lens.draw(walker.pose(),poses.slice(1),world.time+phase,dt,0,true);
+          return;
+        }
         let subject=follow?poses[follow.id]:room;
         const egg=world.queen?.first;
         if(!film?.on&&!follow&&story?.branch==='egg'&&egg?.deliveredAt&&!egg.bornAt&&room?.id===egg.room){
@@ -678,6 +725,12 @@ async function deepView(){
       interpolate();story?.update();dirty=true;
     }
     film?.tick(dt);
+    if(walking&&!document.hidden&&!$('deepAtlas')?.open){
+      if(walker.pose().moving&&!walkUI.held){
+        walker.update(dt,20);dirty=true;
+      }
+      walkUI.update();
+    }
     if(dirty||Math.hypot(tx-x,ty-y)*z>.05||Math.abs(tz-z)>.0001){
       draw(dt);dirty=false;
     }
@@ -721,7 +774,8 @@ async function deepView(){
   x=tx;y=ty;z=tz;
   if(view?view.inside:params.has('3d'))toggleView();
   speed(view||params.has('pause')?0:1);
+  if(!view&&params.has('walk'))startWalk(Number(params.get('walk')),params.has('to')?Number(params.get('to')):undefined);
   if(!view&&(params.has('atlas')||world.history&&params.has('history')))openAtlas(params.has('history'));
-  else if(!view&&params.has('cinema'))startFilm();
+  else if(!view&&!walking&&params.has('cinema'))startFilm();
   requestAnimationFrame(run);
 }

@@ -89,6 +89,8 @@ function deepAtlas({rooms,world,visit,ride,close,policyChanged}){
     get('#atlasTransit').textContent=carrier?arrivals.length+(r.type==='patch'?' heading home · Leaf #'+carrier.cargoId:' inbound · '+load[carrier.cargo]+' on #'+carrier.id):
       r.type==='patch'?'No leaves on the way home':
       r.type==='gate'||r.type==='junction'?'Passage':'No deliveries en route';
+    const visitButton=get('#atlasVisit');
+    visitButton.textContent=visitButton.dataset.walking==='1'&&r.type!=='patch'?'Walk to':'Visit';
     rideButton.disabled=!carrier;
     rideButton.textContent=carrier?'Ride #'+carrier.id:'Ride';
     select.value=r.id;

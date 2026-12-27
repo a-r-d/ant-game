@@ -88,9 +88,9 @@ def package():
         load("deep-life.js"), load("deep-face.js"), load("deep-trace.js"), load("deep-memory.js"), load("deep-story.js"),
         load("deep-canopy.js"), load("deep-mouth.js"), load("deep-loam.js"), load("deep-deadwood.js"), load("deep-flora.js"), load("deep-weather.js"),
         load("deep-cave.js"), load("deep-furnish.js"),
-        load("deep-rig.js"), load("deep-geode.js"), load("deep-lens.js"), load("deep-atlas.js"),
+        load("deep-rig.js"), load("deep-geode.js"), load("deep-walk.js"), load("deep-walk-eye.js"), load("deep-walk-ui.js"), load("deep-lens.js"), load("deep-atlas.js"),
         load("deep-director.js"), load("deep-cinema.js"), load("deep-view.js"), load("main.js")])
-    html = load("index.html").replace("/*STYLE*/", load("style.css") + "\n" + load("deep.css") + "\n" + load("deep-atlas.css") + "\n" + load("deep-history.css") + "\n" + load("deep-cinema.css")).replace("/*BUNDLE*/", script)
+    html = load("index.html").replace("/*STYLE*/", load("style.css") + "\n" + load("deep.css") + "\n" + load("deep-atlas.css") + "\n" + load("deep-history.css") + "\n" + load("deep-cinema.css") + "\n" + load("deep-walk-ui.css")).replace("/*BUNDLE*/", script)
     # Fingerprint the standalone build, including shaders, art and both Wasm modules.
     html = html.replace("/*BENCHMARK_BUILD*/", hashlib.sha256(html.encode("utf-8")).hexdigest())
     (DIST / "index.html").write_text(html, encoding="utf-8")
