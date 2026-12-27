@@ -1,6 +1,6 @@
 // A guided trip observes one real cutting. Seeking steps the whole world,
 // including diggers and any earlier priorities, until the selected event.
-function deepStory({ration,piper,newborn,trace,world,focus,seek,scout,refresh}){
+function deepStory({line=false,outbound,ration,piper,newborn,trace,world,focus,seek,scout,refresh}){
   const field=world.grove;
   const [near,inga,cacao]=world.rooms.filter(r=>r.type==='patch');
   const fork=field?.fork,range=field?.range;
@@ -95,6 +95,26 @@ function deepStory({ration,piper,newborn,trace,world,focus,seek,scout,refresh}){
     if(!crop.gateAt)return marker('first',crop.cutAt,leaf,'Carrier #'+crop.firstAnt,crop.firstAnt);
     if(!crop.storedAt)return marker('crossed',crop.gateAt,'Through the gate',leaf,crop.firstAnt);
     return marker('end',crop.storedAt,leaf,'Stored in '+crop.firstStore,0,crop.firstStore);
+  }
+  function crossingStop(){
+    const banks=world.crossing,out=branch==='outbound';
+    const trip=out?banks.firstOut:banks.first;
+    function event(kind,t,text,detail,room,ant=0){
+      const key=branch+':'+kind;
+      return stops[key]??={kind,t,text,detail,ant,room,to:ant?-1:room,branch:'leaf'};
+    }
+    if(!trip){
+      const r=world.rooms[220];
+      if(world.time>=ford.end)return event('end',ford.end,'No workers held','This bank stayed clear',r.known?r.id:0);
+      return event('approach',0,'Waiting for traffic','Water rises at '+clockTime(ford.start),r.known?r.id:0);
+    }
+    const {ant,to,from,queuedAt,releasedAt,pickupAt,gateAt,deliveredAt,cargoId}=trip;
+    const leaf='Cutting #'+cargoId,worker='Forager #'+ant;
+    if(deliveredAt)return event('end',deliveredAt,leaf,'Delivered by #'+ant,to);
+    if(gateAt)return event('gate',gateAt,leaf,'Through the entrance',0,ant);
+    if(!releasedAt)return event('bank',queuedAt,worker,out?'Heading to '+world.rooms[from].name:leaf,from,ant);
+    if(out&&pickupAt)return event('cut',pickupAt,leaf,'Returning with #'+ant,from,ant);
+    return event('release',releasedAt,worker,'Ford reopened',from,ant);
   }
   // Follow one egg's own courier, nursery queue and emerging worker.
   // Stable keys advance the tour only when this individual changes.
@@ -215,7 +235,10 @@ function deepStory({ration,piper,newborn,trace,world,focus,seek,scout,refresh}){
         const worker=crew.find(a=>deepDigPhase(a,0)>=0)||crew.find(a=>a.edge===r.id)||crew[0];
         focus(worker,world.rooms[r.parent]);following=false;return;
       }
-      if(branch==='diner'||branch==='renewal'){update(true);return}
+      if(atBank()&&current().kind==='bank'){
+        line=!line;update(true);refresh();return;
+      }
+      if(branch==='diner'||branch==='renewal'||atBank()){update(true);return}
       if(branch==='egg'){
         focus(null,world.rooms[world.queen.room]);following=false;return;
       }
@@ -241,11 +264,13 @@ function deepStory({ration,piper,newborn,trace,world,focus,seek,scout,refresh}){
     panel.append(toggle);
     toggle.onclick=()=>{branch=branch==='stands'?'food':'stands';update(true)};
   }
-  let branch=world.renewal?'renewal':works?'works':ration?'food':piper?'piper':world.sustain?'diner':world.queen?'egg':world.triage?'care':range&&trace.events.some(e=>e.kind==='meal')?'stands':'food',following=true,last=null;
+  const atBank=()=>branch==='inbound'||branch==='outbound';
+  let branch=world.crossing?(outbound?'outbound':'inbound'):world.renewal?'renewal':works?'works':ration?'food':piper?'piper':world.sustain?'diner':world.queen?'egg':world.triage?'care':range&&trace.events.some(e=>e.kind==='meal')?'stands':'food',following=true,last=null;
   const phrases={gate:'Through the gate',harvest:'Leaf on the move',store:'Leaf store',collect:'Bound for fungus',process:'Processed in garden',
     cleaner:'Scrap in transit',dump:'Scrap delivered',compost:'Composted',nurse:'Nurse on the move',
     feed:'Food delivered',meal:'Meal consumed'};
   function current(){
+    if(atBank())return crossingStop();
     if(branch==='renewal')return firstEgg(true);
     if(branch==='works')return works.current();
     if(branch==='diner')return firstDinner();
@@ -305,6 +330,16 @@ function deepStory({ration,piper,newborn,trace,world,focus,seek,scout,refresh}){
       orderButton.hidden=!site;
       orderButton.textContent=enabled?'Release crew':'Prioritize';
       orderButton.title='Favor nearby diggers for the route to garden 108';
+      toggle.hidden=true;
+      if(weatherNote)weatherNote.hidden=true;
+    }else if(atBank()){
+      const q=world.crossing;
+      badge.textContent=branch==='inbound'?'At the ford · Homebound':'At the ford · Outbound';
+      const action=e.kind==='bank'?(line?'Close up':'See line'):'Waiting';
+      status.textContent=action+' · '+q.inbound.length+' in / '+q.outbound.length+' out';
+      orderButton.hidden=false;
+      orderButton.textContent=branch==='inbound'?'Outbound':'Homebound';
+      orderButton.title='Follow a real forager on the opposite bank';
       toggle.hidden=true;
       if(weatherNote)weatherNote.hidden=true;
     }else if(branch==='renewal'){
@@ -368,6 +403,7 @@ function deepStory({ration,piper,newborn,trace,world,focus,seek,scout,refresh}){
   for(const button of buttons)button.onclick=()=>{branch=button.dataset.product;update(true)};
   $('storyFocus').onclick=()=>update(true);
   $('storyOrder').onclick=()=>{
+    if(atBank()){branch=branch==='inbound'?'outbound':'inbound';update(true);return}
     if(branch==='works'){
       world.setProject(!world.works.enabled);
       refresh();
@@ -382,11 +418,12 @@ function deepStory({ration,piper,newborn,trace,world,focus,seek,scout,refresh}){
   };
   $('storyNext').onclick=async ()=>{
     const before=current();
-    const pending=seek(()=>before!==current(),branch==='renewal'||branch==='works'||branch==='diner'||branch==='piper'&&['opening','rest','wait'].includes(before.kind));
+    const pending=seek(()=>before!==current(),atBank()||branch==='renewal'||branch==='works'||branch==='diner'||branch==='piper'&&['opening','rest','wait'].includes(before.kind));
     if(pending)await pending;
     update(true);
   };
   return {
+    banks(){branch='inbound';update(true);refresh()},
     renewal(){branch='renewal';update(true);refresh()},
     works(){branch='works';update(true);refresh()},
     diner(){branch='diner';update(true);refresh()},
@@ -399,6 +436,7 @@ function deepStory({ration,piper,newborn,trace,world,focus,seek,scout,refresh}){
       update(true);refresh();
     },
     update,release(){following=false},
+    get line(){return atBank()&&line&&current().kind==='bank'&&following},
     get branch(){return branch},get following(){return following},
     restore(view){
       branch=view.branch;

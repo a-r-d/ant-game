@@ -1,7 +1,8 @@
 // The cutaway expedition has its own clock and never reads the free-play slot.
 // A task books both ends before departure. A piece can be waiting on a shelf,
 // promised to a worker, or actually on her back, but never in two places.
-function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false,season=false,queen=false,sustain=false,works=false,renewal=false}={}){
+function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false,season=false,queen=false,sustain=false,works=false,renewal=false,crossing=false}={}){
+  if(crossing)rain=works=renewal=true;
   if(renewal)sustain=true;
   if(works)sustain=true;
   if(sustain)queen=true;
@@ -177,7 +178,32 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     a.job='scout';a.src=r;a.dst=gate;
     go(a,r.id);
   }
-  function crossing(a){
+  // The same paid-for journeys resume after the ford drains. A queue
+  // contains worker IDs, never copies of workers, claims or cargo.
+  const banks=crossing?world.crossing={inbound:[],outbound:[],stopped:0,released:0,
+    peak:0,first:null,firstOut:null}:null;
+  function queueAt(a,line){
+    line.push(a.id);a.bankAt=world.time;
+    banks.stopped++;banks.peak=Math.max(banks.peak,banks.inbound.length+banks.outbound.length);
+    const key=a.cargo?'first':'firstOut';
+    if(!banks[key]){
+      const trip=banks[key]={ant:a.id,from:a.src.id,to:a.dst.id,queuedAt:world.time};
+      if(a.cargo){trip.cargoId=a.cargoId;trip.pickupAt=a.cutAt}
+    }
+  }
+  function release(line,trip){
+    if(!line.length)return;
+    const a=ants[line.shift()-1];
+    if(trip.ant===a.id)trip.releasedAt=world.time;
+    delete a.bankAt;banks.released++;
+  }
+  function arrivalMark(a,key){
+    if(!banks)return;
+    for(const trip of [banks.first,banks.firstOut])
+      if(trip?.cargoId===a.cargoId&&trip.ant===a.id)trip[key]=world.time;
+  }
+  function atGate(a){
+    arrivalMark(a,'gateAt');
     const r=a.src;
     field.crossed++;r.crossed++;
     a.lastGate=world.time;a.gateCargo=a.cargoId;
@@ -249,7 +275,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
   }
   // Scatter endpoints inside chambers, consistently on every visit. The
   // offsets fade to directional lanes along each gallery.
-  function place(a){
+  function place(a,lateral=a.lane){
     const r=rooms[a.edge],p=rooms[r.parent];
     const pos=deepPoint(r,a.distance);
     const start=Math.max(0,1-a.distance/Math.min(p.rx,r.length*.4));
@@ -258,7 +284,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     const end=r.open?Math.max(0,1-(r.length-a.distance)/Math.min(r.rx,r.length*.4)):0;
     // Retrace the last few steps in the same lane. Switching lanes at
     // the turn would move the scout sideways by up to 30 world units.
-    const lane=a.lane*(a.fordBlocked&&r===ford?1:a.dir)*(1-start-end);
+    const lane=lateral*(a.fordBlocked&&r===ford?1:a.dir)*(1-start-end);
     const x=pos.x+(.72*a.u)*(start*p.rx+end*r.rx)-lane*Math.sin(pos.angle);
     const y=pos.y+(.72*a.v)*(start*p.ry+end*r.ry)+lane*Math.cos(pos.angle);
     a.angle=Math.atan2(y-a.y,x-a.x);a.x=x;a.y=y;
@@ -382,6 +408,10 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     r.deliveries++;
     switch(a.job){
       case 'forager':{
+        if(banks){
+          arrivalMark(a,'deliveredAt');
+          delete a.cutAt;
+        }
         const batch=a.flush||a.src;
         if(range&&a.cargoId===batch.firstLeaf){
           batch.storedAt=world.time;
@@ -468,6 +498,13 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       if(a.job==='cleaner'){r.waste--;r.removal--}
       if(a.job==='forager'){
         stats.harvested++;
+        if(banks){
+          a.cutAt=world.time;
+          const trip=banks.firstOut;
+          if(trip?.ant===a.id&&!trip.cargoId){
+            trip.pickupAt=world.time;trip.cargoId=a.cargoId;
+          }
+        }
         if(field){
           r.stock--;r.reserved--;
           const batch=a.flush||r;
@@ -505,6 +542,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     }
   }
   function walk(a){
+    if(a.bankAt)return;
     // Turn on the bank over four ticks. Start the return partway along
     // the edge without calling enter(), which would start at the plant.
     if(a.fordBlocked&&!water.turnedAt){
@@ -524,12 +562,40 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
         a.face=r.length*r.progress;
       }
       const stop=r===ford&&water.closed&&a.job==='scout'&&a.dir>0&&a.distance<=water.stop;
-      const limit=stop?water.stop:a.dir<0?0:(r.open?r.length:a.face);
+      let limit=stop?water.stop:a.dir<0?0:(r.open?r.length:a.face);
+      let line=null;
+      if(banks&&r===ford&&water.closed&&a.job==='forager'){
+        const shore=a.dir>0?water.stop:2*water.d-water.stop;
+        // Workers already in the stream finish. New arrivals bunch up
+        // behind their own bank, following their existing traffic lanes.
+        if((shore-a.distance)*a.dir>=0){
+          line=a.dir>0?banks.outbound:banks.inbound;
+          const rank=line.length;
+          // Space the first arrivals, compress the tail into the approach.
+          // Never back a worker up if the line grew in the same tick.
+          const offset=rank<45?3*rank:135+65*(rank-45)/(rank+10);
+          const available=(shore-a.distance)*a.dir;
+          limit=a.distance+a.dir*Math.max(0,available-offset);
+        }
+      }
       const remaining=Math.abs(limit-a.distance);
       const step=Math.min(left,remaining);
       a.distance+=a.dir*step;a.stride+=step;left-=step;
-      if(step>0){place(a);a.moving=true}
+      if(step>0){
+        let lateral=a.lane;
+        if(line&&step===remaining){
+          // Stagger four abreast at the bank. Bound the last sidestep
+          // by the worker's stride so a late arrival never jumps lanes.
+          const berth=[7,15,-1,-9][line.length%4];
+          lateral+=Math.max(-step,Math.min(step,berth-lateral));
+        }
+        place(a,lateral);a.moving=true;
+      }
       if(step===remaining){
+        if(line){
+          a.angle=deepPoint(r,a.distance).angle+(a.dir<0?Math.PI:0);
+          queueAt(a,line);return;
+        }
         if(stop){
           // A search beyond Guava can also encounter this crossing.
           // Preserve the failed destination and scout even after a retry.
@@ -539,7 +605,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
         }
         if(++a.step<a.route.length){
           // A branch can pass through several spent stands before the gate.
-          if(field&&a.cargo==='leaf'&&a.dir<0&&r.type==='patch'&&r.parent===gate.id)crossing(a);
+          if(field&&a.cargo==='leaf'&&a.dir<0&&r.type==='patch'&&r.parent===gate.id)atGate(a);
           rooms[a.dir<0?r.parent:r.id].traffic++;
           enter(a);
         }
@@ -588,7 +654,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       case 0:
         // Only new reservations are held. Existing trips keep both ends.
         src=field?patches.find(r=>verified(r)&&r.stock>r.reserved&&
-          !(water?.closed&&chains[r.id].includes(ford.id))):gate;
+          !((water?.closed||banks?.outbound.length||banks?.inbound.length)&&chains[r.id].includes(ford.id))):gate;
         if(!src)return false;
         dst=select(active.store,0,r=>71-r.stock-r.incoming);
         break;
@@ -725,6 +791,11 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       const {start,crest,drain,end}=water;
       water.level=Math.max(0,Math.min(1,(world.time-start)/(crest-start),(end-world.time)/(end-drain)));
       water.closed=water.level>=.5;
+      if(banks&&!water.closed){
+        // Admit one worker from each bank per second, in arrival order.
+        release(banks.inbound,banks.first);
+        release(banks.outbound,banks.firstOut);
+      }
     }
     for(const r of active.waste)if(r.stock&&(world.time+r.id)%4===0){
       trace?.consume(r,world.time);

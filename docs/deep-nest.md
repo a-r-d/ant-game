@@ -10,6 +10,31 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## Two banks
+
+[Join the queue](https://a-r-d.github.io/ant-game/?deep=ford&start=1340&line&3d&pause) · [The crossing closes](https://a-r-d.github.io/ant-game/?deep=ford&start=1266&id=685&3d) · [The first departure](https://a-r-d.github.io/ant-game/?deep=ford&start=1898&3d) · [The larger flood on seed 77](https://a-r-d.github.io/ant-game/?deep=ford&seed=77&start=1500&3d&line&pause)
+
+[![Looking back from the rising water at returning leaf carriers](../assets/scene/bank-line.jpg)](https://a-r-d.github.io/ant-game/?deep=ford&start=1340&line&3d&pause)
+
+**Close up** and **See line** change the 3D camera. **Outbound** and **Homebound** change which worker you follow. **Next stop** advances the whole colony. Choose **Stop here** to interrupt the wait. You can save and resume while a worker is stranded. The camera angle resets on reload.
+
+On seed 1 the water rises at 20:20. Thirteen foragers are already in the stream at 21:10 and can complete their crossing. The others wait on their own bank. At peak, 47 carry leaves home and 51 have yet to cut their reserved leaves. New trips through the ford wait until both lines have emptied.
+
+| Worker | First waits | Leaves bank | Cuts | Entrance | Delivery |
+| --- | --- | --- | --- | --- | --- |
+| [#685 homebound](https://a-r-d.github.io/ant-game/?deep=ford&start=1340&3d&pause) | 21:10 | 31:41 | #4712 at 20:51 | 32:41 | Store 42 at 35:42 |
+| [#641 outbound](https://a-r-d.github.io/ant-game/?deep=ford&start=1340&outbound&3d&pause) | 21:11 | 31:41 | #8242 at 32:07 | 33:37 | Store 89 at 37:10 |
+
+One worker from each side starts crossing per simulated second as water falls. Waiting workers keep their identities and bookings. The oldest arrivals leave first. Dense tails can overlap on very crowded trails. On seed 1 all 98 booked cuttings arrive exactly once by 43:19. Without the hold, #685's cutting reaches the same store at 25:12.
+
+The storm reflects the canopy and darkens the soil along the waterline. Both frames below use the [same walking route](https://a-r-d.github.io/ant-game/?deep=rain&wild&walk=217&to=220&start=1264) at 21:17. This is an earlier expedition with the original worker rules.
+
+| Original ford | Reflections and shallows |
+| --- | --- |
+| ![Original water bands](../assets/scene/ford-before.jpg) | ![The wet bank and canopy reflected between rain rings](../assets/scene/ford-after.jpg) |
+
+Run `node web/check-crossing.mjs --long` for the two trips, queues, replay and control.
+
 ## Before the rain
 
 [Play the challenge](https://a-r-d.github.io/ant-game/?deep=living). Can you open gallery 103 on the route to level twelve, keep 2,450 adults active and receive a positive Guava report by 20:00? Each goal opens a view of the work. Return through **Explore → Before the rain**. Use **+5 min** to check your orders or **To 20:00** to see the result. **Stop here** interrupts a long advance.

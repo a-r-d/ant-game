@@ -101,6 +101,15 @@ function deepWeather(gl,rooms){
     if(!gl.getShaderParameter(shader,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(shader));
     gl.attachShader(program,shader);gl.deleteShader(shader);
   }
+  // One bank profile for the mesh, reflected water, soaked litter and
+  // impact rings. Keep the flooded channel inside the observer stops.
+  const bankProfile=`
+    float shore(vec2 q){
+      float v=q.y*128.;
+      float line=.032*sin(v*.37+q.x*.9)+.021*sin(v*.93+q.x*6.)+.011*cos(v*1.67);
+      float wash=.009*sin(v*.62+clock*1.53)+.007*sin(v*1.3-clock*1.74);
+      return length(vec2(q.x,q.y*q.y))+.018+line+wash;
+    }`;
   compile(gl.VERTEX_SHADER,`#version 300 es
     layout(location=0) in vec3 debris;
     layout(location=1) in vec4 detail;
@@ -113,6 +122,11 @@ function deepWeather(gl,rooms){
     out vec2 uv;
     out vec3 world;
     flat out float alpha,age,seed;
+    ${bankProfile}
+    float waterHeight(vec2 q){
+      float d=(1.-shore(q))*(3.+36.*level);
+      return .068+level*level*1.18*smoothstep(-.18,6.7,d);
+    }
     float hash(vec2 p){
       vec3 a=fract(p.xyx*vec3(.1031,.11369,.13787));
       a+=dot(a,a.yzx+19.19);
@@ -135,8 +149,12 @@ function deepWeather(gl,rooms){
         uv=detail.xy;seed=detail.z;age=detail.w;
         litter=debris.xz/vec2(width,128.);
       }else if(kind==1){
+        // 128 strips across the flow give the shallows an actual
+        // slope into the mud instead of an elevated flat rectangle.
+        vec2 grid=vec2(gl_VertexID/2,gl_InstanceID+gl_VertexID%2);
+        uv=(grid/vec2(48.,64.)-1.)*vec2(1.+15./width,1.15);
         world.xz=bank.xy+turn*(uv*vec2(width,128.));
-        world.y=.08+level*level*1.18;
+        world.y=waterHeight(uv);
       }else{
         // World-locked shower. The same drop reaches the ground, sends
         // up a pair of beads and spreads into an annular capillary wave.
@@ -147,8 +165,9 @@ function deepWeather(gl,rooms){
         float t=fract(tick);
         vec2 hit=5.*(cell+vec2(hash(cell+floor(tick)),hash(cell-floor(tick)-11.)));
         vec2 q=transpose(turn)*(hit-bank.xy);
-        float ford=1.-smoothstep(.86,1.,length(q/vec2(width,128.)));
-        float floorY=.064+ford*(.09+level*level*1.18);
+        vec2 channel=q/vec2(width,128.);
+        float ford=1.-smoothstep(.86,1.,shore(channel));
+        float floorY=waterHeight(channel)+.066;
         float dist=distance(eye.xz,hit);
         alpha=(1.-smoothstep(48.,76.,dist))*smoothstep(3.,12.,dist)*smoothstep(25.,69.,-hit.y);
         float splash=clamp((t-.64)/.36,0.,1.);
@@ -183,9 +202,18 @@ function deepWeather(gl,rooms){
     flat in float alpha,age,seed;
     in vec2 litter;
     out vec4 color;
-    float shore(vec2 q){
-      float flow=q.y*47.+clock*2.;
-      return length(vec2(q.x,q.y*q.y))+.038*sin(flow*.41)+.024*sin(flow*1.64+q.x*3.);
+    ${deepCanopyLight()}
+    ${bankProfile}
+    float waterHash(vec2 p){
+      vec3 h=fract(p.xyx*vec3(.1031,.11369,.13787));
+      h+=dot(h,h.yzx+19.19);
+      return fract((h.x+h.y)*h.z);
+    }
+    float surfaceNoise(vec2 p){
+      vec2 i=floor(p),f=fract(p);
+      f=f*f*(3.-2.*f);
+      return mix(mix(waterHash(i),waterHash(i+vec2(1.,0.)),f.x),
+                 mix(waterHash(i+vec2(0.,1.)),waterHash(i+1.),f.x),f.y);
     }
     void main(){
       if(kind==0){
@@ -225,30 +253,62 @@ function deepWeather(gl,rooms){
         rgb*=.6+.4*smoothstep(.07,2.6,world.y);
         color=vec4(mix(rgb,vec3(.54,.65,.47),smoothstep(60.,290.,distance(eye,world))),1.);
       }else if(kind==1){
-        float edge=shore(uv);
-        if(edge>=1.)discard;
+        float width=3.+36.*level;
+        float distanceIn=(1.-shore(uv))*width;
+        if(distanceIn< -14.)discard;
+        float wet=smoothstep(-13.,-.35,distanceIn);
+        float pool=smoothstep(-.18,.72,distanceIn);
+        float channel=smoothstep(.7,7.,distanceIn);
         vec3 view=normalize(eye-world);
         vec2 p=world.xz;
-        float a=sin(p.x*.77+p.y*.41+clock*2.1);
-        float b=sin(p.y*1.61+p.x*.31+clock*3.7+.4*a);
-        float c=sin(p.x*2.84-p.y*1.23+clock*3.1+1.21*b);
-        vec3 n=normalize(vec3(.091*a+.054*c,1.,.082*b-.042*c));
+        // Cross ripples travel at different scales. Warp their crests
+        // with the longer swell to break up the old parallel stripes.
+        float t=clock;
+        vec2 bend=vec2(surfaceNoise(p*.19+vec2(t*.13,0.)),
+                       surfaceNoise(p*.23-vec2(0.,t*.16)))-.5;
+        vec2 q=p+1.23*bend;
+        vec2 low=vec2(surfaceNoise(q*.43+vec2(.32,.59)*t),
+                      surfaceNoise(q*.52+vec2(.47,-.18)*t))-.5;
+        vec2 fine=vec2(surfaceNoise(q*1.42-vec2(.8,.27)*t),
+                       surfaceNoise(q*1.77+vec2(.36,.82)*t))-.5;
+        float aa=length(fwidth(p));
+        vec2 wave=.28*low+.143*fine*(1.-smoothstep(.16,1.1,aa))+.122*bend;
+        vec3 n=normalize(vec3(wave.x,1.,wave.y));
         vec3 ray=reflect(-view,n);
-        float sky=smoothstep(-.12,.47,ray.y+.13*sin(ray.x*18.+ray.z*7.));
-        float fresnel=pow(1.-max(0.,dot(n,view)),3.);
-        vec3 water=mix(vec3(.044,.199,.20),vec3(.49,.76,.81),sky*(.52+.48*fresnel));
-        float sheen=pow(max(0.,dot(ray,normalize(vec3(-.44,.48,-.82)))),38.);
-        water+=vec3(.76,.85,.88)*(sheen+.23*smoothstep(.88,.99,c)*sky);
-        float foam=smoothstep(.83,.97,edge);
-        water+=vec3(.37,.48,.46)*foam*(.46+.54*b);
-        color=vec4(water,(.48+.31*fresnel+.13*level)*(1.-smoothstep(.965,1.,edge))
-          *smoothstep(0.,.23,level)*(1.-smoothstep(115.,265.,distance(eye,world))));
+        float fresnel=pow(1.-clamp(dot(n,view),0.,1.),3.);
+        // Reflect the same filtered panorama as the leaves above the
+        // pool. The bed remains visible through shallow tea-brown water.
+        vec3 canopy=canopyLight(ray,eye);
+        vec3 reflected=canopy*vec3(.62,.82,.87)+vec3(.013,.059,.081);
+        vec3 bed=mix(vec3(.235,.122,.049),vec3(.031,.139,.122),channel);
+        vec3 water=mix(bed,reflected,.31+.65*fresnel);
+        float glint=pow(max(0.,dot(ray,normalize(vec3(-.81,.39,-.44)))),89.);
+        float sky=smoothstep(.53,.91,canopy.g);
+        water+=vec3(.79,.96,1.)*(.62*glint+sky*(.08+.48*fresnel));
+        // Uneven strings of trapped air at the moving front. A broad
+        // dark apron lies on the soil *outside* the actual flood.
+        float fleck=surfaceNoise(p*2.13);
+        float curl=surfaceNoise(p*.22+vec2(.11,-.15)*t+2.9*bend);
+        float line=distanceIn+.49*(fleck-.5);
+        float lip=1.-smoothstep(.055,.28+.27*min(1.,aa),abs(line-.51));
+        float lace=(1.-smoothstep(.11,.47,abs(line-1.21-1.14*curl)))*
+          smoothstep(.32,.79,curl*.46+fleck*.54);
+        float foam=(.63*lip+.49*lace)*smoothstep(.09,.77,curl+.31*fleck);
+        water+=foam*vec3(.79,.929,.834);
+        vec3 damp=vec3(.059,.037,.023)+vec3(.34,.51,.53)*sky*(.12+.24*fleck);
+        float stain=wet*(.43+.27*fleck);
+        float opacity=mix(stain,.46+.33*fresnel+.12*level,pool);
+        color=vec4(mix(damp,water,pool),opacity*smoothstep(0.,.23,level)*
+          (1.-smoothstep(115.,265.,distance(eye,world))));
       }else{
         float glow;
         if(kind==2)glow=(1.-abs(uv.x))*(.65-.35*uv.y);
         else if(kind==3){
           float r=length(uv);
-          glow=1.-smoothstep(.025,.08+min(.33,fwidth(r)),abs(r-.79));
+          float aa=min(.29,fwidth(r));
+          float crest=1.-smoothstep(.015,.055+aa,abs(r-.84));
+          float echo=1.-smoothstep(.012,.043+aa,abs(r-.57));
+          glow=(.71*crest+.34*echo)*(.82+.18*sin(uv.x*9.+seed*4.));
         }else{
           float t=age*2.5;
           vec2 bead=vec2(uv.x,uv.y*.5+.5);
@@ -265,6 +325,7 @@ function deepWeather(gl,rooms){
   gl.linkProgram(program);
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
   const loc=k=>gl.getUniformLocation(program,k);
+  gl.useProgram(program);gl.uniform1i(loc('skyline'),5);gl.useProgram(null);
   const vpLoc=loc('vp'),eyeLoc=loc('eye'),bank=loc('bank'),clock=loc('clock');
   const level=loc('level'),storm=loc('storm'),kind=loc('kind');
   const {vertices,indices}=deepFordLitter(rooms,ford);
@@ -302,7 +363,7 @@ function deepWeather(gl,rooms){
     gl.uniform1i(kind,0);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     gl.enable(gl.DEPTH_TEST);
     if(nearby){
-      gl.uniform1i(kind,1);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+      gl.uniform1i(kind,1);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,194,128);
     }
     for(let i=2;i<=4;i++){
       gl.uniform1i(kind,i);

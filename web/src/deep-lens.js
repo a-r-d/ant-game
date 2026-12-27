@@ -68,6 +68,16 @@ function deepCamera(rooms){
     }
     // A seasonal stand is a destination on the trail. The actual crown
     // grows in a gap beside it. Look up from that trail at the new crop.
+    if(target.queue){
+      // Look back from over the water. Keep the head of the line low
+      // in frame so the bends and the approaching traffic remain visible.
+      const a=target.angle,angle=a+turn+(aspect<.8 ? -.32 : .42);
+      const back=aspect<.8?13:17;
+      const focus=[x-back*Math.cos(a),4,y-back*Math.sin(a)];
+      const range=(aspect<.8?51:43)*zoom;
+      const eye=[focus[0]+range*Math.cos(angle),height+(aspect<.8?36:27)*zoom,focus[2]+range*Math.sin(angle)];
+      return {eye,focus,vp:deepProjection(eye,focus,aspect,aspect<.8?1.37:1.05,330)};
+    }
     if(target.type==='patch'&&target.flushes){
       const {yaw}=deepStand(rooms.filter(r=>r.type==='patch'),target);
       const cx=x+56*Math.cos(yaw),cz=y+56*Math.sin(yaw);
