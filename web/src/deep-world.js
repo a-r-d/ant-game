@@ -1,7 +1,8 @@
 // The cutaway expedition has its own clock and never reads the free-play slot.
 // A task books both ends before departure. A piece can be waiting on a shelf,
 // promised to a worker, or actually on her back, but never in two places.
-function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false,season=false,queen=false,sustain=false,works=false,renewal=false,crossing=false,expedition=false,balance=false,shuttle=false,district=false,mature=false,link=false,cistern=false,catchment=false,highway=false,east=false,timber=false,city=false,monsoon=false,shoots=false,narrows=false,minims=false,pantry=false}={}){
+function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false,season=false,queen=false,sustain=false,works=false,renewal=false,crossing=false,expedition=false,balance=false,shuttle=false,district=false,mature=false,link=false,cistern=false,catchment=false,highway=false,east=false,timber=false,city=false,monsoon=false,shoots=false,narrows=false,minims=false,pantry=false,drain=false}={}){
+  if(drain)pantry=true;
   if(pantry)minims=true;
   if(minims)narrows=true;
   if(narrows)shoots=true;
@@ -33,7 +34,8 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
   if(range){grove=true;fork=false}
   if(fork)grove=true;
   const rooms=deepLayout(seed,grove,fork,range,giant,wild),ants=[],gate=rooms[0],fronts=[];
-  const cut=link?deepLink(rooms):null;
+  const cut=link?deepLink(rooms,drain):null;
+  if(drain&&!cut)throw Error('No safe service gallery for this layout');
   if(cut)rooms.push(cut);
   // A surveyed spur on the east side of this seed's outermost gallery.
   // It is an edge to Cassia, never another stock or a scouting target.
@@ -932,6 +934,14 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     site:{room:cut.id,first:null,arrival:null,pickup:null,soil:null,final:null},
     departure:null,first:null}:null;
   if(link&&!cut)world.link=null;
+  // Track actual cleaner trips on the new route, separately from any
+  // empty journeys and through traffic it happens to shorten.
+  const service=drain?world.drain={room:cut.id,from:cut.parent,to:cut.join,
+    crewSeconds:0,blocked:0,planned:0,crossed:0,delivered:0,saved:0,
+    first:null,arrival:null}:null;
+  function directWaste(a){
+    return service&&a.job==='cleaner'&&a.linkTrip?.from===service.from&&a.linkTrip.to===service.to;
+  }
   if(passage)world.setLink=enabled=>{
     if(typeof enabled!=='boolean'||passage.enabled===enabled||cut.open)return false;
     if(enabled&&(project.enabled||port?.enabled||world.priority!==-1||cut.blocked||
@@ -1033,17 +1043,18 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
   function place(a,lateral=a.lane){
     const r=rooms[a.edge],p=rooms[r.parent];
     const pos=deepPoint(r,a.distance);
-    const start=Math.max(0,1-a.distance/Math.min(p.rx,r.length*.4));
+    const start=Math.max(0,1-a.distance/Math.min(r.drain?p.ry-16:p.rx,r.length*.4));
     // A gallery under construction has no room at its far end yet.
     // Keep diggers within their lanes until the last soil load is home.
-    const end=r.open?Math.max(0,1-(r.length-a.distance)/Math.min(r.rx,r.length*.4)):0;
+    const end=r.open?Math.max(0,1-(r.length-a.distance)/Math.min(r.drain?r.ry:r.rx,r.length*.4)):0;
     // Retrace the last few steps in the same lane. Switching lanes at
     // the turn would move the scout sideways by up to 30 world units.
     if(r===piper&&road.opened){
       const lo=road.sections[0].start,hi=road.sections[road.opened-1].end;
       lateral*=1+.4*Math.max(0,Math.min(1,(a.distance-lo)/40,(hi-a.distance)/40));
     }
-    let lane=lateral*(a.fordBlocked&&r===ford?1:a.dir)*(1-start-end);
+    const retrace=a.fordBlocked&&r===ford||r.drain&&a.job==='digger'&&a.src===r;
+    let lane=lateral*(retrace?1:a.dir)*(1-start-end);
     if(neck&&r===piper&&a.distance>108&&a.distance<212){
       const t=Math.min(1,(a.distance-108)/36,(212-a.distance)/36);
       const side=a.squeeze===3?38:a.job==='forager'?-4:Math.min(lane,-11);
@@ -1110,6 +1121,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       a.linkTrip={ant:a.id,from:a.room,to:id,cargo:a.cargo,cargoId:a.cargoId,pickupAt:world.time,
         oldLength:Math.round(path.oldLength),length:Math.round(path.length),dir:path.dir};
       passage.planned++;passage.departure??=a.linkTrip;
+      if(directWaste(a)){service.planned++;service.first??=a.linkTrip}
     }
     if(road?.opened&&!road.haul&&(a.cargo==='leaf'||a.cargo==='water')&&path.edges.includes(-piper.id)){
       road.haul={ant:a.id,cargo:a.cargo,cargoId:a.cargoId,from:a.room,to:id,pickupAt:world.time,savedMs:0};
@@ -1263,7 +1275,15 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       const trip=world.sustain.first;
       if(trip?.ant===a.id&&trip.cargoId===a.cargoId&&!trip.deliveredAt)trip.deliveredAt=world.time;
     }
-    if(a.linkTrip){a.linkTrip.deliveredAt=world.time;a.linkTrip=null}
+    if(a.linkTrip){
+      const t=a.linkTrip;
+      t.deliveredAt=world.time;
+      if(directWaste(a)){
+        service.delivered++;service.saved+=t.oldLength-t.length;
+        t.ahead=r.stock;service.arrival??=t;
+      }
+      a.linkTrip=null;
+    }
     if(beds)revision++;
     if(road?.haul&&a.id===road.haul.ant&&a.cargoId===road.haul.cargoId)road.haul.deliveredAt=world.time;
     if(a.eastTrip){
@@ -1363,7 +1383,8 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
           const start=rooms[face.parent].rx-16,end=face.length-face.ry-36;
           face.progress=(start+(end-start)*face.progress)/face.length;
         }else if(face===cut&&face.work<face.need){
-          const start=rooms[face.parent].rx-16,end=face.length-rooms[face.join].rx-36;
+          const axis=face.drain?'ry':'rx';
+          const start=rooms[face.parent][axis]-16,end=face.length-rooms[face.join][axis]-36;
           face.progress=(start+(end-start)*face.progress)/face.length;
         }
         const site=siteFor(face.id);
@@ -1547,7 +1568,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       // A shaft can lengthen on the way here. Recheck the actual dig
       // face until arrival. A loaded worker always returns from her cut.
       if(a.dir>0&&!r.open){
-        a.face=r.length*r.progress;
+        a.face=r.drain&&!r.work?rooms[r.parent].ry-16:r.length*r.progress;
       }
       const stop=r===ford&&water.closed&&!bridge?.openedAt&&a.job==='scout'&&a.dir>0&&a.distance<=water.stop;
       let limit=stop?water.stop:a.dir<0?0:(r.open?r.length:a.face);
@@ -1657,6 +1678,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
         if(r===cut&&r.open){
           passage.crossings++;r.traffic++;
           if(a.linkTrip){a.linkTrip.exitedAt=world.time;passage.loaded++}
+          if(directWaste(a))service.crossed++;
         }
         if(++a.step<a.route.length){
           // A branch can pass through several spent stands before the gate.
@@ -1805,7 +1827,10 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
           const local=project?.enabled&&r.id===project.stage&&world.time>project.since;
           if(local&&world.time-project.since<=180&&routes[a.room][r.parent].length>1400)return -1;
           const preferred=local||r===cut||r===shaft||r.id===world.priority;
-          if(r.work+r.crew>=r.need||r.crew>=(preferred?34:20))return -1;
+          // Keep the short face narrow enough for successive paid cuts
+          // and offer the first shifts to workers near the east bank.
+          if(r.drain&&world.time-passage.since<900&&routes[a.room][r.parent].length>1800)return -1;
+          if(r.work+r.crew>=r.need||r.crew>=(r.drain?12:preferred?34:20))return -1;
           return (preferred?200:0)+48-r.crew;
         });
         if(src)dst=select(active.waste,src.parent,()=>0);
@@ -1996,6 +2021,11 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
   }
   function tick(){
     world.time++;
+    if(service){
+      const r=rooms[service.from];
+      service.crewSeconds+=cut.crew;
+      if(r.waste+r.incoming>=32)service.blocked++;
+    }
     // Cooldown starts at the last gate crossing. All prior stock has
     // been cut and returned, so no claim or load is replaced here.
     if(season)for(const r of patches)if(r.nextFlushAt===world.time){
@@ -2023,6 +2053,17 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     }
     for(const r of active.waste)if(r.stock&&(world.time+r.id)%4===0){
       trace?.consume(r,world.time);
+      // Attribute pooled scraps in deposit order, including any
+      // ordinary loads already waiting in the same vault.
+      if(service&&r.id===service.to&&service.arrival){
+        const age=t=>{
+          if(!t.deliveredAt||t.compostedAt)return;
+          if(t.ahead)t.ahead--;
+          else t.compostedAt=world.time;
+        };
+        age(service.arrival);
+        if(service.first!==service.arrival)age(service.first);
+      }
       r.stock--;stats.composted++;
       if(shoots)r.compost++;
     }

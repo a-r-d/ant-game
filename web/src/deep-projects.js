@@ -114,7 +114,7 @@ function deepProjects(session,{halt,resume,watch,save,advance}){
       gate.open?east.delivered+' cuttings stored via the east gate':
       east.commissioned==null?'Dig a second way home after a scout report':gate.crew+' assigned · Shorter eastern returns',
       'eastOrder',!east.enabled&&(busy||gate.work+gate.crew>=gate.need))+
-      action('Cut','Agate crosscut',cut.work,cut.need,link,cut.open?link.crossings+' crossings':
+      action('Cut',w.drain?'Service gallery':'Agate crosscut',cut.work,cut.need,link,cut.open?link.crossings+' crossings':
         blocked?'Waiting for both galleries':cut.crew+' assigned · Join galleries '+cut.parent+' and '+cut.join,
         'watchLink',!link.enabled&&(busy||blocked||cut.work+cut.crew>=cut.need))+
       action('Deep','Deep garden',sum('work'),sum('need'),works,

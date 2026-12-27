@@ -19,6 +19,8 @@ import './check-history.mjs';
 import './check-geode.mjs';
 import './check-walk.mjs';
 import './check-return.mjs';
+import './check-drain.mjs';
+import './check-salt.mjs';
 import './check-walk-save.mjs';
 import './check-trail-walk.mjs';
 import './check-works.mjs';

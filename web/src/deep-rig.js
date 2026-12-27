@@ -759,7 +759,10 @@ function deepRig(gl,rooms=[],grove=false,packed=false,ford=null,raised=false){
         // Elevated views have no close obstruction in front of the lens.
         // Keep the central lanes and their loads intact up to the fog.
         if(dist2>290*290||a.y>44)continue;
-        const depth=vp[3]*a.x+vp[7]*a.y+vp[15];
+        // World (x,y) lies in the X,Z plane. Clip w's vertical
+        // coefficient is vp[7]; this conservative bound uses the deck
+        // plane at height zero, with room for the whole blade below.
+        const depth=vp[3]*a.x+vp[11]*a.y+vp[15];
         if(depth< -25)continue;
         // Bound the *whole* instance (including its blade) before
         // submitting. Keep both members of a pair on the same decision.

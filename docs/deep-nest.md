@@ -2,6 +2,38 @@
 
 [Choose a colony expedition](https://a-r-d.github.io/ant-game/?deep=explore) or select the Leafcutters title at the creek. Each preview is a frame from the game. Choose a walk, ride with a worker, or resume your last saved expedition. Opening the menu leaves the existing checkpoint untouched.
 
+## The Guava parade
+
+[Look down on the Guava trail](https://a-r-d.github.io/ant-game/?deep=city&parade&start=840&pause) · [Ride with #3546](https://a-r-d.github.io/ant-game/?deep=city&id=3546&start=840&3d) · [Watch the six shafts in action](https://a-r-d.github.io/ant-game/?deep=cistern&start=1550&cinema&clean)
+
+![The Guava trail at 14 minutes](../assets/scene/guava-parade.jpg)
+
+Choose **Explore → Busiest trail**. The camera finds a busy stretch of a known trail, giving extra weight to laden workers. It holds the spot as traffic changes. Choose the command again to look for another crowd. The fixed trail overlook remains available. In the linked run at 14:00, 2,715 workers are moving colony-wide. The Guava trail has 525 workers moving or carrying, including 287 with leaves. These totals span the whole trail. Close workers can overlap, and foliage can hide part of the procession.
+
+| Above Guava | Tap a worker |
+|---|---|
+| ![The Guava procession in portrait](../assets/scene/guava-phone.jpg) | ![Forager 3546 returning with cutting 3226](../assets/scene/guava-rider.jpg) |
+
+The two views show the same second. A tap on #3546 follows her with cutting #3226, bound for store 198. The camera changes without advancing the colony. Saving a wide shot keeps the entrance as the camera destination. To keep a specific carrier, select her first.
+
+## A service gallery between levels
+
+[Follow the first dig](https://a-r-d.github.io/ant-game/?deep=city&drain&start=72&3d&pause) · [Ride through the seam](https://a-r-d.github.io/ant-game/?deep=city&drain&start=732&3d&pause) · [Follow the first direct waste trip](https://a-r-d.github.io/ant-game/?deep=city&drain&start=1317&3d&pause) · [Hold construction](https://a-r-d.github.io/ant-game/?deep=city&drain&closed&projects&pause)
+
+![Nurse 6024 crossing from garden 159 to the vault landing](../assets/scene/service-nurse.jpg)
+
+This city variant uses the optional crosscut site for a new slope. It joins garden 159 on level five to waste vault 162 on level six. Both chambers are already open. The crew takes the first dig priority and the east entrance can be ordered separately. Up to 12 excavators work together. The gallery opens only after 33 loads reach spoil sites. Pausing leaves assigned trips intact. The minerals along the rim mark the way from blue-green at the garden to amber near the vault.
+
+On seed 2027 it costs 5,014 worker-seconds and opens at 08:14. Ants already travelling keep their paths. The first laden worker is a small nurse. At 12:04 #6024 picks up portion #2371 and takes the shorter path through the vault landing. She delivers to nursery 161 at 12:54. The trip shrinks from 1,171 to 962 route units. The delivery stays with the nurse as she passes the vault.
+
+[![Waste carrier 4427 on the service slope](../assets/scene/service-scrap.jpg)](https://a-r-d.github.io/ant-game/?deep=city&drain&start=1317&3d&pause)
+
+Cleaner #4427 picks up scrap #5820 at 21:48 and delivers at 22:11. It composts at 22:14. The direct route measures 294 units against 1,015 through the main shaft. Choose **Walk across** to take the same slope yourself.
+
+After 30 simulated minutes the route has carried 50 crossings. Three direct scrap trips save 2,163 loaded route units. Neither the open nor closed run had a blocked garden 159. The open run stored 841 cuttings versus 755 closed, but delivered fewer brood meals (2,040 versus 2,070) and produced 311 adults versus 314. This is a local shortcut with a real labor cost.
+
+Run `node web/check-drain.mjs --long` for the replay, work, route and cargo checks. `node web/check-salt.mjs` checks clearance around the two mineral banks.
+
 ## Back to the same bend
 
 [Start on the moonlit trail](https://a-r-d.github.io/ant-game/?deep=city&walk=0&to=217&steps=160&sky=night&start=115&pause) · [Visit the gilled vault](https://a-r-d.github.io/ant-game/?deep=city&vault&start=1500&3d&pause)

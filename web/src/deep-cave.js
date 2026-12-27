@@ -261,7 +261,7 @@ function deepCave(gl,rooms,grove=false){
       // A tilted agate lens through the gallery. Its nested bands pinch
       // over the roof; copper-green cores grade into iron-rich amber
       // toward the east. Use the actual cut, even at a live dig face.
-      float x=p.x-(${middle.x.toFixed(4)});
+      float x=${cut.drain?'p.z':'p.x'}-(${(cut.drain?middle.y:middle.x).toFixed(4)});
       float h=p.y-14.;
       float drift=x-.48*h+5.7*sin(h*.17+.8)+15.*(bed.a-.5);
       float grainy=soil.a-.5+.37*(grit.a-.5);
@@ -514,7 +514,7 @@ function deepCave(gl,rooms,grove=false){
       const work=.99*banks[k]*(1-traffic[k]);
       // Reflected colour falls away across the edge of the road.
       if(lode?.[k]){
-        const blue=clamp(.5+(middle.x-x)/39);
+        const blue=clamp(.5+(cut.drain?middle.y-z:middle.x-x)/39);
         const spill=lode[k]*clamp(1-edges[k]/17);
         light[0]*=1+spill*(.43-.81*blue);
         light[1]*=1+spill*(.06+.52*blue);

@@ -134,7 +134,7 @@ function deepCamera(rooms,raised=false){
   function frame(target,aspect,dt,cinema=0){
     const chamber=target.type!==undefined;
     const {x,y}=target;
-    const id=chamber?-target.id-1:target.id;
+    const id=target.parade?-10000-target.parade.trail:chamber?-target.id-1:target.id;
     if(lastId!==id){heading=null;turn=height=0;zoom=1;lastId=id}
     const film=cinema>0;
     if(film!==(lastShot>0)||cinema<lastShot)heading=null;
@@ -198,6 +198,24 @@ function deepCamera(rooms,raised=false){
       const eye=[x0+(z1-z0)*cross,110-90*ease,Math.min(-44,z0-(x1-x0)*cross)];
       const focus=[x1,3.2,z1];
       return {eye,focus,panorama:true,vp:deepProjection(eye,focus,aspect,portrait?1.28:1.01,330)};
+    }
+    if(grove&&target.parade){
+      const {trail,at}=target.parade;
+      const r=rooms[trail];
+      if(r?.type==='patch'&&r.known&&r.open&&Number.isFinite(at)){
+        const c=deepPoint(r,at),a=deepPoint(r,at-53),b=deepPoint(r,at+53);
+        // Bank across the lanes on wide displays. On phones let the
+        // road run up the longer axis, with laden workers approaching.
+        const portrait=aspect<.84;
+        const heading=Math.atan2(a.y-b.y,a.x-b.x);
+        const angle=heading+(portrait?.092:1.124)+turn;
+        const reach=(portrait?61:64)*zoom;
+        const eye=[c.x+Math.cos(angle)*reach,
+          clamp(103*zoom+6*height,34,129),
+          Math.min(-55,c.y+Math.sin(angle)*reach)];
+        const focus=[c.x,3.1,c.y];
+        return {eye,focus,panorama:true,vp:deepProjection(eye,focus,aspect,portrait?1.32:1.04,330)};
+      }
     }
     if(target.panorama&&grove){
       // Cruise the actual inbound Piper trail. The camera is on the
@@ -528,6 +546,7 @@ function deepLens(canvas,rooms,packed=false,cistern=null,split=null,raised=false
   const spoil=deepSpoil(gl,nest),rig=deepRig(gl,nest,grove,packed,ford,raised);
   const weather=rooms.some(r=>r.ford)?deepWeather(gl,rooms):null;
   const geode=deepGeode(gl,nest),veil=raised?deepVeil(gl,nest):null;
+  const salt=deepSalt(gl,nest);
   const cathedral=raised?deepCathedral(gl,nest):null;
   let fireflies;
   const logs=grove?deepDeadwood(rooms):null;
@@ -556,7 +575,7 @@ function deepLens(canvas,rooms,packed=false,cistern=null,split=null,raised=false
     gl.enable(gl.DEPTH_TEST);
     // The forest and galleries share a camera, depth buffer and worker pass.
     if(frame.eye[2]<310)for(const draw of outside)draw(frame);
-    if(!grove||frame.eye[2]>-354){cave(frame);props(frame);spoil(frame)}
+    if(!grove||frame.eye[2]>-354){cave(frame);salt(frame);props(frame);spoil(frame)}
     else if(cistern)props(frame);
     bridge?.(frame);rig(frame);geode(frame);veil?.(frame);cathedral?.(frame);
     weather?.(frame);
