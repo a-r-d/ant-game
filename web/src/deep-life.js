@@ -67,6 +67,13 @@ function deepCradle(r,i,time){
 
 // Self-contained botanical plates for the cutaway. Keep visual variation
 // independent of the colony RNG, including when the user changes zoom.
+// The rain cup is a cut leaf at Piper. Only delivered droplets count
+// toward a garden's reserve. Booked water still at Piper stays in the cup.
+function deepWaterCup(r,tank){
+  if(tank)return {x:r.x-9,z:r.y+40,size:1.8,fill:tank.stock/tank.capacity,
+    held:tank.stock?tank.reserved/tank.stock:0};
+  return {x:r.x+.60*r.rx,z:r.y+.17*r.ry,size:.79,fill:r.water.length/128,held:0};
+}
 function deepLife(rooms){
   const queen=rooms.find(r=>r.type==='nursery'&&r.open);
   const tau=Math.PI*2, plates=new Map();
@@ -288,6 +295,31 @@ function deepLife(rooms){
       c.restore();
     }
   }
+  function cup(c,r,tank,time){
+    const {x,z,size,fill,held}=deepWaterCup(r,tank);
+    c.save();c.translate(x,z);c.scale(size,size);
+    wash(c,.25,.9,14,13,'#120b05e1');
+    bead(c,0,0,10,10,['#b8e363','#617e32','#3f681d','#92b447']);
+    for(let i=0;i<16;i++){
+      const a=i*tau/16;
+      line(c,'#c6e565ae',.28,3*Math.cos(a),3*Math.sin(a),9.85*Math.cos(a),9.85*Math.sin(a));
+    }
+    if(fill>0){
+      const d=3.7+5.8*Math.sqrt(fill);
+      bead(c,0,0,d,d,['#bff9ff','#64d8ee','#22749e','#a8edfd']);
+      if(held>0){
+        c.beginPath();c.arc(0,0,d,-tau/4,tau*(held-.25));
+        c.arc(0,0,.73*d,tau*(held-.25),-tau/4,true);c.closePath();
+        c.fillStyle='#5345abd1';c.fill();
+      }
+      const f=(time*.57)%1;
+      c.beginPath();c.arc(0,0,d*(.26+.74*f),0,tau);
+      c.strokeStyle='rgba(203,251,255,'+(.62*(1-f))+')';c.lineWidth=.31;c.stroke();
+      oval(c,-d*.36,-d*.51,d*.22,d*.063,'#f7ffffd8',-.54);
+      oval(c,d*.49,d*.42,.46,.48,'#dcfeff');
+    }
+    c.restore();
+  }
   function room(c,r,time,scale){
     if(r.type==='junction'||!r.open)return;
     c.save();c.translate(r.x,r.y);
@@ -321,6 +353,9 @@ function deepLife(rooms){
           piece(c,'food',b.slot%8,q);
         }
         c.restore();
+      }
+      if(r.water){
+        c.save();c.translate(-r.x,-r.y);cup(c,r,null,time);c.restore();
       }
     }else if(r.type==='nursery'){
       if('hungrySince' in r)cradle(c,r,time,q);
@@ -502,7 +537,13 @@ function deepLife(rooms){
   }
   function cargo(c,kind,n,t){
     c.save();
-    if(kind==='egg'){
+    if(kind==='water'){
+      c.translate(7.65,0);
+      wash(c,.17,.58,3.43,3.07,'#122d39b8');
+      bead(c,0,0,2.34,2.19,['#eeffff','#7fddfe','#2877ae','#abefff']);
+      oval(c,-.99,-.97,.69,.31,'#ffffff',-.63);
+      oval(c,.87,1.33,.52,.15,'#cbffff',-.39);
+    }else if(kind==='egg'){
       c.translate(7.51,0);c.rotate(Math.PI/2+.037*Math.cos(t));
       pearlEgg(c);
     }else if(kind==='leaf'){
@@ -531,7 +572,10 @@ function deepLife(rooms){
       c.lineCap='round';
       line(c,'#f7a963',w,-4.4,0,4.4,0);
       if(a.cargo){
-        if(a.cargo==='egg'){
+        if(a.cargo==='water'){
+          const d=Math.max(2.35,w*.92);
+          oval(c,7.65,0,d,d,'#91edff');
+        }else if(a.cargo==='egg'){
           oval(c,7.51,0,Math.max(1.42,w*.64),Math.max(2.86,w*1.12),'#fff8da');
         }else{
           const color={leaf:'#c3f367',food:'#ffdf91',waste:'#ea8d6d',soil:'#ffc381'}[a.cargo];
@@ -561,5 +605,5 @@ function deepLife(rooms){
     }
     c.restore();
   }
-  return {room,ant};
+  return {room,ant,cup};
 }

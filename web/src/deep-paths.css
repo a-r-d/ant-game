@@ -14,16 +14,16 @@
 #paths .pathsHint,#pathsReports p{font-size:13px;color:#d4d9c8}
 #pathsReports p{margin:0;border-top:1px solid #ffffff21;padding:8px 0}
 
-:is(#relief,#court,#district,#farm){width:min(405px,94vw);max-height:92dvh;padding:22px;background:#18271dfa}
-:is(#relief,#court,#district,#farm) div{display:flex;align-items:center;justify-content:space-between}
-:is(#relief,#court,#district,#farm) h2{font-size:33px}
-:is(#relief,#court,#district,#farm) p{margin:14px 0;line-height:1.45;font-size:14px}
-:is(#relief,#court,#district,#farm) button{font-size:18px;border-radius:14px;background:#ffffff18}
-:is(#relief,#court,#district,#farm) div button{font-size:24px;padding:3px 12px}
-:is(#relief,#court,#district,#farm) section{display:grid;gap:6px;grid-template-columns:repeat(4,1fr)}
-:is(#relief,#court,#district,#farm) section button{height:46px;padding:0}
-:is(#relief,#court,#district,#farm) section button[aria-pressed=true]{background:var(--glow);color:#142519}
-:is(#relief,#court,#district,#farm) footer{display:block;position:static;white-space:pre-line;line-height:1.7;font-size:14px;color:#d4d9c8;border-top:1px solid #ffffff21;padding-top:12px}
+:is(#relief,#court,#district,#farm,#cistern){width:min(405px,94vw);max-height:92dvh;padding:22px;background:#18271dfa}
+:is(#relief,#court,#district,#farm,#cistern) div{display:flex;align-items:center;justify-content:space-between}
+:is(#relief,#court,#district,#farm,#cistern) h2{font-size:33px}
+:is(#relief,#court,#district,#farm,#cistern) p{margin:14px 0;line-height:1.45;font-size:14px}
+:is(#relief,#court,#district,#farm,#cistern) button{font-size:18px;border-radius:14px;background:#ffffff18}
+:is(#relief,#court,#district,#farm,#cistern) div button{font-size:24px;padding:3px 12px}
+:is(#relief,#court,#district,#farm,#cistern) section{display:grid;gap:6px;grid-template-columns:repeat(4,1fr)}
+:is(#relief,#court,#district,#farm,#cistern) section button{height:46px;padding:0}
+:is(#relief,#court,#district,#farm,#cistern) section button[aria-pressed=true]{background:var(--glow);color:#142519}
+:is(#relief,#court,#district,#farm,#cistern) footer{display:block;position:static;white-space:pre-line;line-height:1.7;font-size:14px;color:#d4d9c8;border-top:1px solid #ffffff21;padding-top:12px}
 
 #court nav{display:flex;gap:4px;flex-wrap:wrap}
 #court nav button{font-size:13px;padding:8px 10px;margin-top:6px;color:var(--glow)}
@@ -45,4 +45,6 @@
 @media(max-width:420px){#district{padding:14px}#district figcaption{font-size:12px}}
 
 #farm section{grid-template-columns:repeat(3,1fr)}
-#farm nav button{font-size:14px;margin-top:10px;background:var(--glow);color:#17271b}
+#cistern nav button,#farm nav button{font-size:14px;margin-top:10px;background:var(--glow);color:#17271b}
+#cistern nav{display:flex;gap:6px;flex-wrap:wrap}
+#cistern nav button{padding:8px 10px}

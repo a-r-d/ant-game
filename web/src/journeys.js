@@ -50,6 +50,10 @@ function deepJourneys(){
           <span class="journeyType">Live tour</span>
           <div><h2>From the queen’s chamber</h2><p>Let the camera follow the colony, or stay with one worker.</p></div>${arrow}
         </a>
+        <a id="journeyRain" href="?deep=cistern&amp;start=1441&amp;3d&amp;pause">
+          <svg class="journeySymbol" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3C13 9 6 15 6 20a10 10 0 0 0 20 0c0-5-7-11-10-17ZM11 20a5 5 0 0 0 5 5"/></svg>
+          <div><h2>Catch the rain</h2><p>Send collectors into the storm and follow a single drop to a fungus garden.</p></div>${arrow}
+        </a>
         <a id="journeyPassage" href="?deep=passage&amp;start=94&amp;3d&amp;pause">
           <svg class="journeySymbol" viewBox="0 0 32 32" aria-hidden="true"><path d="M6 3v26M26 3v26M6 17c7-8 13 8 20 0M21 15l5 2-1 5"/></svg>
           <div><h2>The crosscut</h2><p>Dig between two shafts, then follow the first load assigned to the shortcut.</p></div>${arrow}

@@ -10,6 +10,22 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## Catch the rain
+
+[Catch a drop at Piper](https://a-r-d.github.io/ant-game/?deep=cistern&start=1441&3d&pause) · [Ride with the crowd](https://a-r-d.github.io/ant-game/?deep=cistern&start=1550&3d&pause) · [See the whole colony](https://a-r-d.github.io/ant-game/?deep=cistern&start=1550&overview&pause) · [Choose a crew before the storm](https://a-r-d.github.io/ant-game/?deep=cistern&start=1200&water=0&watercrew&3d&pause)
+
+Open **Colony expeditions → Catch the rain**. Set **Water crew** to Off, 600, 1,500 or 3,000. Only workers without another booking collect water. A worker must reserve a drop in the leaf cup at Piper and a place in one of the gardens. Switching the crew off leaves those promises intact. The violet rim shows the share already promised. The fill level follows the actual stock. Workers collect and deposit within each room’s footprint, so a worker can pick up a drop a few body lengths from its display cup.
+
+On seed 2027 the rain starts at 20:20. Worker #218 gets the first assignment at 20:29. At 24:01 she picks up drop #6499. **Next stop** follows her to garden 3 at 26:58. The garden uses the drop on leaf #3318 at 27:06. Tender #1923 reaches the bed at 29:18 and finishes work at 29:27. Fruit ripens at 30:07 but waits until 32:28 for shelf space. Worker #1725 eats the portion at 34:53. The first assignment takes longer than some later ones. Worker #1243 gets drop #5784 home in time to feed #4156 at 27:15.
+
+| Inside the rush | Waiting for shelf space |
+| --- | --- |
+| ![Collector 218 carrying water through a loaded gallery](../assets/scene/rain-carrier.jpg) | ![Ripe fungus on cutting 3318](../assets/scene/rain-bed.jpg) |
+
+One drop can extend a productive bed by one harvest. It still needs a tender and can expire. The same storm that floods the ford sends 7,464 drops to Piper. With 3,000 collectors allowed, the cup catches 5,993, spills 1,471 and loses 1,098 unclaimed drops after the storm. Workers deliver all 4,895 claimed drops. After 90 minutes watered beds have produced 2,342 additional portions.
+
+At 25:50, **5,948 workers are moving simultaneously**. That is the peak sampled every ten seconds. At 90 minutes, 3,421 of 6,272 active workers are moving. The storm creates a rush and has costs. At one hour collectors have helped the colony feed 1,224 more adult meals and 127 more brood meals than the control. More workers also finish their shifts and retire, leaving 6,145 active adults compared with 6,171 without collection. Long links replay from dawn and may take a minute or more.
+
 ## The crosscut
 
 [At the dig face](https://a-r-d.github.io/ant-game/?deep=passage&start=431&3d&pause) · [Ride through the seam](https://a-r-d.github.io/ant-game/?deep=passage&start=1099&3d&pause) · [Walk from the garden](https://a-r-d.github.io/ant-game/?deep=passage&walk=84&to=122&start=954&pause) · [Leave the passage closed](https://a-r-d.github.io/ant-game/?deep=passage&closed&start=1211&overview&pause)

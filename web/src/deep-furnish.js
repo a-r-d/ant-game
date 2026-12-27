@@ -42,7 +42,7 @@ const deepCoverage=aa=>`
 
 // Three-dimensional stores for the gallery camera. Template meshes and
 // placement use a private seed. Only open, live inventories add instances.
-function deepFurnish(gl,rooms){
+function deepFurnish(gl,rooms,cistern=null,source=null){
   const aa=gl.getParameter(gl.SAMPLES)>1;
   const vertex=`#version 300 es
     layout(location=0) in vec3 p;
@@ -88,6 +88,7 @@ function deepFurnish(gl,rooms){
     in float phase;
     ${deepRamp}
   uniform vec3 eye;
+    uniform float time;
     out vec4 outColor;
     ${deepCoverage(aa)}
     float hash(vec2 k){
@@ -176,6 +177,27 @@ function deepFurnish(gl,rooms){
       }else if(m<5.5){
         base*=.55+.62*pebble+.23*grit;
         polish=.13;
+      }else if(m>13.5){
+        // The sector follows the actual fraction still owed to collectors.
+        // A low capillary rim catches the light around the whole meniscus.
+        float radial=.5+.5*uvw.y;
+        float ripple=radial+.024*sin(12.*radial-1.89*time+1.4*pebble)+.023*pebble;
+        float rings=sin(25.*ripple-3.7*time+sin(uvw.x*6.283185)*1.37);
+        float caustic=smoothstep(.76,.995,rings)*smoothstep(.11,.61,radial);
+        float reflected=pow(max(0.,dot(reflect(-v,n),key)),9.);
+        float held=(1.-step(phase,uvw.x))*smoothstep(.68,.79,radial);
+        base=mix(vec3(.106,.671,.888),vec3(.316,.197,.734),held);
+        base*=.73+.26*pebble+.075*grit+.13*rings;
+        base+=vec3(.44,.85,.92)*(.25*caustic+.8*reflected+.69*smoothstep(.92,1.,radial));
+        glow=.48;scatter=.55;polish=.78;
+      }else if(m>12.5){
+        float radius=.5+.5*uvw.y;
+        float rib=abs(fract(16.*uvw.x+.056*pebble)-.5);
+        float vein=line(rib,.038);
+        float side=line(abs(fract(11.*radius-rib*2.2)-.5),.047);
+        base*=.62+.43*pebble+.12*grit;
+        base+=vec3(.53,.61,.104)*(.64*vein+.27*side+.92*smoothstep(.93,1.,radius));
+        glow=.17;scatter=.36;polish=.44;
       }else if(m>11.5){
         // phase is the real progress of this bunch. Pale nodules
         // ripen from the core, leaving a cooler rim at grazing angles.
@@ -538,6 +560,50 @@ function deepFurnish(gl,rooms){
     spray=batch();
   }
 
+  let cup,pool;
+  if(cistern||rooms.some(r=>r.water)){
+    // Folded outer leaf and the bowl inside it. Keep the wetted profile
+    // circular, so even a nearly empty cup meets its surface cleanly.
+    surface(64,21,(u,v)=>{
+      const a=u*tau,d=v*10,k=Math.max(0,(d-3.7)/5.8);
+      return [d*cos(a),.42+4.1*k*k,d*sin(a)];
+    },[.33,.546,.081],13);
+    surface(64,10,(u,v)=>{
+      const a=u*tau,d=4+6*v+.63*sin(6*a)*sin(v*Math.PI);
+      return [d*cos(a),-.22+5.48*v*v*v,d*sin(a)];
+    },[.21,.47,.091],13);
+    for(let i=0;i<12;i++){
+      const a=i*tau/12;
+      thread([4.4*cos(a),0,4.4*sin(a)],[9.96*cos(a),5.26,9.96*sin(a)],
+        [.73*cos(a),-1.68,.73*sin(a)],.115,[.77,.84,.244]);
+    }
+    // A curled lamina rises above the water. Its blade tip sweeps
+    // clear of the horizontal brim and the meniscus below it.
+    surface(96,8,(u,v)=>{
+      const a=u*tau,t=Math.max(0,cos(a))**24;
+      const d=10+v*(.52+.32*sin(8*a)+.48*cos(3*a)+3.2*t);
+      const y=5.26+v*(.54+1.68*t+.34*sin(12*a)+.28*cos(5*a))-.23*v*v;
+      return [d*cos(a),y,d*sin(a)];
+    },[.43,.59,.129],13);
+    cup=batch();
+    surface(64,16,(u,v)=>{
+      const a=(u-.25)*tau;
+      return [v*cos(a),.119*v**18,v*sin(a)];
+    },[1,1,1],14);
+    pool=batch();
+  }
+  function basin(r,tank,eye,clear){
+    const {x,z,size,fill,held}=deepWaterCup(r,tank);
+    if(Math.hypot(eye[0]-x,eye[2]-z)>195+10*size)return;
+    const alpha=clear?clear(x,z,8.5*size):1;
+    if(!alpha)return;
+    shade.rows.push(x,.126,z,0,12.4*size,1,12.4*size,.5,alpha);
+    cup.rows.push(x,0,z,0,size,size,size,.5,alpha);
+    if(fill>0){
+      const d=size*(3.7+5.8*Math.sqrt(fill));
+      pool.rows.push(x,size*(.455+4.1*fill),z,0,d,size,d,held,alpha);
+    }
+  }
   gl.bindVertexArray(null);
   gl.bindBuffer(gl.ARRAY_BUFFER,null);
 
@@ -660,9 +726,11 @@ function deepFurnish(gl,rooms){
     const bed=culture&&deepClearance(eye,[culture.x,4,culture.y],0);
     const clear=!bed?near:!near?bed:(x,z,d)=>Math.min(bed(x,z,d),near(x,z,d));
     for(const b of batches)b.rows.length=0;
+    if(cistern&&source)basin(source,cistern,eye,clear);
     for(const r of rooms){
       if(!r.open||r.type==='junction'||r.type==='gate')continue;
       if(Math.hypot(eye[0]-r.x,eye[2]-r.y)>190+r.rx)continue;
+      if(r.water)basin(r,null,eye,clear);
       contents(r,eye,focus,time,clear,culture);
     }
     if(!batches.some(b=>b.rows.length))return;

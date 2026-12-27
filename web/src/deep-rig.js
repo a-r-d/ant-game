@@ -315,6 +315,28 @@ function deepRig(gl,rooms=[],grove=false,packed=false){
         }
         if(hair)color+=copper*uv.x*(.14+.58*sun+.35*rim);
         color*=.6+.4*smoothstep(.0,1.45,P.y);
+      }else if(kind==9){
+        // The dark belly reflects the trail. A pale crescent of refracted
+        // skylight rolls around the drop as the worker pitches her head.
+        vec3 reflection=reflect(-v,n);
+        vec3 skyHue=vec3(.41,.784,.97);
+        float lens=smoothstep(-.64,.64,reflection.y);
+        float crescent=pow(max(0.,dot(reflection,normalize(vec3(.13,-.91,.36)))),9.);
+        float glimmer=pow(max(0.,dot(reflection,normalize(vec3(-.68,.79,-.41)))),49.);
+        color=mix(vec3(.027,.146,.29),skyHue,lens);
+        color+=vec3(.36,.89,1.)*(.54*rim+.49*crescent);
+        color+=vec3(1.,.98,.91)*(1.42*glimmer+.89*pow(glint2,81.));
+        // The soft horizon of the forest and a broken canopy highlight
+        // remain legible even on a drop only a few pixels across.
+        vec3 right=normalize(cross(v,vec3(.001,1.,.002)));
+        vec2 disc=vec2(dot(n,right),dot(n,cross(right,v)));
+        float facet=dot(disc,vec2(.33,.94));
+        color*=.68+.32*smoothstep(-.32,.1,facet);
+        float spot=length((disc-vec2(-.36,.49))*vec2(.78,1.44));
+        float fan=length(disc-vec2(.44,-.5));
+        color+=vec3(.88,1.,1.)*(2.1*(1.-smoothstep(.035,.155,spot))+
+          .61*(1.-smoothstep(.06,.28,fan)));
+        color+=skyHue*.42*smoothstep(.65,.95,length(disc));
       }else if(kind==8){
         // The translucent chorion picks up cool rim light. Fine ridges
         // converge at the poles above a warm, softly scattering core.
@@ -488,6 +510,20 @@ function deepRig(gl,rooms=[],grove=false,packed=false){
       const idx=v.length/12;
       v.push(.238*x,.043+.115*y+.021*x*x,.108+.118*z,
         x/.238,y/.115,z/.118,.96,.9,.78,t,u,27);
+      if(j&&k)i.push(idx-sides-2,idx-sides-1,idx,idx-sides-2,idx,idx-1);
+    }
+    return {v:new Float32Array(v),i:new Uint32Array(i)};
+  }
+  // A single convex bead pinched at the same grip as the royal egg.
+  // The mouth socket, stride, coverage and camera are shared with its bearer.
+  function waterDrop(){
+    const v=[],i=[],sides=28;
+    for(let j=0;j<=20;j++)for(let k=0;k<=sides;k++){
+      const a=(j/20-.5)*Math.PI,b=k/sides*Math.PI*2;
+      const x=Math.cos(a)*Math.cos(b),y=Math.cos(a)*Math.sin(b),z=Math.sin(a);
+      const neck=.97+.17*z,idx=v.length/12;
+      v.push(.18*x*neck,.054+.174*y*neck,.148+.183*z,
+        x,y,z-.17*(1-z*z)/neck,.6,.91,1,j/20,k/sides,27);
       if(j&&k)i.push(idx-sides-2,idx-sides-1,idx,idx-sides-2,idx,idx-1);
     }
     return {v:new Float32Array(v),i:new Uint32Array(i)};
@@ -670,8 +706,8 @@ function deepRig(gl,rooms=[],grove=false,packed=false){
         const index=(Math.imul(grove?a.cargoId:a.id,2654435761)>>>30)^2;
         cuttings[index].batch.instances.push(...row);
       }else if(loaded){
-        if(a.cargo==='egg'){
-          loads.egg??=mesh(8,royalEgg());
+        if(a.cargo==='egg'||a.cargo==='water'){
+          loads[a.cargo]??=a.cargo==='egg'?mesh(8,royalEgg()):mesh(9,waterDrop());
           eggShadow??=mesh(5,contacts(null));
           if(dist2<112*112)eggShadow.instances.push(...row);
         }

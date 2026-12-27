@@ -1,7 +1,8 @@
 // The cutaway expedition has its own clock and never reads the free-play slot.
 // A task books both ends before departure. A piece can be waiting on a shelf,
 // promised to a worker, or actually on her back, but never in two places.
-function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false,season=false,queen=false,sustain=false,works=false,renewal=false,crossing=false,expedition=false,balance=false,shuttle=false,district=false,mature=false,link=false}={}){
+function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false,season=false,queen=false,sustain=false,works=false,renewal=false,crossing=false,expedition=false,balance=false,shuttle=false,district=false,mature=false,link=false,cistern=false}={}){
+  if(cistern)link=true;
   if(link)mature=true;
   if(mature)district=true;
   if(district)shuttle=true;
@@ -62,12 +63,16 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
           p.readyAt=world.time;
           if(b.rounds.length===1)beds.fruited++;
           beds.extra++;beds.picked??=b;
-          if(b===beds.first||b===beds.picked)p.ahead=r.stock;
+          if(b.waterId)tank.fruited++;
+          if(b===beds.first||b===beds.picked||observedDrop(b))p.ahead=r.stock;
           r.freshAt=world.time;r.growing--;r.stock++;noMealsAt=-1;
-          if(b.rounds.length===b.limit)r.beds.splice(i,1);
+          if(b.rounds.length===b.limit&&!(tank&&irrigate(r,b)))r.beds.splice(i,1);
           continue;
         }
         if(world.time-(p?.readyAt??b.plantedAt)>120){
+          const drop=observedDrop(b);
+          if(b.waterId)tank.expired++;
+          if(drop)drop.expiredAt=world.time;
           r.beds.splice(i,1);beds.expired++;
         }else requests.push(b);
       }
@@ -87,6 +92,8 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     if(index<0)return false;
     const b=requests.splice(index,1)[0],r=rooms[b.room];
     b.rounds.push({ant:a.id,from:a.room,bookedAt:world.time});
+    const drop=observedDrop(b);
+    if(drop)drop.round=b.rounds.at(-1);
     beds.first??=b;beds.started++;
     r.growing++;a.bed=b;a.src=a.dst=r;a.job='tender';
     go(a,r.id);
@@ -118,6 +125,18 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
   function portion(kind,r,a){
     fruitEvent(beds.first,kind,r,a);
     if(beds.picked!==beds.first)fruitEvent(beds.picked,kind,r,a);
+    if(tank){
+      const {harvest,arrival,first}=tank;
+      // The same drop may be first in several categories, and its bed
+      // may already be tracked. Advance each observed queue just once.
+      const drops=[harvest,arrival,first];
+      for(let i=0;i<drops.length;i++){
+        const d=drops[i];
+        if(!d?.round||drops.indexOf(d)!==i)continue;
+        if(d.leaf===beds.first?.leaf||d.leaf===beds.picked?.leaf)continue;
+        fruitEvent({room:d.room,rounds:[d.round]},kind,r,a);
+      }
+    }
   }
   // With thousands of waiting workers, avoid rescanning an identical
   // failed district search until new stock or space could have appeared.
@@ -204,6 +223,60 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
   const ford=rain?patches.find(r=>r.name==='Guava'):null;
   const water=rain?ford.ford={...deepPoint(ford,.48*ford.length),d:.48*ford.length,
     stop:.48*ford.length-42,start:1220,crest:1320,drain:1850,end:1950,level:0,closed:false}:null;
+  // By the known Piper trail, rain collects in a finite leaf cup.
+  // Promised water is protected, but uncovered surplus drains away.
+  const tank=cistern?world.cistern={limit:0,source:patches[0].id,capacity:2400,storage:128,
+    collected:0,overflow:0,evaporated:0,stock:0,reserved:0,crew:0,picked:0,delivered:0,
+    used:0,fruited:0,expired:0,first:null,arrival:null,harvest:null}:null;
+  if(tank){
+    world.setCistern=limit=>{
+      if(![0,600,1500,3000].includes(limit)||tank.limit===limit)return false;
+      tank.limit=limit;
+      return true;
+    };
+    for(const r of rooms)if(r.type==='garden'){r.water=[];r.waterIncoming=0}
+  }
+  function rainfall(){
+    const incoming=Math.floor(water.level*12);
+    const caught=Math.min(tank.capacity-tank.stock,incoming);
+    tank.collected+=caught;tank.stock+=caught;tank.overflow+=incoming-caught;
+    if(world.time>=water.end){
+      const lost=Math.min(3,tank.stock-tank.reserved);
+      tank.evaporated+=lost;tank.stock-=lost;
+    }
+  }
+  let fullAt=-1;
+  function fetchWater(a){
+    if(tank.crew>=tank.limit||tank.reserved>=tank.stock||world.time===fullAt)return false;
+    let dst=null,low=Infinity;
+    for(const r of active.garden){
+      const held=r.water.length+r.waterIncoming;
+      if(held<tank.storage&&held<low){low=held;dst=r}
+    }
+    if(!dst){fullAt=world.time;return false}
+    const src=rooms[tank.source];
+    tank.crew++;tank.reserved++;dst.waterIncoming++;
+    a.drop={ant:a.id,from:a.room,room:dst.id,bookedAt:world.time};
+    tank.first??=a.drop;
+    a.job='collector';a.src=src;a.dst=dst;
+    go(a,src.id);
+    if(a.room===src.id)arrive(a);
+    return true;
+  }
+  // A watered cutting gets one final chance to fruit. A new tender
+  // must still reach the physical bed and finish another round.
+  function irrigate(r,b){
+    if(b.waterId||!r.water.length)return false;
+    const drop=r.water.shift();
+    b.waterId=drop.cargoId;b.limit++;tank.used++;
+    drop.usedAt=world.time;drop.leaf=b.leaf;drop.slot=b.slot;
+    tank.harvest??=drop;
+    return true;
+  }
+  function observedDrop(b){
+    if(!b.waterId)return;
+    for(const d of [tank.harvest,tank.first,tank.arrival])if(d?.cargoId===b.waterId)return d;
+  }
   function reachable(r){
     return !water||!water.reportedAt||world.time>=water.end||!chains[r.id].includes(ford.id);
   }
@@ -645,6 +718,11 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
         if(a.flush)a.flush=null;
         r.incoming--;r.stock++;r.leaves.push(a.cargoId);stats.delivered++;break;
       }
+      case 'collector':
+        tank.crew--;tank.delivered++;r.waterIncoming--;
+        a.drop.deliveredAt=world.time;
+        tank.arrival??=a.drop;
+        r.water.push(a.drop);a.drop=null;break;
       case 'gardener':
         r.incoming--;r.stock++;r.waste++;stats.processed++;
         if(beds)plant(r,a);
@@ -734,6 +812,10 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       a.cargoId=r.leaves.shift();
     }else{
       a.cargoId=++serial;
+      if(a.job==='collector'){
+        tank.reserved--;tank.stock--;tank.picked++;
+        a.drop.pickupAt=world.time;a.drop.cargoId=a.cargoId;
+      }
       if(a.job==='nurse'){
         r.stock--;r.reserved--;
         if(beds)portion('pickup',r,a);
@@ -771,7 +853,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
         }
       }
     }
-    a.cargo=['leaf','leaf','food','waste','soil','egg'][jobs.indexOf(a.job)];
+    a.cargo=a.job==='collector'?'water':['leaf','leaf','food','waste','soil','egg'][jobs.indexOf(a.job)];
     if(a.bornAt!==undefined&&a.firstPickup===undefined){
       a.firstPickup=world.time;a.firstCargo=a.cargo;a.firstCargoId=a.cargoId;
     }
@@ -1205,6 +1287,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       const {start,crest,drain,end}=water;
       water.level=Math.max(0,Math.min(1,(world.time-start)/(crest-start),(end-world.time)/(end-drain)));
       water.closed=water.level>=.5;
+      if(tank)rainfall();
       if(banks&&!water.closed){
         // Admit one worker from each bank per second, in arrival order.
         release(banks.inbound,banks.first);
@@ -1291,6 +1374,8 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
         // were already booked to other chambers.
         const start=(a.id+world.time)&3;
         for(let i=0;i<4;i++)if(book(a,(start+i)%4))break;
+        // Spare hands only: never divert an earlier booking.
+        if(!a.src&&tank&&fetchWater(a))continue;
         if(!a.src){
           if(zone?.mode===2)a.waitLocal??=world.time;
           a.wait=3;a.job='resting';

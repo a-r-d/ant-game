@@ -69,6 +69,17 @@ function deepCamera(rooms){
     }
     // A seasonal stand is a destination on the trail. The actual crown
     // grows in a gap beside it. Look up from that trail at the new crop.
+    if(target.cup){
+      const {x:cx,z:cz,size}=target.cup;
+      const angle=1.3+turn,dist=(aspect<.8?26:22)*size*zoom;
+      if(target.type==='garden'){
+        const inward=Math.atan2(y-cz,x-cx)+.35+.86*Math.sin(turn);
+        return bankView(cx,cz,inward,Math.max(15,dist),14,2.6,aspect<.8?1.44:1.08);
+      }
+      const eye=[cx+dist*Math.cos(angle),13*size+height,cz+dist*Math.sin(angle)];
+      const focus=[cx,3*size,cz];
+      return {eye,focus,vp:deepProjection(eye,focus,aspect,aspect<.8?1.47:1.12,330)};
+    }
     if(target.queue){
       // Look back from over the water. Keep the head of the line low
       // in frame so the bends and the approaching traffic remain visible.
@@ -261,11 +272,11 @@ function deepProjection(eye,focus,aspect,fov,far=210){
   return result;
 }
 
-function deepLens(canvas,rooms,packed=false){
+function deepLens(canvas,rooms,packed=false,cistern=null){
   const gl=canvas.getContext('webgl2',{alpha:false,antialias:true});
   if(!gl)throw Error('WebGL 2 unavailable');
   const nest=rooms.filter(r=>r.type!=='patch'),grove=nest.length!==rooms.length;
-  const camera=deepCamera(rooms),cave=deepCave(gl,nest,grove),props=deepFurnish(gl,nest);
+  const camera=deepCamera(rooms),cave=deepCave(gl,nest,grove),props=deepFurnish(gl,nest,cistern,rooms[cistern?.source]);
   const spoil=deepSpoil(gl,nest),rig=deepRig(gl,nest,grove,packed);
   const weather=rooms.some(r=>r.ford)?deepWeather(gl,rooms):null;
   const geode=deepGeode(gl,nest);
@@ -284,6 +295,7 @@ function deepLens(canvas,rooms,packed=false){
     // The forest and galleries share a camera, depth buffer and worker pass.
     if(frame.eye[2]<310)for(const draw of outside)draw(frame);
     if(!grove||frame.eye[2]>-354){cave(frame);props(frame);spoil(frame)}
+    else if(cistern)props(frame);
     rig(frame);geode(frame);
     weather?.(frame);
   }

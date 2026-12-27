@@ -25,6 +25,8 @@ import './check-shuttle.mjs';
 import './check-district.mjs';
 import './check-mature.mjs';
 import './check-link.mjs';
+import './check-cistern.mjs';
+import './check-cistern-save.mjs';
 import './check-link-walk.mjs';
 import './check-fork.mjs';
 import './check-deep-range.mjs';
