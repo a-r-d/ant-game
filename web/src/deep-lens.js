@@ -385,7 +385,7 @@ function deepCamera(rooms,raised=false){
       eye[1]=Math.max(eye[1]+tangent,floor+4);
       focus[1]+=h;
     }
-    const radius=digging?19:chamber?Math.min(target.ry*.78,58):
+    const radius=target.minim?(aspect<.8?26:20):digging?19:chamber?Math.min(target.ry*.78,58):
       aspect<.8?35-3*light:28-2*light;
     const wanted=film?zoom*radius*(chamber?1.02+.19*wide:1+.14*wide):zoom*radius;
     const near=nest.filter(r=>r.open&&Math.abs(r.x-x)<r.rx+95&&Math.abs(r.y-y)<r.ry+95);
@@ -475,8 +475,8 @@ function deepCamera(rooms,raised=false){
     heading+=clamp(step,-limit,limit);
     if(reach(heading)<13)heading=aim;
     const range=Math.max(6,reach(heading));
-    const eye=[x+Math.cos(heading)*range,deck+clamp((chamber?16:10-2.5*light)+height,5,17),y+Math.sin(heading)*range];
-    const focus=[x,deck+(chamber?5:target.cargo==='leaf'?6-light:3.4),y];
+    const eye=[x+Math.cos(heading)*range,deck+clamp((target.minim?7:chamber?16:10-2.5*light)+height,5,17),y+Math.sin(heading)*range];
+    const focus=[x,deck+(target.minim?2.3:chamber?5:target.cargo==='leaf'?6-light:3.4),y];
     liftBoom(eye,focus);
     const fov=aspect<.8?1.42:1.12;
     return {eye,focus,vp:deepProjection(deepLift(eye),deepLift(focus),aspect,fov,grove?330:210)};

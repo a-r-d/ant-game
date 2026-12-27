@@ -39,6 +39,8 @@ import './check-archive.mjs';
 import './check-wayfinder.mjs';
 import './check-narrows.mjs';
 import './check-narrows-save.mjs';
+import './check-minim.mjs';
+import './check-minim-save.mjs';
 import './check-worker-record.mjs';
 import './check-city.mjs';
 import './check-city-save.mjs';

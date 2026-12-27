@@ -1,7 +1,8 @@
 // The cutaway expedition has its own clock and never reads the free-play slot.
 // A task books both ends before departure. A piece can be waiting on a shelf,
 // promised to a worker, or actually on her back, but never in two places.
-function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false,season=false,queen=false,sustain=false,works=false,renewal=false,crossing=false,expedition=false,balance=false,shuttle=false,district=false,mature=false,link=false,cistern=false,catchment=false,highway=false,east=false,timber=false,city=false,monsoon=false,shoots=false,narrows=false}={}){
+function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false,season=false,queen=false,sustain=false,works=false,renewal=false,crossing=false,expedition=false,balance=false,shuttle=false,district=false,mature=false,link=false,cistern=false,catchment=false,highway=false,east=false,timber=false,city=false,monsoon=false,shoots=false,narrows=false,minims=false}={}){
+  if(minims)narrows=true;
   if(narrows)shoots=true;
   if(shoots)monsoon=true;
   if(monsoon)city=true;
@@ -232,6 +233,12 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       r.stock=18;stats.initialWaste+=r.stock;
     }
   }
+  const small=minims?world.minims={enabled:false,committed:0,born:0,delivered:0,
+    commit:null,first:null,departure:null,arrival:null}:null;
+  if(small)world.setMinims=enabled=>{
+    if(typeof enabled!=='boolean'||small.enabled===enabled)return false;
+    small.enabled=enabled;return true;
+  };
   const royal=queen?active.nursery[0]:null;
   if(queen){
     let initial=0;
@@ -721,7 +728,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     function available(r,other){
       let pick=null,low=piper.nextFlushAt-world.time-12;
       for(const a of ants){
-        if(a===other||a.retiredAt||a.src||a.cargo||a.route||a.local||a.wait||a.tired||a.shuttle)continue;
+        if(a===other||a.minim||a.retiredAt||a.src||a.cargo||a.route||a.local||a.wait||a.tired||a.shuttle)continue;
         const eta=(routes[a.room][r.id].length+trail(r)/.88+90)/(a.speed*.7);
         if(eta<low){pick=a;low=eta}
       }
@@ -1254,6 +1261,11 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
         endpoint(a,r);
         break;
       case 'nurse':
+        if(a.minim){
+          const t=a.minimTrip;
+          t.deliveredAt=world.time;t.ahead=r.stock;
+          small.delivered++;small.arrival??=t;a.minimTrip=null;
+        }
         if(beds)portion('feed',r,a);
         if(zone?.first?.cargoId===a.cargoId){
           zone.first.deliveredAt=world.time;zone.first.ahead=r.stock;
@@ -1356,6 +1368,9 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       }
       if(a.job==='nurse'){
         r.stock--;r.reserved--;
+        if(a.minim){
+          a.minimTrip.pickupAt=world.time;a.minimTrip.cargoId=a.cargoId;
+        }
         if(beds)portion('pickup',r,a);
         const tripLocal=zone?.first;
         if(tripLocal?.ant===a.id&&!tripLocal.cargoId){
@@ -1731,6 +1746,10 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       if(role===3)src.removal++;
       else if(role!==0)src.reserved++;
     }
+    if(a.minim){
+      a.minimTrip={ant:a.id,from:a.room,source:src.id,room:dst.id,bookedAt:world.time};
+      small.departure??=a.minimTrip;
+    }
     a.src=src;a.dst=dst;a.job=jobs[role];
     go(a,src.id);
     if(a.room===a.target)arrive(a);
@@ -1810,7 +1829,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     let carrier=ready;
     best=Infinity;
     if(!carrier)for(const a of ants){
-      if(a.retiredAt||a.route||a.local||a.wait||a.src||a.cargo)continue;
+      if(a.retiredAt||a.minim||a.route||a.local||a.wait||a.src||a.cargo)continue;
       const eta=routes[a.room][royal.id].length/a.speed;
       if(eta<best){best=eta;carrier=a}
     }
@@ -1949,15 +1968,32 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
           else trip.mealAt=world.time;
         }
       }
+      if(small?.arrival){
+        // The first to leave may take the longer path. Follow both
+        // portions through the same nursery FIFO, counting a shared one once.
+        function consume(t){
+          if(t.room!==r.id||!t.deliveredAt||t.mealAt)return;
+          if(t.ahead)t.ahead--;
+          else{t.mealAt=world.time;t.egg=r.eggs[0].id}
+        }
+        consume(small.arrival);
+        if(small.departure!==small.arrival)consume(small.departure);
+      }
       if(beds)portion('meal',r);
       trace?.consume(r,world.time);
       r.stock--;r.meals++;stats.meals++;
       if(!queen&&r.meals%2===1&&r.brood<16)r.brood++;
       if(queen){
         const egg=r.eggs[0];
+        // The first real portion locks in a growth path. An adult
+        // replacing a retired worker always inherits the ordinary role.
+        if(small&&!egg.meals&&!egg.replaces){
+          egg.minim=small.enabled;
+          if(egg.minim){egg.room=r.id;small.committed++;small.commit??=egg}
+        }
         egg.firstFedAt??=world.time;egg.lastFedAt=world.time;egg.meals++;
       }
-      const ready=queen?r.eggs[0].meals===8:r.meals%8===0;
+      const ready=queen?r.eggs[0].meals===(r.eggs[0].minim?6:8):r.meals%8===0;
       if(ready&&r.brood&&stats.born<48*active.nursery.length+(shifts?.retired??0)){
         r.brood--;stats.born++;add(r,stats.born%5,4);
         const newborn=ants[ants.length-1];
@@ -1966,6 +2002,10 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
         if(queen){
           const egg=r.eggs.shift();
           egg.bornAt=world.time;egg.worker=newborn.id;newborn.eggId=egg.id;
+          if(egg.minim){
+            newborn.minim=true;newborn.role=2;
+            small.born++;small.first??=egg;
+          }
           if(egg.id>0)world.queen.emerged++;
           if(egg.replaces){
             const prior=ants[egg.replaces-1];
@@ -1979,6 +2019,12 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     if(beds){revision++;grow()}
     if(queen)tendQueen();
     if(plan?.limit)staff();
+    // Give the specialists first refusal on unbooked nurse work.
+    // Otherwise six thousand lower worker IDs take every new opening.
+    if(small?.born)for(let i=founders;i<ants.length;i++){
+      const a=ants[i];
+      if(a.minim&&!a.retiredAt&&!a.tired&&!a.wait&&!a.src&&!a.local&&!a.route)book(a,2);
+    }
     if(shoots)plantPair();
     if(neck)openLane();
     for(const a of ants){
@@ -1990,6 +2036,14 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       else if(a.wait)a.wait--;
       else if(a.job==='returning'||split&&a.drop&&!a.cargo)continue;
       else if(a.src)collect(a);
+      else if(a.minim){
+        // Small nurses can work fungus but cannot move leaves, spoil,
+        // water or eggs. Rest if both light jobs are fully subscribed.
+        if(!(a.tired&&dine(a))&&!book(a,2)&&!tend(a)){
+          if(zone.mode===2)a.waitLocal??=world.time;
+          a.wait=3;a.job='resting';
+        }
+      }
       else if(field&&(field.pending||field.auto&&canSearch()))launch(a);
       else if(sustain&&a.tired&&dine(a))continue;
       else if(beds&&tend(a))continue;

@@ -52,6 +52,12 @@ function deepProjects(session,{halt,resume,watch,save,advance}){
         'Storm 2 · '+m.collected+' caught · '+m.delivered+' stored · '+m.fruited+' portions':
         'Second rain at '+clockTime(m.start)+' · Earlier drops stay in line';
     }
+    const nursing=w.minims;
+    const policy=nursing?'<article><div><h4>Small nurses <i>'+nursing.born+' born</i></h4>'+
+      '<p>Choose at first meal · 6 meals for small nurses, 8 for regular workers. Small nurses cannot dig or forage.</p>'+
+      '<p>'+nursing.committed+' committed · '+nursing.delivered+' portions delivered</p></div>'+
+      '<button data-watch="minims">Watch</button><button id="citySmall" aria-pressed="'+nursing.enabled+'"'+
+      (full?' disabled':'')+'>'+(nursing.enabled?'Standard':'Small')+'</button></article>':'';
     const squeeze=w.narrows;
     const pod=squeeze?'<article><div><h4>Fallen pod <i>'+squeeze.peak+' peak queue</i></h4>'+
       '<p>'+squeeze.inbound.length+' inbound · '+squeeze.outbound.length+' outbound waiting · '+squeeze.diverted+' diverted</p>'+
@@ -84,7 +90,7 @@ function deepProjects(session,{halt,resume,watch,save,advance}){
         '<button id="city'+id+'" aria-label="'+text+' '+title+'" aria-pressed="'+!!job.enabled+
         '"'+(done||lock||full?' disabled':'')+'>'+text+'</button></article>';
     };
-    $('Digs').innerHTML=action('East','East entrance',gate.work,gate.need,east,
+    $('Digs').innerHTML=policy+action('East','East entrance',gate.work,gate.need,east,
       gate.open?east.delivered+' cuttings stored via the east gate':
       east.commissioned==null?'Dig a second way home after a scout report':gate.crew+' assigned · Shorter eastern returns',
       'eastOrder',!east.enabled&&(busy||gate.work+gate.crew>=gate.need))+
@@ -101,6 +107,9 @@ function deepProjects(session,{halt,resume,watch,save,advance}){
         after||!timber.enabled&&timber.laid+timber.crew>=timber.need)+sprouts+
       '<div class="cityLedger"><b>'+w.stats.delivered.toLocaleString('en-US')+' cuttings stored</b> · '+cistern.delivered+' drops delivered'+(shoots?' · ':'<br>')+
         w.stats.born+' emerged · '+w.stats.tired+' tired</div>';
+    if(nursing)$('Small').onclick=()=>{
+      w.setMinims(!nursing.enabled);render('New first meals now raise '+(nursing.enabled?'small nurses.':'regular workers.'));
+    };
     if(squeeze)$('Detour').onclick=()=>{
       w.setBypass(!squeeze.enabled);render(squeeze.enabled?'New outbound foragers take the shoulder.':'New outbound foragers join the queue.');
     };

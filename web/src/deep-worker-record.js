@@ -6,7 +6,7 @@ function deepWorkerRecord(world,id){
   const a=ants[id-1];
   if(a?.id!==id)return null;
   const active=a.retiredAt==null,job=!active?'retired':a.src?a.job:'resting';
-  const role=['forager','gardener','nurse','cleaner','digger'][a.role]??null;
+  const role=a.minim?'minim':['forager','gardener','nurse','cleaner','digger'][a.role]??null;
   const visible=n=>{
     const r=rooms[n];
     if(!r||r.type==='patch'&&!r.known)return null;

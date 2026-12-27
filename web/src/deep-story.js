@@ -99,6 +99,22 @@ function deepStory({divide,water,walkPassage,farm,dispatch,court,plan,relief:cho
     if(!crop.storedAt)return marker('crossed',crop.gateAt,'Through the gate',leaf,crop.firstAnt);
     return marker('end',crop.storedAt,leaf,'Stored in '+crop.firstStore,0,crop.firstStore);
   }
+  function minimStop(){
+    const m=world.minims,e=m.commit,f=m.first,d=m.departure;
+    function mark(kind,t,text,detail,ant=0,room=world.queen.room){
+      return stops['minim:'+kind]??={kind,t,text,detail,ant,room,to:ant?-1:room,branch:'leaf'};
+    }
+    if(!e)return m.enabled?mark('start',0,'Small nurses','Awaiting a first meal'):
+      mark('end',null,'Standard brood','Choose Small for six meals');
+    if(!f)return mark('fed',e.firstFedAt,'First meal','Nursery '+e.room+' · Six to grow',0,e.room);
+    if(!d)return mark('born',f.bornAt,'Minim #'+f.worker,'Emerged in '+f.room,f.worker);
+    const title='Minim #'+d.ant;
+    if(!d.pickupAt)return mark('going',d.bookedAt,title,'To garden '+d.source,d.ant);
+    const ration='Portion #'+d.cargoId;
+    if(!d.deliveredAt)return mark('bringing',d.pickupAt,title,ration+' → '+d.room,d.ant);
+    if(!d.mealAt)return mark('stock',d.deliveredAt,ration,'In nursery '+d.room,0,d.room);
+    return mark('end',d.mealAt,ration,'Fed brood in '+d.room,0,d.room);
+  }
   function narrowStop(){
     const n=world.narrows;
     function mark(kind,t,text,detail,a=0,room=217){
@@ -516,6 +532,7 @@ function deepStory({divide,water,walkPassage,farm,dispatch,court,plan,relief:cho
       if(branch==='egg'){
         focus(null,world.rooms[world.queen.room]);following=false;return;
       }
+      if(branch==='minims'){update(true);return}
       if(branch==='narrows'){
         focus(null,near);following=false;refresh();return;
       }
@@ -558,11 +575,12 @@ function deepStory({divide,water,walkPassage,farm,dispatch,court,plan,relief:cho
     toggle.onclick=()=>{branch=branch==='stands'?'food':'stands';update(true)};
   }
   const atBank=()=>branch==='inbound'||branch==='outbound';
-  let branch=world.narrows?'narrows':world.shoots?'shoots':world.city?'east':world.timber?'timber':world.east?'east':world.highway?'highway':world.catchment?'catchment':world.cistern?'cistern':world.link?'passage':world.mature?'mature':world.district?'district':world.shuttle?'shuttle':world.balance?'balance':world.expedition?'paths':world.crossing?(outbound?'outbound':'inbound'):world.renewal?'renewal':works?'works':ration?'food':piper?'piper':world.sustain?'diner':world.queen?'egg':world.triage?'care':range&&trace.events.some(e=>e.kind==='meal')?'stands':'food',following=true,last=null;
+  let branch=world.minims?'minims':world.narrows?'narrows':world.shoots?'shoots':world.city?'east':world.timber?'timber':world.east?'east':world.highway?'highway':world.catchment?'catchment':world.cistern?'cistern':world.link?'passage':world.mature?'mature':world.district?'district':world.shuttle?'shuttle':world.balance?'balance':world.expedition?'paths':world.crossing?(outbound?'outbound':'inbound'):world.renewal?'renewal':works?'works':ration?'food':piper?'piper':world.sustain?'diner':world.queen?'egg':world.triage?'care':range&&trace.events.some(e=>e.kind==='meal')?'stands':'food',following=true,last=null;
   const phrases={gate:'Through the gate',harvest:'Leaf on the move',store:'Leaf store',collect:'Bound for fungus',process:'Processed in garden',
     cleaner:'Scrap in transit',dump:'Scrap delivered',compost:'Composted',nurse:'Nurse on the move',
     feed:'Food delivered',meal:'Meal consumed'};
   function current(){
+    if(branch==='minims')return minimStop();
     if(branch==='narrows')return narrowStop();
     if(branch==='shoots')return shootStop();
     if(branch==='timber')return timberStop();
@@ -638,6 +656,15 @@ function deepStory({divide,water,walkPassage,farm,dispatch,court,plan,relief:cho
       toggle.hidden=true;
       if(weatherNote)weatherNote.hidden=true;
       if(world.link?.enabled||world.east?.enabled){orderButton.hidden=true;status.textContent=world.east?.enabled?'Pause east dig first':'Pause crosscut first'}
+    }else if(branch==='minims'){
+      const m=world.minims;
+      badge.textContent=m.enabled?'Small nurses · 6 meals':'Standard · 8 meals';
+      status.textContent=m.born+' small nurses born · '+m.delivered+' deliveries';
+      orderButton.hidden=false;
+      orderButton.textContent=m.enabled?'Standard':'Small';
+      orderButton.title='Change future first meals. Existing workers, committed brood and replacements keep their roles.';
+      toggle.hidden=true;
+      if(weatherNote)weatherNote.hidden=true;
     }else if(branch==='narrows'){
       const n=world.narrows;
       badge.textContent=n.enabled?'Piper · Shoulder open':'Piper · Narrow trail';
@@ -870,6 +897,7 @@ function deepStory({divide,water,walkPassage,farm,dispatch,court,plan,relief:cho
   for(const button of buttons)button.onclick=()=>{branch=button.dataset.product;update(true)};
   $('storyFocus').onclick=()=>update(true);
   $('storyOrder').onclick=()=>{
+    if(branch==='minims'){world.setMinims(!world.minims.enabled);update();refresh();return}
     if(branch==='narrows'){world.setBypass(!world.narrows.enabled);update();refresh();return}
     if(branch==='shoots'){document.getElementById('cityOpen').click();return}
     if(branch==='timber'){
@@ -912,11 +940,12 @@ function deepStory({divide,water,walkPassage,farm,dispatch,court,plan,relief:cho
   };
   $('storyNext').onclick=async ()=>{
     const before=current();
-    const pending=seek(()=>before!==current(),branch==='narrows'||branch==='shoots'||branch==='timber'||branch==='east'||branch==='highway'||branch==='monsoon'||branch==='catchment'||branch==='cistern'||branch==='passage'||branch==='mature'||branch==='district'||branch==='shuttle'||branch==='balance'||branch==='paths'||atBank()||branch==='renewal'||branch==='works'||branch==='diner'||branch==='piper'&&['opening','rest','wait'].includes(before.kind));
+    const pending=seek(()=>before!==current(),branch==='minims'||branch==='narrows'||branch==='shoots'||branch==='timber'||branch==='east'||branch==='highway'||branch==='monsoon'||branch==='catchment'||branch==='cistern'||branch==='passage'||branch==='mature'||branch==='district'||branch==='shuttle'||branch==='balance'||branch==='paths'||atBank()||branch==='renewal'||branch==='works'||branch==='diner'||branch==='piper'&&['opening','rest','wait'].includes(before.kind));
     if(pending)await pending;
     update(true);
   };
   return {
+    minims(){branch='minims';update(true);refresh()},
     narrows(){branch='narrows';update(true);refresh()},
     shoots(){branch='shoots';update(true);refresh()},
     timber(){branch='timber';update(true);refresh()},

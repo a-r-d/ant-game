@@ -139,6 +139,15 @@ function deepRig(gl,rooms=[],grove=false,packed=false,ford=null,raised=false){
           if(joint>=9.)wax*=.76;
           albedo=mix(wax,albedo,smoothstep(5.,90.,age));
         }
+        // The 70% nurse rig is 8.12–8.71 units long. Two amber
+        // seams on the gaster emerge as the callow cuticle hardens.
+        if(walk.z<9.&&st.y<.5){
+          float hard=smoothstep(6.,74.,age);
+          float band=min(abs(vertex.z+.418),abs(vertex.z+.354));
+          float amber=joint==1.?1.-smoothstep(.009,.025,band):0.;
+          albedo*=mix(vec3(1.),vec3(1.17,1.29,.9),hard);
+          albedo=mix(albedo,vec3(.71,.318,.057),hard*amber*.72);
+        }
       }else if(kind==7){
         // Three pieces on each side peel around the ventral seam.
         float t=st.x,side=joint;
@@ -233,6 +242,14 @@ function deepRig(gl,rooms=[],grove=false,packed=false,ford=null,raised=false){
         // walk.w as the remaining fraction of the mouthful.
         bool eating=kind==4&&bite.w>=0.;
         if(eating){p*=walk.w;albedo=paint;}
+        // The jaw socket moves with the smaller head. Tilt the same
+        // portion up from its base before the socket transform, keeping
+        // its lower edge off the ground even during a tired stride.
+        if(kind==4&&walk.z<9.&&!eating){
+          mat2 cradle=turn(-.41);
+          p.yz=cradle*p.yz+vec2(.018,.008);
+          p/=.7;n.yz=cradle*n.yz;
+        }
         mat4 m=skin(27);
         p=(m*vec4(p,1.)).xyz;
         n=mat3(m)*n;
@@ -817,7 +834,7 @@ function deepRig(gl,rooms=[],grove=false,packed=false,ford=null,raised=false){
     for(const {a,dist2,followed,alpha} of visible){
       if(alpha<=.001)continue;
       if(alpha>.45)draw.visible.push(a);
-      const size=11.6+.21*(a.id%5),loaded=!!a.cargo;
+      const size=(11.6+.21*(a.id%5))*(a.minim?.7:1),loaded=!!a.cargo;
       // Keep the planted tarsus still over a flat floor. The two baked
       // cycles advance by 0.22 and 0.165 model lengths respectively.
       const digging=!loaded&&a.dig>=0&&a.dig<=1;
@@ -850,6 +867,10 @@ function deepRig(gl,rooms=[],grove=false,packed=false,ford=null,raised=false){
             a.cargo==='egg'?mesh(8,royalEgg()):mesh(9,waterDrop());
           eggShadow??=mesh(5,contacts(null));
           if(dist2<(panorama?180*180:112*112))eggShadow.instances.push(...row);
+        }
+        if(a.minim&&a.cargo==='food'&&dist2<112*112){
+          eggShadow??=mesh(5,contacts(null));
+          eggShadow.instances.push(...row);
         }
         loads[a.cargo].instances.push(...row);
       }

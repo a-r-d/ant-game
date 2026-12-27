@@ -12,7 +12,8 @@ function deepShape(value,fields){
     Object.keys(value).length===fields.length&&fields.every(k=>Object.hasOwn(value,k));
 }
 function deepLivingMode(mode){return mode==='rangeLiving'||mode==='rainLiving'}
-function deepShootsMode(mode){return mode==='rainShoots'||mode==='rainNarrows'}
+function deepNarrowsMode(mode){return mode==='rainNarrows'||mode==='rainMinims'}
+function deepShootsMode(mode){return mode==='rainShoots'||deepNarrowsMode(mode)}
 function deepMonsoonMode(mode){return mode==='rainMonsoon'||deepShootsMode(mode)}
 function deepCityMode(mode){return mode==='rainCity'||deepMonsoonMode(mode)}
 function deepTimberMode(mode){return mode==='rainTimber'||deepCityMode(mode)}
@@ -37,8 +38,8 @@ function deepGiantMode(mode){return deepWildMode(mode)||mode==='rangeXL'||mode==
 function deepRangeMode(mode){return mode==='range'||mode==='rain'||deepGiantMode(mode)}
 function deepOptions(seed,mode,manual){
   deepRequire(deepInt(seed,0,0xffffffff)&&['nest','trace','grove','fork','emerge','range','rain','rangeXL','rainXL','rangeWild','rainWild','rangeSeason','rainSeason','rangeQueen','rainQueen',
-    'rangeSustain','rainSustain','rangeWorks','rainWorks','rangeRenewal','rainRenewal','rangeLiving','rainLiving','rainCrossing','rainTimber','rainPaths','rainBalance','rainShuttle','rainDistrict','rainMature','rainPassage','rainCistern','rainCatchment','rainHighway','rainEast','rainCity','rainMonsoon','rainShoots','rainNarrows'].includes(mode));
-  deepRequire(!['trace','emerge','rainEast','rainCity','rainMonsoon','rainShoots','rainNarrows'].includes(mode)||seed===2027);
+    'rangeSustain','rainSustain','rangeWorks','rainWorks','rangeRenewal','rainRenewal','rangeLiving','rainLiving','rainCrossing','rainTimber','rainPaths','rainBalance','rainShuttle','rainDistrict','rainMature','rainPassage','rainCistern','rainCatchment','rainHighway','rainEast','rainCity','rainMonsoon','rainShoots','rainNarrows','rainMinims'].includes(mode));
+  deepRequire(!['trace','emerge','rainEast','rainCity','rainMonsoon','rainShoots','rainNarrows','rainMinims'].includes(mode)||seed===2027);
   deepRequire(mode!=='rainTimber'||seed===1);
   deepRequire(typeof manual==='boolean'&&(!manual||mode==='grove'||deepRangeMode(mode)));
 }
@@ -51,7 +52,7 @@ function deepCheckView(view,mode,world,trace){
   deepRequire(deepInt(ant,0,deepAntLimit(mode))&&
     (deepEastMode(mode)&&room===229||deepInt(room,-1,deepGiantMode(mode)?227:deepRangeMode(mode)?107:mode==='grove'||mode==='fork'||mode==='emerge'?99:96)));
   deepRequire([wide,inside,following].every(x=>typeof x==='boolean'));
-  deepRequire(mode==='rainNarrows'&&branch==='narrows'||deepShootsMode(mode)&&branch==='shoots'||deepMonsoonMode(mode)&&branch==='monsoon'||deepTimberMode(mode)&&branch==='timber'||deepEastMode(mode)&&branch==='east'||deepHighwayMode(mode)&&branch==='highway'||deepCatchmentMode(mode)&&branch==='catchment'||deepCisternMode(mode)&&branch==='cistern'||deepPassageMode(mode)&&branch==='passage'||deepMatureMode(mode)&&branch==='mature'||deepDistrictMode(mode)&&branch==='district'||deepShuttleMode(mode)&&branch==='shuttle'||deepBalanceMode(mode)&&branch==='balance'||deepPathsMode(mode)&&branch==='paths'||deepCrossingMode(mode)&&['inbound','outbound'].includes(branch)||branch==='renewal'&&deepRenewalMode(mode)||branch==='works'&&deepWorksMode(mode)||
+  deepRequire(mode==='rainMinims'&&branch==='minims'||deepNarrowsMode(mode)&&branch==='narrows'||deepShootsMode(mode)&&branch==='shoots'||deepMonsoonMode(mode)&&branch==='monsoon'||deepTimberMode(mode)&&branch==='timber'||deepEastMode(mode)&&branch==='east'||deepHighwayMode(mode)&&branch==='highway'||deepCatchmentMode(mode)&&branch==='catchment'||deepCisternMode(mode)&&branch==='cistern'||deepPassageMode(mode)&&branch==='passage'||deepMatureMode(mode)&&branch==='mature'||deepDistrictMode(mode)&&branch==='district'||deepShuttleMode(mode)&&branch==='shuttle'||deepBalanceMode(mode)&&branch==='balance'||deepPathsMode(mode)&&branch==='paths'||deepCrossingMode(mode)&&['inbound','outbound'].includes(branch)||branch==='renewal'&&deepRenewalMode(mode)||branch==='works'&&deepWorksMode(mode)||
     branch==='diner'&&deepSustainMode(mode)||branch==='egg'&&deepQueenMode(mode)||
     branch==='piper'&&deepSeasonMode(mode)||['stands','care'].includes(branch)&&deepRangeMode(mode)||
     branch==='food'||branch==='waste'&&mode!=='nest');
@@ -65,6 +66,7 @@ function deepCheckView(view,mode,world,trace){
     if(room===229)deepRequire(r?.east&&world.east?.commissioned!=null);
     deepRequire(r&&r.known!==false&&(r.open||!inside&&!r.blocked&&world.rooms[r.parent].open));
   }
+  if(branch==='minims')deepRequire(world.minims);
   if(branch==='narrows')deepRequire(world.narrows);
   if(branch==='shoots')deepRequire(world.shoots);
   if(branch==='monsoon')deepRequire(world.monsoon);
@@ -116,6 +118,8 @@ function deepLedger(world,trace){
     grove&&[grove.auto,grove.pending,grove.crossed,grove.scout?.id,grove.reports,
       // Only include fields owned by this mode to preserve older ledgers.
       ...(world.works?[world.works]:[]),
+      // Caste commitments are carried by the eggs in the queen ledger.
+      ...(world.minims?[world.minims,ants.map(a=>[a.minim,a.minimTrip])]:[]),
       ...(world.narrows?[world.narrows,ants.map(a=>[a.squeeze,!!a.bypassTrip])]:[]),
       ...(world.shoots?[world.shoots,rooms.map(r=>[r.compost,r.compostReserved,r.seedWater]),
         ants.map(a=>a.planting?.cluster)]:[]),
@@ -209,7 +213,7 @@ function deepMemory({mode='nest',seed=2027,manual=false}={}){
   const trace=grove?deepTrace(0,emerge?1210:deepSustainMode(mode)?121:0):mode==='trace'?deepTrace(2575):null;
   const world=deepWorld(seed,{grove,trace,fork,range,rain:mode.startsWith('rain'),
     giant:deepGiantMode(mode),wild:deepWildMode(mode),season:deepSeasonMode(mode),queen:deepQueenMode(mode),
-    sustain:deepSustainMode(mode),works:deepWorksMode(mode),renewal:deepRenewalMode(mode),crossing:deepCrossingMode(mode),timber:deepTimberMode(mode),expedition:deepPathsMode(mode),balance:deepBalanceMode(mode),shuttle:deepShuttleMode(mode),district:deepDistrictMode(mode),mature:deepMatureMode(mode),link:deepPassageMode(mode),cistern:deepCisternMode(mode),catchment:deepCatchmentMode(mode),highway:deepHighwayMode(mode),east:deepEastMode(mode),city:deepCityMode(mode),monsoon:deepMonsoonMode(mode),shoots:deepShootsMode(mode),narrows:mode==='rainNarrows'});
+    sustain:deepSustainMode(mode),works:deepWorksMode(mode),renewal:deepRenewalMode(mode),crossing:deepCrossingMode(mode),timber:deepTimberMode(mode),expedition:deepPathsMode(mode),balance:deepBalanceMode(mode),shuttle:deepShuttleMode(mode),district:deepDistrictMode(mode),mature:deepMatureMode(mode),link:deepPassageMode(mode),cistern:deepCisternMode(mode),catchment:deepCatchmentMode(mode),highway:deepHighwayMode(mode),east:deepEastMode(mode),city:deepCityMode(mode),monsoon:deepMonsoonMode(mode),shoots:deepShootsMode(mode),narrows:deepNarrowsMode(mode),minims:mode==='rainMinims'});
   const field=world.grove,orders=[],pins=[];
   // Stars belong to the observer. An ID still refers to the same worker
   // after retirement, even when a replacement has begun her shift.
@@ -249,6 +253,14 @@ function deepMemory({mode='nest',seed=2027,manual=false}={}){
       if(!setReserveBrood(enabled))return false;
       record(enabled?'reserve':'share');
       changed();
+      return true;
+    };
+  }
+  if(world.minims){
+    const set=world.setMinims;
+    world.setMinims=enabled=>{
+      if(!set(enabled))return false;
+      record(enabled?'minims':'workers');
       return true;
     };
   }
@@ -444,7 +456,8 @@ function deepEnvelope(raw){
     deepRequire(Array.isArray(order)&&order.length===2&&deepInt(order[0],previous,time));
     const [second,action]=order;
     previous=second;
-    if(mode==='rainNarrows'&&(action==='bypass'||action==='direct'))continue;
+    if(mode==='rainMinims'&&(action==='minims'||action==='workers'))continue;
+    if(deepNarrowsMode(mode)&&(action==='bypass'||action==='direct'))continue;
     if(deepShootsMode(mode)&&typeof action==='string'&&/^shoots:[0-4]$/.test(action))continue;
     if(deepTimberMode(mode)&&(action==='build'||action==='pause'))continue;
     if(deepEastMode(mode)&&(action==='east'||action==='west'))continue;
@@ -482,6 +495,7 @@ function* deepReplay(raw){
     while(next<orders.length&&orders[next][0]===world.time){
       const action=orders[next++][1];
       const accepted=action==='connect'||action==='suspend'?world.setLink?.(action==='connect'):
+        action==='minims'||action==='workers'?world.setMinims(action==='minims'):
         action==='bypass'||action==='direct'?world.setBypass(action==='bypass'):
         typeof action==='string'&&action.startsWith('shoots:')?world.setShoots(+action.slice(7)):
         action==='build'||action==='pause'?world.setTimber(action==='build'):

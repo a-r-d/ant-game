@@ -32,6 +32,11 @@ function deepJourneys(){
           <span class="journeyType">Six shafts</span>
           <div><h2>Through the layers</h2><p>See the whole nest during a downpour. Pick a depth and ride with its workers.</p></div>${arrow}
         </a>
+        <a id="journeyNurses" href="?deep=city&amp;minims&amp;start=20&amp;3d">
+          <svg class="journeySymbol" viewBox="0 0 32 32" aria-hidden="true"><ellipse cx="10" cy="18" rx="6" ry="10"/><ellipse cx="23" cy="11" rx="5" ry="8"/><circle cx="24" cy="25" r="4"/></svg>
+          <span class="journeyType">Brood care</span>
+          <div><h2>The smallest workers</h2><p>Raise tiny nurses. Ride with a new adult to the garden and see which brood she feeds.</p></div>${arrow}
+        </a>
         <a id="journeyNarrows" href="?deep=city&amp;narrows&amp;pod&amp;start=134&amp;3d&amp;pause">
           <svg class="journeySymbol" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 27V15Q4 6 14 6H27M10 27V15Q10 12 14 12H27M22 1L28 6L22 11M16 27H27M23 22L28 27L23 32"/></svg>
           <span class="journeyType">Piper bottleneck</span>

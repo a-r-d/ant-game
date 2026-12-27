@@ -2,6 +2,26 @@
 
 [Choose a colony expedition](https://a-r-d.github.io/ant-game/?deep=explore) or select the Leafcutters title at the creek. Each preview is a frame from the game. Choose a walk, ride with a worker, or resume your last saved expedition. Opening the menu leaves the existing checkpoint untouched.
 
+## The smallest workers
+
+[See the first small nurse emerge](https://a-r-d.github.io/ant-game/?deep=city&minims&start=20&3d) · [Follow portion #993](https://a-r-d.github.io/ant-game/?deep=city&minims&start=70&3d&pause) · [Compare regular workers](https://a-r-d.github.io/ant-game/?deep=city&minims=0&projects&pause)
+
+![Minim #6001 leaving the growing beds with food](../assets/scene/minim-6001.jpg)
+
+**Small** commits eligible brood to a smaller adult at its first meal. **Standard** restores the usual choice for future first meals. Replacements retain their predecessor’s usual role. A minim emerges after six portions instead of eight. She is 70% of an ordinary worker’s length, carries one full portion, eats as an adult and counts against the same population ceiling. Small nurses get first choice of unclaimed nursing work. They can tend fungus but cannot dig, scout or haul leaves. These costs and jobs are simplified game rules.
+
+On seed 2027 the first minim starts feeding in nursery 11 at 00:01. She emerges as #6001 at 00:21, collects #993 from garden 9 at 01:10 and brings it back at 02:00. It waits behind earlier meals. With the policy left on, brood #1111 eats it at 03:33. Toggle to Standard during the return trip and the existing load still arrives. Later timing can change.
+
+| At 08:40 | Standard | Small |
+|---|---:|---:|
+| New adults | 78 | 86 |
+| Small nurses born | 0 | 83 |
+| Active workers | 6,065 | 6,074 |
+| Nursery deliveries | 486 | 414 |
+| Brood meals | 662 | 535 |
+
+This early advantage in births came with fewer food deliveries. Long-term survival is untested. Run `node web/check-minim.mjs` and `node web/check-minim-save.mjs --long` for the comparison, first-meal commitment, in-flight replay, retirement and stock checks.
+
 ## The fallen pod
 
 [See the queue](https://a-r-d.github.io/ant-game/?deep=city&narrows&pod&start=134&3d&pause) · [Compare the shoulder](https://a-r-d.github.io/ant-game/?deep=city&narrows&bypass&pod&start=134&3d&pause) · [Ride through with #5102](https://a-r-d.github.io/ant-game/?deep=city&narrows&start=42&3d&pause)

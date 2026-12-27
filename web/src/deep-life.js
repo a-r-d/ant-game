@@ -575,18 +575,37 @@ function deepLife(rooms){
     }
     c.restore();
   }
+  function heldCargo(b,a,n,t){
+    // Keep the portion full-size. Seat the nearest cluster at the
+    // mandibles so its broad cap clears the smaller head.
+    if(a.minim&&a.cargo==='food'){
+      b.translate(6.14,0);b.scale(1/.7,1/.7);b.translate(-5.46,0);
+    }
+    cargo(b,a.cargo,n,t);
+  }
+  // Overlay the amber plate edges on the actual gaster, including the
+  // forward movement of the body while bowing to a meal or culture.
+  function minimBands(c,age=90,push=0){
+    c.save();c.translate(push-4.2,0);c.globalAlpha*=ramp(age,6,74);
+    for(let i=0;i<2;i++){
+      c.beginPath();c.ellipse(.77+i*.86,0,1.86,1.61,0,2.09,4.2);
+      c.strokeStyle='#ffbe5ed9';c.lineWidth=.26;c.stroke();
+    }
+    c.restore();
+  }
   function ant(c,a,time,scale){
     c.save();c.translate(a.x,a.y);c.rotate(a.angle);
-    const size=.93+(a.id%5)*.035;
+    const growth=a.minim?.7:1;
+    const size=(.93+(a.id%5)*.035)*growth;
     c.scale(size,size);
     const moving=a.moving!==false;
-    const phase=moving?(a.stride==null?time*19:a.stride*1.11)+a.id:0;
+    const phase=moving?(a.stride==null?time*19:a.stride*1.11)/growth+a.id:0;
     const meal=deepMealPose(a);
     if(scale<.57){
       // Extend a clean rim below one pixel so the live streams can be read.
       const w=Math.max(1.7,1.05/scale);
       c.lineCap='round';
-      line(c,'#f7a963',w,-4.4,0,4.4,0);
+      line(c,a.minim?'#ffcb68':'#f7a963',w,-4.4,0,4.4,0);
       if(a.cargo){
         if(a.cargo==='water'){
           const d=Math.max(2.35,w*.92);
@@ -604,24 +623,28 @@ function deepLife(rooms){
       }
     }else if(meal){
       worker(c,a.id,time,0,false,meal,a.age);
+      if(a.minim)minimBands(c,a.age,meal[0]);
       const size=.27*(1-a.meal/4);
       c.translate(7+meal[0],0);c.scale(size,size);
       piece(c,'food',a.id%8,10);
     }else if(a.age>=0&&a.age<90){
       const bite=!a.cargo&&a.dig>=0&&a.dig<=1?deepBite(a.dig):null;
       worker(c,a.id,time,bite?0:phase,false,bite,a.age);
-      if(a.cargo)cargo(c,a.cargo,a.id%8,phase);
+      if(a.minim)minimBands(c,a.age,bite?.[0]);
+      if(a.cargo)heldCargo(c,a,a.id%8,phase);
     }else if(!a.cargo&&a.dig>=0&&a.dig<=1){
       worker(c,a.id,time,0,false,deepBite(a.dig));
     }else if(scale<2){
       const pose=Math.floor(phase*8/tau)&7;
-      stamp(c,'march'+a.cargo+pose,38,30,2.5,b=>{
+      stamp(c,(a.minim?'minim':'march')+a.cargo+pose,38,30,2.5,b=>{
         worker(b,0,pose*.07,pose*tau/8);
-        if(a.cargo)cargo(b,a.cargo,0,pose*tau/8);
+        if(a.minim)minimBands(b);
+        if(a.cargo)heldCargo(b,a,0,pose*tau/8);
       });
     }else{
       worker(c,a.id,time,phase,false,null,90,a.tired);
-      if(a.cargo)cargo(c,a.cargo,a.id%8,phase);
+      if(a.minim)minimBands(c);
+      if(a.cargo)heldCargo(c,a,a.id%8,phase);
     }
     c.restore();
   }
