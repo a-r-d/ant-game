@@ -99,6 +99,14 @@ function deepWorkerPortrait(canvas,world,id){
   }else if(load==='waste'){
     path('M0 1L-1 -10L7 -8L10 -15L17 -10L14 -1L7 5Z','#a15139',1,'#e39357');
     path('M0 1L10 -6L14 -4M5 -3L3 -9M8 -5L11 -13',null,1.3,'#51291f');
+  }else if(load==='compost'){
+    dot(8,0,8,6.7,glow(6,-4,11,'#934729','#542317','#1d100b'));
+    for(let j=0;j<18;j++){
+      const a=j*2.4+n*.3,d=8-j*.31;
+      const x=8+d*Math.cos(a),y=d*Math.sin(a);
+      dot(x,y,3.2,2.9,glow(x-.7,y-1.9,4.3,'#b56736','#5a2816','#23110d'));
+      if(j%3===0)dot(x,y-.59,1.89,.53,'#fdc16d',a);
+    }
   }else if(load==='food'||load==='soil'){
     const food=load==='food';
     c.scale(food?.74:1,food?.74:1);

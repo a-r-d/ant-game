@@ -242,6 +242,15 @@ function deepCamera(rooms,raised=false){
       const eye=[focus[0]+range*Math.cos(angle),height+(aspect<.8?36:27)*zoom,focus[2]+range*Math.sin(angle)];
       return {eye,focus,vp:deepProjection(eye,focus,aspect,aspect<.8?1.37:1.05,330)};
     }
+    if(target.seedlings){
+      const portrait=aspect<.95;
+      const bed=target.shoots.clusters[0];
+      const focus=[portrait?bed.x:x,4,bed.y-2];
+      const angle=turn+(portrait?.27:.12);
+      const range=zoom*(portrait?24:Math.max(33,49/aspect));
+      const eye=[focus[0]+range*Math.sin(angle),height+rise+(portrait?7:10),focus[2]+range*Math.cos(angle)];
+      return {eye,focus,vp:deepProjection(eye,focus,aspect,portrait?1.26:1.07,330)};
+    }
     if(target.type==='patch'&&target.flushes){
       const {yaw}=deepStand(rooms.filter(r=>r.type==='patch'),target);
       const cx=x+56*Math.cos(yaw),cz=y+56*Math.sin(yaw);
@@ -482,6 +491,7 @@ function deepLens(canvas,rooms,packed=false,cistern=null,split=null,raised=false
   const logs=grove?deepDeadwood(rooms):null;
   const outside=grove?[deepCanopy(gl,rooms),deepMouth(gl,nest.find(r=>r.east)),deepLoam(gl,rooms,split),deepForestFloor(gl,logs),deepFlora(gl,rooms,logs.pieces,raised)]:[];
   if(raised)outside.push(deepRoot(gl,rooms));
+  if(rooms.some(r=>r.shoots))outside.push(deepSprouts(gl,rooms));
   deepSunMask(gl);
   const rain=rooms.find(r=>r.ford)?.ford,east=nest.find(r=>r.east);
   const observer=deepWalkEye(rooms,raised);

@@ -1,7 +1,7 @@
 // One colony, one clock. All orders pass through the same replay-aware
 // setters as their individual guides. This sheet pauses the clock until the player advances or returns.
 function deepProjects(session,{halt,resume,watch,save,advance}){
-  const w=session.world,{rooms,grove,link,works,east,highway,timber,cistern,catchment,mature}=w;
+  const w=session.world,{rooms,grove,link,works,east,highway,timber,cistern,catchment,mature,shoots}=w;
   const page=document.createElement('dialog');
   page.id='cityPanel';page.setAttribute('aria-labelledby','cityTitle');
   page.innerHTML=`
@@ -52,6 +52,23 @@ function deepProjects(session,{halt,resume,watch,save,advance}){
         'Storm 2 · '+m.collected+' caught · '+m.delivered+' stored · '+m.fruited+' portions':
         'Second rain at '+clockTime(m.start)+' · Earlier drops stay in line';
     }
+    let sprouts='';
+    if(shoots){
+      const {clusters,paid,booked,target,saved}=shoots;
+      const done=!!rooms[shoots.room].flush;
+      const delivered=key=>clusters.filter(c=>c[key]?.deliveredAt!=null).length;
+      const goal=Math.max(booked,target);
+      const progress=done?'Second crop grown':booked?
+        delivered('water')+' water · '+delivered('compost')+' compost delivered':
+        'Pair 1 water with 1 compost per bed';
+      const effect=saved?saved+'s saved':done?'No time saved':'Up to 2 min earlier per bed';
+      sprouts='<article id="citySprouts"><div><h4>Piper sprouts <i>'+(goal?paid+' / '+goal+' ready':'Off')+'</i></h4>'+
+        '<p id="cityShootProgress">'+progress+' · '+effect+'</p>'+
+        '<progress aria-label="Piper beds supplied" max="'+(goal||4)+'" value="'+paid+'"></progress></div>'+
+        '<button data-watch="shoots" aria-label="Watch Piper sprouts">Watch</button>'+
+        '<label>Beds<select id="cityShoots" aria-label="Piper bed target" aria-describedby="cityShootProgress"'+
+        (done||full?' disabled':'')+'><option value="0">Off</option><option>1</option><option>2</option><option>3</option><option>4</option></select></label></article>';
+    }
     const action=(id,title,n,total,job,info,who,lock=false)=>{
       const done=n===total;
       const text=done?'Done':job.enabled?'Pause':lock?'Held':'Start';
@@ -75,9 +92,15 @@ function deepProjects(session,{halt,resume,watch,save,advance}){
       highway.opened+' of 3 sections clear · 35% faster there','roadOrder')+
       action('Bridge','Twig bridge',timber.laid,12,timber,timber.openedAt?'Both banks connected':
         after?'Water receded':timber.crew+' building · Cross during the flood','timberOrder',
-        after||!timber.enabled&&timber.laid+timber.crew>=timber.need)+
-      '<div class="cityLedger"><b>'+w.stats.delivered.toLocaleString('en-US')+' cuttings stored</b> · '+cistern.delivered+' drops delivered<br>'+
+        after||!timber.enabled&&timber.laid+timber.crew>=timber.need)+sprouts+
+      '<div class="cityLedger"><b>'+w.stats.delivered.toLocaleString('en-US')+' cuttings stored</b> · '+cistern.delivered+' drops delivered'+(shoots?' · ':'<br>')+
         w.stats.born+' emerged · '+w.stats.tired+' tired</div>';
+    if(shoots){
+      const el=$('Shoots');
+      el.value=shoots.target;
+      el.onchange=()=>render(w.setShoots(+el.value)?
+        'Each bed needs one water trip and one compost trip. Assigned pairs finish both trips.':'Setting unchanged.');
+    }
     for(const [id,job,fn] of [['East',east,w.setEast],['Cut',link,w.setLink],['Deep',works,w.setProject],
       ['Road',highway,w.setHighway],['Bridge',timber,w.setTimber]]){
       $(id).onclick=()=>render(fn(!job.enabled)?(job.enabled?'Order placed.':'Paused. Workers finish their current loads.'):'That crew is already committed.');

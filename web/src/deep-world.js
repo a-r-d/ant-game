@@ -1,7 +1,8 @@
 // The cutaway expedition has its own clock and never reads the free-play slot.
 // A task books both ends before departure. A piece can be waiting on a shelf,
 // promised to a worker, or actually on her back, but never in two places.
-function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false,season=false,queen=false,sustain=false,works=false,renewal=false,crossing=false,expedition=false,balance=false,shuttle=false,district=false,mature=false,link=false,cistern=false,catchment=false,highway=false,east=false,timber=false,city=false,monsoon=false}={}){
+function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false,season=false,queen=false,sustain=false,works=false,renewal=false,crossing=false,expedition=false,balance=false,shuttle=false,district=false,mature=false,link=false,cistern=false,catchment=false,highway=false,east=false,timber=false,city=false,monsoon=false,shoots=false}={}){
+  if(shoots)monsoon=true;
   if(monsoon)city=true;
   if(city)east=timber=true;
   if(timber)crossing=true;
@@ -464,8 +465,9 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
   // A watered cutting gets one final chance to fruit. A new tender
   // must still reach the physical bed and finish another round.
   function irrigate(r,b){
-    if(b.waterId||!r.water.length)return false;
-    const drop=r.water.shift();
+    if(b.waterId||r.water.length<=(r.seedWater??0))return false;
+    // Water promised to Piper remains on its shelf until pickup.
+    const drop=r.seedWater?r.water.splice(r.water.findIndex(d=>!d.cluster),1)[0]:r.water.shift();
     b.waterId=drop.cargoId;b.limit++;tank.used++;
     if(drop.storm===2){b.waterStorm=2;second.used++;second.harvest??=drop}
     drop.usedAt=world.time;drop.leaf=b.leaf;drop.slot=b.slot;
@@ -530,7 +532,11 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     }
   }
   const paths=expedition?world.expedition={preferred:-1,mark,choices,last:null,lastOrder:null,stale:null}:null;
+  function revisit(){
+    return plots?.saved>0&&piper.flush?.number===2&&!piper.flush.reportedAt;
+  }
   function nextStand(){
+    if(shoots&&revisit())return piper;
     const first=patches.find(unexplored);
     if(first||!season)return first;
     let oldest=null;
@@ -545,6 +551,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     // Availability is cheap. Compute rankings only at dispatch or when
     // the player asks to see the map, never once per idle worker.
     if(field.scout||field.pending||!nextStand())return false;
+    if(shoots&&revisit())return true;
     if(!world.proactive)return patches.every(r=>!verified(r)||(r.flush||r).exhaustedAt!=null);
     // Ignore unseen stock and remove fully booked stands from both
     // totals. Old reservations must not inflate the next threshold.
@@ -590,7 +597,10 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
   }
   function launch(a){
     let r=fork&&field.first===null?rooms[field.choice]:nextStand();
-    if(paths){
+    if(shoots&&revisit()){
+      // This single paid revisit does not spend a marked frontier order.
+      paths.last={...rating(r,r.id),ant:a.id,departedAt:world.time,ordered:false,renewal:true};
+    }else if(paths){
       expire();
       const options=candidates();
       const marked=options.find(c=>c.choice.parent===paths.preferred);
@@ -648,6 +658,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     if(r.crossed===(season?r.produced:r.capacity)){
       batch.exhaustedAt=world.time;
       if(season&&(batch.number??1)<field.maxCrops)r.nextFlushAt=world.time+field.rest;
+      if(shoots&&r===piper&&batch===r)plots.naturalAt=r.nextFlushAt;
     }
     if(a.cargoId===batch.firstLeaf)batch.gateAt=world.time;
   }
@@ -668,6 +679,80 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
   // They join the ordinary waste and compost ledger only once, carrying
   // the original piece number until pickup gives the load a serial.
   const piper=highway?patches[0]:null;
+  // Four pairs of workers can bring forward the second crop of Piper.
+  // Neither the amount per crop nor the number of crops is increased.
+  const plots=shoots?world.shoots=piper.shoots={
+    room:piper.id,target:0,booked:0,paid:0,saved:0,naturalAt:null,first:null,
+    waterTaken:0,compostTaken:0,
+    clusters:Array.from({length:4},(_,i)=>({id:i+1,x:piper.x-24+16*i,y:piper.y-28-(i%2)*5,
+      water:null,compost:null,paidAt:null,saved:0}))
+  }:null;
+  if(shoots){
+    for(const r of rooms){
+      if(r.type==='garden')r.seedWater=0;
+      if(r.type==='waste')r.compost=r.compostReserved=0;
+    }
+    world.setShoots=n=>{
+      if(!Number.isInteger(n)||n<0||n>4||n===plots.target||piper.flush)return false;
+      plots.target=n;
+      return true;
+    };
+  }
+  function plantPair(){
+    const s=plots;
+    if(s.booked>=s.target||!piper.nextFlushAt||piper.flush||field.pending||field.auto&&canSearch())return;
+    // Protect every journal's observed drops, including both catchments.
+    const protectedDrops=[tank.first,tank.arrival,tank.harvest,second.first,second.arrival,second.harvest];
+    for(const cup of split.basins)protectedDrops.push(cup.first,cup.arrival,cup.harvest,cup.line);
+    let garden,drop,vault;
+    const trail=r=>routes[r.id][piper.id].length;
+    for(const r of active.garden){
+      if(r.water.length<=r.seedWater||garden&&trail(r)>=trail(garden))continue;
+      const d=r.water.find(d=>!d.cluster&&!protectedDrops.includes(d));
+      if(d){garden=r;drop=d}
+    }
+    if(!garden)return;
+    for(const r of active.waste)if(r.compost>r.compostReserved&&(!vault||trail(r)<trail(vault)))vault=r;
+    if(!vault)return;
+    // Price both journeys before promising either material. Use tired
+    // pace as a lower bound and leave time for pickup and the last walk.
+    function available(r,other){
+      let pick=null,low=piper.nextFlushAt-world.time-12;
+      for(const a of ants){
+        if(a===other||a.retiredAt||a.src||a.cargo||a.route||a.local||a.wait||a.tired||a.shuttle)continue;
+        const eta=(routes[a.room][r.id].length+trail(r)/.88+90)/(a.speed*.7);
+        if(eta<low){pick=a;low=eta}
+      }
+      return pick;
+    }
+    const wet=available(garden);
+    if(!wet)return;
+    const dry=available(vault,wet);
+    if(!dry)return;
+    const cluster=s.clusters[s.booked++];
+    drop.cluster=cluster.id;garden.seedWater++;vault.compostReserved++;
+    function assign(a,r,cargo){
+      const load=cluster[cargo]={ant:a.id,cluster:cluster.id,cargo,from:r.id,to:piper.id,bookedAt:world.time};
+      if(cargo==='water')load.drop=drop;
+      a.src=r;a.dst=piper;a.job='planter';a.planting=load;
+      go(a,r.id);
+      if(a.room===r.id)arrive(a);
+    }
+    assign(wet,garden,'water');
+    assign(dry,vault,'compost');
+  }
+  function payShoot(a){
+    const s=plots,p=a.planting,c=s.clusters[p.cluster-1];
+    p.deliveredAt=world.time;
+    if(c.water.deliveredAt&&c.compost.deliveredAt){
+      c.paidAt=world.time;s.paid++;s.first??=c;
+      if(!piper.flush&&piper.nextFlushAt>world.time){
+        c.saved=Math.min(120,piper.nextFlushAt-world.time-1);
+        piper.nextFlushAt-=c.saved;s.saved+=c.saved;
+      }
+    }
+    a.planting=null;
+  }
   const road=highway?world.highway=piper.highway={room:piper.id,enabled:false,since:null,crew:0,
     opened:0,picked:0,delivered:0,savedMs:0,first:null,arrival:null,haul:null,
     sections:[68,164,260].map((start,j)=>({start,end:start+96,done:0,openedAt:null,
@@ -950,7 +1035,8 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     }
     if(step===d){
       a.local=null;
-      if(kind==='twig'){
+      if(kind==='shoot')arrive(a,true);
+      else if(kind==='twig'){
         a.twig.arrivedAt=world.time;bridge.arrival??=a.twig;a.wait=3;
       }else if(kind==='debris'){
         a.piece.arrivedAt=world.time;road.arrival??=a.piece;
@@ -971,6 +1057,11 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
   function arrive(a,atCradle=false){
     const r=rooms[a.target];
     a.room=r.id;a.route=null;
+    if(a.planting&&a.cargo&&!atCradle){
+      const c=plots.clusters[a.planting.cluster-1];
+      chamberWalk(a,'shoot',c.x,c.y);
+      return;
+    }
     if(a.job==='builder'){
       chamberWalk(a,'twig',a.twig.x,a.twig.y);
       return;
@@ -1075,6 +1166,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     trace?.deposit(a,world.time);
     r.deliveries++;
     switch(a.job){
+      case 'planter':payShoot(a);break;
       case 'forager':{
         if(banks){
           arrivalMark(a,'deliveredAt');
@@ -1161,6 +1253,12 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     }
     a.lastCargo=a.cargoId;a.lastRoom=r.id;a.lastDrop=world.time;
     a.src=a.dst=null;a.cargo=null;a.cargoId=0;
+    if(a.job==='planter'){
+      // Follow the existing trail back to safety before retiring or
+      // accepting another assignment.
+      a.job='backtrack';a.src=r;a.dst=gate;go(a,gate.id);endpoint(a,r);
+      return;
+    }
     // Only a completed delivery in a working chamber ends a shift. An
     // egg courier still has to walk out of the cradle before stepping down.
     if(shifts&&world.time>=a.shiftEnd&&!a.local)retire(a);
@@ -1185,7 +1283,19 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       go(a,gate.id);
       return;
     }
-    if(a.job==='courier'){
+    if(a.planting){
+      const load=a.planting;
+      if(load.cargo==='water'){
+        const index=r.water.indexOf(load.drop);
+        if(index<0)throw Error('Missing reserved water');
+        r.water.splice(index,1);r.seedWater--;plots.waterTaken++;
+        a.cargoId=load.drop.cargoId;
+      }else{
+        r.compost--;r.compostReserved--;plots.compostTaken++;
+        a.cargoId=++serial;
+      }
+      load.pickupAt=world.time;load.cargoId=a.cargoId;
+    }else if(a.job==='courier'){
       r.clutch.splice(r.clutch.indexOf(a.egg),1);
       a.cargoId=a.egg.id;a.egg.pickupAt=world.time;
     }else if(a.job==='gardener'){
@@ -1246,7 +1356,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       a.twig.pickupAt=world.time;a.twig.cargoId=a.cargoId;
       bridge.picked++;bridge.first??=a.twig;
     }
-    a.cargo=a.twig?'twig':a.piece?'waste':a.job==='collector'?'water':['leaf','leaf','food','waste','soil','egg'][jobs.indexOf(a.job)];
+    a.cargo=a.planting?a.planting.cargo:a.twig?'twig':a.piece?'waste':a.job==='collector'?'water':['leaf','leaf','food','waste','soil','egg'][jobs.indexOf(a.job)];
     if(a.bornAt!==undefined&&a.firstPickup===undefined){
       a.firstPickup=world.time;a.firstCargo=a.cargo;a.firstCargoId=a.cargoId;
     }
@@ -1717,6 +1827,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     for(const r of active.waste)if(r.stock&&(world.time+r.id)%4===0){
       trace?.consume(r,world.time);
       r.stock--;stats.composted++;
+      if(shoots)r.compost++;
     }
     // Fungus carried to a nursery sustains its brood. Each nursery supports
     // a bounded cohort. At capacity the workers continue feeding the colony.
@@ -1778,6 +1889,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     if(beds){revision++;grow()}
     if(queen)tendQueen();
     if(plan?.limit)staff();
+    if(shoots)plantPair();
     for(const a of ants){
       if(a.retiredAt)continue;
       if(sustain&&a.tired)stats.tiredSeconds++;

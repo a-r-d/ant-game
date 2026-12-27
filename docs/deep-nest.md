@@ -2,6 +2,21 @@
 
 [Choose a colony expedition](https://a-r-d.github.io/ant-game/?deep=explore) or select the Leafcutters title at the creek. Each preview is a frame from the game. Choose a walk, ride with a worker, or resume your last saved expedition. Opening the menu leaves the existing checkpoint untouched.
 
+## Bring back Piper
+
+[Choose a bed target](https://a-r-d.github.io/ant-game/?deep=city&shoots=0&projects&strata&pause) · [Follow four pairs from the beginning](https://a-r-d.github.io/ant-game/?deep=city&shoots=4&3d&pause) · [Ride with the water](https://a-r-d.github.io/ant-game/?deep=city&shoots=4&start=1217&3d&pause) · [See the sprouts in the rain](https://a-r-d.github.io/ant-game/?deep=city&shoots=4&start=1342&3d&pause)
+
+![Water collected in garden 78 for the first bed](../assets/scene/sprout-water.jpg)
+![New Piper leaves pushing through the mud](../assets/scene/sprout-rain.jpg)
+
+In **Projects → Piper sprouts**, choose up to four beds. **Watch** and **Next stop** follow the first pair, the return of the scout and the first delivery. The crew needs two workers, a spare drop from a garden and a portion of finished compost. Reducing the target stops new bookings. Committed pairs finish their trips. Plant tending here is a fictional game mechanic.
+
+On the default four-bed run, Piper empties at 04:14. Worker #382 carries water #4540 from garden 78. Worker #536 brings compost #5139 from waste vault 110 at 20:17. Nothing grows faster until #382 arrives at 20:28. The last bed receives both ingredients by 22:07.
+
+Each supplied bed advances the second crop by up to two minutes. Four bring back the same 48 cuttings at 26:14 instead of 34:14. A tended crop gets the next available survey while retaining a marked frontier order. No worker can reserve its leaves until scout #348 reports at 29:44. Carrier #2242 lifts #15091 at 31:08, passes the gate at 31:31 and deposits it in store 111 at 32:24.
+
+This option includes both storms. The older city and second-rain links and saves keep their original rules. Run `node web/check-shoot.mjs --long` for the untreated comparison and `node web/check-shoot-save.mjs --long` to reload the pair mid-trip.
+
 ## Over the Mango root
 
 [Ride down with #500](https://a-r-d.github.io/ant-game/?deep=city&start=3202&id=500&3d&pause) · [Climb with the scout](https://a-r-d.github.io/ant-game/?deep=city&start=2975&id=2208&3d&pause) · [Walk back to Inga](https://a-r-d.github.io/ant-game/?deep=city&start=3081&walk=223&to=218&pause)

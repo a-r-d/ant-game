@@ -33,6 +33,8 @@ import './check-second-storm.mjs';
 import './check-second-rain-save.mjs';
 import './check-pins.mjs';
 import './check-mango.mjs';
+import './check-shoot.mjs';
+import './check-shoot-save.mjs';
 import './check-worker-record.mjs';
 import './check-city.mjs';
 import './check-city-save.mjs';

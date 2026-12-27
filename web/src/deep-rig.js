@@ -434,6 +434,10 @@ function deepRig(gl,rooms=[],grove=false,packed=false,ford=null,raised=false){
         float rib=1.-smoothstep(.015,.07,abs(uv.y-.5));
         color*=vec3(.71,.44,.32)*(.87+.13*cos(local.z*179.));
         color+=vec3(.15,.077,.016)*rib;
+      }else if(kind==11){
+        float grain=sin(dot(floor(local*121.),vec3(71.,24.,55.)));
+        color*=.86+.29*grain;
+        color+=vec3(.08,.047,.018)*rim+.15*pow(glint,32.);
       }else if(kind==10){
         float bark=.34*cos(53.*uv.y+sin(31.*uv.x))+.26*sin(131.*uv.y+12.*uv.x);
         color*=.95+bark;
@@ -562,6 +566,26 @@ function deepRig(gl,rooms=[],grove=false,packed=false,ford=null,raised=false){
         const p=clod.v;
         v.push(x+p[j]*radius,.035+y+p[j+1]*radius,z+p[j+2]*radius,
           p[j+3],p[j+4],p[j+5],.73,.46+.018*k,.185+.019*k,0,0,27);
+      }
+    }
+    return {v:new Float32Array(v),i:new Uint32Array(i)};
+  }
+  // One compact plug of compost at grip 27. Dark aggregates break up
+  // the silhouette, with bits of straw caught in the damp surface.
+  function compost(clod){
+    const v=[],i=[],p=clod.v;
+    for(let k=0;k<=22;k++){
+      const a=k*2.4,b=(k-11.5)/11,r=k?.121:0;
+      const spread=r*Math.sqrt(Math.max(0,1-b*b));
+      const x=Math.cos(a)*spread,y=.022+b*r*.82,z=.114+Math.sin(a)*spread*.89;
+      const straw=k>16,size=!k?.146:straw?.022:.062+.013*Math.cos(7*k);
+      const tint=straw?[.51,.232,.041]:k%3?[.134,.042,.017]:[.061,.018,.009];
+      const offset=v.length/12;
+      for(const index of clod.i)i.push(offset+index);
+      for(let j=0;j<p.length;j+=12){
+        const w=straw?2.81:1;
+        v.push(x+p[j]*size*w,y+p[j+1]*size,z+p[j+2]*size,
+          p[j+3]/w,p[j+4],p[j+5],...tint,0,0,27);
       }
     }
     return {v:new Float32Array(v),i:new Uint32Array(i)};
@@ -821,8 +845,9 @@ function deepRig(gl,rooms=[],grove=false,packed=false,ford=null,raised=false){
         cuttings[index].batch.instances.push(...row);
       }else if(loaded){
         if(a.cargo==='twig')loads.twig??=mesh(10,twig());
-        if(a.cargo==='egg'||a.cargo==='water'){
-          loads[a.cargo]??=a.cargo==='egg'?mesh(8,royalEgg()):mesh(9,waterDrop());
+        if(a.cargo==='egg'||a.cargo==='water'||a.cargo==='compost'){
+          loads[a.cargo]??=a.cargo==='compost'?mesh(11,compost(clod)):
+            a.cargo==='egg'?mesh(8,royalEgg()):mesh(9,waterDrop());
           eggShadow??=mesh(5,contacts(null));
           if(dist2<(panorama?180*180:112*112))eggShadow.instances.push(...row);
         }
