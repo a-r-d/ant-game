@@ -10,6 +10,8 @@ function deepWalkUI({world,walker,leave,atlas,home,recenter,paused,toggleTime,re
       <small id="walkLevel"></small>
       <strong id="walkName"></strong>
       <span id="walkTrail" hidden></span>
+      <div id="walkLine" hidden></div>
+      <div id="walkNotice" role="status"></div>
     </div>
     <div class="glass walkNav">
       <button id="walkTime" title="Pause or resume the colony"></button>
@@ -18,7 +20,16 @@ function deepWalkUI({world,walker,leave,atlas,home,recenter,paused,toggleTime,re
       <button id="walkLeave" title="Leave the walk (Esc)">Leave</button>
     </div>
     <div class="walkFoot">
-      <div class="walkHint">Drag to look around<span> · R to recenter · W to walk · S to reverse</span></div>
+      <div class="walkHint">
+        <select id="walkNear" class="glass" aria-label="Walk to the nearest reachable destination">
+          <option value="">Walk to nearest…</option>
+          <option value="gate">Entrance</option>
+          <option value="nursery">Nursery with brood</option>
+          <option value="garden">Garden with food</option>
+          <option value="store">Store with leaves</option>
+        </select>
+        <span>Drag to look around · R to recenter</span>
+      </div>
       <div class="glass walkBar">
         <button id="walkCenter" aria-label="Recenter view" title="Recenter view (R)">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7"/><path d="M12 2v5m0 10v5M2 12h5m10 0h5"/><circle cx="12" cy="12" r="1"/></svg>
@@ -41,6 +52,7 @@ function deepWalkUI({world,walker,leave,atlas,home,recenter,paused,toggleTime,re
   const {rooms}=world,trail=get('#walkTrail');
   const labels={gate:'Entrance',junction:'Gallery',garden:'Garden',nursery:'Nursery',store:'Leaf store',waste:'Waste vault'};
   function name(r){
+    if(world.city&&r.id===78)return 'Hanging garden';
     if(r.east)return 'East entrance';
     if(r.type==='patch')return r.known?r.name:'Trail';
     if(r.queen)return 'Queen’s nursery';
@@ -84,6 +96,41 @@ function deepWalkUI({world,walker,leave,atlas,home,recenter,paused,toggleTime,re
   }
   function put(el,value){if(el.textContent!==value)el.textContent=value}
   let held=false,choices='',lastRoom=-1;
+  const nearby=get('#walkNear'),line=get('#walkLine'),notice=get('#walkNotice');
+  let announced=0;
+  function announce(text){
+    put(notice,text);clearTimeout(announced);
+    announced=setTimeout(()=>put(notice,''),3500);
+  }
+  nearby.onchange=()=>{
+    const type=nearby.value;nearby.selectedIndex=0;
+    if(!type)return;
+    let best=null,d=Infinity;
+    for(const r of rooms){
+      if(r.type!==type||!r.open||r.join!=null)continue;
+      if(type==='nursery'?!r.brood:type!=='gate'&&!r.stock)continue;
+      const distance=walker.distanceTo(r.id);
+      if(distance!=null&&distance<d){best=r;d=distance}
+    }
+    if(!best){announce('None reachable right now');return}
+    if(!d&&!walker.pose().moving){announce('Already here');return}
+    if(!walker.go(best.id)){announce('Route unavailable');return}
+    announce('');recenter();resume();
+  };
+  function showRoute(p){
+    line.hidden=!p.moving;
+    if(!p.moving)return;
+    const {nodes,turn,remaining,blocked}=walker.route();
+    const leg=nodes[0],next=nodes[1];
+    const arrow=turn==null?'':Math.abs(turn)<.45?'Then toward':turn>0?'Right to':'Left to';
+    const via={bridge:'Bridge',ford:'Ford',crosscut:'Crosscut',spur:'East trail'}[leg?.via];
+    const where=blocked?'Route interrupted':nodes.length===1?'Final approach':
+      arrow+' '+name(rooms[next.id]);
+    const eta=blocked||held?'':clockTime(Math.ceil(remaining/20));
+    put(line,[via,where,nodes.length>1?nodes.length+' legs':'',eta].filter(Boolean).join(' · '));
+    const description=nodes.map(n=>name(rooms[n.id])).join(' → ');
+    if(line.title!==description){line.title=description;line.setAttribute('aria-label',description||where)}
+  }
   function update(){
     if(panel.hidden)return;
     put(get('#walkTime'),(paused()?'Play · ':'Pause · ')+clockTime(world.time));
@@ -91,6 +138,7 @@ function deepWalkUI({world,walker,leave,atlas,home,recenter,paused,toggleTime,re
     if(!p.moving)held=false;
     const options=p.moving?null:walker.neighbors().filter(r=>r.type!=='patch'||r.known);
     trailInfo(p,here,next,options);
+    showRoute(p);
     if(choice.hidden!==p.moving){
       if(p.moving&&document.activeElement===choice)forward.focus({preventScroll:true});
       choice.hidden=p.moving;trip.hidden=!p.moving;
@@ -159,6 +207,7 @@ function deepWalkUI({world,walker,leave,atlas,home,recenter,paused,toggleTime,re
     if(panel.hidden||e.metaKey||e.ctrlKey||e.altKey||e.defaultPrevented)return false;
     const k=e.key.toLowerCase();
     // Preserve native selection, keyboard focus and button activation.
+    if(e.target===nearby)return true;
     if(e.target===choice&&['arrowup','arrowdown','arrowleft','arrowright',' ','enter'].includes(k))return true;
     if(k===' '&&panel.contains(e.target)&&e.target.tagName==='BUTTON')return true;
     if(!['w','s','a','r',' ','arrowup','arrowdown','arrowleft','arrowright','escape','home'].includes(k))return false;
@@ -178,7 +227,8 @@ function deepWalkUI({world,walker,leave,atlas,home,recenter,paused,toggleTime,re
     }
     return true;
   }
-  function show(){
+  function show(note=''){
+    announce(note);
     choices='';held=false;panel.hidden=false;frame.classList.add('walking');
     update();
   }

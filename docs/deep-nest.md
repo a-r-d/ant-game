@@ -2,6 +2,21 @@
 
 [Choose a colony expedition](https://a-r-d.github.io/ant-game/?deep=explore) or select the Leafcutters title at the creek. Each preview is a frame from the game. Choose a walk, ride with a worker, or resume your last saved expedition. Opening the menu leaves the existing checkpoint untouched.
 
+## The hanging garden
+
+[Look up in garden 78](https://a-r-d.github.io/ant-game/?deep=city&start=120&veil&3d&pause) · [Walk home from under the veil](https://a-r-d.github.io/ant-game/?deep=city&walk=78&to=0&start=120&pause) · [Approach from the Taproot gallery](https://a-r-d.github.io/ant-game/?deep=city&walk=76&to=78&start=120)
+
+![Workers beneath the illuminated gills of garden 78](../assets/scene/hanging-garden.jpg)
+<img src="../assets/scene/walk-home.jpg" width="275" alt="Walk from the garden to the entrance via the Taproot gallery">
+
+At two minutes the settlement has two active beds and 15 portions in this room. Look down to see actual garden work. The amber fruiting bodies and hanging threads on the ceiling are decorative. Drag to turn or zoom in. **Explore → Hanging garden** returns here from elsewhere in the settlement.
+
+During a walk, **Walk to nearest** finds a reachable entrance, a nursery with brood, a store with leaves or a garden with food. The choice uses distance along open galleries from your current position. It checks inventory when you choose. A worker may beat you to the last portion. You can change destinations on the way without jumping back to the previous room.
+
+The large heading names the next landing. The smaller line previews the turn after that, remaining legs and walking time. A closed ford cuts off the estimate. Hold to stop walking, even while the colony keeps moving. Reverse turns you around and Overview exits the walk. The simulated clock and the walking clock are independent. The 2D fallback keeps the cutaway and Atlas.
+
+Run `node web/check-wayfinder.mjs` to test partially travelled edges, reversals, crosscuts, the east spur and a closing ford.
+
 ## Colony archive
 
 [Browse your archive](https://a-r-d.github.io/ant-game/?deep=explore&archive). During a walk, choose Leave first. Then **Explore → Archive → Save here** keeps a named snapshot without replacing the regular expedition save. Close the archive and continue playing. Make a second snapshot after changing your orders to compare the two runs later.

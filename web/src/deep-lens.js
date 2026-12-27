@@ -274,6 +274,18 @@ function deepCamera(rooms,raised=false){
         return {eye,focus,vp:deepProjection(deepLift(eye),deepLift(focus),aspect,portrait?1.35:1.07,330)};
       }
     }
+    if(raised&&target.id===78&&target.type==='garden'&&!target.culture&&!target.cup){
+      // Stay inside the aisle. Close in on the gills as the lens zooms.
+      const portrait=aspect<.8;
+      const a=turn+(portrait?-.27:-.12)+.16*sweep;
+      const dx=Math.cos(a),dz=Math.sin(a);
+      const dist=clamp((portrait?67:99)*zoom,31,105);
+      const span=portrait?80:56;
+      const center=portrait?-11:-7;
+      const focus=[x+span*dx,26+Math.max(0,60-dist)*.24,y+center+span*.54*(dz+(portrait?.27:.12))];
+      const eye=[x+(span-dist)*dx,clamp(height+rise+10,7,20),y+center+(span*.54-dist)*dz+span*.54*(portrait?.27:.12)];
+      return {eye,focus,vp:deepProjection(deepLift(eye),deepLift(focus),aspect,portrait?1.25:1.07,330)};
+    }
     const bed=target.culture||(target.working?target.bed:null);
     if(bed){
       // Both the visitor and the worker face the same bank. Stay on
@@ -487,7 +499,7 @@ function deepLens(canvas,rooms,packed=false,cistern=null,split=null,raised=false
   const bridge=ford?deepBridge(gl,ford,rooms.some(r=>r.east)):null;
   const spoil=deepSpoil(gl,nest),rig=deepRig(gl,nest,grove,packed,ford,raised);
   const weather=rooms.some(r=>r.ford)?deepWeather(gl,rooms):null;
-  const geode=deepGeode(gl,nest);
+  const geode=deepGeode(gl,nest),veil=raised?deepVeil(gl,nest):null;
   const logs=grove?deepDeadwood(rooms):null;
   const outside=grove?[deepCanopy(gl,rooms),deepMouth(gl,nest.find(r=>r.east)),deepLoam(gl,rooms,split),deepForestFloor(gl,logs),deepFlora(gl,rooms,logs.pieces,raised)]:[];
   if(raised)outside.push(deepRoot(gl,rooms));
@@ -509,7 +521,7 @@ function deepLens(canvas,rooms,packed=false,cistern=null,split=null,raised=false
     if(frame.eye[2]<310)for(const draw of outside)draw(frame);
     if(!grove||frame.eye[2]>-354){cave(frame);props(frame);spoil(frame)}
     else if(cistern)props(frame);
-    bridge?.(frame);rig(frame);geode(frame);
+    bridge?.(frame);rig(frame);geode(frame);veil?.(frame);
     weather?.(frame);
   }
   function pick(clientX,clientY){

@@ -139,6 +139,7 @@ async function deepView(){
       ${world.expedition?'<button id="planRoutes">Choose a fork</button>':'<a href="?deep=paths&amp;3d&amp;pause" target="_blank" rel="noopener">Choose a scout route ↗</a>'}
       ${world.crossing?'<button id="watchBanks">Return to the ford</button>':'<a href="?deep=ford&amp;start=1340&amp;3d&amp;pause" target="_blank" rel="noopener">Wait out the flood ↗</a>'}
       <a href="?deep=explore" target="_blank" rel="noopener">All expeditions ↗</a>
+      ${world.city?'<button id="visitVeil">Hanging garden<em>Level 2</em></button>':''}
       ${giant?'<button id="visitRoot">Taproot gallery<em>Level 2</em></button>':''}
       <button id="startWalk">Walk the galleries<em>W</em></button>
       <button id="startFilm">Live colony tour<em>C</em></button>
@@ -197,7 +198,7 @@ async function deepView(){
   const types={gate:'Entrance',store:'Leaf store',garden:'Fungus garden',nursery:'Nursery',waste:'Waste vault',junction:'Gallery'};
   const jobs={planter:'Planter',builder:'Builder',backtrack:'Returning builder',clearer:'Trail crew',collector:'Collector',tender:'Garden tender',returning:'Returning courier',retired:'Retired worker',diner:'Hungry worker',courier:'Egg courier',scout:'Scout',forager:'Forager',gardener:'Gardener',digger:'Digger',cleaner:'Waste carrier',nurse:'Nurse'};
   const cargo={compost:'Compost',twig:'Twig',water:'Water',egg:'Egg',leaf:'Leaf',soil:'Soil',waste:'Scrap',food:'Fungus'};
-  const name=r=>r.east?'East entrance':r.spur?'Cassia trail':r.join!=null?'Crosscut':giant&&r.id===76?'Taproot gallery':r.queen?'Queen’s nursery':r.type==='patch'?(world.expedition&&!r.known?'a new stand':r.name):types[r.type]+(r.id?' '+r.id:'');
+  const name=r=>world.city&&r.id===78?'Hanging garden 78':r.east?'East entrance':r.spur?'Cassia trail':r.join!=null?'Crosscut':giant&&r.id===76?'Taproot gallery':r.queen?'Queen’s nursery':r.type==='patch'?(world.expedition&&!r.known?'a new stand':r.name):types[r.type]+(r.id?' '+r.id:'');
   const bankLabel=r=>r.spur?'Surface · Cassia trail':r.east?'East entrance':r.join!=null?'Crosscut · '+r.parent+' ↔ '+r.join:r.level?'Level '+r.level+'  /  '+deepBankName(r,giant):'Surface';
   let w,h,dpr,fit,x,y,z,tx,ty,tz,follow,room,wide,paused=false,rate=1,toast=0;
   let prev=0,phase=0,dirty=true;
@@ -627,15 +628,18 @@ async function deepView(){
     const edge=rooms[follow?.edge];
     const source=rooms[id]||room||(edge?.join!=null?edge:rooms[follow?.room]);
     const from=source?.join!=null?rooms[source.parent]:source;
-    if(!walker.start(from?.id??0))walker.start(0);
+    let note='';
+    if(id!==undefined&&!rooms[id]||!walker.start(from?.id??0)){
+      walker.start(0);note='Start unavailable · At entrance';
+    }
     visit(rooms[walker.room]);
     if(!inside)toggleView();
     if(!inside)return;
     walking=true;
     walkUI??=deepWalkUI({world,walker,leave:leaveWalk,home:overview,
       atlas:openAtlas,recenter:centerWalk,paused:()=>paused,toggleTime:()=>speed(paused?rate:0),refresh:()=>{dirty=true}});
-    if(Number.isInteger(to))walker.go(to);
-    walker.update(1/60,0);centerWalk();walkUI.show();
+    if(!note&&to!==undefined&&to!==walker.room&&!walker.go(to))note='Route unavailable';
+    walker.update(1/60,0);centerWalk();walkUI.show(note);
   }
   function atlasVisit(r){
     if(walking){
@@ -646,6 +650,7 @@ async function deepView(){
     }
     visit(r);
   }
+  if(world.city)$('visitVeil').onclick=()=>{visit(rooms[78]);if(!inside)toggleView()};
   if(giant)$('visitRoot').onclick=()=>{visit(rooms[76]);if(!inside)toggleView()};
   $('startWalk').onclick=()=>startWalk();
   let atlas;
@@ -1036,6 +1041,7 @@ async function deepView(){
     story?.restore(view);
   }
   if(enterEarly||!view&&range&&params.has('overview'))overview();
+  if(!view&&world.city&&params.has('veil'))visit(rooms[78]);
   if(!view&&giant&&params.has('root'))visit(rooms[76]);
   if(!view&&giant&&params.has('geode'))visit(rooms[23]);
   if(!view&&grove&&params.has('id'))ride(ants[Number(params.get('id'))-1]);

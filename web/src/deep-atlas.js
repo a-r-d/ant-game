@@ -6,7 +6,7 @@ function deepAtlas({rooms,world,visit,ride,close,policyChanged,walkable}){
     store:['Store','#bce572'],garden:['Garden','#ffba50'],nursery:['Nursery','#ffe6cb'],waste:['Waste','#ee805f']
   };
   const bank=r=>deepBankName(r,world.giant);
-  const title=r=>r.east?'East entrance':world.giant&&r.id===76?'Taproot gallery':r.queen?'Queen’s nursery':r.type==='patch'?r.name:types[r.type][0]+(r.id?' '+r.id:'');
+  const title=r=>world.city&&r.id===78?'Hanging garden 78':r.east?'East entrance':world.giant&&r.id===76?'Taproot gallery':r.queen?'Queen’s nursery':r.type==='patch'?r.name:types[r.type][0]+(r.id?' '+r.id:'');
   const visible=r=>r.open&&(r.type!=='patch'||r.known&&visible(rooms[r.parent]));
   const panel=document.createElement('dialog');
   panel.id='deepAtlas';panel.setAttribute('aria-labelledby','atlasTitle');

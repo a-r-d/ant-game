@@ -147,6 +147,60 @@ function deepWalk(rooms,field=null){
       next:path[0]??room,destination,remaining,speed:flooded?0:speed,
       ...(field?{surface,flooded,fordClosed}:{})};
   }
+  // Snapshot only the chosen path. An unopened link or a closed ford
+  // never reveals the next landing beyond it. Distances follow the arcs,
+  // including any partial first leg and a retreat to a flooded bank.
+  function route(){
+    const nodes=[];
+    let total=0,blocked=false,turn=null,bearing=null,progress=edge?0:1,visible=0;
+    const here=canGo(room)?room:-1;
+    for(let i=0;i<path.length;i++){
+      const id=path[i],key=i?arc(path[i-1],id):edge,r=rooms[key];
+      const sign=id===end(key)?1:-1;
+      const span=i?r.length:left();
+      const crossing=key===ford?.id;
+      if(!open(r.parent)||!open(end(key))||r.join!=null&&!usable(r)){blocked=true;break}
+      if(!i){
+        visible=key;
+        progress=Math.max(0,Math.min(1,1-span/r.length));
+        bearing=delta(tangent(key,distance,bank()<0?-dir:dir),angle);
+      }
+      if(crossing&&closed()&&across(id)){
+        const {d,stop}=r.ford;
+        const limit=sign>0?stop:r.length-(2*d-stop);
+        total+=i?limit:Math.abs(bank());
+        blocked=true;
+        break;
+      }
+      if(!canGo(id)){blocked=true;break}
+      const via=crossing?(r.ford.timber?.openedAt?'bridge':'ford'):r.spur?'spur':
+        r.join!=null?'crosscut':r.type==='patch'?'trail':'gallery';
+      total+=span;
+      nodes.push(Object.freeze({id,edge:key,via,distance:total}));
+    }
+    if(nodes.length>1){
+      const incoming=tangent(edge,dir>0?rooms[edge].length:0,dir);
+      turn=delta(leaving(nodes[0].id,nodes[1].id),incoming);
+    }
+    return Object.freeze({room:here,edge:visible,progress,remaining:total,
+      nodes:Object.freeze(nodes),turn,bearing,blocked});
+  }
+  // For destination pickers only. Never replan the current walk.
+  function distanceTo(id){
+    if(!canGo(id))return null;
+    if(!edge||distance===0||distance===rooms[edge].length){
+      const plan=shortest(room,id);
+      return plan?length(plan):null;
+    }
+    const r=rooms[edge];
+    if(!open(r.parent)||!open(end(edge))||r.join!=null&&!usable(r))return null;
+    function via(node,partial){
+      const plan=canGo(node)&&shortest(node,id);
+      return plan?partial+length(plan):Infinity;
+    }
+    const best=Math.min(via(r.parent,distance),via(end(edge),r.length-distance));
+    return Number.isFinite(best)?best:null;
+  }
   function update(dt,rate=20){
     if(!Number.isFinite(dt)||dt<=0)return pose();
     fresh=false;
@@ -177,5 +231,5 @@ function deepWalk(rooms,field=null){
     return pose();
   }
   start();
-  return {start,go,canGo,reverse,neighbors,update,pose,get room(){return room}};
+  return {start,go,canGo,reverse,neighbors,update,pose,route,distanceTo,get room(){return room}};
 }
