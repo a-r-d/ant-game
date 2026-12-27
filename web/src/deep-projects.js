@@ -52,6 +52,12 @@ function deepProjects(session,{halt,resume,watch,save,advance}){
         'Storm 2 · '+m.collected+' caught · '+m.delivered+' stored · '+m.fruited+' portions':
         'Second rain at '+clockTime(m.start)+' · Earlier drops stay in line';
     }
+    const squeeze=w.narrows;
+    const pod=squeeze?'<article><div><h4>Fallen pod <i>'+squeeze.peak+' peak queue</i></h4>'+
+      '<p>'+squeeze.inbound.length+' inbound · '+squeeze.outbound.length+' outbound waiting · '+squeeze.diverted+' diverted</p>'+
+      '<p>Send new outbound foragers around the pod.</p></div>'+
+      '<button data-watch="narrows">Watch</button><button id="cityDetour" aria-pressed="'+squeeze.enabled+'"'+
+      (full?' disabled':'')+'>'+(squeeze.enabled?'Direct':'Divert')+'</button></article>':'';
     let sprouts='';
     if(shoots){
       const {clusters,paid,booked,target,saved}=shoots;
@@ -88,13 +94,16 @@ function deepProjects(session,{halt,resume,watch,save,advance}){
       action('Deep','Deep garden',sum('work'),sum('need'),works,
         works.stage===-1?'Garden 108 is open':sum('crew')+' assigned · Open garden 108 on level 12',
         'watchWorks',!works.enabled&&busy);
-    $('Trails').innerHTML=action('Road','Piper highway',highway.delivered,24,highway,
+    $('Trails').innerHTML=pod+action('Road','Piper highway',highway.delivered,24,highway,
       highway.opened+' of 3 sections clear · 35% faster there','roadOrder')+
       action('Bridge','Twig bridge',timber.laid,12,timber,timber.openedAt?'Both banks connected':
         after?'Water receded':timber.crew+' building · Cross during the flood','timberOrder',
         after||!timber.enabled&&timber.laid+timber.crew>=timber.need)+sprouts+
       '<div class="cityLedger"><b>'+w.stats.delivered.toLocaleString('en-US')+' cuttings stored</b> · '+cistern.delivered+' drops delivered'+(shoots?' · ':'<br>')+
         w.stats.born+' emerged · '+w.stats.tired+' tired</div>';
+    if(squeeze)$('Detour').onclick=()=>{
+      w.setBypass(!squeeze.enabled);render(squeeze.enabled?'New outbound foragers take the shoulder.':'New outbound foragers join the queue.');
+    };
     if(shoots){
       const el=$('Shoots');
       el.value=shoots.target;

@@ -1,7 +1,8 @@
 // The cutaway expedition has its own clock and never reads the free-play slot.
 // A task books both ends before departure. A piece can be waiting on a shelf,
 // promised to a worker, or actually on her back, but never in two places.
-function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false,season=false,queen=false,sustain=false,works=false,renewal=false,crossing=false,expedition=false,balance=false,shuttle=false,district=false,mature=false,link=false,cistern=false,catchment=false,highway=false,east=false,timber=false,city=false,monsoon=false,shoots=false}={}){
+function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false,season=false,queen=false,sustain=false,works=false,renewal=false,crossing=false,expedition=false,balance=false,shuttle=false,district=false,mature=false,link=false,cistern=false,catchment=false,highway=false,east=false,timber=false,city=false,monsoon=false,shoots=false,narrows=false}={}){
+  if(narrows)shoots=true;
   if(shoots)monsoon=true;
   if(monsoon)city=true;
   if(city)east=timber=true;
@@ -650,6 +651,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       if(trip?.cargoId===a.cargoId&&trip.ant===a.id)trip[key]=world.time;
   }
   function atGate(a){
+    if(neck)laneMark(a,'gateAt');
     arrivalMark(a,'gateAt');
     const r=a.src;
     field.crossed++;r.crossed++;
@@ -757,6 +759,40 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     opened:0,picked:0,delivered:0,savedMs:0,first:null,arrival:null,haul:null,
     sections:[68,164,260].map((start,j)=>({start,end:start+96,done:0,openedAt:null,
       pieces:Array.from({length:8},(_,i)=>({id:1+8*j+i,d:start+6+i*12,side:i%2?-17:17}))}))}:null;
+  // Single-file passage for cutting teams. The shoulder is a longer
+  // route out, never a shortcut home or a reason to rebook a cutting.
+  const neck=narrows?world.narrows=piper.narrows={room:piper.id,enabled:false,
+    inbound:[],outbound:[],active:0,last:0,passedIn:0,passedOut:0,diverted:0,
+    wait:0,peak:0,first:null,bypass:null}:null;
+  if(neck)world.setBypass=enabled=>{
+    if(typeof enabled!=='boolean'||enabled===neck.enabled)return false;
+    neck.enabled=enabled;return true;
+  };
+  function openLane(){
+    const n=neck;
+    if(!n.active){
+      // Start with cargo. Alternate if both ends are waiting.
+      const line=n.inbound.length&&(!n.outbound.length||n.last!==-1)?n.inbound:n.outbound;
+      if(line.length){
+        n.active=line.shift();
+        const a=ants[n.active-1];n.last=a.dir;a.squeeze=2;
+        if(n.first?.cargoId===a.cargoId)n.first.enteredAt=world.time;
+      }
+    }
+    n.wait+=n.inbound.length+n.outbound.length;
+  }
+  function queueLane(a){
+    const n=neck;
+    a.squeeze=1;
+    (a.dir>0?n.outbound:n.inbound).push(a.id);
+    n.peak=Math.max(n.peak,n.outbound.length+n.inbound.length);
+    if(a.dir<0)n.first??={ant:a.id,cargoId:a.cargoId,queuedAt:world.time,
+      from:a.src.id,to:a.dst.id,pickupAt:a.cutAt};
+  }
+  function laneMark(a,key){
+    if(neck.first?.ant===a.id&&neck.first.cargoId===a.cargoId)neck.first[key]=world.time;
+    if(a.bypassTrip)a.bypassTrip[key]=world.time;
+  }
   if(road){
     stats.initialWaste+=24;
     world.setHighway=enabled=>{
@@ -947,7 +983,12 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       const lo=road.sections[0].start,hi=road.sections[road.opened-1].end;
       lateral*=1+.4*Math.max(0,Math.min(1,(a.distance-lo)/40,(hi-a.distance)/40));
     }
-    const lane=lateral*(a.fordBlocked&&r===ford?1:a.dir)*(1-start-end);
+    let lane=lateral*(a.fordBlocked&&r===ford?1:a.dir)*(1-start-end);
+    if(neck&&r===piper&&a.distance>108&&a.distance<212){
+      const t=Math.min(1,(a.distance-108)/36,(212-a.distance)/36);
+      const side=a.squeeze===3?38:a.job==='forager'?-4:Math.min(lane,-11);
+      lane+=(side-lane)*t;
+    }
     const x=pos.x+(.72*a.u)*(start*p.rx+end*r.rx)-lane*Math.sin(pos.angle);
     const y=pos.y+(.72*a.v)*(start*p.ry+end*r.ry)+lane*Math.cos(pos.angle);
     a.angle=Math.atan2(y-a.y,x-a.x);a.x=x;a.y=y;
@@ -1163,6 +1204,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       port.saved+=trip.oldLength-trip.length;
       a.eastTrip=null;
     }
+    if(neck&&a.job==='forager'){laneMark(a,'deliveredAt');a.bypassTrip=null}
     trace?.deposit(a,world.time);
     r.deliveries++;
     switch(a.job){
@@ -1374,6 +1416,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       if(a.job==='gardener'&&a.dst.id===108)
         project.leaf??={ant:a.id,cargoId:a.cargoId,pickupAt:world.time,from:a.src.id,to:a.dst.id};
     }
+    if(neck&&a.bypassTrip){a.bypassTrip.cargoId=a.cargoId;a.bypassTrip.pickupAt=world.time}
     trace?.pickup(a,world.time);
     go(a,a.dst.id);
     if(a.piece){
@@ -1430,10 +1473,38 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
           limit=a.distance+a.dir*Math.max(0,available-offset);
         }
       }
+      // 4 commits to the main approach, 1 queues, 2 owns the gap,
+      // 3 takes the shoulder. Once chosen the itinerary survives orders.
+      let laneStop=false,scale=1;
+      if(neck&&r===piper&&a.job==='forager'&&(a.dir>0?!a.cargo:a.cargo==='leaf')){
+        const d=a.distance;
+        if(a.dir>0&&d<108){limit=108;laneStop=true}
+        else if(a.dir>0&&d<212||a.dir<0&&d>144){
+          if(!a.squeeze&&a.dir>0&&d===108){
+            if(neck.enabled){
+              a.squeeze=3;
+              if(!neck.bypass)a.bypassTrip=neck.bypass={ant:a.id,enteredAt:world.time,
+                from:a.src.id,to:a.dst.id};
+            }else a.squeeze=4;
+          }
+          if(a.squeeze===3){
+            limit=d<144?144:d<176?176:212;laneStop=true;
+            // Charge the diagonal approach and merge by their hypotenuse.
+            if(d<144||d>=176)scale=Math.hypot(36,38-a.lane)/36;
+          }else if(a.squeeze!==2&&(a.dir>0?d<=144:d>=176)){
+            const q=a.dir>0?neck.outbound:neck.inbound;
+            const rank=a.squeeze===1?q.indexOf(a.id):q.length;
+            const front=a.dir>0?144:176;
+            const gap=Math.min(32,rank*5);
+            limit=d+a.dir*Math.max(0,a.dir*(front-d)-gap);laneStop=true;
+          }
+        }
+      }
       const remaining=Math.abs(limit-a.distance);
-      let step=Math.min(left,remaining),cost=step;
-      if(r===piper&&road.opened)[step,cost]=roadStep(a,limit,left,speed);
-      a.distance+=a.dir*step;a.stride+=step;left=step===remaining?Math.max(0,left-cost):0;
+      let step=Math.min(left/scale,remaining),cost=step;
+      if(r===piper&&road.opened)[step,cost]=roadStep(a,limit,left/scale,speed/scale);
+      if(scale!==1)cost*=scale;
+      a.distance+=a.dir*step;a.stride+=step*scale;left=step===remaining?Math.max(0,left-cost):0;
       if(step>0){
         if(r===cut&&r.open&&a.linkTrip&&!a.linkTrip.enteredAt){
           a.linkTrip.enteredAt=world.time;
@@ -1447,6 +1518,25 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
           lateral+=Math.max(-step,Math.min(step,berth-lateral));
         }
         place(a,lateral);a.moving=true;
+      }
+      if(neck&&r===piper){
+        if(a.squeeze===2&&(a.dir>0?a.distance>=176:a.distance<=144)){
+          if(a.dir>0)neck.passedOut++;
+          else{neck.passedIn++;if(neck.first.cargoId===a.cargoId)neck.first.exitedAt=world.time}
+          a.squeeze=0;neck.active=0;
+        }
+        if(laneStop&&step===remaining){
+          if(a.squeeze===3){
+            if(limit===212){
+              neck.diverted++;a.squeeze=0;
+              if(a.bypassTrip)a.bypassTrip.exitedAt=world.time;
+            }
+          }else if(limit!==108){
+            if(a.squeeze!==1)queueLane(a);
+            return;
+          }
+          continue;
+        }
       }
       if(step===remaining){
         if(fitting){lay(a);return}
@@ -1890,6 +1980,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     if(queen)tendQueen();
     if(plan?.limit)staff();
     if(shoots)plantPair();
+    if(neck)openLane();
     for(const a of ants){
       if(a.retiredAt)continue;
       if(sustain&&a.tired)stats.tiredSeconds++;

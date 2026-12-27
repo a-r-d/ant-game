@@ -21,6 +21,7 @@ function deepDeadwood(rooms){
         const u=sign*cos(a.angle),v=sign*sin(a.angle);
         const offset=49+Math.floor(attempt/6)*8;
         const x=a.x+v*offset,z=a.y-u*offset;
+        if(rooms[217]?.narrows&&Math.hypot(x+129,z+105)<78)continue;
         if(z>-123||sites.some(p=>Math.hypot(p.x-x,p.y-z)<135))continue;
         if(pieces.some(p=>Math.hypot(p.x-x,p.z-z)<114))continue;
         // Reserve the entire swept width, including projecting caps,

@@ -2,7 +2,7 @@
 // same instance data for a leaf blade and its projected shadow.
 function deepFlora(gl,rooms,logs=[],raised=false){
   // Trim whole plants after generation to preserve the seeded stream.
-  const occupied=(x,z)=>logs.some(log=>{
+  const occupied=(x,z)=>rooms[217]?.narrows&&x> -177&&x< -89&&z> -132&&z< -72||logs.some(log=>{
     const dx=x-log.x,dz=z-log.z;
     return Math.abs(dx*log.u+dz*log.v)<48&&Math.abs(dz*log.u-dx*log.v)<30;
   });

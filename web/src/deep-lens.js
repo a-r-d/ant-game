@@ -91,6 +91,9 @@ function deepSunMask(gl){
   const texture=gl.createTexture();
   gl.activeTexture(gl.TEXTURE6);gl.bindTexture(gl.TEXTURE_2D,texture);
   gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,plate);
+  // Blend adjacent texels within each mip. The WebGL default samples
+  // nearest neighbours, leaving sharp rectangular patches in soft shade.
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
   gl.generateMipmap(gl.TEXTURE_2D);gl.activeTexture(gl.TEXTURE0);
 }
 function deepSunBinding(gl,program){
@@ -241,6 +244,15 @@ function deepCamera(rooms,raised=false){
       const range=(aspect<.8?51:43)*zoom;
       const eye=[focus[0]+range*Math.cos(angle),height+(aspect<.8?36:27)*zoom,focus[2]+range*Math.sin(angle)];
       return {eye,focus,vp:deepProjection(eye,focus,aspect,aspect<.8?1.37:1.05,330)};
+    }
+    if(target.huskCenter){
+      const {angle}=target,portrait=aspect<.8;
+      const dx=-Math.sin(angle),dz=Math.cos(angle);
+      const focus=[x+6*dx,6,y+6*dz];
+      const a=angle-Math.PI*.5+(portrait?.99:.14)+turn;
+      const d=zoom*(portrait?54:40);
+      const eye=[focus[0]+d*Math.cos(a),clamp((portrait?60:41)*zoom+height,8,88),focus[2]+d*Math.sin(a)];
+      return {eye,focus,vp:deepProjection(eye,focus,aspect,portrait?1.35:1.08,330)};
     }
     if(target.seedlings){
       const portrait=aspect<.95;
@@ -503,6 +515,7 @@ function deepLens(canvas,rooms,packed=false,cistern=null,split=null,raised=false
   const logs=grove?deepDeadwood(rooms):null;
   const outside=grove?[deepCanopy(gl,rooms),deepMouth(gl,nest.find(r=>r.east)),deepLoam(gl,rooms,split),deepForestFloor(gl,logs),deepFlora(gl,rooms,logs.pieces,raised)]:[];
   if(raised)outside.push(deepRoot(gl,rooms));
+  if(rooms[217]?.narrows)outside.push(deepHusk(gl,rooms));
   if(rooms.some(r=>r.shoots))outside.push(deepSprouts(gl,rooms));
   deepSunMask(gl);
   const rain=rooms.find(r=>r.ford)?.ford,east=nest.find(r=>r.east);

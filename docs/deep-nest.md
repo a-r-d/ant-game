@@ -2,6 +2,26 @@
 
 [Choose a colony expedition](https://a-r-d.github.io/ant-game/?deep=explore) or select the Leafcutters title at the creek. Each preview is a frame from the game. Choose a walk, ride with a worker, or resume your last saved expedition. Opening the menu leaves the existing checkpoint untouched.
 
+## The fallen pod
+
+[See the queue](https://a-r-d.github.io/ant-game/?deep=city&narrows&pod&start=134&3d&pause) · [Compare the shoulder](https://a-r-d.github.io/ant-game/?deep=city&narrows&bypass&pod&start=134&3d&pause) · [Ride through with #5102](https://a-r-d.github.io/ant-game/?deep=city&narrows&start=42&3d&pause)
+
+![Both queues approaching the broken pod](../assets/scene/pod-queue.jpg)
+![Outbound foragers taking the outside lane](../assets/scene/pod-detour.jpg)
+
+A split cacao pod narrows the Piper approach. One forager can use the gap at a time. When both lines have workers, the first choice goes to a loaded carrier and then the directions alternate. **Divert** sends future outbound foragers around the outside, charging them for the longer path. **Direct** sends new arrivals back to the queue. Workers that have already chosen a route keep it. The pod is scenery around the bottleneck, with no food available from it. Only foragers queue. Other trades use the inside margin and the back of a long queue can overlap.
+
+Tap the waiting counts to watch the gap. Tap the guide title to follow the first inbound leaf. On the original route, worker #5102 waits at 00:42, enters at 00:43, crosses the gate at 00:51 and deposits #530 at store 77 at 01:57. With diversion from the start she takes the shoulder outbound and deposits #533 at 01:58. Her trip costs one more second. The colony gains eleven deliveries by five minutes.
+
+| Settlement, seed 2027 | Direct | Divert from start |
+|---|---:|---:|
+| Peak foragers waiting | 21 | 10 |
+| Extra worker-seconds waiting through 06:10 | 1,806 | 245 |
+| Stores reached by 05:00, in cuttings | 32 | 43 |
+| Final first-crop Piper gate crossing | 04:50 | 04:17 |
+
+The first admission tick is excluded from waiting time. Run `node web/check-narrows.mjs` for both controls and `node web/check-narrows-save.mjs --long` for queued and mid-detour replays through a later garden delivery.
+
 ## The hanging garden
 
 [Look up in garden 78](https://a-r-d.github.io/ant-game/?deep=city&start=120&veil&3d&pause) · [Walk home from under the veil](https://a-r-d.github.io/ant-game/?deep=city&walk=78&to=0&start=120&pause) · [Approach from the Taproot gallery](https://a-r-d.github.io/ant-game/?deep=city&walk=76&to=78&start=120)

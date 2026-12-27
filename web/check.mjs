@@ -37,6 +37,8 @@ import './check-shoot.mjs';
 import './check-shoot-save.mjs';
 import './check-archive.mjs';
 import './check-wayfinder.mjs';
+import './check-narrows.mjs';
+import './check-narrows-save.mjs';
 import './check-worker-record.mjs';
 import './check-city.mjs';
 import './check-city-save.mjs';

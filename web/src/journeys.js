@@ -32,6 +32,11 @@ function deepJourneys(){
           <span class="journeyType">Six shafts</span>
           <div><h2>Through the layers</h2><p>See the whole nest during a downpour. Pick a depth and ride with its workers.</p></div>${arrow}
         </a>
+        <a id="journeyNarrows" href="?deep=city&amp;narrows&amp;pod&amp;start=134&amp;3d&amp;pause">
+          <svg class="journeySymbol" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 27V15Q4 6 14 6H27M10 27V15Q10 12 14 12H27M22 1L28 6L22 11M16 27H27M23 22L28 27L23 32"/></svg>
+          <span class="journeyType">Piper bottleneck</span>
+          <div><h2>Clear the queue</h2><p>Send outbound foragers around a fallen pod. Follow a cutting through the gap.</p></div>${arrow}
+        </a>
         <a id="journeyChallenge" href="?deep=living">
           <svg class="journeySymbol" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="18" r="12"/><path d="M12 2h8m-4 0v4m0 5v7l5 3"/></svg>
           <div><h2>Before the rain</h2><p>Lead one colony through a 20-minute challenge. Balance digging, food and scouting.</p></div>${arrow}

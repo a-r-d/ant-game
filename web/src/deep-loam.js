@@ -3,6 +3,14 @@
 function deepLoam(gl,rooms,split=null){
   const sites=rooms.filter(r=>r.type==='patch');
   const paths=sites.flatMap(r=>r.points),spur=rooms.find(r=>r.spur);
+  // The bypass follows a shoulder beside the original Piper trail.
+  if(rooms[217]?.narrows){
+    const {track}=deepHuskSite(rooms[217]);
+    for(let d=108;d<=212;d+=4){
+      const [x,y]=track(d,0);
+      paths.push({x,y});
+    }
+  }
   let joined=false;
   // Give both collectors a level patch of ground. Include just the cup
   // footprints in the terrain distance field, never in worker routes.
