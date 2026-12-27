@@ -37,6 +37,7 @@ async function deepView(){
   const nest=grove?rooms.filter(r=>r.type!=='patch'):rooms;
   const mapHeight=range?4660:grove?3700:2860,mapTop=range?2000:grove?1040:200;
   if(!view){
+    if(range&&params.has('care'))world.care(true);
     if(world.grove?.fork&&params.get('route')==='cacao')world.grove.choose(99);
     const start=Math.min(range?10800:3600,Math.max(guided?310:emerge?32:0,Number(params.get('start'))|0));
     if(range&&start>600){
@@ -92,6 +93,9 @@ async function deepView(){
       ${grove?'<button data-room="patch">Surface stands<em></em></button>':'<a href="?deep=grove&amp;pause" target="_blank" rel="noopener">Forage above ground ↗</a>'}
       <a href="?deep=emerge&amp;3d&amp;pause" target="_blank" rel="noopener">From pupa to forager ↗</a>
       <a href="?deep=trace&amp;pause" target="_blank" rel="noopener">Trace a cutting ↗</a>
+      ${range?`<small>Brood care</small>
+      <button id="careOrder">Nursery triage<em></em></button>
+      <button id="careFollow">Follow first relief trip</button>`:''}
       <small>Follow a worker</small>
       <button data-job="forager">Leaf carrier<em></em></button>
       <button data-job="gardener">Gardener<em></em></button><button data-job="nurse">Nurse<em></em></button>
@@ -169,6 +173,10 @@ async function deepView(){
     $('deepList').hidden=!open;
     $('deepJump').setAttribute('aria-expanded',String(open));
     if(open){
+      if(range){
+        $('careOrder').lastElementChild.textContent=world.triage?'Turn off':'Turn on';
+        $('careFollow').hidden=!world.triage;
+      }
       let raw;
       try{raw=localStorage.getItem(key)}catch{}
       $('expResume').hidden=!raw;
@@ -274,6 +282,10 @@ async function deepView(){
       message('Expedition saved · '+clockTime(world.time));
     }catch{message('Cannot save · Check browser storage')}
   };
+  if(range){
+    $('careOrder').onclick=()=>{menu(false);story.care(!world.triage)};
+    $('careFollow').onclick=()=>{menu(false);story.care(true)};
+  }
   $('deepJump').onclick=()=>menu($('deepList').hidden);
   $('deepHome').onclick=overview;
   $('deepDig').onclick=dig;
@@ -414,6 +426,7 @@ async function deepView(){
     mc.stroke();
     for(const r of rooms)if(r.open&&r.known!==false){
       mc.fillStyle=range&&r.type==='patch'?(r.exhaustedAt?'#a27852':'#b7ec56'):r.type==='junction'?'#dfac70':'#efd9a8';
+      if(world.triage&&r.hungrySince!=null)mc.fillStyle=world.time-r.hungrySince>=120?'#ff8050':'#ffdc6b';
       mc.beginPath();mc.ellipse(r.x,r.y,r.rx*.76,r.ry*.81,0,0,7);mc.fill();
     }
     if(ford?.reportedAt&&!rooms[100].known){
@@ -453,7 +466,7 @@ async function deepView(){
         ({garden:r.stock+' fungus portions · '+r.waste+' scraps',store:r.stock+(r.stock===1?' stored leaf':' stored leaves'),
           waste:r.stock+' scraps · '+r.spoil+' soil loads',nursery:r.brood+' brood · '+r.stock+(r.stock===1?' meal':' meals'),
           gate:grove?world.grove.crossed+' cuttings through the gate':stats.harvested+' leaves gathered',junction:r.traffic+' journeys'})[r.type]+
-          (r.type==='nursery'?' · '+r.emerged+' emerged':r.type==='junction'||!r.id?'':' · '+r.deliveries+' deliveries');
+          (r.type==='nursery'?(r.hungrySince!=null?' · waiting '+clockTime(world.time-r.hungrySince):' · '+r.emerged+' emerged'):r.type==='junction'||!r.id?'':' · '+r.deliveries+' deliveries');
     }else{
       label=deepest+' levels  /  '+nest.filter(r=>r.open&&r.type!=='gate'&&r.type!=='junction').length+' chambers';
       title=ants.length.toLocaleString('en-US')+' workers';
@@ -491,6 +504,17 @@ async function deepView(){
     for(const r of rooms){
       if(!r.open||r.type==='patch'||r.x+r.rx*2<left||r.x-r.rx*2>right||r.y+r.ry*2<top||r.y-r.ry*2>bottom)continue;
       life.room(ctx,r,time,z);
+      // At map scale, each ring is a nursery that actually missed a
+      // feeding. The regular room view exposes its exact waiting time.
+      if(world.triage&&r.hungrySince!=null&&z<1.25){
+        const urgent=world.time-r.hungrySince>=120;
+        ctx.save();
+        ctx.globalAlpha=Math.min(1,(1.25-z)*2);
+        ctx.strokeStyle=urgent?'#ff9464':'#ffda94';
+        ctx.lineWidth=(urgent?2.25:1.25)/z;
+        ctx.beginPath();ctx.ellipse(r.x,r.y,r.rx,r.ry,0,0,Math.PI*2);
+        ctx.stroke();ctx.restore();
+      }
     }
     for(const a of ants){
       const p=poses[a.id];

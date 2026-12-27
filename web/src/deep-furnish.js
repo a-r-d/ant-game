@@ -8,6 +8,7 @@ function deepFurnish(gl,rooms){
     layout(location=3) in vec3 uvKind;
     layout(location=4) in vec4 origin;
     layout(location=5) in vec4 shape;
+    layout(location=6) in float reach;
     ${deepRamp}
     uniform mat4 vp;
     uniform float time;
@@ -23,6 +24,10 @@ function deepFurnish(gl,rooms){
       if(uvKind.z==3.){
         float wave=sin(time*1.1+shape.w*93.+p.x*.28);
         local.y*=1.+.028*wave;
+      }
+      if(reach>0.){
+        float lift=reach*smoothstep(3.3,7.1,p.x)*(1.-smoothstep(-2.,1.,p.z));
+        local+=lift*vec3(.59,2.12,-1.28);
       }
       world=origin.xyz+turn*(local*scale);
       normal=turn*(n/scale);
@@ -192,7 +197,7 @@ function deepFurnish(gl,rooms){
     surface(5,5,(u,v)=>from.map((x,i)=>x*(1-u)+to[i]*u+4*u*(1-u)*bow[i]+
       radius*(cos(v*tau)*p[i]+sin(v*tau)*q[i])),color,kind);
   }
-  function batch(){
+  function batch(mobile=false){
     const vao=gl.createVertexArray();
     gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER,buffer());
@@ -204,12 +209,18 @@ function deepFurnish(gl,rooms){
       gl.vertexAttribPointer(i,3,gl.FLOAT,false,48,i*12);
     }
     gl.bindBuffer(gl.ARRAY_BUFFER,instances);
+    const stride=mobile?9:8;
+    if(mobile){
+      gl.enableVertexAttribArray(6);
+      gl.vertexAttribPointer(6,1,gl.FLOAT,false,36,32);
+      gl.vertexAttribDivisor(6,1);
+    }
     for(let i=4;i<6;i++){
       gl.enableVertexAttribArray(i);
-      gl.vertexAttribPointer(i,4,gl.FLOAT,false,32,(i-4)*16);
+      gl.vertexAttribPointer(i,4,gl.FLOAT,false,stride*4,(i-4)*16);
       gl.vertexAttribDivisor(i,1);
     }
-    const b={vao,count:indices.length,rows:[]};
+    const b={vao,stride,count:indices.length,rows:[]};
     batches.push(b);
     vertices=[];indices=[];
     return b;
@@ -289,7 +300,7 @@ function deepFurnish(gl,rooms){
   pearl(7.25,1.87,-3.76,1.64,1.52,1.64,[.92,.55,.23],3);
   for(const sign of [-1,1])thread([7.25+sign,.9,-4.2],[7.25+.26*sign,.66,-5.85],
     [.38*sign,.23,0],.22,[.41,.18,.08]);
-  const larva=batch();
+  const larva=batch(true);
   pearl(0,3.32,0,6.7,3.65,3.58,[.99,.91,.79],3,18);
   for(let i=0;i<12;i++){
     const a=i*.52;
@@ -302,6 +313,23 @@ function deepFurnish(gl,rooms){
       [2.69*cos(a+.91),.63+.32*sin(i),1.5*sin(a+.91)],.105,[.88,.65,.39]);
   }
   const egg=batch();
+  // A single edible cluster from the top of the garden comb. These
+  // low amber lobes contrast with the pale, smooth, much larger egg.
+  let ration;
+  if(rooms.some(r=>'hungrySince' in r)){
+    pearl(0,.67,0,4.61,1.12,4.26,[.54,.26,.065],5,10,.13);
+    for(let j=0;j<7;j++){
+      const a=j*2.4,d=3.53*Math.sqrt(1-j/6);
+      const x=d*cos(a),z=d*sin(a),y=1.45+j*.29;
+      pearl(x,y,z,2.18,1.67,2.02,[1,.54,.085],4,9,.112);
+      for(let k=0;k<3;k++){
+        const u=x+.86*cos(k*2.1),v=z+.86*sin(k*2.1);
+        thread([x,y+.87,z],[u,y+2.15,v],[.11,0,-.14],.094,[1,.7,.14]);
+        pearl(u,y+2.15,v,.45,.54,.45,[1,.88,.54],7,6);
+      }
+    }
+    ration=batch();
+  }
   // Fine hyphae bridge the lips of the bed. Each patch belongs to an
   // actual cushion and disappears with its last portion.
   for(let i=0;i<9;i++){
@@ -324,10 +352,10 @@ function deepFurnish(gl,rooms){
 
   // Use a stable place for every inventory slot. Fill opposing banks in
   // alternating order and keep the center open to the approach gallery.
-  function contents(r,eye,focus){
+  function contents(r,eye,focus,time){
     const dx=focus[0]-eye[0],dz=focus[2]-eye[2],length=Math.max(1,Math.hypot(dx,dz));
     seed=(Math.imul(r.id,9821)+117)>>>0;
-    function put(b,x,z,y,angle,size,height,shadowX,shadowZ){
+    function put(b,x,z,y,angle,size,height,shadowX,shadowZ,reach=0){
       const phase=rnd(),px=r.x+x,pz=r.y+z;
       // Keep the subject visible when following her past tall banks.
       // Cull the near obstruction as a whole so its neighbors keep their shape.
@@ -341,6 +369,7 @@ function deepFurnish(gl,rooms){
         if(across<shadowZ*size&&eye[1]+t*(focus[1]-eye[1])<y+shadowZ*height+3)return;
       }
       b.rows.push(px,y,pz,angle,size,height,size,phase);
+      if(b===larva)b.rows.push(reach);
       if(y<1)shade.rows.push(px,.21,pz,angle,shadowX*size,1,shadowZ*size,phase);
     }
     function slot(i,count,radius){
@@ -362,6 +391,16 @@ function deepFurnish(gl,rooms){
       for(let i=0;i<r.waste;i++){
         const [x,z]=slot(i,16,.39);
         put(husk,x+rnd()*3,z+2*rnd(),0,rnd()*tau,.51+.23*rnd(),.71,13,7);
+      }
+    }else if(r.type==='nursery'&&'hungrySince' in r){
+      for(let i=0;i<r.brood;i++){
+        const {x,z,angle,size,egg:isEgg,reach}=deepCradle(r,i,time);
+        put(isEgg?egg:larva,x,z,0,angle,size,size,11,7,reach);
+        fibers.rows.push(r.x+x,0,r.y+z,i*1.23,.78,.63,.68,.46);
+      }
+      for(let i=0;i<r.stock;i++){
+        const {mealX,mealZ}=deepCradle(r,i,time);
+        put(ration,mealX,mealZ,0,i*2.4,1,1,7,6);
       }
     }else if(r.type==='nursery'){
       for(let i=0;i<r.brood;i++){
@@ -401,7 +440,7 @@ function deepFurnish(gl,rooms){
     for(const r of rooms){
       if(!r.open||r.type==='junction'||r.type==='gate')continue;
       if(Math.hypot(eye[0]-r.x,eye[2]-r.y)>190+r.rx)continue;
-      contents(r,eye,focus);
+      contents(r,eye,focus,time);
     }
     if(!batches.some(b=>b.rows.length))return;
     gl.enable(gl.DEPTH_TEST);
@@ -419,7 +458,7 @@ function deepFurnish(gl,rooms){
       }else gl.disable(gl.BLEND);
       gl.bindVertexArray(b.vao);
       gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(b.rows),gl.STREAM_DRAW);
-      gl.drawElementsInstanced(gl.TRIANGLES,b.count,gl.UNSIGNED_SHORT,0,b.rows.length/8);
+      gl.drawElementsInstanced(gl.TRIANGLES,b.count,gl.UNSIGNED_SHORT,0,b.rows.length/b.stride);
       if(b===shade)gl.depthMask(true);
     }
     gl.disable(gl.BLEND);

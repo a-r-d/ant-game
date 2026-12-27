@@ -29,6 +29,8 @@ On the crossing, zoom in until you can see the claws. Watch the downhill feet re
 
 ## The deep nest
 
+[Ride with nurse #1028](https://a-r-d.github.io/ant-game/?deep=range&care&start=554&3d) · [Watch the brood eat](https://a-r-d.github.io/ant-game/?deep=range&care&start=650&3d&pause) · [What nursery triage changes](docs/deep-nest.md#who-gets-the-next-meal)
+
 [At the flooded ford](https://a-r-d.github.io/ant-game/?deep=rain&start=1387&3d&pause) · [Approach with #594](https://a-r-d.github.io/ant-game/?deep=rain&start=1383&3d) · [Compare the dry crossing](docs/deep-nest.md#the-flooded-ford)
 
 [![Guava forager on the outer trail](assets/scene/guava-trail.jpg)](https://a-r-d.github.io/ant-game/?deep=range&start=1501&3d)

@@ -221,3 +221,26 @@ assert.equal(rainReturn.scout(),true);
 advance(rainReturn,1426);
 assert.equal(rainReturn.world.grove.scout.src.id,101);
 roundTrip(rainReturn,overview);
+
+// Existing version-one checkpoints before priority feeding remain identical.
+for(const raw of [
+  '{"version":1,"mode":"range","seed":2027,"manual":false,"time":1501,"orders":[],"view":{"ant":594,"room":-1,"inside":true,"branch":"food","following":true,"wide":false},"state":742359266,"check":4165134205}',
+  '{"version":1,"mode":"rain","seed":2027,"manual":false,"time":1391,"orders":[],"view":{"ant":594,"room":-1,"inside":true,"branch":"food","following":true,"wide":false},"state":927691469,"check":3111282106}',
+]){
+  const prior=deepResume(raw);
+  assert.equal(prior.save(prior.view),raw);
+}
+const careRun=deepMemory({mode:'range'});
+advance(careRun,500);
+assert.equal(careRun.world.care(true),true);
+assert.equal(careRun.world.care(true),false);
+advance(careRun,554);
+const careView={...rider,ant:1028,branch:'care'};
+const nursing=roundTrip(careRun,careView);
+assert.deepEqual(nursing.world.relief,careRun.world.relief);
+assert.equal(nursing.world.relief.cargoId,1062);
+advance(nursing,656);
+assert.equal(nursing.world.relief.mealAt,656);
+assert.equal(nursing.world.care(false),true);
+assert.throws(()=>nursing.save(careView));
+roundTrip(nursing,overview);

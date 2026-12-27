@@ -13,7 +13,21 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
   const random=()=>((state=Math.imul(1664525,state)+1013904223>>>0)/4294967296);
   // The grove starts before the first harvest. Other expeditions have a 143 s head start.
   const world={rooms,ants,stats,time:grove?0:-143,priority:-1,tick,prioritize,block};
+  // Triage changes only future bookings. A new order also starts a new
+  // observation period, without touching portions already on the trail.
+  if(range){
+    world.triage=false;world.relief=null;
+    world.care=enabled=>{
+      if(typeof enabled!=='boolean'||enabled===world.triage)return false;
+      world.triage=enabled;world.relief=null;
+      return true;
+    };
+  }
   for(const r of rooms){
+    if(range&&r.type==='nursery'){
+      r.lastMealAt=r.hungrySince=null;
+      r.longestWait=r.missedMeals=0;
+    }
     r.need=r.open?0:Math.max(28,Math.round(r.length/9));
     r.work=r.crew=r.traffic=r.deliveries=r.spoil=r.reserved=r.incoming=r.removal=0;
     r.stock=r.brood=r.waste=r.meals=0;
@@ -219,6 +233,10 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       case 'cleaner':
         r.incoming--;r.stock++;stats.dumped++;break;
       case 'nurse':
+        if(world.relief?.cargoId===a.cargoId){
+          // Like the cutting trace, attribute pooled food in FIFO order.
+          world.relief.deliveredAt=world.time;world.relief.ahead=r.stock;
+        }
         r.incoming--;r.stock++;stats.fed++;break;
       case 'digger':{
         const face=a.src;
@@ -245,7 +263,13 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       a.cargoId=r.leaves.shift();
     }else{
       a.cargoId=++serial;
-      if(a.job==='nurse'){r.stock--;r.reserved--}
+      if(a.job==='nurse'){
+        r.stock--;r.reserved--;
+        const trip=world.relief;
+        if(trip&&trip.ant===a.id&&trip.cargoId===undefined){
+          trip.pickupAt=world.time;trip.cargoId=a.cargoId;
+        }
+      }
       if(a.job==='cleaner'){r.waste--;r.removal--}
       if(a.job==='forager'){
         stats.harvested++;
@@ -318,6 +342,29 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     }
     return best;
   }
+  // Compare against the actual ordinary choice on this tick. Keep its
+  // random draws and the original source garden even when we redirect.
+  function triage(a,src,ordinary){
+    let best=ordinary,high=0;
+    for(const r of active.nursery){
+      // Redirect toward empty, occupied rooms that have missed a meal,
+      // only from a queue with more portions already promised. A new
+      // nursery with no brood retains its ordinary first provisioning.
+      if(!r.brood||r.stock||r.hungrySince===null||r.incoming>=ordinary.incoming)continue;
+      const wait=world.time-r.hungrySince;
+      const travel=routes[src.id][r.id].length/(a.speed*.88);
+      // Give a growing brood one feeding interval per free brood slot.
+      // Discount for nurses already committed and a long loaded carry.
+      const rank=(wait+4*(16-r.brood))/(1+r.incoming)-travel*.1;
+      if(rank>high){high=rank;best=r}
+    }
+    if(best!==ordinary&&!world.relief){
+      world.relief={ant:a.id,source:src.id,room:best.id,original:ordinary.id,bookedAt:world.time,
+        wait:world.time-best.hungrySince,
+        incoming:best.incoming,stock:best.stock,brood:best.brood};
+    }
+    return best;
+  }
   function book(a,role){
     let src,dst;
     switch(role){
@@ -335,6 +382,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       case 2:
         src=select(active.garden,a.room,r=>r.stock-r.reserved-1);
         if(src)dst=select(active.nursery,src.id,r=>15-r.stock-r.incoming);
+        if(dst&&world.triage)dst=triage(a,src,dst);
         break;
       case 3:
         src=select(active.garden,a.room,r=>r.waste-r.removal-1);
@@ -380,7 +428,23 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     }
     // Fungus carried to a nursery sustains its brood. Each nursery supports
     // a bounded cohort. At capacity the workers continue feeding the colony.
-    for(const r of active.nursery)if(r.stock&&(world.time+r.id)%4===0){
+    for(const r of active.nursery){
+      if(range&&r.hungrySince!==null)r.longestWait=Math.max(r.longestWait,world.time-r.hungrySince);
+      if((world.time+r.id)%4!==0)continue;
+      if(!r.stock){
+        if(range&&r.brood){
+          r.hungrySince??=world.time;r.missedMeals++;
+        }
+        continue;
+      }
+      if(range){
+        r.lastMealAt=world.time;r.hungrySince=null;
+        const trip=world.relief;
+        if(trip&&trip.room===r.id&&trip.deliveredAt&&!trip.mealAt){
+          if(trip.ahead)trip.ahead--;
+          else trip.mealAt=world.time;
+        }
+      }
       trace?.consume(r,world.time);
       r.stock--;r.meals++;stats.meals++;
       if(r.meals%2===1&&r.brood<16)r.brood++;

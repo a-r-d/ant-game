@@ -6,6 +6,26 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## Who gets the next meal?
+
+[Turn on triage in the dry forest](https://a-r-d.github.io/ant-game/?deep=range&start=500&pause) · [Follow the nurse](https://a-r-d.github.io/ant-game/?deep=range&care&start=554&3d) · [Visit Nursery 84](https://a-r-d.github.io/ant-game/?deep=range&care&start=650&3d&pause)
+
+In Forest range or Rainy season, open **Explore → Nursery triage**. With the colony paused at 08:20, choose **Turn on** and then **Next stop**. Triage can redirect new bookings toward brood that missed a meal. It weighs the wait, brood space, promised deliveries and travel time. Existing trips keep both endpoints. Turn it off to resume ordinary dispatch. The colony starts with triage off unless the link includes `care`.
+
+[<img src="../assets/scene/relief-nurse.jpg" width="66%" alt="Nurse 1028 collecting portion 1062">](https://a-r-d.github.io/ant-game/?deep=range&care&start=554&3d&pause) [<img src="../assets/scene/brood-meals.jpg" width="20%" alt="Two meals in nursery 84, four seconds before the older meal is eaten">](https://a-r-d.github.io/ant-game/?deep=range&care&start=650&3d&pause)
+
+Golden clusters beside the brood show stored meals. Larvae reach after a missed feeding. In the cutaway, an amber ring marks a waiting nursery and turns orange at two minutes. Tap the waiting count to visit the longest wait. **Explore → Follow first relief trip** returns to the first changed booking.
+
+On seed 2027, nurse #1028 collects portion #1062 from garden 77 at 09:14. Without triage she deposits it in Nursery 78 at 10:01. With triage she reaches Nursery 84 at 10:50. One older portion is eaten at 10:52 in both runs. The tracked portion goes next, bringing that nursery’s 40th feeding forward from 11:28 to 10:56. Feeding attribution uses the oldest portion first.
+
+| Dry forest at two hours | Standard | Triage from 08:20 |
+| --- | ---: | ---: |
+| Longest wait after a missed feeding | 536 s | 336 s |
+| Meals eaten | 5,634 | 5,603 |
+| Workers emerged | 698 | 693 |
+
+On this seed the worst shortage eases, at the cost of fewer meals overall. A nursery with no brood awaiting its first provision does not count as hungry. These are accelerated simulation outcomes. Run `node web/check-care.mjs` for the matched 40-minute experiment and a mid-trip policy change in the rain.
+
 ## The flooded ford
 
 [Approach with scout #594](https://a-r-d.github.io/ant-game/?deep=rain&start=1383&3d) · [Pause at the ford](https://a-r-d.github.io/ant-game/?deep=rain&start=1387&3d&pause) · [Watch #531 retry](https://a-r-d.github.io/ant-game/?deep=rain&start=2152&3d)

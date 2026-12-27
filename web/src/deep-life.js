@@ -18,6 +18,23 @@ function deepBite(t){
   return [reach,pitch,open,lift];
 }
 
+// Both cameras use the same two banks. Each serving has a stable place
+// just inside the brood, out of the traffic lane. Fill from the middle.
+function deepCradle(r,i,time){
+  const side=i%2?-1:1,pair=Math.floor(i/2);
+  const rank=(pair%2?-1:1)*(.5+Math.floor(pair/2));
+  const x=rank*.181,arc=Math.sqrt(1-x*x);
+  const phase=2.4*i+r.id;
+  const age=r.hungrySince==null?0:Math.max(0,time-r.hungrySince);
+  const egg=i%3===1;
+  // After a missed feed, the head and front segments lift in short
+  // asynchronous pulses. The next successful meal clears the signal.
+  const reach=egg?0:Math.min(1,age/12)*(.5+.5*Math.sin(age*1.84+phase))**3;
+  return {x:r.rx*x,z:side*r.ry*arc*(.644+.034*Math.sin(phase)),
+    angle:(side===1?0:Math.PI)-.19+.27*Math.sin(phase),egg,reach,
+    size:.88+.062*Math.cos(phase),mealX:r.rx*x+side*3,mealZ:side*r.ry*arc*(.38+.022*Math.cos(phase))};
+}
+
 // Self-contained botanical plates for the cutaway. Keep visual variation
 // independent of the colony RNG, including when the user changes zoom.
 function deepLife(rooms){
@@ -136,6 +153,52 @@ function deepLife(rooms){
       bead(c,8.8,sign*-2,1.75,1.45,['#ffefc0','#cd8655','#743a30']);
     }
   }
+  function cradle(c,r,time,q){
+    for(let i=0;i<r.brood;i++){
+      const {x,z,angle,egg,reach,size}=deepCradle(r,i,time);
+      c.save();c.translate(x,z);c.rotate(angle);c.scale(size,size);
+      if(egg){
+        stamp(c,'egg'+q,20,13,q,b=>{
+          wash(b,0,.9,9,5,'#140b09ec');
+          for(let j=0;j<9;j++){
+            const a=j*2.4;
+            line(b,'#deab6c',.25,8*Math.cos(a),4*Math.sin(a),6*Math.cos(a+1),4*Math.sin(a+1));
+          }
+          bead(b,0,0,6.7,3.58,['#fffffa','#ffefd6','#c09371']);
+          oval(b,-2,-1.6,2,.51,'#ffffff98',-.17);
+        });
+      }else{
+        // The abdomen remains settled while the amber head reaches
+        // towards the feeding bank. Cache only the stationary portion.
+        stamp(c,'grub'+q,24,16,q,b=>{
+          wash(b,0,1,12,7,'#130809e3');
+          for(let j=0;j<10;j++){
+            const a=j*.306-1.38,u=Math.sin(a)*7.4,v=Math.cos(a)*6-3;
+            const h=1.38+1.89*Math.cos(a);
+            bead(b,u,v,2.38,h*.91,['#fffef3','#ffeed0','#be8969'],-a*.45);
+            oval(b,u,v+h*.64,.24,.24,'#b8754f');
+          }
+        });
+        c.translate(7.25+.59*reach,-3.5-1.28*reach);
+        for(const sign of [-1,1])line(c,'#884e21',.38,sign,-.21,sign*(.41+.64*reach),-2.23);
+        bead(c,0,0,1.69,1.76,['#ffefc0','#cd8655','#743a30']);
+      }
+      c.restore();
+    }
+    for(let i=0;i<r.stock;i++){
+      const {mealX,mealZ}=deepCradle(r,i,time);
+      c.save();c.translate(mealX,mealZ);c.rotate(i*2.4);
+      stamp(c,'ration'+q,15,15,q,b=>{
+        wash(b,0,.5,7,7,'#1b0b08ed');
+        for(let j=0;j<7;j++){
+          const a=2.4*j,d=3.53*Math.sqrt(1-j/6),u=d*Math.cos(a),v=d*Math.sin(a);
+          bead(b,u,v,2.18,2.02,['#fff881','#fca729','#8f3916']);
+          for(let k=0;k<3;k++)oval(b,u+.86*Math.cos(k*2.1),v+.86*Math.sin(k*2.1),.41,.4,'#fff8c9');
+        }
+      });
+      c.restore();
+    }
+  }
   function scrap(c,n){
     leaf(c,n,true);
     bead(c,-2,1,3,1.7,['#d28249','#783531','#241822'],-.45);
@@ -213,8 +276,11 @@ function deepLife(rooms){
       heap('food',r.stock,1.32);
       heap('waste',r.waste,.58,43);
     }else if(r.type==='nursery'){
-      heap('food',r.stock,.6,28);
-      heap('brood',r.brood,1.15);
+      if('hungrySince' in r)cradle(c,r,time,q);
+      else{
+        heap('food',r.stock,.6,28);
+        heap('brood',r.brood,1.15);
+      }
       if(r===queen){
         c.save();c.translate(-.27*r.rx,-.02*r.ry);c.rotate(-.12);
         c.scale(3.3,3.3);worker(c,0,time,0,true);c.restore();

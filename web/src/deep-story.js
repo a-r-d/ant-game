@@ -70,6 +70,27 @@ function deepStory({newborn,trace,world,focus,seek,scout,refresh}){
     }
     return stops[key];
   }
+  function waiting(){
+    return world.rooms.filter(r=>r.hungrySince!=null).sort((a,b)=>a.hungrySince-b.hungrySince);
+  }
+  let seen,careStop;
+  function relief(){
+    const trip=world.relief;
+    const kind=!trip?'queue':trip.mealAt?'eaten':trip.deliveredAt?'arrived':trip.pickupAt?'portion':'assigned';
+    if(seen!==trip||careStop?.kind!==kind){
+      seen=trip;
+      const nursery=trip?.room??waiting()[0]?.id??world.rooms.find(r=>r.open&&r.type==='nursery').id;
+      const ant=kind==='assigned'||kind==='portion'?trip.ant:0;
+      const [t,text,detail]=!trip?[world.time,'Waiting for a nurse','New bookings only']:{
+        assigned:[trip.bookedAt,'Nurse #'+ant,'Reassigned #'+trip.original+' → #'+nursery],
+        portion:[trip.pickupAt,'Portion #'+trip.cargoId,'To nursery '+nursery],
+        arrived:[trip.deliveredAt,'Nursery '+nursery,'Portion delivered'],
+        eaten:[trip.mealAt,'Meal consumed','Nursery '+nursery]
+      }[kind];
+      careStop={kind,t,text,detail,ant,room:nursery,to:ant?-1:nursery,branch:'leaf'};
+    }
+    return careStop;
+  }
   const panel=document.createElement('section');
   panel.id='leafStory';panel.className='glass';
   panel.innerHTML=`
@@ -110,6 +131,10 @@ function deepStory({newborn,trace,world,focus,seek,scout,refresh}){
     status.id='groveStatus';panel.append(status);
     orderButton.title=range?'Hold or resume the next scout search':'Control the next search after Piper runs out';
     status.onclick=()=>{
+      if(branch==='care'){
+        focus(null,waiting()[0]||world.rooms[relief().room]);
+        following=false;return;
+      }
       const scout=field.scout;
       focus(scout,scout?null:currentPatch());
       following=false;
@@ -128,11 +153,12 @@ function deepStory({newborn,trace,world,focus,seek,scout,refresh}){
     panel.append(toggle);
     toggle.onclick=()=>{branch=branch==='stands'?'food':'stands';update(true)};
   }
-  let branch=range&&trace.events.some(e=>e.kind==='meal')?'stands':'food',following=true,last=null;
+  let branch=world.triage?'care':range&&trace.events.some(e=>e.kind==='meal')?'stands':'food',following=true,last=null;
   const phrases={gate:'Through the gate',harvest:'Leaf on the move',store:'Leaf store',collect:'Bound for fungus',process:'Processed in garden',
     cleaner:'Scrap in transit',dump:'Scrap delivered',compost:'Composted',nurse:'Nurse on the move',
     feed:'Food delivered',meal:'Meal consumed'};
   function current(){
+    if(branch==='care')return relief();
     if(range&&(branch==='stands'||!trace.id))return frontier();
     const e=trace.events.findLast(e=>e.branch==='leaf'||e.branch===branch);
     if(newborn&&!e){
@@ -156,7 +182,7 @@ function deepStory({newborn,trace,world,focus,seek,scout,refresh}){
     for(const b of buttons)b.setAttribute('aria-pressed',String(branch===b.dataset.product));
     const carried=e.room!==e.to;
     const ahead=trace.ahead(divided?branch:'leaf');
-    const done=e.kind==='end'||e.kind==='meal'||e.kind==='compost';
+    const done=e.kind==='eaten'||e.kind==='end'||e.kind==='meal'||e.kind==='compost';
     const t=e.t<0?'Before start':clockTime(e.t);
     const suffix=' · #'+(carried?e.ant:e.room);
     const text=newborn&&e.kind==='meal'&&e.room===newborn.nursery?'Fed her birth nursery':e.text||phrases[e.kind]+suffix;
@@ -168,7 +194,7 @@ function deepStory({newborn,trace,world,focus,seek,scout,refresh}){
     if(queue.textContent!==note)queue.textContent=note;
     $('storyNext').hidden=done||(e.kind==='wait'||e.kind==='blocked')&&!field.auto&&!field.pending;
     if(field){
-      const caption=range&&e.patch?(ford?'Rainy season':'Forest range')+' · '+stands.filter(r=>r.known).length+' / '+stands.length:newborn?'Worker #'+newborn.id+' · '+(trace.id?'leaf #'+trace.id:'nursery '+newborn.nursery):trace.id?source().name+' · cutting #'+trace.id:fork?'First search · seed '+field.seed:'Surface expedition';
+      const caption=branch==='care'?'Nursery triage':range&&e.patch?(ford?'Rainy season':'Forest range')+' · '+stands.filter(r=>r.known).length+' / '+stands.length:newborn?'Worker #'+newborn.id+' · '+(trace.id?'leaf #'+trace.id:'nursery '+newborn.nursery):trace.id?source().name+' · cutting #'+trace.id:fork?'First search · seed '+field.seed:'Surface expedition';
       if(range){
         if(ford){
           const guava=stands[3];
@@ -179,7 +205,7 @@ function deepStory({newborn,trace,world,focus,seek,scout,refresh}){
           weatherNote.hidden=!note;
           if(weatherNote.textContent!==note)weatherNote.textContent=note;
         }
-        toggle.hidden=!trace.id;
+        toggle.hidden=!trace.id&&branch!=='care';
         const action=branch==='stands'?'Trace Guava #'+trace.id:'Follow the frontier';
         if(toggle.textContent!==action)toggle.textContent=action;
       }
@@ -193,10 +219,11 @@ function deepStory({newborn,trace,world,focus,seek,scout,refresh}){
       if(badge.textContent!==caption)badge.textContent=caption;
       const active=currentPatch();
       const remaining=active.stock;
-      const supply=field.scout?'Follow scout #'+field.scout.id:
+      const hungry=branch==='care'?waiting():null;
+      const supply=hungry?(hungry.length?hungry.length+' waiting · oldest '+clockTime(world.time-hungry[0].hungrySince):'No missed feeds pending'):field.scout?'Follow scout #'+field.scout.id:
         active.name+' · '+remaining+' left · '+field.crossed+' through gate';
       if(status.textContent!==supply)status.textContent=supply;
-      orderButton.hidden=!!newborn||fork||!!(range?stands.at(-1):inga).departedAt||field.pending;
+      orderButton.hidden=branch==='care'||!!newborn||fork||!!(range?stands.at(-1):inga).departedAt||field.pending;
       const action=field.auto?'Hold scout':field.canSearch()?'Send scout':'Auto scout';
       if(orderButton.textContent!==action)orderButton.textContent=action;
     }else{
@@ -224,6 +251,11 @@ function deepStory({newborn,trace,world,focus,seek,scout,refresh}){
     update(true);
   };
   return {
+    care(enabled){
+      if(world.triage!==enabled)world.care(enabled);
+      branch=enabled?'care':'stands';
+      update(true);refresh();
+    },
     update,release(){following=false},
     get branch(){return branch},get following(){return following},
     restore(view){

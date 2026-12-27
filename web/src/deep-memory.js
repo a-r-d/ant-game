@@ -22,7 +22,7 @@ function deepCheckView(view,mode,world,trace){
   const {ant,room,inside,branch,following,wide}=view;
   deepRequire(deepInt(ant,0,1968)&&deepInt(room,-1,deepRangeMode(mode)?107:mode==='grove'||mode==='fork'||mode==='emerge'?99:96));
   deepRequire([wide,inside,following].every(x=>typeof x==='boolean'));
-  deepRequire(branch==='stands'&&deepRangeMode(mode)||branch==='food'||branch==='waste'&&mode!=='nest');
+  deepRequire(['stands','care'].includes(branch)&&deepRangeMode(mode)||branch==='food'||branch==='waste'&&mode!=='nest');
   const selected=ant>0||room>=0;
   deepRequire(!(ant&&room>=0)&&!(wide&&selected)&&(!inside||selected));
   deepRequire(!following||mode!=='nest'&&selected);
@@ -32,6 +32,7 @@ function deepCheckView(view,mode,world,trace){
     const r=world.rooms[room];
     deepRequire(r&&r.known!==false&&(r.open||!inside&&!r.blocked&&world.rooms[r.parent].open));
   }
+  if(branch==='care')deepRequire(world.triage);
   if(branch==='waste')deepRequire(trace.events.some(e=>e.kind==='process'));
 }
 
@@ -57,6 +58,9 @@ function deepLedger(world,trace){
     Math.round(a.distance*1000),Math.round(a.face*1000)]);
   return deepCheck([time,priority,stats,ledger,workers,
     grove&&[grove.auto,grove.pending,grove.crossed,grove.scout?.id,grove.reports,
+      // Keep pre-triage saves byte-compatible when no policy is enabled.
+      ...(world.triage?[world.relief,rooms.filter(r=>r.type==='nursery').map(r=>
+        [r.lastMealAt,r.hungrySince,r.longestWait,r.missedMeals])]:[]),
       ...(grove.ford?[grove.ford.level,grove.ford.closed,grove.ford.scout,grove.ford.departedAt,
         grove.ford.blockedAt,grove.ford.turnedAt,grove.ford.reportedAt]:[]),
       ...(grove.fork?[grove.choice,grove.first,grove.source]:[])],
@@ -74,6 +78,14 @@ function deepMemory({mode='nest',seed=2027,manual=false}={}){
     // Keep one overflow marker. A long game stays playable and cannot
     // overwrite a good slot with a silently truncated replay.
     if(orders.length<=deepOrderLimit)orders.push([world.time,action]);
+  }
+  if(range){
+    const care=world.care;
+    world.care=enabled=>{
+      if(!care(enabled))return false;
+      record(enabled?'triage':'ordinary');
+      return true;
+    };
   }
   const prioritize=world.prioritize;
   world.prioritize=id=>{
@@ -128,6 +140,7 @@ function* deepReplay(raw){
     const [second,action]=order;
     previous=second;
     if(mode==='fork'&&(action===98||action===99))continue;
+    if(deepRangeMode(mode)&&(action==='triage'||action==='ordinary'))continue;
     if(!deepInt(action,-1,96)){
       deepRequire((mode==='grove'||deepRangeMode(mode))&&action===(auto?'hold':'resume'));
       auto=!auto;
@@ -142,7 +155,8 @@ function* deepReplay(raw){
   for(;;){
     while(next<orders.length&&orders[next][0]===world.time){
       const action=orders[next++][1];
-      const accepted=typeof action!=='number'?session.scout():
+      const accepted=action==='triage'||action==='ordinary'?world.care(action==='triage'):
+        typeof action!=='number'?session.scout():
         action>96?world.grove.choose(action):world.prioritize(action);
       deepRequire(accepted,
         'Order no longer possible in this expedition');
