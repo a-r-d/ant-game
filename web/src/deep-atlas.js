@@ -63,7 +63,8 @@ function deepAtlas({rooms,world,visit,ride,close}){
     const waiting=r.hungrySince!=null?' · Hungry for '+(world.time-r.hungrySince)+'s':'';
     const qty=(k,word,plural=word+'s')=>k+' '+(k===1?word:plural);
     const stock={
-      patch:qty(n,'cutting')+' left',store:qty(n,'leaf','leaves')+' stored',garden:qty(n,'portion')+' · '+qty(r.waste,'scrap'),
+      patch:r.flush&&!r.flush.reportedAt?'Awaiting fresh report':r.nextFlushAt?'Resting · '+(r.nextFlushAt-world.time)+'s':
+        (r.flush?'Crop '+r.flush.number+' · ':'')+qty(n,'cutting')+' left',store:qty(n,'leaf','leaves')+' stored',garden:qty(n,'portion')+' · '+qty(r.waste,'scrap'),
       nursery:r.brood+' brood · '+qty(n,'meal')+waiting,waste:qty(n,'scrap')+' · '+qty(r.spoil,'soil load'),
       gate:sites.filter(p=>p.level&&p.type!=='junction').length+' chambers open',
       junction:qty(r.traffic,'crossing')
@@ -145,7 +146,7 @@ function deepAtlas({rooms,world,visit,ride,close}){
     }
     g.textAlign='center';g.textBaseline='middle';
     for(const {r,x,y} of nodes){
-      const tint=types[r.type][1],junction=r.type==='junction';
+      const tint=r.nextFlushAt?'#cf9769':r.flush&&!r.flush.reportedAt?'#e4c9a7':types[r.type][1],junction=r.type==='junction';
       const d=junction?radius*.43:radius;
       const selected=r===current;
       if(selected){

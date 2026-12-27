@@ -39,6 +39,11 @@ function deepFlora(gl,rooms){
         float scallop=1.+.039*sin(t*63.+v*1.4)+.045*sin(t*16.+tint.w);
         float d=v*profile*scallop;
         float fold=.24*abs(v)-.46*v*v+.08*sin(t*22.+v*3.)*v*v;
+        if(curve.z>0.){
+          // Rolled margins lift clear of the midrib on tender blades.
+          fold+=curve.z*abs(v)*1.28;
+          roll+=curve.z*(.18+t*.57);
+        }
         p+=r*(side*(d*cos(roll)+wave*.14)+up*(d*sin(roll)+profile*fold));
         p.y+=t*t*r*.048*sin(.78*clock+tint.w);
       }else{
@@ -305,7 +310,7 @@ function deepFlora(gl,rooms){
       blade([x,47+rand()*61,z],a,72+rand()*60,rand()*37-20,22+rand()*19,i%2?olive:teal,31);
     }
   }
-  return ({vp,eye,focus,time})=>{
+  return ({vp,eye,focus,time,crown})=>{
     if(eye[2]>145)return;
     // Cull an entire occluding blade, including its bead of dew. Cutting
     // a circular hole in a leaf makes the portal look like a flat mask.
@@ -323,7 +328,8 @@ function deepFlora(gl,rooms){
     }
     let hiddenBlade=false;
     for(const item of shapes){
-      const {x,y,z,radius,patch,rank,data}=item;
+      const {x,y,z,radius,patch,rank}=item;
+      let data=item.data;
       if(data[3]===2&&hiddenBlade)continue;
       hiddenBlade=false;
       if(patch&&rank>=deepCrown(patch))continue;
@@ -331,8 +337,33 @@ function deepFlora(gl,rooms){
       if(d2>(292+radius)**2)continue;
       const depth=vp[3]*x+vp[7]*y+vp[11]*z+vp[15];
       if(depth< -radius)continue;
+      if(patch?.flush){
+        const growth=deepFlushGrowth(patch,rank,time);
+        if(growth){
+          // Preserve the mature template for scrubbing and for later
+          // crops. Shadows and sightline tests use the unfurling mesh.
+          data=data.slice();
+          if(data[3]===0){
+            data[4]*=growth.length;data[6]*=growth.length;
+            data[5]+=growth.fold*17;
+            data[7]*=growth.width;data[12]*=growth.length;
+            data[14]=growth.fold;
+            const pigment=parseInt(growth.palette[1].slice(1),16);
+            for(let k=0;k<3;k++){
+              const tint=(pigment>>(16-8*k)&255)/255;
+              data[8+k]+=(tint-data[8+k])*growth.young;
+            }
+          }else if(data[3]===2){
+            // Dew gathers only after its supporting leaf has opened.
+            if(growth.fold>0)continue;
+            const dew=Math.min(1,Math.max(0,(time-patch.flush.grewAt-30)/9));
+            if(!dew)continue;
+            data[5]*=dew;data[7]*=dew;
+          }
+        }
+      }
       if(d2<80**2&&y<31&&data[3]===0)shade.rows.push(...data);
-      if(d2<(radius+60)**2&&blocks(data)){
+      if((!crown||patch!==crown)&&d2<(radius+60)**2&&blocks(data)){
         hiddenBlade=data[3]===0;
         continue;
       }

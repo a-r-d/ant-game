@@ -283,3 +283,16 @@ for(const mode of ['rangeWild','rainWild']){
   advance(restored,200);advance(wild,200);
   same(restored,wild);
 }
+
+for(const mode of ['rangeSeason','rainSeason']){
+  const season=deepMemory({mode});
+  assert(season.world.season&&season.world.grove.maxCrops===3);
+  assert(season.scout());
+  advance(season,60);
+  assert(season.scout());
+  advance(season,75);
+  const restored=roundTrip(season,{...overview,room:217,wide:false,branch:'piper',inside:true,following:true});
+  assert.equal(restored.world.grove.flushes,0);
+  assert(!restored.world.grove.finished());
+}
+assert.throws(()=>deepMemory({mode:'rangeWild'}).save({...overview,branch:'piper'}));

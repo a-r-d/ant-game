@@ -29,6 +29,8 @@ On the crossing, zoom in until you can see the claws. Watch the downhill feet re
 
 ## The deep nest
 
+[Watch Piper grow a second crop](https://a-r-d.github.io/ant-game/?deep=range&season&piper&start=2150&3d) and [ride in with cutting #46741](https://a-r-d.github.io/ant-game/?deep=range&season&piper&start=7482&3d). [Follow the season](docs/deep-nest.md#leaf-season)
+
 [Ride home with the wild colony](https://a-r-d.github.io/ant-game/?deep=range&wild&start=655&id=8&3d). Follow #8 across the entrance, then trace her cutting to the nursery. [Compare scouting strategies](docs/deep-nest.md#wild-colony)
 
 [Enter the giant colony](https://a-r-d.github.io/ant-game/?deep=range&giant&overview&pause) or [ride to level 12 with gardener #2421](https://a-r-d.github.io/ant-game/?deep=range&giant&start=3418&id=2421&3d). Six shafts, 144 working chambers and up to 4,128 individual workers. [See the full cutaway](docs/deep-nest.md#giant-colony)

@@ -1,3 +1,25 @@
+// The two lenses use the same developing leaf at each harvest rank.
+// A new flush can be visible before its stock has been reported.
+const deepYoungLeaves=[
+  ['#501b19','#de5923','#ffbf66','#982d15'], // copper
+  ['#3e4e0b','#a1cc24','#effd77','#708918'], // lime
+  ['#681f40','#ed5271','#ffb799','#aa2e52']  // rose
+];
+function deepFlushGrowth(r,rank,time){
+  if(!r.flush)return null;
+  const age=time-r.flush.grewAt;
+  if(!(age>=0&&age<120))return null;
+  const seed=rank*17+r.id*13+r.flush.number*7;
+  function smooth(t){
+    t=Math.min(1,Math.max(0,t));
+    return t*t*(3-2*t);
+  }
+  const open=smooth((age-seed%7)/24);
+  const young=1-smooth((age-20)/100);
+  const palette=deepYoungLeaves[(seed%5===0?1:(seed%2)*2)];
+  return {length:.42+.58*open,width:.19+.81*open,fold:1-open,young,palette};
+}
+
 // Cutaway and pursuit cameras grow the same species on the same bank.
 // A stand can be a junction. Choose a gap between its incoming and
 // outgoing branches so the trunk never blocks the new through trail.
@@ -60,9 +82,13 @@ function deepGrove(rooms){
     ['#4a2518','#bd5921','#fdbe54','#812916']
   ];
   // Rolled edges, an off-centre fold and a shadow under the blade.
-  function leaf(c,x,y,a,l,w,p,detail=false){
+  function leaf(c,x,y,a,l,w,p,detail=false,growth=null){
     c.save();c.translate(x,y);c.rotate(a);c.scale(l,w);
-    const [dark,mid,lit,under]=tones[p];
+    const [dark,mid,lit,under]=growth?tones[p].map((tone,i)=>{
+      const mature=parseInt(tone.slice(1),16),fresh=parseInt(growth.palette[i].slice(1),16);
+      const rgb=[16,8,0].map(k=>Math.round((mature>>k&255)*(1-growth.young)+(fresh>>k&255)*growth.young));
+      return 'rgb('+rgb+')';
+    }):tones[p];
     c.beginPath();c.moveTo(0,0);
     c.bezierCurveTo(-.05,-.83,.35,-1.57,1,-.13);
     c.bezierCurveTo(.65,-.24,.28,1.72,0,0);
@@ -211,7 +237,7 @@ function deepGrove(rooms){
   }
   // Stems and flowers survive when the last leaf goes. Each specimen has
   // the same branches at every stock level, including after a camera jump.
-  function crown(c,r,index,count){
+  function crown(c,r,index,count,time){
     state=764395+index*233;
     c.save();c.translate(r.x,r.y);
     const {yaw,profile}=wide?deepStand(sites,r):{yaw:Math.atan2(r.y,r.x)};
@@ -228,7 +254,10 @@ function deepGrove(rooms){
       if(i<count){
         const seed=state;
         const tint=profile?(i%4===0?3:['Mango','Avocado','Cecropia','Kapok'].includes(r.name)?4:1):index===2&&i%3===0?5:index===1?4:i%4===0?1:3;
-        leaf(c,x,y,a+rand()*.78-.39,l,w,tint,true);
+        const growth=deepFlushGrowth(r,i,time),angle=a+rand()*.78-.39;
+        if(growth){
+          leaf(c,x,y,angle+.24*growth.fold*Math.sin(i*2.4),l*growth.length,w*growth.width,tint,true,growth);
+        }else leaf(c,x,y,angle,l,w,tint,true);
         state=seed;
       }else dot(c,x+dx*9,y+dy*9,1.37,'#ffdd85');
     }
@@ -304,7 +333,7 @@ function deepGrove(rooms){
   seam.fillStyle=color(seam.createLinearGradient(0,-58,0,0),'#000','transparent');
   seam.fillRect(0,-58,640,58);
   const foliage=new Map();
-  return (c,{left,right,top,bottom,scale})=>{
+  return (c,{left,right,top,bottom,scale,time=0})=>{
     if(top>=0)return;
     c.save();
     if(left<160-span||right>span-160||top<135-depth){
@@ -333,11 +362,16 @@ function deepGrove(rooms){
       if(r.x<left-170||r.x>right+170||r.y<top-170||r.y>bottom+170)continue;
       const n=deepCrown(r);
       const brush=foliage.get(r)??sheet(960,960);
-      if(brush.level!==n){
+      // Refresh only the visible crown, faster while the blade unrolls.
+      const age=time-r.flush?.grewAt;
+      const step=n&&age>=0&&age<120?(age<30?Math.floor(age):Math.floor(age/5)*5):-1;
+      const stage=step<0?0:r.flush.number*128+step;
+      if(brush.level!==n||brush.stage!==stage){
         brush.resetTransform();brush.clearRect(0,0,960,960);
         brush.setTransform(3,0,0,3,480-r.x*3,480-r.y*3);
         brush.lineJoin=brush.lineCap='round';
-        crown(brush,r,i,n);
+        crown(brush,r,i,n,stage?r.flush.grewAt+step:time);
+        brush.stage=stage;
         brush.level=n;foliage.set(r,brush);
       }
       c.drawImage(brush.canvas,r.x-160,r.y-160,320,320);

@@ -16,6 +16,7 @@ import './check-care.mjs';
 import './check-giant.mjs';
 import './check-wild-layout.mjs';
 import './check-relay.mjs';
+import './check-season.mjs';
 import './check-natal.mjs';
 import { trackWilds, checkWildViews } from './check-wilds.mjs';
 import { chartSurface, checkCanopyViews, checkCacaoTraffic } from './check-canopy.mjs';

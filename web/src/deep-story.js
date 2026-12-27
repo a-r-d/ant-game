@@ -1,6 +1,6 @@
 // A guided trip observes one real cutting. Seeking steps the whole world,
 // including diggers and any earlier priorities, until the selected event.
-function deepStory({newborn,trace,world,focus,seek,scout,refresh}){
+function deepStory({piper,newborn,trace,world,focus,seek,scout,refresh}){
   const field=world.grove;
   const [near,inga,cacao]=world.rooms.filter(r=>r.type==='patch');
   const fork=field?.fork,range=field?.range;
@@ -48,27 +48,52 @@ function deepStory({newborn,trace,world,focus,seek,scout,refresh}){
           detail:'No stock count',room:0,to:0,branch:'leaf',patch:world.rooms[report.room]};
       }
     }
-    const final=world.wild?stands.every(p=>p.exhaustedAt!=null):r===stands.at(-1);
-    const kind=field.scout?(r.surveyedAt?'survey':'search'):r.exhaustedAt?(final?'end':'wait'):
-      r.strippedAt?'bare':r.storedAt?'stored':r.gateAt?'crossed':r.cutAt?'first':r.reportedAt?'report':'start';
-    const key=r.id+kind+(r.departedAt||0);
+    const crop=r.flush||r;
+    const final=world.season?field.finished():world.wild?stands.every(p=>p.exhaustedAt!=null):r===stands.at(-1);
+    if(world.season&&!field.scout&&!field.verified(r)){
+      const id='rest'+r.id+crop.number;
+      return stops[id]??={kind:'wait',t:r.exhaustedAt,ant:0,text:r.name+' resting',detail:'Fresh report needed',room:r.id,to:r.id,branch:'leaf',patch:r};
+    }
+    const kind=field.scout?(crop.surveyedAt?'survey':'search'):crop.exhaustedAt?(final?'end':'wait'):
+      crop.strippedAt?'bare':crop.storedAt?'stored':crop.gateAt?'crossed':crop.cutAt?'first':crop.reportedAt?'report':'start';
+    const key=r.id+kind+(crop.departedAt||0);
     if(!stops[key]){
       const [t,ant,text,detail]={
         start:[0,0,r.name,r.capacity+' cuttings'],
-        search:[r.departedAt,r.scout,'Scout #'+r.scout,'To '+r.name],
-        survey:[r.surveyedAt,r.scout,'Surveying '+r.name,'Report pending'],
-        report:[r.reportedAt,0,r.name+' found',r.capacity+' cuttings'],
-        first:[r.cutAt,r.firstAnt,'First '+r.name+' leaf','Cutting #'+r.firstLeaf],
-        crossed:[r.gateAt,r.firstAnt,'Through the gate','Cutting #'+r.firstLeaf],
-        stored:[r.storedAt,0,r.name+' delivered','Leaf store '+r.firstStore],
-        bare:[r.strippedAt,r.lastAnt,r.name+' stripped','Last load in transit'],
-        wait:[r.exhaustedAt,0,r.name+' exhausted',field.auto?'Search due':'Send a scout'],
-        end:[r.exhaustedAt,0,'All stands exhausted',field.crossed+' at gate']
+        search:[crop.departedAt,crop.scout,'Scout #'+crop.scout,(r.flush?'Revisit ':'To ')+r.name],
+        survey:[crop.surveyedAt,crop.scout,'Surveying '+r.name,'Report pending'],
+        report:[crop.reportedAt,0,r.name+(r.flush?' renewed':' found'),r.capacity+' cuttings'],
+        first:[crop.cutAt,crop.firstAnt,'First '+r.name+' leaf','Cutting #'+crop.firstLeaf],
+        crossed:[crop.gateAt,crop.firstAnt,'Through the gate','Cutting #'+crop.firstLeaf],
+        stored:[crop.storedAt,0,r.name+' delivered','Leaf store '+crop.firstStore],
+        bare:[crop.strippedAt,crop.lastAnt,r.name+' stripped','Last load in transit'],
+        wait:[crop.exhaustedAt,0,r.name+' exhausted',field.auto?'Search due':'Send a scout'],
+        end:[crop.exhaustedAt,0,'All stands exhausted',field.crossed+' at gate']
       }[kind];
-      const room=kind==='stored'?r.firstStore:['search','crossed','wait','end'].includes(kind)?0:r.id;
+      const room=kind==='stored'?crop.firstStore:['search','crossed','wait','end'].includes(kind)?0:r.id;
       stops[key]={kind,t,ant,text,detail,room,to:ant?-1:room,branch:'leaf',patch:r};
     }
     return stops[key];
+  }
+  // Pin Piper's second crop even while another scout heads out.
+  // Markers point at the actual scouting and cargo records, independent
+  // of the current frontier or a later third crop.
+  function secondHarvest(){
+    const crop=near.flushes[0];
+    function marker(kind,t,text,detail,ant=0,room=near.id){
+      const key='piper:'+kind;
+      return stops[key]??={kind,t,text,detail,ant,room,to:ant?-1:room,branch:'leaf',patch:near};
+    }
+    if(!near.exhaustedAt)return marker('opening',0,'First crop','Watch the last carrier');
+    if(!crop)return marker('rest',near.exhaustedAt,'Piper rests','30 minutes to new leaves');
+    if(!crop.departedAt)return marker('wait',crop.grewAt,'Piper unfolds','Awaiting a scout');
+    if(!crop.surveyedAt)return marker('search',crop.departedAt,'Scout #'+crop.scout,'Back to Piper',crop.scout);
+    if(!crop.reportedAt)return marker('survey',crop.surveyedAt,'Checking Piper','Report pending',crop.scout);
+    if(!crop.firstLeaf)return marker('report',crop.reportedAt,'Piper renewed',near.capacity+' cuttings',0,0);
+    const leaf='Cutting #'+crop.firstLeaf;
+    if(!crop.gateAt)return marker('first',crop.cutAt,leaf,'Carrier #'+crop.firstAnt,crop.firstAnt);
+    if(!crop.storedAt)return marker('crossed',crop.gateAt,'Through the gate',leaf,crop.firstAnt);
+    return marker('end',crop.storedAt,leaf,'Stored in '+crop.firstStore,0,crop.firstStore);
   }
   function waiting(){
     return world.rooms.filter(r=>r.hungrySince!=null).sort((a,b)=>a.hungrySince-b.hungrySince);
@@ -153,11 +178,12 @@ function deepStory({newborn,trace,world,focus,seek,scout,refresh}){
     panel.append(toggle);
     toggle.onclick=()=>{branch=branch==='stands'?'food':'stands';update(true)};
   }
-  let branch=world.triage?'care':range&&trace.events.some(e=>e.kind==='meal')?'stands':'food',following=true,last=null;
+  let branch=piper?'piper':world.triage?'care':range&&trace.events.some(e=>e.kind==='meal')?'stands':'food',following=true,last=null;
   const phrases={gate:'Through the gate',harvest:'Leaf on the move',store:'Leaf store',collect:'Bound for fungus',process:'Processed in garden',
     cleaner:'Scrap in transit',dump:'Scrap delivered',compost:'Composted',nurse:'Nurse on the move',
     feed:'Food delivered',meal:'Meal consumed'};
   function current(){
+    if(branch==='piper')return secondHarvest();
     if(branch==='care')return relief();
     if(range&&(branch==='stands'||!trace.id))return frontier();
     const e=trace.events.findLast(e=>e.branch==='leaf'||e.branch===branch);
@@ -194,7 +220,7 @@ function deepStory({newborn,trace,world,focus,seek,scout,refresh}){
     if(queue.textContent!==note)queue.textContent=note;
     $('storyNext').hidden=done||(e.kind==='wait'||e.kind==='blocked')&&!field.auto&&!field.pending;
     if(field){
-      const caption=branch==='care'?'Nursery triage':range&&e.patch?(world.wild?(world.proactive?'Early scout':'Last load'):ford?'Rainy season':'Forest range')+' · '+stands.filter(r=>r.known).length+' / '+stands.length:newborn?'Worker #'+newborn.id+' · '+(trace.id?'leaf #'+trace.id:'nursery '+newborn.nursery):trace.id?source().name+' · cutting #'+trace.id:fork?'First search · seed '+field.seed:'Surface expedition';
+      const caption=branch==='piper'?'Piper · second harvest':branch==='care'?'Nursery triage':range&&e.patch?(world.wild?(world.proactive?'Early scout':'Last load'):ford?'Rainy season':'Forest range')+' · '+stands.filter(r=>r.known).length+' / '+stands.length:newborn?'Worker #'+newborn.id+' · '+(trace.id?'leaf #'+trace.id:'nursery '+newborn.nursery):trace.id?source().name+' · cutting #'+trace.id:fork?'First search · seed '+field.seed:'Surface expedition';
       if(range){
         if(ford){
           const fordTarget=world.rooms[ford.room]||stands[3];
@@ -220,12 +246,12 @@ function deepStory({newborn,trace,world,focus,seek,scout,refresh}){
       const active=currentPatch();
       const remaining=active.stock;
       const hungry=branch==='care'?waiting():null;
-      const free=world.wild?stands.reduce((sum,r)=>sum+(r.known?r.stock-r.reserved:0),0):0;
+      const free=world.wild?stands.reduce((sum,r)=>sum+((world.season?field.verified(r):r.known)?r.stock-r.reserved:0),0):0;
       const supply=hungry?(hungry.length?hungry.length+' waiting · oldest '+clockTime(world.time-hungry[0].hungrySince):'No missed feeds pending'):field.scout?'Follow scout #'+field.scout.id+(world.wild?' · '+free+' free':''):
         world.wild?active.name+' · '+free+' free · '+field.crossed+' home':
         active.name+' · '+remaining+' left · '+field.crossed+' through gate';
       if(status.textContent!==supply)status.textContent=supply;
-      const dispatched=world.wild?stands.every(r=>r.known||r.departedAt):!!(range?stands.at(-1):inga).departedAt;
+      const dispatched=world.season?field.finished():world.wild?stands.every(r=>r.known||r.departedAt):!!(range?stands.at(-1):inga).departedAt;
       orderButton.hidden=branch==='care'||!!newborn||fork||dispatched||field.pending;
       const action=field.auto?'Hold scout':field.canSearch()?'Send scout':'Auto scout';
       if(orderButton.textContent!==action)orderButton.textContent=action;
@@ -248,12 +274,14 @@ function deepStory({newborn,trace,world,focus,seek,scout,refresh}){
     else world.prioritize(world.priority===68?-1:68);
     update();
   };
-  $('storyNext').onclick=()=>{
+  $('storyNext').onclick=async ()=>{
     const before=current();
-    seek(()=>before!==current());
+    const pending=seek(()=>before!==current(),branch==='piper'&&['opening','rest','wait'].includes(before.kind));
+    if(pending)await pending;
     update(true);
   };
   return {
+    piper(){branch='piper';update(true);refresh()},
     search(){branch='stands';update(true);refresh()},
     care(enabled){
       if(world.triage!==enabled)world.care(enabled);

@@ -6,6 +6,29 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## Leaf season
+
+[Watch Piper unfold](https://a-r-d.github.io/ant-game/?deep=range&season&piper&start=2150&3d) · [Follow the return scout](https://a-r-d.github.io/ant-game/?deep=range&season&piper&start=7280&3d&pause) · [Take the first new leaf home](https://a-r-d.github.io/ant-game/?deep=range&season&piper&start=7482&3d)
+
+[<img width="68%" src="../assets/scene/piper-bud.jpg" alt="Folded copper leaves on Piper after a rest">](https://a-r-d.github.io/ant-game/?deep=range&season&piper&start=2157&3d&pause) [<img width="21%" src="../assets/scene/piper-phone.jpg" alt="Piper unfolding in portrait twenty seconds later">](https://a-r-d.github.io/ant-game/?deep=range&season&piper&start=2177&3d&pause)
+
+Start with **Explore → Watch Piper unfold**. Play at 1× or 4× for the opening leaves. On seed 2027 the first crop clears the entrance at 05:57. At 35:57, a second crop appears. Copper, lime and rose blades unfold over 30 seconds and turn green over two minutes. The two cameras show the same crop. The old gate count remains visible. A field observation gives the player a view of the plant, while workers need a fresh report before they can claim any leaves.
+
+**Next stop** advances the simulation to the next event. Reaching a new survey can take a while because scouts first explore all eleven stands. During a long wait, **Stop here** keeps the progress made so far. Choose **Explore → Follow Piper’s second harvest** to rejoin this trip even if another stand has attracted a scout. The second harvest stays in the journal when the third crop opens.
+
+[![Worker 1329 carrying cutting 46741 at Piper](../assets/scene/piper-recut.jpg)](https://a-r-d.github.io/ant-game/?deep=range&season&piper&start=7482&3d&pause)
+
+| Clock | Event on seed 2027 |
+| --- | --- |
+| 02:01:20 | Scout #1614 leaves to check Piper again |
+| 02:02:41 | She surveys the leaves |
+| 02:03:09 | She reports 48 cuttings at the entrance |
+| 02:04:42 | Worker #1329 takes cutting #46741 |
+| 02:05:07 | The same worker passes the entrance |
+| 02:08:46 | She deposits #46741 in store 198, level six in the far east |
+
+Each stand can produce up to three crops. Each rest starts when the final carrier crosses the entrance. After three hours, 22,222 cuttings have been taken, 22,044 have crossed the entrance and 21,674 have reached a store. The 17,100 opening cuttings plus 17,660 new pieces leave 12,538 on the plants. Workers have eaten into the second harvest while some earlier loads are still underground. The three-hour save limit still applies. Use `node web/check-season.mjs` for the small three-crop exhaustion test or add `--long` for the full tour with an in-flight save and resume.
+
 ## Wild colony
 
 [Ride with #8](https://a-r-d.github.io/ant-game/?deep=range&wild&start=655&id=8&3d) · [Send the scout](https://a-r-d.github.io/ant-game/?deep=range&wild&start=390&3d&pause) · [Try the rainy season](https://a-r-d.github.io/ant-game/?deep=rain&wild&pause)

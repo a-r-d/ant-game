@@ -11,11 +11,12 @@ function deepShape(value,fields){
   return value!==null&&typeof value==='object'&&!Array.isArray(value)&&
     Object.keys(value).length===fields.length&&fields.every(k=>Object.hasOwn(value,k));
 }
-function deepWildMode(mode){return mode==='rangeWild'||mode==='rainWild'}
+function deepSeasonMode(mode){return mode==='rangeSeason'||mode==='rainSeason'}
+function deepWildMode(mode){return deepSeasonMode(mode)||mode==='rangeWild'||mode==='rainWild'}
 function deepGiantMode(mode){return deepWildMode(mode)||mode==='rangeXL'||mode==='rainXL'}
 function deepRangeMode(mode){return mode==='range'||mode==='rain'||deepGiantMode(mode)}
 function deepOptions(seed,mode,manual){
-  deepRequire(deepInt(seed,0,0xffffffff)&&['nest','trace','grove','fork','emerge','range','rain','rangeXL','rainXL','rangeWild','rainWild'].includes(mode));
+  deepRequire(deepInt(seed,0,0xffffffff)&&['nest','trace','grove','fork','emerge','range','rain','rangeXL','rainXL','rangeWild','rainWild','rangeSeason','rainSeason'].includes(mode));
   deepRequire(!['trace','emerge'].includes(mode)||seed===2027);
   deepRequire(typeof manual==='boolean'&&(!manual||mode==='grove'||deepRangeMode(mode)));
 }
@@ -24,7 +25,7 @@ function deepCheckView(view,mode,world,trace){
   const {ant,room,inside,branch,following,wide}=view;
   deepRequire(deepInt(ant,0,deepGiantMode(mode)?4128:1968)&&deepInt(room,-1,deepGiantMode(mode)?227:deepRangeMode(mode)?107:mode==='grove'||mode==='fork'||mode==='emerge'?99:96));
   deepRequire([wide,inside,following].every(x=>typeof x==='boolean'));
-  deepRequire(['stands','care'].includes(branch)&&deepRangeMode(mode)||branch==='food'||branch==='waste'&&mode!=='nest');
+  deepRequire(branch==='piper'&&deepSeasonMode(mode)||['stands','care'].includes(branch)&&deepRangeMode(mode)||branch==='food'||branch==='waste'&&mode!=='nest');
   const selected=ant>0||room>=0;
   deepRequire(!(ant&&room>=0)&&!(wide&&selected)&&(!inside||selected));
   deepRequire(!following||mode!=='nest'&&selected);
@@ -61,6 +62,8 @@ function deepLedger(world,trace){
   return deepCheck([time,priority,stats,ledger,workers,
     grove&&[grove.auto,grove.pending,grove.crossed,grove.scout?.id,grove.reports,
       // Keep pre-triage saves byte-compatible when no policy is enabled.
+      ...(world.season?[grove.regrown,grove.flushes,rooms.filter(r=>r.type==='patch').map(r=>
+        [r.produced,r.nextFlushAt,r.flushes])]:[]),
       ...(world.wild?[world.proactive]:[]),
       ...(world.triage?[world.relief,rooms.filter(r=>r.type==='nursery').map(r=>
         [r.lastMealAt,r.hungrySince,r.longestWait,r.missedMeals])]:[]),
@@ -74,7 +77,8 @@ function deepMemory({mode='nest',seed=2027,manual=false}={}){
   deepOptions(seed,mode,manual);
   const range=deepRangeMode(mode),fork=mode==='fork',emerge=mode==='emerge',grove=mode==='grove'||fork||emerge||range;
   const trace=grove?deepTrace(0,emerge?1210:0):mode==='trace'?deepTrace(2575):null;
-  const world=deepWorld(seed,{grove,trace,fork,range,rain:mode==='rain'||mode==='rainXL'||mode==='rainWild',giant:deepGiantMode(mode),wild:deepWildMode(mode)});
+  const world=deepWorld(seed,{grove,trace,fork,range,rain:mode==='rain'||mode==='rainXL'||mode==='rainWild'||mode==='rainSeason',
+    giant:deepGiantMode(mode),wild:deepWildMode(mode),season:deepSeasonMode(mode)});
   const field=world.grove,orders=[];
   if(manual)field.auto=false;
   function record(action){
@@ -116,7 +120,7 @@ function deepMemory({mode='nest',seed=2027,manual=false}={}){
     if(emerge)return false;
     if(fork)return false;
     if(!field||field.pending)return false;
-    if(world.wild?!world.rooms.some(r=>r.type==='patch'&&!r.known&&!r.departedAt):
+    if(world.season?field.finished():world.wild?!world.rooms.some(r=>r.type==='patch'&&!r.known&&!r.departedAt):
       world.rooms[range?world.rooms.length-1:98].departedAt!=null)return false;
     if(!field.auto&&field.canSearch()&&!field.send())return false;
     field.auto=!field.auto;

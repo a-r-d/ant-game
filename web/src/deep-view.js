@@ -29,7 +29,7 @@ async function deepView(){
     }
   }else{
     const expedition=['grove','trace','fork','emerge','range','rain'].includes(mode)?mode:'nest';
-    const variant=params.has('wild')?'Wild':params.has('giant')?'XL':'';
+    const variant=params.has('season')?'Season':params.has('wild')?'Wild':params.has('giant')?'XL':'';
     session=deepMemory({mode:deepRangeMode(expedition)?expedition+variant:expedition,
       seed:mode==='trace'||mode==='emerge'?2027:Number(params.get('seed')??2027)>>>0,
       manual:(mode==='grove'||deepRangeMode(mode))&&params.has('manual')});
@@ -68,7 +68,7 @@ async function deepView(){
   <canvas id="soil" aria-label="Living ant colony. Tap a chamber or a worker. Drag to explore."></canvas>
   <canvas id="tunnel" hidden aria-label="Worker height camera. Drag to look around."></canvas>
   <main id="deepFrame">
-    <div id="deepBrand">${sprig}<div><h1>Leafcutters</h1><small>${world.wild?'Wild colony':giant?'Giant colony':'The deep nest'}</small></div></div>
+    <div id="deepBrand">${sprig}<div><h1>Leafcutters</h1><small>${world.season?'Leaf season':world.wild?'Wild colony':giant?'Giant colony':'The deep nest'}</small></div></div>
     <div class="glass" id="deepNav">
       <button id="deepMode" title="Worker height (V)" aria-pressed="false">3D</button>
       <button id="deepHome" title="Overview (Esc)" aria-label="Overview">${icon('M3 9V4h6m6 0h6v5M3 15v5h6m6 0h6v-5M8 12h8m-4-4v8')}<span>Overview</span></button>
@@ -91,6 +91,7 @@ async function deepView(){
       <small>On this device</small>
       <button id="expSave">Save expedition<em>One slot</em></button>
       <button id="expResume" hidden>Resume saved trip<em></em></button>
+      <a href="?deep=range&amp;season&amp;piper&amp;start=2150&amp;pause&amp;3d" target="_blank" rel="noopener">Watch Piper unfold ↗</a>
       <a href="?deep=range&amp;wild&amp;start=390&amp;3d&amp;pause" target="_blank" rel="noopener">Scout the wild colony ↗</a>
       <a href="?deep=range&amp;giant&amp;start=5400&amp;pause&amp;overview" target="_blank" rel="noopener">Giant colony · six shafts ↗</a>
       <a href="?deep=range&amp;giant&amp;start=3418&amp;id=2421&amp;3d" target="_blank" rel="noopener">Ride to level 12 ↗</a>
@@ -101,6 +102,7 @@ async function deepView(){
       ${grove?'<button data-room="patch">Surface stands<em></em></button>':'<a href="?deep=grove&amp;pause" target="_blank" rel="noopener">Forage above ground ↗</a>'}
       <a href="?deep=emerge&amp;3d&amp;pause" target="_blank" rel="noopener">From pupa to forager ↗</a>
       <a href="?deep=trace&amp;pause" target="_blank" rel="noopener">Trace a cutting ↗</a>
+      ${world.season?'<button id="watchPiper">Follow Piper’s second harvest</button>':''}
       ${world.wild?`<small>Search timing</small>
       <button id="earlySearch">Scout early<em></em></button>
       <p>Search when 15% or less is free to claim. Turn off to wait for the last load at the entrance.</p>`:''}
@@ -297,6 +299,7 @@ async function deepView(){
       message('Expedition saved · '+clockTime(world.time));
     }catch{message('Cannot save · Check browser storage')}
   };
+  if(world.season)$('watchPiper').onclick=()=>{menu(false);story.piper()};
   if(world.wild)$('earlySearch').onclick=()=>{
     world.relay(!world.proactive);
     menu(false);story.search();
@@ -401,7 +404,7 @@ async function deepView(){
   $('atlasOpen').onclick=openAtlas;
   addEventListener('resize',size);
   addEventListener('keydown',e=>{
-    if(e.defaultPrevented||$('deepAtlas')?.open||e.metaKey||e.altKey||e.ctrlKey)return;
+    if(e.defaultPrevented||$('seasonSeek')?.open||$('deepAtlas')?.open||e.metaKey||e.altKey||e.ctrlKey)return;
     if(e.key==='a')return openAtlas();
     if(e.key==='Escape'||e.key==='Home')overview();
     if(e.key===' '&&e.target.tagName!=='BUTTON'){e.preventDefault();speed(paused?rate:0)}
@@ -453,7 +456,7 @@ async function deepView(){
     }
     mc.stroke();
     for(const r of rooms)if(r.open&&r.known!==false){
-      mc.fillStyle=range&&r.type==='patch'?(r.exhaustedAt?'#a27852':'#b7ec56'):r.type==='junction'?'#dfac70':'#efd9a8';
+      mc.fillStyle=range&&r.type==='patch'?((r.flush||r).exhaustedAt||r.flush&&!r.flush.reportedAt?'#a27852':'#b7ec56'):r.type==='junction'?'#dfac70':'#efd9a8';
       if(world.triage&&r.hungrySince!=null)mc.fillStyle=world.time-r.hungrySince>=120?'#ff8050':'#ffdc6b';
       mc.beginPath();mc.ellipse(r.x,r.y,r.rx*.76,r.ry*.81,0,0,7);mc.fill();
     }
@@ -489,7 +492,8 @@ async function deepView(){
       const r=room;
       label=bankLabel(r);
       title=name(r);
-      detail=r.type==='patch'?(r.known?r.stock+' left · '+r.reserved+' claimed · '+r.crossed+' at gate':'Awaiting scout report'):
+      detail=r.type==='patch'?(r.flush&&!r.flush.reportedAt?'Awaiting fresh report · '+r.crossed+' at gate':
+          r.nextFlushAt?'Resting · Recheck after '+clockTime(r.nextFlushAt):r.known?r.stock+' left · '+r.reserved+' claimed · '+r.crossed+' at gate':'Awaiting scout report'):
         site?r.work+' / '+r.need+' soil loads removed · '+r.crew+' assigned':
         ({garden:r.stock+' fungus portions · '+r.waste+' scraps',store:r.stock+(r.stock===1?' stored leaf':' stored leaves'),
           waste:r.stock+' scraps · '+r.spoil+' soil loads',nursery:r.brood+' brood · '+r.stock+(r.stock===1?' meal':' meals'),
@@ -525,7 +529,7 @@ async function deepView(){
     const left=x-w/(2*z),right=x+w/(2*z),top=y-h/(2*z),bottom=y+h/(2*z);
     ctx.setTransform(z*dpr,0,0,z*dpr,-left*z*dpr,-top*z*dpr);
     earth(ctx,{left,right,top,bottom,scale:z,targetScale:tz});
-    if(groveArt&&top<0)groveArt(ctx,{left,right,top,bottom,scale:z,targetScale:tz});
+    if(groveArt&&top<0)groveArt(ctx,{left,right,top,bottom,scale:z,targetScale:tz,time:world.time+phase});
     if(ford&&top<0)deepRainMap(ctx,rooms,world.time+phase,z);
     spoil(ctx,{left,right,top,bottom,scale:z},poses,world.time+phase);
     const time=world.time+phase;
@@ -567,7 +571,30 @@ async function deepView(){
     }
     locator();describe();
   }
+  // A resting crop can be more than an hour from its next scout. Run
+  // the same clock in short slices, keeping cancellation responsive.
+  async function seekHarvest(stop){
+    const panel=document.createElement('dialog');
+    panel.id='seasonSeek';panel.className='glass expLoad';
+    panel.innerHTML='<h2>Following Piper</h2><span role="status"></span><button>Stop here</button>';
+    document.body.append(panel);
+    const stamp=panel.querySelector('span'),start=world.time;
+    panel.querySelector('button').onclick=()=>panel.close();
+    panel.showModal();
+    try{
+      while(panel.open&&!stop()&&world.time<start+7200){
+        const deadline=performance.now()+32;
+        do{world.tick()}while(!stop()&&world.time<start+7200&&performance.now()<deadline);
+        stamp.textContent=clockTime(world.time)+' · '+ants.length+' workers · '+stats.delivered+' deliveries';
+        await new Promise(resolve=>setTimeout(resolve,0));
+      }
+      if(!stop()&&panel.open)message('Still waiting · Advanced two hours');
+    }finally{
+      panel.remove();phase=0;savePoses();interpolate();dirty=true;
+    }
+  }
   function run(now){
+    if($('seasonSeek')?.open){requestAnimationFrame(run);return}
     const dt=prev?Math.min(.25,Math.max(0,(now-prev)/1000)):0;prev=now;
     if(!paused&&!document.hidden){
       phase+=rate*dt;
@@ -595,9 +622,10 @@ async function deepView(){
     aim(0,ty+130,Math.min(w/1850,(h-180)/(ty*2+130)));
   }
   if(guided||grove){
-    story=deepStory({world,trace,newborn:emerge?ants[1209]:null,scout:session.scout,refresh:()=>{dirty=true},focus:(worker,dest)=>worker?ride(worker):visit(dest),
-      seek:stop=>{
+    story=deepStory({world,trace,piper:world.season&&params.has('piper'),newborn:emerge?ants[1209]:null,scout:session.scout,refresh:()=>{dirty=true},focus:(worker,dest)=>worker?ride(worker):visit(dest),
+      seek:(stop,harvest)=>{
         speed(0);
+        if(harvest)return seekHarvest(stop);
         for(let i=0;i<900&&!stop();i++)world.tick();
         phase=0;savePoses();interpolate();
         if(!stop())message('Still waiting · Advanced 15 minutes');

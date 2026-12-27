@@ -1,7 +1,8 @@
 // The cutaway expedition has its own clock and never reads the free-play slot.
 // A task books both ends before departure. A piece can be waiting on a shelf,
 // promised to a worker, or actually on her back, but never in two places.
-function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false}={}){
+function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false,season=false}={}){
+  if(season)wild=true;
   if(wild)giant=true;
   if(rain||giant)range=true;
   if(range){grove=true;fork=false}
@@ -64,19 +65,32 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
   const ford=rain?patches.find(r=>r.name==='Guava'):null;
   const water=rain?ford.ford={...deepPoint(ford,.48*ford.length),d:.48*ford.length,
     stop:.48*ford.length-42,start:1220,crest:1320,drain:1850,end:1950,level:0,closed:false}:null;
-  function unexplored(r){
-    return !r.known&&(!water||!water.reportedAt||world.time>=water.end||!chains[r.id].includes(ford.id));
+  function reachable(r){
+    return !water||!water.reportedAt||world.time>=water.end||!chains[r.id].includes(ford.id);
+  }
+  function unexplored(r){return !r.known&&reachable(r)}
+  // Knowledge of a trail survives exhaustion, but the previous report
+  // says nothing about a new crop. Keep unverified leaves off the ledger
+  // used for dispatch until the scout returns to the entrance.
+  function verified(r){return r.known&&(!r.flush||r.flush.reportedAt!=null)}
+  function nextStand(){
+    const first=patches.find(unexplored);
+    if(first||!season)return first;
+    let oldest=null;
+    for(const r of patches)if(r.flush&&!verified(r)&&reachable(r)&&
+      (!oldest||r.flush.grewAt<oldest.flush.grewAt))oldest=r;
+    return oldest;
   }
   function canSearch(){
     // Hold each relay report on screen for its own tick, including
     // an empty or impassable return that leaves no work to book.
     if((wild||fork||rain&&field.reports.at(-1)?.blocked)&&field.reports.at(-1)?.t===world.time)return false;
-    if(field.scout||field.pending||!patches.some(unexplored))return false;
-    if(!world.proactive)return patches.every(r=>!r.known||r.exhaustedAt!=null);
+    if(field.scout||field.pending||!nextStand())return false;
+    if(!world.proactive)return patches.every(r=>!verified(r)||(r.flush||r).exhaustedAt!=null);
     // Ignore unseen stock and remove fully booked stands from both
     // totals. Old reservations must not inflate the next threshold.
     let free=0,capacity=0;
-    for(const r of patches)if(r.known&&r.stock>r.reserved){
+    for(const r of patches)if(verified(r)&&r.stock>r.reserved){
       free+=r.stock-r.reserved;
       capacity+=r.capacity;
     }
@@ -100,6 +114,12 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       return true;
     };
   }
+  if(season){
+    world.season=true;
+    field.finished=()=>patches.every(r=>r.flush?.number===field.maxCrops&&r.flush.exhaustedAt!=null);
+    Object.assign(field,{season:true,rest:1800,maxCrops:3,flushes:0,regrown:0,verified});
+    for(const r of patches)Object.assign(r,{produced:r.capacity,nextFlushAt:null,flush:null,flushes:[]});
+  }
   if(rain)Object.assign(field,{rain:true,ford:water});
   if(fork){
     Object.assign(field,{seed,fork:true,choice:patches[1].id,first:null,source:null,
@@ -110,14 +130,15 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       }});
   }
   function launch(a){
-    const r=fork&&field.first===null?rooms[field.choice]:patches.find(unexplored);
+    const r=fork&&field.first===null?rooms[field.choice]:nextStand();
     if(fork&&field.first===null)field.first=r.id;
-    if(fork||rain)a.survey=null;
+    if(fork||rain||season)a.survey=null;
     if(r===ford&&!water.departedAt){
       water.scout=a.id;water.departedAt=world.time;
     }
     field.pending=false;field.scout=a;
-    r.departedAt=world.time;r.scout=a.id;
+    const batch=r.flush||r;
+    batch.departedAt=world.time;batch.scout=a.id;
     a.job='scout';a.src=r;a.dst=gate;
     go(a,r.id);
   }
@@ -125,8 +146,12 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     const r=a.src;
     field.crossed++;r.crossed++;
     a.lastGate=world.time;a.gateCargo=a.cargoId;
-    if(r.crossed===r.capacity)r.exhaustedAt=world.time;
-    if(a.cargoId===r.firstLeaf)r.gateAt=world.time;
+    const batch=a.flush||r;
+    if(r.crossed===(season?r.produced:r.capacity)){
+      batch.exhaustedAt=world.time;
+      if(season&&(batch.number??1)<field.maxCrops)r.nextFlushAt=world.time+field.rest;
+    }
+    if(a.cargoId===batch.firstLeaf)batch.gateAt=world.time;
   }
   // Signed child IDs encode direction. These are the same curved edges the
   // renderer cuts into the soil. A worker never shortcuts across a wall.
@@ -212,16 +237,18 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     if(r.open)r.traffic++;
     if(a.job==='scout'){
       if(r===gate){
-        const patch=a.src;
+        const patch=a.src,batch=patch.flush||patch;
         if(a.fordBlocked){
           // The scout never reached the leaves. Report a route condition,
           // not a survey result or an exhausted plant.
           field.reports.push({t:world.time,ant:a.id,room:patch.id,blocked:true});
           water.reportedAt=world.time;a.fordBlocked=false;
-          delete patch.departedAt;delete patch.scout;
+          delete batch.departedAt;delete batch.scout;
         }else{
-          field.reports.push({t:world.time,ant:a.id,room:patch.id,stock:a.survey});
-          patch.known=true;patch.reportedAt=world.time;
+          const report={t:world.time,ant:a.id,room:patch.id,stock:a.survey};
+          if(patch.flush)report.flush=batch.number;
+          field.reports.push(report);
+          patch.known=true;batch.reportedAt=world.time;
           if(fork){
             if(a.survey===0)patch.exhaustedAt=world.time;
             else if(field.source===null)field.source=patch.id;
@@ -230,7 +257,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
         field.scout=null;a.src=a.dst=null;a.job='resting';
       }else{
         if(fork&&r.capacity===null)r.capacity=r.stock=deepPatchYield(seed,r);
-        r.surveyedAt=world.time;a.survey=r.stock;a.wait=2;
+        (r.flush||r).surveyedAt=world.time;a.survey=r.stock;a.wait=2;
       }
       return;
     }
@@ -242,12 +269,15 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     trace?.deposit(a,world.time);
     r.deliveries++;
     switch(a.job){
-      case 'forager':
-        if(range&&a.cargoId===a.src.firstLeaf){
-          a.src.storedAt=world.time;
-          a.src.firstStore=r.id;
+      case 'forager':{
+        const batch=a.flush||a.src;
+        if(range&&a.cargoId===batch.firstLeaf){
+          batch.storedAt=world.time;
+          batch.firstStore=r.id;
         }
+        if(a.flush)a.flush=null;
         r.incoming--;r.stock++;r.leaves.push(a.cargoId);stats.delivered++;break;
+      }
       case 'gardener':
         r.incoming--;r.stock++;r.waste++;stats.processed++;break;
       case 'cleaner':
@@ -295,11 +325,12 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
         stats.harvested++;
         if(field){
           r.stock--;r.reserved--;
-          if(!r.firstLeaf){
-            r.firstLeaf=a.cargoId;r.firstAnt=a.id;r.cutAt=world.time;
-            if(fork?r.id===field.source:r===patches[range?3:1])trace?.choose?.(a.cargoId);
+          const batch=a.flush||r;
+          if(!batch.firstLeaf){
+            batch.firstLeaf=a.cargoId;batch.firstAnt=a.id;batch.cutAt=world.time;
+            if(!a.flush&&(fork?r.id===field.source:r===patches[range?3:1]))trace?.choose?.(a.cargoId);
           }
-          if(!r.stock){r.strippedAt=world.time;r.lastAnt=a.id}
+          if(!r.stock){batch.strippedAt=world.time;batch.lastAnt=a.id}
         }
       }
     }
@@ -339,7 +370,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
         if(stop){
           // A search beyond Guava can also encounter this crossing.
           // Preserve the failed destination and scout even after a retry.
-          if(wild)Object.assign(water,{room:a.src.id,scout:a.id,departedAt:a.src.departedAt});
+          if(wild)Object.assign(water,{room:a.src.id,scout:a.id,departedAt:(a.src.flush||a.src).departedAt});
           water.blockedAt=world.time;a.fordBlocked=true;
           return;
         }
@@ -393,7 +424,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     switch(role){
       case 0:
         // Only new reservations are held. Existing trips keep both ends.
-        src=field?patches.find(r=>r.known&&r.stock>r.reserved&&
+        src=field?patches.find(r=>verified(r)&&r.stock>r.reserved&&
           !(water?.closed&&chains[r.id].includes(ford.id))):gate;
         if(!src)return false;
         dst=select(active.store,0,r=>71-r.stock-r.incoming);
@@ -428,7 +459,11 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       dst.incoming++;
       if(role===0&&field){
         src.reserved++;
-        if(!src.approach){src.approach=a.id;src.bookedAt=world.time}
+        // Keep the original batch attached through delivery, even if a
+        // later flush appears while this worker is still underground.
+        if(src.flush)a.flush=src.flush;
+        const batch=a.flush||src;
+        if(!batch.approach){batch.approach=a.id;batch.bookedAt=world.time}
       }
       if(role===3)src.removal++;
       else if(role!==0)src.reserved++;
@@ -440,6 +475,17 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
   }
   function tick(){
     world.time++;
+    // Cooldown starts at the last gate crossing. All prior stock has
+    // been cut and returned, so no claim or load is replaced here.
+    if(season)for(const r of patches)if(r.nextFlushAt===world.time){
+      r.nextFlushAt=null;
+      // Append, never reuse: earlier deliveries remain available to the
+      // journal and to the replay ledger after another crop appears.
+      r.flush={number:r.flushes.length+2,grewAt:world.time};
+      r.flushes.push(r.flush);
+      r.stock=r.capacity;r.produced+=r.capacity;
+      field.flushes++;field.regrown+=r.capacity;
+    }
     if(water){
       const {start,crest,drain,end}=water;
       water.level=Math.max(0,Math.min(1,(world.time-start)/(crest-start),(end-world.time)/(end-drain)));
