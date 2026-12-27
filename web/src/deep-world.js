@@ -184,6 +184,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     world.setReserveBrood=enabled=>{
       if(typeof enabled!=='boolean'||enabled===world.reserveBrood)return false;
       world.reserveBrood=enabled;
+      if(enabled&&world.dispatch)world.dispatch.enabled=false;
       return true;
     };
     Object.assign(stats,{adultMeals:0,dining:0,tired:0,tiredSeconds:0});
@@ -253,6 +254,19 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     };
   }
   const foodCap=r=>r.pantry?.openedAt?32:16;
+  // Extra pantry orders compete with ordinary feeding. At low stock
+  // leave the final two unpromised portions for adult meals or primary
+  // nursery demand. An overdue brood meal still takes precedence.
+  const dispatch=shelves?world.dispatch={enabled:false,floor:2}:null;
+  if(dispatch)world.setDispatch=enabled=>{
+    if(typeof enabled!=='boolean'||enabled===dispatch.enabled||world.reserveBrood)return false;
+    dispatch.enabled=enabled;
+    return true;
+  };
+  function holdExtra(src,dst){
+    return dispatch?.enabled&&dst.pantry?.openedAt&&dst.stock+dst.incoming>=16&&
+      dst.hungrySince==null&&src.stock-src.reserved<=dispatch.floor;
+  }
   // Existing excavators work a wall in an occupied nursery. An order
   // reserves a cut, never a portion of food or a place for another egg.
   function carve(a){
@@ -1719,7 +1733,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       for(const v of to){
         const spare=(role===0?72-v.stock:role===1?Math.min(48-v.stock,32-v.waste):
           role===2?v.brood?foodCap(v)-v.stock:0:48-v.stock)-v.incoming;
-        if(spare<1)continue;
+        if(spare<1||role===2&&holdExtra(r,v))continue;
         let carry=routes[origin][v.id].length;
         if(role===0&&spur?.open){
           // Mode two normally excludes the shared outside trip. Subtract
@@ -1743,8 +1757,9 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     if(zone.first||a.role!==2||a.tired)return;
     const saved=state;
     const garden=select(active.garden,a.room,r=>r.stock-r.reserved-1);
-    let nursery=select(active.nursery,garden.id,r=>!r.brood?-1:foodCap(r)-1-r.stock-r.incoming);
+    let nursery=select(active.nursery,garden.id,r=>!r.brood||holdExtra(garden,r)?-1:foodCap(r)-1-r.stock-r.incoming);
     state=saved;
+    if(!nursery)return;
     if(world.triage)nursery=triage(a,garden,nursery,true);
     const length=(r,s)=>Math.round(routes[a.room][r.id].length+routes[r.id][s.id].length);
     const distance=length(src,dst),ordinaryDistance=length(garden,nursery);
@@ -1775,7 +1790,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
         break;
       case 2:
         src=select(active.garden,a.room,r=>r.stock-r.reserved-1);
-        if(src)dst=select(active.nursery,src.id,r=>queen&&!r.brood?-1:foodCap(r)-1-r.stock-r.incoming);
+        if(src)dst=select(active.nursery,src.id,r=>queen&&!r.brood||holdExtra(src,r)?-1:foodCap(r)-1-r.stock-r.incoming);
         if(dst&&world.triage)dst=triage(a,src,dst);
         break;
       case 3:
@@ -1796,7 +1811,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
         if(src)dst=select(active.waste,src.parent,()=>0);
         break;
     }
-    if(!dst){if(key>=0)misses[key]=revision;return false}
+    if(!dst||role===2&&holdExtra(src,dst)){if(key>=0)misses[key]=revision;return false}
     if(role===4){
       src.crew++;
       const site=siteFor(src.id);

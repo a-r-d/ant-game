@@ -4,6 +4,8 @@ import './check-deep.mjs';
 import './check-lens.mjs';
 import './check-night.mjs';
 import './check-pantry.mjs';
+import './check-labor.mjs';
+import './check-dining.mjs';
 import './check-clearance.mjs';
 import './check-grade.mjs';
 import './check-trace.mjs';

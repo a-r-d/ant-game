@@ -1,0 +1,56 @@
+#roster{
+  margin:auto;padding:0;border:1px solid #bfc49945;border-radius:22px;
+  width:min(970px,96vw);max-width:none;max-height:95dvh;
+  font:14px/1.4 system-ui;color:#fff9df;background:#151f18;
+  text-align:left;box-shadow:0 24px 80px #000a;overflow:hidden
+}
+#roster[open]{display:flex;flex-direction:column}
+#roster::backdrop{background:#060f08cc}
+#roster header,#roster footer{position:static;pointer-events:auto;display:flex;align-items:center;gap:16px;padding:16px 24px 0;flex-shrink:0}
+#roster header div{flex:1}
+#roster header svg{width:150px;height:64px}
+#roster small{margin:0}
+#roster header small{color:#dff3a3;font-weight:bold;text-transform:uppercase;letter-spacing:.14em}
+#roster h2,#roster h3{font:34px/1.2 Georgia,serif;margin:4px 0 0;letter-spacing:-.03em}
+#roster h3{font-size:22px;margin:4px 0 12px}
+#roster h3 span{float:right;font:12px/2 system-ui;letter-spacing:0;color:#c2c8ae}
+#rosterCounts{color:#dfd6b9;font-variant-numeric:tabular-nums;padding:4px 24px 12px;border-bottom:1px solid #daeab023}
+#rosterScroll{overflow:auto;overscroll-behavior:contain;display:grid;grid-template-columns:minmax(0,1fr) 262px;gap:24px;padding:12px 24px 18px}
+#roster section,#roster aside{position:static;pointer-events:auto;min-width:0}
+#roster aside p{margin:0 0 12px;color:#cec9b2}
+#roster aside b{color:#f4f2cf}
+#roster button{white-space:normal;overflow-wrap:anywhere;color:inherit;cursor:pointer;font:inherit;padding:9px 14px;background:#29372a;border:1px solid #e4f4bc1c;border-radius:24px}
+#roster #rosterExit{font-size:22px;line-height:1;padding:6px 10px}
+#roster #rosterClose{background:#e3f6a6;color:#1a2614;margin-left:auto}
+#roster footer{padding:12px 24px;border-top:1px solid #daeab023}
+#jobList{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+#jobList button{display:grid;grid-template-columns:60px minmax(0,1fr);gap:2px 6px;text-align:left;padding:9px 10px 8px 4px;border-radius:12px;align-items:center;background:#202d24}
+#jobList svg{grid-row:1/4;width:100%;height:auto}
+#jobList span{font-weight:550;line-height:1.25}
+#jobList small{font-size:11px;text-transform:none;letter-spacing:.03em;color:#d4d7bc}
+#jobList b{float:right;color:#e6f9a4;font-variant-numeric:tabular-nums}
+#jobList i{height:3px;border-radius:3px;background:linear-gradient(to right,#c7df86 var(--share),#49523c var(--share))}
+#jobList button:disabled{opacity:.6;cursor:default}
+#jobNotes button{display:block;text-align:left;width:100%;margin:0 0 6px;border-radius:10px;background:#403427;color:#ffe2af}
+#jobNotes span{float:right}
+#roster button:enabled:hover{background:#425844}
+@media(max-width:865px){
+ #rosterScroll{grid-template-columns:1fr}
+ #roster aside{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));column-gap:14px}
+ #roster aside h3,#jobNotes{grid-column:1/-1}
+}
+@media(max-width:620px){
+ #roster{font-size:13px}
+ #roster header,#roster footer,#rosterScroll,#rosterCounts{padding-left:12px;padding-right:12px;gap:7px}
+ #roster h2{font-size:25px}
+ #roster h3{font-size:19px}
+ #roster header svg{width:23%;height:auto}
+ #roster header small{font-size:10px}
+ #rosterCounts{font-size:12px}
+ #jobList button{grid-template-columns:1fr;padding:6px 8px}
+ #jobList svg{width:46px;height:34px}
+ #jobList b{font-size:17px;margin-top:-32px}
+ #jobList span{font-size:12px}
+ #roster aside{display:block}
+ #roster footer button{padding:9px 12px}
+}

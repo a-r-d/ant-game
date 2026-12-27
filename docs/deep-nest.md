@@ -2,6 +2,32 @@
 
 [Choose a colony expedition](https://a-r-d.github.io/ant-game/?deep=explore) or select the Leafcutters title at the creek. Each preview is a frame from the game. Choose a walk, ride with a worker, or resume your last saved expedition. Opening the menu leaves the existing checkpoint untouched.
 
+## A worker census
+
+[Look inside the colony at five minutes](https://a-r-d.github.io/ant-game/?deep=city&pantry&start=300&labor&pause) · [Share at low stock](https://a-r-d.github.io/ant-game/?deep=city&pantry&dining&projects&pause)
+
+![Worker census showing an empty nursery while food is on its way](../assets/scene/workers.jpg)
+
+In a city, press **L** or choose **Projects → Workers**. The clock stops. Each living adult appears once under her current assignment. Moving counts the last tick, so an ant can have stepped off a job in that tick. Retirees are reported separately. The drawings identify jobs. Tap a row to find a real worker, or a warning to visit the affected queue or chamber. Press **L** again to return. **+1 min** advances the same colony and recomputes every count.
+
+At 05:00 on the linked expedition, 6,051 adults are alive, 775 moved and 114 carry something. Only 57 are small nurses. Nursery 11 is empty despite 266 free portions in the gardens. All 16 slots are booked by nurses still travelling. Digging more space can help, but a large number of extra bookings can also take meals away from tired workers.
+
+In settlements with pantry construction, choose **Projects → Garden meals → Share** to hold back new overflow bookings when only two free portions remain in a garden. Ordinary feeds, overdue nurseries and tired workers still qualify. Existing trips finish. **Fill** lets nurses book all the way to the limit again. **Explore → Brood reserve** switches off Share and reserves the last four portions for brood instead.
+
+| One hour with pantries, seed 2027 | Fill | Share |
+|---|---:|---:|
+| Adult meals | 2,151 | 2,817 |
+| Tired adults | 2,015 | 1,540 |
+| Brood meals | 5,554 | 5,698 |
+| Missed feeding opportunities | 11,260 | 10,766 |
+| New adults | 779 | 792 |
+| Meals on nursery shelves | 442 | 232 |
+| Hungry nurseries at the hour | 5 | 6 |
+
+These are two simulated runs starting with small nurses and the direct trail. Not every room benefits. Nursery 120 missed 137 feeding opportunities with Share and 55 with Fill.
+
+Repeat the Share run with `node web/check-full-hour.mjs`.
+
 ## Nursery pantries
 
 [Watch the first cut](https://a-r-d.github.io/ant-game/?deep=city&pantry&start=35&3d&pause) · [See the first opening](https://a-r-d.github.io/ant-game/?deep=city&pantry&start=126&3d&pause) · [Ride with an extra portion](https://a-r-d.github.io/ant-game/?deep=city&pantry&start=540&3d&pause) · [See the first overflow](https://a-r-d.github.io/ant-game/?deep=city&pantry&start=1047&shelf=120&3d&pause)

@@ -62,6 +62,7 @@ async function deepView(){
     if(world.shoots)world.setShoots(Number(params.get('shoots')));
     if(world.link&&!world.cistern&&!params.has('closed'))world.setLink(true);
     if(world.sustain&&params.has('reserve'))world.setReserveBrood(true);
+    else if(world.dispatch&&params.has('dining'))world.setDispatch(true);
     if(world.queen&&params.has('rest'))world.laying(false);
     if(world.wild&&params.has('late'))world.relay(false);
     if(range&&params.has('care'))world.care(true);
@@ -153,6 +154,7 @@ async function deepView(){
       <small>On this device</small>
       <button id="pinBrowse">Worker book<em>K</em></button>
       <button id="expArchive">Archive<em>Six slots</em></button>
+      ${world.city?'<button id="showLabor">Worker census<em>L</em></button>':''}
       <button id="expSave">Save expedition<em>One slot</em></button>
       <button id="expResume" hidden>Resume saved trip<em></em></button>
       ${world.renewal?'<button id="watchShift">Follow the next generation</button>':'<a href="?deep=renewal&amp;start=47&amp;3d&amp;pause" target="_blank" rel="noopener">Follow the next generation ↗</a>'}
@@ -682,7 +684,8 @@ async function deepView(){
   $('atlasOpen').onclick=openAtlas;
   addEventListener('resize',size);
   addEventListener('keydown',e=>{
-    if(e.defaultPrevented||$('fieldAlbum')?.open||$('pinPanel')?.open||$('cityPanel')?.open||$('basins')?.open||$('cistern')?.open||$('farm')?.open||$('district')?.open||$('court')?.open||$('relief')?.open||$('paths')?.open||$('preparation')?.open||$('seasonSeek')?.open||$('deepAtlas')?.open||e.metaKey||e.altKey||e.ctrlKey)return;
+    if(e.defaultPrevented||$('roster')?.open||$('fieldAlbum')?.open||$('pinPanel')?.open||$('cityPanel')?.open||$('basins')?.open||$('cistern')?.open||$('farm')?.open||$('district')?.open||$('court')?.open||$('relief')?.open||$('paths')?.open||$('preparation')?.open||$('seasonSeek')?.open||$('deepAtlas')?.open||e.metaKey||e.altKey||e.ctrlKey)return;
+    if(world.city&&e.key.toLowerCase()==='l'&&!e.repeat&&!walking){$('showLabor').click();return}
     if(e.key.toLowerCase()==='k'&&!e.repeat&&!walking){$('pinOpen').click();return}
     if(walking){
       walkUI.key(e);
@@ -838,7 +841,9 @@ async function deepView(){
       const r=room;
       label=bankLabel(r);
       title=name(r);
-      detail=r.queen?r.clutch.length+' eggs in clutch · '+world.queen.laid+' laid · '+world.queen.delivered+' delivered':r.type==='patch'?(r.flush&&!r.flush.reportedAt?'Awaiting fresh report · '+r.crossed+' at gate':
+      detail=world.city&&r.type==='nursery'&&r.hungrySince!=null?
+        r.brood+' brood · '+r.incoming+' meals coming · waiting '+clockTime(world.time-r.hungrySince):
+        r.queen?r.clutch.length+' eggs in clutch · '+world.queen.laid+' laid · '+world.queen.delivered+' delivered':r.type==='patch'?(r.flush&&!r.flush.reportedAt?'Awaiting fresh report · '+r.crossed+' at gate':
           r.nextFlushAt?'Resting · Recheck after '+clockTime(r.nextFlushAt):r.known?r.stock+' left · '+r.reserved+' claimed · '+r.crossed+' at gate':'Awaiting scout report'):
         site?r.work+' / '+r.need+' soil loads removed · '+r.crew+' assigned':
         ({garden:(r.water?r.water.length+(r.water.length===1?' drop · ':' drops · '):'')+(r.beds?r.beds.length+' beds · ':'')+r.stock+(r.stock===1?' fungus portion':' fungus portions')+' · '+r.waste+(r.waste===1?' scrap':' scraps'),store:r.stock+(r.stock===1?' stored leaf':' stored leaves'),
@@ -1180,7 +1185,7 @@ async function deepView(){
     openSection(clamp(parseInt(params.get('strata'),10)||0,0,giant?12:8));
   }
   if(world.city){
-    const projects=deepProjects(session,{
+    const controls={
       halt(){menu(false);film?.stop();const old=paused?0:rate;speed(0);return old},
       resume(n){speed(n);story.update();dirty=true},
       watch(id){
@@ -1194,11 +1199,18 @@ async function deepView(){
       },
       save:()=>$('expSave').click(),
       advance:async end=>{await seekHarvest(()=>world.time>=end);story.update();dirty=true}
-    });
+    };
+    const projects=deepProjects(session,controls);
+    const roster=deepRoster(world,{pause:controls.halt,resume:controls.resume,advance:controls.advance,ride:mount,projects});
+    $('cityRoster').onclick=()=>{ $('cityReturn').click();roster() };
+    $('showLabor').onclick=roster;
     $('cityOpen').onclick=projects;
     $('deepList').querySelectorAll('a[href^="?deep="]:not([href="?deep=explore"])').forEach(n=>n.remove());
-    $('deepList').prepend($('pinBrowse'),$('expSave'),$('expArchive'),$('expResume'),$('deepSky'),$('strataOpen'),$('startFilm'),$('startWalk'));
-    if(!view&&!enterEarly&&!walking&&!film?.on&&!document.querySelector('dialog[open]')&&params.has('projects'))projects();
+    $('deepList').prepend($('showLabor'),$('pinBrowse'),$('expSave'),$('expArchive'),$('expResume'),$('deepSky'),$('strataOpen'),$('startFilm'),$('startWalk'));
+    if(!view&&!enterEarly&&!walking&&!film?.on&&!document.querySelector('dialog[open]')){
+      if(params.has('labor'))roster();
+      else if(params.has('projects'))projects();
+    }
   }
   const openBook=deepPins(session,{
     name,jobs,cargo,

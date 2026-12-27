@@ -7,7 +7,7 @@ function deepProjects(session,{halt,resume,watch,save,advance}){
   page.innerHTML=`
     <div id="cityBody">
       <header><div><small>Forest settlement · <time></time></small><h2 id="cityTitle">Colony projects</h2></div>
-        <div id="cityCounts"></div><button id="cityExit" aria-label="Return to colony">×</button></header>
+        <div id="cityCounts"></div><button id="cityRoster">Workers</button><button id="cityExit" aria-label="Return to colony">×</button></header>
       <div class="cityScene"><canvas aria-hidden="true"></canvas><div id="cityWeather"></div></div>
       <div class="cityGroups">
         <section><h3>Below ground <em>One route priority</em></h3><div id="cityDigs"></div></section>
@@ -63,6 +63,14 @@ function deepProjects(session,{halt,resume,watch,save,advance}){
         '<p>'+count('stock')+' stored + '+count('incoming')+' on the way / '+16*(open.length+shelves.opened)+' slots · '+hungry+' waiting for food</p></div>'+
         '<button data-watch="pantry">Watch</button><button id="cityShelves" aria-pressed="'+shelves.enabled+'"'+
         (full?' disabled':'')+'>'+(shelves.enabled?'Pause':'Dig')+'</button></article>';
+    }
+    if(w.dispatch){
+      const guard=w.dispatch.enabled;
+      pantry+='<article><div><h4>Garden meals <i>'+(w.reserveBrood?'Brood first':guard?'Share':'Fill')+'</i></h4>'+
+        '<p>'+(w.reserveBrood?'Turn off the brood reserve in Explore to share meals.':
+          'Share keeps the last two free portions for adults and ordinary or urgent feeds once a pantry has 16 meals booked or stored.')+'</p>'+
+        '<p>'+w.stats.adultMeals+' adult meals · '+w.stats.tired+' tired</p></div>'+
+        '<button id="cityDining" aria-pressed="'+guard+'"'+(full||w.reserveBrood?' disabled':'')+'>'+(guard?'Fill':'Share')+'</button></article>';
     }
     const nursing=w.minims;
     const policy=nursing?'<article><div><h4>Small nurses <i>'+nursing.born+' born</i></h4>'+
@@ -122,6 +130,10 @@ function deepProjects(session,{halt,resume,watch,save,advance}){
     if(shelves)$('Shelves').onclick=()=>{
       w.setPantry(!shelves.enabled);
       render(shelves.enabled?'Up to 48 diggers will carve shelves.':'Assigned diggers finish their loads. Open pantries stay in use.');
+    };
+    if(w.dispatch)$('Dining').onclick=()=>{
+      w.setDispatch(!w.dispatch.enabled);
+      render(w.dispatch.enabled?'Existing orders stand. Extra bookings now wait at low stock.':'All free portions can supply the extended shelves.');
     };
     if(nursing)$('Small').onclick=()=>{
       w.setMinims(!nursing.enabled);render('New first meals now raise '+(nursing.enabled?'small nurses.':'regular workers.'));

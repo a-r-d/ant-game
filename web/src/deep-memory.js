@@ -121,6 +121,8 @@ function deepLedger(world,trace){
       // Only include fields owned by this mode to preserve older ledgers.
       ...(world.works?[world.works]:[]),
       // Caste commitments are carried by the eggs in the queen ledger.
+      // An untouched pantry must retain its original version-1 checksum.
+      ...(world.dispatch?.enabled?[world.dispatch]:[]),
       ...(world.pantry?[world.pantry,rooms.map(r=>r.pantry),ants.map(a=>a.carving)]:[]),
       ...(world.minims?[world.minims,ants.map(a=>[a.minim,a.minimTrip])]:[]),
       ...(world.narrows?[world.narrows,ants.map(a=>[a.squeeze,!!a.bypassTrip])]:[]),
@@ -256,6 +258,14 @@ function deepMemory({mode='nest',seed=2027,manual=false}={}){
       if(!setReserveBrood(enabled))return false;
       record(enabled?'reserve':'share');
       changed();
+      return true;
+    };
+  }
+  if(world.dispatch){
+    const set=world.setDispatch;
+    world.setDispatch=enabled=>{
+      if(!set(enabled))return false;
+      record(enabled?'dining':'stockUp');
       return true;
     };
   }
@@ -467,6 +477,7 @@ function deepEnvelope(raw){
     deepRequire(Array.isArray(order)&&order.length===2&&deepInt(order[0],previous,time));
     const [second,action]=order;
     previous=second;
+    if(mode==='rainPantry'&&(action==='dining'||action==='stockUp'))continue;
     if(mode==='rainPantry'&&(action==='pantry'||action==='shelveLater'))continue;
     if(deepMinimMode(mode)&&(action==='minims'||action==='workers'))continue;
     if(deepNarrowsMode(mode)&&(action==='bypass'||action==='direct'))continue;
@@ -507,6 +518,7 @@ function* deepReplay(raw){
     while(next<orders.length&&orders[next][0]===world.time){
       const action=orders[next++][1];
       const accepted=action==='connect'||action==='suspend'?world.setLink?.(action==='connect'):
+        action==='dining'||action==='stockUp'?world.setDispatch(action==='dining'):
         action==='pantry'||action==='shelveLater'?world.setPantry(action==='pantry'):
         action==='minims'||action==='workers'?world.setMinims(action==='minims'):
         action==='bypass'||action==='direct'?world.setBypass(action==='bypass'):
