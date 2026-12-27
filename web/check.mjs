@@ -27,6 +27,7 @@ import './check-mature.mjs';
 import './check-link.mjs';
 import './check-cistern.mjs';
 import './check-catchment.mjs';
+import './check-strata-stats.mjs';
 import './check-highway.mjs';
 import './check-highway-save.mjs';
 import './check-catchment-save.mjs';

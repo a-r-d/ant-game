@@ -10,6 +10,22 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## Through the layers
+
+[Watch the rain rush](https://a-r-d.github.io/ant-game/?deep=cistern&start=1550&strata) · [Inspect level six](https://a-r-d.github.io/ant-game/?deep=cistern&start=1550&strata=6&pause) · [Start small](https://a-r-d.github.io/ant-game/?deep=grove&strata)
+
+[![Six shafts in section during the storm](../assets/scene/layers.jpg)](https://a-r-d.github.io/ant-game/?deep=cistern&start=1550&strata&pause)
+
+Choose **Explore → Through the layers** in a deep expedition. The arrows step between depths. Tap the level name to fit the whole nest again. Drag to pan, pinch or scroll to zoom. Tap a chamber to enter it, or choose **Ride** to join a real worker on the selected level. **Overview** returns to the original cutaway. With WebGL 2 unavailable, rides and chamber visits open in that cutaway.
+
+At 25:50 on the rain collection expedition, 6,042 active workers include 5,948 moving and 2,297 carrying something. These totals include the surface, which lies outside this underground view. Workers on ramps count toward the nearer level along their route. Each working chamber counts once. The first nine levels have twelve each, level ten has one and the deepest two are still to come. On level one, ride collector #1 carrying water #6779 to garden 159.
+
+| Storm in portrait | From inside the colony |
+| --- | --- |
+| [![The colony and its roots](../assets/scene/layers-phone.jpg)](https://a-r-d.github.io/ant-game/?deep=cistern&start=1550&strata&pause) | [![Water on the move](../assets/scene/layers-ride.jpg)](https://a-r-d.github.io/ant-game/?deep=cistern&start=1550&id=1&3d&pause) |
+
+The side view combines plan position and gallery slope, with extra horizontal compression on a phone. Packed chambers draw up to 96 inventory marks. Visit a chamber to read its stock. The view adds no workers or orders. Saving here restores the same expedition in overview.
+
 ## Piper highway
 
 [Pick up the first load](https://a-r-d.github.io/ant-game/?deep=highway&start=55&3d&pause) · [Ride the cleared lane](https://a-r-d.github.io/ant-game/?deep=highway&start=242&3d&pause) · [Leave the litter in place](https://a-r-d.github.io/ant-game/?deep=highway&uncleared&start=614&overlook&pause)

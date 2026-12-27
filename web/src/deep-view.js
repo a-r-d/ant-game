@@ -109,7 +109,15 @@ async function deepView(){
       <button data-rate="1">1×</button><button data-rate="4">4×</button><button data-rate="16">16×</button>
       <i></i><button id="deepZoomOut" aria-label="Zoom out">−</button><button id="deepZoomIn" aria-label="Zoom in">+</button>
     </div>
+    <div id="strataPanel" class="glass" hidden>
+      <small id="strataStatus"></small>
+      <button id="strataPrev" aria-label="Previous level">↑</button>
+      <button id="strataAll" title="Show all levels">All levels</button>
+      <button id="strataNext" aria-label="Next level">↓</button>
+      <button id="strataRide" class="hot">Ride</button>
+    </div>
     <div id="deepList" class="glass" hidden>
+      <button id="strataOpen">Through the layers<em>Depth view</em></button>
       ${world.preparation?'<button id="prepOpen">Before the rain<em>Goals</em></button>':''}
       ${world.highway?'<button id="roadOrder">Piper highway</button><button data-job="clearer">Trail crew<em></em></button>':'<a href="?deep=highway&amp;start=55&amp;3d&amp;pause" target="_blank" rel="noopener">Clear the highway ↗</a>'}
       ${world.catchment?'<button id="rainOrder">Divide the rain</button>':'<a href="?deep=catchment&amp;start=1370&amp;3d&amp;pause" target="_blank" rel="noopener">Two rain trails ↗</a>'}
@@ -186,7 +194,68 @@ async function deepView(){
   let overlook=false,sweepTime=0;
   let lens,inside=false,story,film,walker,walkUI,walking=false;
   const tunnel=$('tunnel');
+  let section,observer,depth=0,sectionOn=false,anchor;
+  function closeSection(){
+    if(!sectionOn)return;
+    sectionOn=false;
+    $('strataPanel').hidden=true;
+    $('deepFrame').classList.remove('inSection');
+    dirty=true;
+  }
+  function selectDepth(n){
+    const levels=observer.read().levels;
+    depth=(n+levels.length)%levels.length;
+    anchor=depth?section.level(depth,observer.ride(depth)):null;
+    if(!depth)section.fit();
+    dirty=true;
+  }
+  function openSection(n=0){
+    film?.stop();overview();
+    wide=false;
+    section??=deepStrata(rooms,world);
+    observer??=deepStrataStats(world);
+    sectionOn=true;
+    $('strataPanel').hidden=false;
+    $('deepFrame').classList.add('inSection');
+    selectDepth(n);
+    x=tx;y=ty;z=tz;
+  }
+  function mount(target){
+    if(!target)return;
+    if(target.type)visit(target);
+    else ride(target);
+    x=tx;y=ty;z=tz;
+    if((follow||room?.open)&&!inside)toggleView();
+  }
+  function passenger(){
+    if(depth)return observer.ride(depth);
+    for(let n=observer.read().levels.length-1;n>0;n--){
+      const a=observer.ride(n);
+      if(a?.moving)return a;
+    }
+    return null;
+  }
+  $('strataOpen').onclick=()=>openSection();
+  $('strataPrev').onclick=()=>selectDepth(depth-1);
+  $('strataNext').onclick=()=>selectDepth(depth+1);
+  $('strataRide').onclick=()=>mount(passenger());
+  $('strataAll').onclick=()=>selectDepth(0);
+  function drawSection(dt){
+    const report=observer.read(),s=depth?report.levels[depth]:report;
+    if(depth&&!anchor&&(s.open||s.digging))anchor=section.level(depth,observer.ride(depth));
+    const a=passenger();
+    put('strataRide',a?'Ride #'+a.id:'No crew');
+    $('strataRide').disabled=!a;
+    put('strataAll',depth?'Level '+depth:'All levels');
+    put('strataStatus',depth&&!anchor?'L'+depth+' · Not yet excavated':(depth?'L'+depth+' · '+s.open+'/'+s.total+' rooms':'Colony')+' · '+s.moving+' moving · '+s.carrying+' loaded');
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    ctx.save();
+    section.draw(ctx,poses,world.time+phase,dt);
+    ctx.restore();
+    describe();
+  }
   function perspective(on){
+    if(on)closeSection();
     if(!on&&walking)leaveWalk();
     if(!on)overlook=false;
     inside=on;
@@ -197,6 +266,7 @@ async function deepView(){
     dirty=true;
   }
   function toggleView(){
+    if(sectionOn){const a=passenger();if(a)return mount(a);if(anchor?.open)return mount(anchor);overview()}
     if(inside)return perspective(false);
     try{
       if(!lens){
@@ -296,7 +366,7 @@ async function deepView(){
     tx=clamp(px,30-mapWidth/2,mapWidth/2-30);ty=clamp(py,range?-1950:grove?-990:-100,giant?3820:2570);tz=clamp(zoom,fit,9);
     menu(false);dirty=true;
   }
-  function free(){overlook=false;story?.release();follow=room=null;wide=false;dirty=true}
+  function free(){closeSection();overlook=false;story?.release();follow=room=null;wide=false;dirty=true}
   function overview(){
     perspective(false);free();wide=true;
     const bottom=Math.max(...rooms.filter(r=>r.open||r.progress).map(r=>r.y+r.ry))+55;
@@ -367,7 +437,7 @@ async function deepView(){
     menu(false);
     let record;
     try{
-      record=session.save({ant:follow?.id??0,room:room?.id??-1,wide:!!wide,
+      record=session.save({ant:follow?.id??0,room:room?.id??-1,wide:!!wide||sectionOn,
         inside,branch:story?.branch??'food',following:story?.following??false});
     }catch(error){message(error.message);return}
     try{
@@ -437,6 +507,7 @@ async function deepView(){
   $('startFilm').onclick=startFilm;
   function zoom(k,px=w/2,py=h/2){
     film?.stop();
+    if(sectionOn){section.zoom(k,px,py);dirty=true;return}
     if(inside){lens.zoom(k);dirty=true;return}
     wide=false;
     const q=clamp(tz*k,fit,9);
@@ -464,6 +535,7 @@ async function deepView(){
     const distance=fingers.size===2&&pinch();
     p.x=e.clientX;p.y=e.clientY;
     if(distance)zoom(pinch()/distance);
+    else if(sectionOn){section.pan(dx,dy);dirty=true}
     else if(inside){lens.orbit(-dx*.01,dy*.06);dirty=true}
     else{
       free();aim(x-dx/z,y-dy/z,z);x=tx;y=ty;
@@ -472,6 +544,7 @@ async function deepView(){
   canvas.onpointercancel=e=>fingers.delete(e.pointerId);
   canvas.onpointerup=e=>{
     if(!fingers.delete(e.pointerId)||dragged)return;
+    if(sectionOn)return mount(section.pick(e.clientX,e.clientY));
     if(inside){
       const picked=lens.pick(e.clientX,e.clientY);
       if(picked)ride(ants[picked-1]);
@@ -573,6 +646,7 @@ async function deepView(){
     if(e.key==='f')findWorker('forager');
     if(e.key==='d')dig();
     if(e.key.startsWith('Arrow')){
+      if(sectionOn){selectDepth(depth+(['ArrowDown','ArrowRight'].includes(e.key)?1:-1));return}
       if(inside){
         lens.orbit((e.key==='ArrowLeft'?.24:e.key==='ArrowRight'?-.24:0),e.key==='ArrowUp'?1:e.key==='ArrowDown'?-1:0);
         dirty=true;return;
@@ -715,6 +789,7 @@ async function deepView(){
     put('deepLocation',label);put('deepSubject',title);put('deepDetail',detail);
   }
   function draw(dt){
+    if(sectionOn)return drawSection(dt);
     if(follow){tx=poses[follow.id].x;ty=poses[follow.id].y}
     else if(room){const p=face(room);tx=p.x;ty=p.y}
     if(inside){
@@ -978,6 +1053,9 @@ async function deepView(){
     });
     $('prepOpen').onclick=show;
     if(!walking&&!$('deepAtlas')?.open&&!film?.on&&(!view||params.has('goals')))show();
+  }
+  if(!view&&!enterEarly&&!walking&&!film?.on&&!document.querySelector('dialog[open]')&&params.has('strata')){
+    openSection(clamp(parseInt(params.get('strata'),10)||0,0,giant?12:8));
   }
   requestAnimationFrame(run);
 }

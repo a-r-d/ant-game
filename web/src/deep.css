@@ -126,3 +126,18 @@ body.deep{background:#211912;--glow:#e1f5a7;--pad:clamp(14px,2.4vw,32px);font-va
 .expGrowth b{font-size:14px;color:#def495}
 .expGrowth button{border-radius:16px;background:var(--glow);color:#17271b;padding:10px 22px}
 .expGrowth svg{height:28px}
+
+#deepFrame.inSection :is(#deepActions,#deepMap,#deepInfo,#leafStory){display:none}
+#strataPanel{left:var(--pad);bottom:var(--pad);flex-wrap:wrap;width:310px;border-radius:20px;justify-content:center}
+#strataStatus{text-align:center;width:100%;letter-spacing:.085em;padding:4px 0 2px}
+#strataPanel button{padding:0 10px;height:32px}
+#strataPanel button:disabled{opacity:.55;cursor:default}
+#strataPanel :is(#strataPrev,#strataNext){font-size:19px}
+@media(max-width:720px){
+ #strataPanel{left:50%;transform:translateX(-50%);bottom:calc(max(13px,env(safe-area-inset-bottom)) + 50px);max-width:96vw}
+}
+@media(max-height:480px){
+ #strataPanel{left:8px;bottom:10px;transform:none;width:260px}
+ #strataPanel button{padding:0 6px;font-size:12px}
+ #strataStatus{letter-spacing:.02em}
+}

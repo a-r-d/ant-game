@@ -32,6 +32,8 @@ On the crossing, zoom in until you can see the claws. Watch the downhill feet re
 
 [Build a garden on level 12](https://a-r-d.github.io/ant-game/?deep=works&pause) or [watch the diggers break the rock](https://a-r-d.github.io/ant-game/?deep=queen&start=62&id=1260&3d&pause). [Project controls and results](docs/deep-nest.md#dig-toward-level-12).
 
+[Through the layers](https://a-r-d.github.io/ant-game/?deep=cistern&start=1550&strata) · See the storm from below, choose a level and ride a worker. [Depth guide](docs/deep-nest.md#through-the-layers).
+
 [Clear the Piper highway](https://a-r-d.github.io/ant-game/?deep=highway&start=55&3d&pause) · [Follow the first faster delivery](docs/deep-nest.md#piper-highway).
 
 [Look down on the trail](https://a-r-d.github.io/ant-game/?deep=cistern&start=1550&overlook) · Tap a worker in the crowd to ride along. [Divide the storm between two trails](https://a-r-d.github.io/ant-game/?deep=catchment&start=1370&3d&pause) · [Basin guide](docs/deep-nest.md#two-rain-trails).
