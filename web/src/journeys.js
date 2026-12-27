@@ -50,6 +50,14 @@ function deepJourneys(){
           <span class="journeyType">Live tour</span>
           <div><h2>From the queen’s chamber</h2><p>Let the camera follow the colony, or stay with one worker.</p></div>${arrow}
         </a>
+        <a id="journeyOverlook" href="?deep=cistern&amp;start=1550&amp;overlook">
+          <svg class="journeySymbol" viewBox="0 0 32 32" aria-hidden="true"><path d="M2 16q14-20 28 0-14 20-28 0Z"/><circle cx="16" cy="16" r="5"/></svg>
+          <div><h2>Trail overlook</h2><p>Watch the storm rush from above. Pick a worker and follow her home.</p></div>${arrow}
+        </a>
+        <a id="journeyDivide" href="?deep=catchment&amp;start=1370&amp;3d&amp;pause">
+          <svg class="journeySymbol" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 4v24M5 14l11 9 11-9M5 20v-6h6m10 0h6v6"/></svg>
+          <div><h2>Two rain trails</h2><p>Divide the rain between two basins and see where the queues build.</p></div>${arrow}
+        </a>
         <a id="journeyRain" href="?deep=cistern&amp;start=1441&amp;3d&amp;pause">
           <svg class="journeySymbol" viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3C13 9 6 15 6 20a10 10 0 0 0 20 0c0-5-7-11-10-17ZM11 20a5 5 0 0 0 5 5"/></svg>
           <div><h2>Catch the rain</h2><p>Send collectors into the storm and follow a single drop to a fungus garden.</p></div>${arrow}

@@ -1,7 +1,8 @@
 // The cutaway expedition has its own clock and never reads the free-play slot.
 // A task books both ends before departure. A piece can be waiting on a shelf,
 // promised to a worker, or actually on her back, but never in two places.
-function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false,season=false,queen=false,sustain=false,works=false,renewal=false,crossing=false,expedition=false,balance=false,shuttle=false,district=false,mature=false,link=false,cistern=false}={}){
+function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false,rain=false,giant=false,wild=false,season=false,queen=false,sustain=false,works=false,renewal=false,crossing=false,expedition=false,balance=false,shuttle=false,district=false,mature=false,link=false,cistern=false,catchment=false}={}){
+  if(catchment)cistern=true;
   if(cistern)link=true;
   if(link)mature=true;
   if(mature)district=true;
@@ -63,7 +64,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
           p.readyAt=world.time;
           if(b.rounds.length===1)beds.fruited++;
           beds.extra++;beds.picked??=b;
-          if(b.waterId)tank.fruited++;
+          if(b.waterId){tank.fruited++;if(split)cup(b.waterSource).fruited++}
           if(b===beds.first||b===beds.picked||observedDrop(b))p.ahead=r.stock;
           r.freshAt=world.time;r.growing--;r.stock++;noMealsAt=-1;
           if(b.rounds.length===b.limit&&!(tank&&irrigate(r,b)))r.beds.splice(i,1);
@@ -71,7 +72,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
         }
         if(world.time-(p?.readyAt??b.plantedAt)>120){
           const drop=observedDrop(b);
-          if(b.waterId)tank.expired++;
+          if(b.waterId){tank.expired++;if(split)cup(b.waterSource).expired++}
           if(drop)drop.expiredAt=world.time;
           r.beds.splice(i,1);beds.expired++;
         }else requests.push(b);
@@ -130,6 +131,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       // The same drop may be first in several categories, and its bed
       // may already be tracked. Advance each observed queue just once.
       const drops=[harvest,arrival,first];
+      if(split)for(const c of split.basins)drops.push(c.harvest,c.arrival,c.first,c.line);
       for(let i=0;i<drops.length;i++){
         const d=drops[i];
         if(!d?.round||drops.indexOf(d)!==i)continue;
@@ -236,8 +238,83 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     };
     for(const r of rooms)if(r.type==='garden'){r.water=[];r.waterIncoming=0}
   }
+  const split=catchment?world.catchment={share:0,openedAt:null,remainder:0,
+    basins:patches.slice(0,2).map(r=>({source:r.id,capacity:tank.capacity/2,stock:0,reserved:0,
+      queue:[],peak:0,peakAt:null,line:null,crew:0,collected:0,overflow:0,evaporated:0,picked:0,delivered:0,
+      used:0,fruited:0,expired:0,first:null,arrival:null,harvest:null}))}:null;
+  if(split)world.setCatchment=share=>{
+    if(![0,50,100].includes(share)||share===split.share||world.time>=water.end)return false;
+    split.share=share;
+    return true;
+  };
+  function cup(source){return split.basins[source===tank.source?0:1]}
+  function rainShare(incoming){
+    const [near,far]=split.basins;
+    // Divide the original integer rain budget, carrying an odd half
+    // forward. A pending choice cannot divert an unreported drop.
+    const parts=split.openedAt===null?0:split.share*incoming+split.remainder;
+    const east=Math.floor(parts/100);
+    split.remainder=parts%100;
+    for(const b of split.basins){
+      const rain=b===far?east:incoming-east,caught=Math.min(b.capacity-b.stock,rain);
+      for(const bin of [b,tank]){
+        bin.collected+=caught;bin.stock+=caught;bin.overflow+=rain-caught;
+      }
+    }
+    if(world.time>=water.end)for(let i=0;i<3;i++){
+      const b=near.stock-near.reserved>=far.stock-far.reserved?near:far;
+      if(b.stock===b.reserved)break;
+      b.evaporated++;b.stock--;tank.evaporated++;tank.stock--;
+    }
+  }
+  // Stable lanes keep a worker on the same side while advancing to
+  // the rim. Walk the final stretch from the trail at normal speed.
+  const lanes=5;
+  function lineUp(a,index){
+    const d=a.drop,r=a.src,row=Math.floor(index/lanes);
+    if(d.row===row)return;
+    d.row=row;
+    // When pressure fills the apron, the tail follows the existing
+    // curved path back toward the entrance. Keep lanes on their side.
+    const side=(d.lane-(lanes-1)/2)*7;
+    if(row>=19){
+      const p=deepPoint(r,tail(r,row));
+      chamberWalk(a,'basin',p.x+Math.sin(p.angle)*side,p.y-Math.cos(p.angle)*side);
+      return;
+    }
+    const x=r.x+(r===patches[0]?-9:20),y=r.y+40;
+    const point=deepPoint(r,r.length-135);
+    const angle=Math.atan2(point.y-y,point.x-x),u=Math.cos(angle),v=Math.sin(angle);
+    const depth=Math.sqrt(400-side*side)+8*Math.min(11,row)+
+      (row<=11?0:32*(row-11)/(row+1));
+    chamberWalk(a,'basin',x+u*depth-v*side,y+v*depth+u*side);
+  }
+  function tail(r,row){
+    return Math.max(20,r.length-135-7*Math.max(0,row-19));
+  }
+  function queueWater(a,r){
+    const b=cup(r.id),d=a.drop;
+    a.room=r.id;a.route=null;r.traffic++;
+    d.queuedAt=world.time;d.lane=(b.picked+b.queue.length)%lanes;
+    lineUp(a,b.queue.length);b.queue.push(a.id);
+    if(b.queue.length>b.peak){b.peak=b.queue.length;b.peakAt=world.time}
+    if(!b.line&&b.queue.length>30){d.ahead=b.queue.length-1;b.line=d}
+  }
+  function serveWater(){
+    for(const b of split.basins){
+      let served=0;
+      while(b.queue.length&&served<lanes){
+        const a=ants[b.queue[0]-1];
+        if(a.local||a.drop.row!==0)break;
+        b.queue.shift();served++;
+        collect(a);
+      }
+      if(served)for(let i=0;i<b.queue.length;i++)lineUp(ants[b.queue[i]-1],i);
+    }
+  }
   function rainfall(){
     const incoming=Math.floor(water.level*12);
+    if(split)return rainShare(incoming);
     const caught=Math.min(tank.capacity-tank.stock,incoming);
     tank.collected+=caught;tank.stock+=caught;tank.overflow+=incoming-caught;
     if(world.time>=water.end){
@@ -254,9 +331,17 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       if(held<tank.storage&&held<low){low=held;dst=r}
     }
     if(!dst){fullAt=world.time;return false}
-    const src=rooms[tank.source];
+    let b;
+    if(split){
+      const [near,far]=split.basins;
+      b=near.stock-near.reserved>=far.stock-far.reserved?near:far;
+    }
+    const src=rooms[b?.source??tank.source];
     tank.crew++;tank.reserved++;dst.waterIncoming++;
     a.drop={ant:a.id,from:a.room,room:dst.id,bookedAt:world.time};
+    if(b){
+      b.crew++;b.reserved++;a.drop.source=src.id;b.first??=a.drop;
+    }
     tank.first??=a.drop;
     a.job='collector';a.src=src;a.dst=dst;
     go(a,src.id);
@@ -270,12 +355,20 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     const drop=r.water.shift();
     b.waterId=drop.cargoId;b.limit++;tank.used++;
     drop.usedAt=world.time;drop.leaf=b.leaf;drop.slot=b.slot;
+    if(split){
+      const bsrc=cup(drop.source);
+      bsrc.used++;bsrc.harvest??=drop;b.waterSource=drop.source;
+    }
     tank.harvest??=drop;
     return true;
   }
   function observedDrop(b){
     if(!b.waterId)return;
     for(const d of [tank.harvest,tank.first,tank.arrival])if(d?.cargoId===b.waterId)return d;
+    if(split){
+      const c=cup(b.waterSource);
+      for(const d of [c.harvest,c.first,c.arrival,c.line])if(d?.cargoId===b.waterId)return d;
+    }
   }
   function reachable(r){
     return !water||!water.reportedAt||world.time>=water.end||!chains[r.id].includes(ford.id);
@@ -666,6 +759,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
           if(patch.flush)report.flush=batch.number;
           field.reports.push(report);
           patch.known=true;batch.reportedAt=world.time;
+          if(split&&patch===patches[1]&&report.stock>0)split.openedAt??=world.time;
           if(fork){
             if(a.survey===0)patch.exhaustedAt=world.time;
             else if(field.source===null)field.source=patch.id;
@@ -721,6 +815,10 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       case 'collector':
         tank.crew--;tank.delivered++;r.waterIncoming--;
         a.drop.deliveredAt=world.time;
+        if(split){
+          const b=cup(a.drop.source);
+          b.crew--;b.delivered++;b.arrival??=a.drop;
+        }
         tank.arrival??=a.drop;
         r.water.push(a.drop);a.drop=null;break;
       case 'gardener':
@@ -813,6 +911,10 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     }else{
       a.cargoId=++serial;
       if(a.job==='collector'){
+        if(split){
+          const b=cup(a.drop.source);
+          b.reserved--;b.stock--;b.picked++;
+        }
         tank.reserved--;tank.stock--;tank.picked++;
         a.drop.pickupAt=world.time;a.drop.cargoId=a.cargoId;
       }
@@ -873,6 +975,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
     }
     trace?.pickup(a,world.time);
     go(a,a.dst.id);
+    if(split&&a.drop)endpoint(a,r);
     if(a.job==='courier'){
       if(a.src===a.dst)arrive(a);
       else endpoint(a,a.src);
@@ -900,6 +1003,8 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       }
       const stop=r===ford&&water.closed&&a.job==='scout'&&a.dir>0&&a.distance<=water.stop;
       let limit=stop?water.stop:a.dir<0?0:(r.open?r.length:a.face);
+      const cupTrail=split&&a.drop&&!a.cargo&&r===a.src&&a.dir===1;
+      if(cupTrail)limit=Math.max(a.distance,tail(r,Math.floor(cup(r.id).queue.length/lanes)));
       let line=null;
       if(banks&&r===ford&&water.closed&&a.job==='forager'){
         const shore=a.dir>0?water.stop:2*water.d-water.stop;
@@ -933,6 +1038,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
         place(a,lateral);a.moving=true;
       }
       if(step===remaining){
+        if(cupTrail){queueWater(a,r);return}
         if(line){
           a.angle=deepPoint(r,a.distance).angle+(a.dir<0?Math.PI:0);
           queueAt(a,line);return;
@@ -1354,6 +1460,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
         }
       }
     }
+    if(split)serveWater();
     if(beds){revision++;grow()}
     if(queen)tendQueen();
     if(plan?.limit)staff();
@@ -1364,7 +1471,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false
       if(a.local)localStep(a);
       else if(a.route)walk(a);
       else if(a.wait)a.wait--;
-      else if(a.job==='returning')continue;
+      else if(a.job==='returning'||split&&a.drop&&!a.cargo)continue;
       else if(a.src)collect(a);
       else if(field&&(field.pending||field.auto&&canSearch()))launch(a);
       else if(sustain&&a.tired&&dine(a))continue;

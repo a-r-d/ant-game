@@ -6,7 +6,7 @@ function deepCistern(world,pause,focus,ride,visit){
   panel.innerHTML=`
     <div><small>Storm collection</small><button aria-label="Close">×</button></div>
     <h2 id="cisternTitle">Catch the rain</h2>
-    <p>How many spare workers can carry drops from Piper?</p>
+    <p>How many spare workers can carry drops from the surface?</p>
     <section aria-label="Water crew limit"></section>
     <p>Promised drops stay safe. Surplus drains after the storm. One drop gives a bed one more harvest if a tender arrives in time.</p>
     <footer></footer>
@@ -35,7 +35,10 @@ function deepCistern(world,pause,focus,ride,visit){
       btn.textContent=text;btn.onclick=()=>{panel.close();action()};
       nav.append(btn);
     }
-    button('Piper basin',()=>visit(world.rooms[c.source]));
+    for(const b of world.catchment?.basins??[c]){
+      const r=world.rooms[b.source];
+      if(r.known)button(r.name+' basin',()=>{focus();visit(r)});
+    }
     const a=world.ants.find(a=>a.cargo==='water')||world.ants.find(a=>a.drop);
     if(a)button('Ride #'+a.id,()=>ride(a));
     if(c.arrival)button('Garden '+c.arrival.room,()=>visit(world.rooms[c.arrival.room]));

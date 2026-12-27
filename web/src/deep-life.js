@@ -70,7 +70,7 @@ function deepCradle(r,i,time){
 // The rain cup is a cut leaf at Piper. Only delivered droplets count
 // toward a garden's reserve. Booked water still at Piper stays in the cup.
 function deepWaterCup(r,tank){
-  if(tank)return {x:r.x-9,z:r.y+40,size:1.8,fill:tank.stock/tank.capacity,
+  if(tank)return {x:r.x+(r.name==='Inga'?20:-9),z:r.y+40,size:1.8,fill:tank.stock/tank.capacity,
     held:tank.stock?tank.reserved/tank.stock:0};
   return {x:r.x+.60*r.rx,z:r.y+.17*r.ry,size:.79,fill:r.water.length/128,held:0};
 }

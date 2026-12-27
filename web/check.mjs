@@ -26,6 +26,8 @@ import './check-district.mjs';
 import './check-mature.mjs';
 import './check-link.mjs';
 import './check-cistern.mjs';
+import './check-catchment.mjs';
+import './check-catchment-save.mjs';
 import './check-cistern-save.mjs';
 import './check-link-walk.mjs';
 import './check-fork.mjs';

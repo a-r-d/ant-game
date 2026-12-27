@@ -267,6 +267,7 @@ function deepRig(gl,rooms=[],grove=false,packed=false){
     uniform vec4 crop;
     ${deepRamp}
     uniform vec3 eye;
+    uniform bool panorama;
     uniform highp int kind;
     in vec3 P,N,albedo,local;
     in vec2 uv;
@@ -275,6 +276,7 @@ function deepRig(gl,rooms=[],grove=false,packed=false){
     ${deepCoverage(aa)}
     void main(){
       float dist=distance(P,eye),fog=smoothstep(55.,190.,dist);
+      if(panorama)fog=smoothstep(109.,282.,dist);
       if(kind==5){
         float r2=dot(uv,uv);
         pixel=vec4(.034,.013,.008,coverage*albedo.x*(1.-fog)*(1.-smoothstep(.03,1.,r2)));
@@ -400,6 +402,13 @@ function deepRig(gl,rooms=[],grove=false,packed=false){
       display+=day*rim*vec3(.12,.155,.068);
       mist=mix(mist,vec3(.54,.65,.47),day);
       fog=mix(fog,smoothstep(62.,295.,dist),day);`:''}
+      if(panorama){
+        // Separate the real stream of workers from the misty background.
+        // A drop catches the pale sky even on the shaded side of the trail.
+        fog=smoothstep(119.,289.,dist);
+        mist=vec3(.54,.65,.47);
+        if(kind==9)display=mix(display,vec3(.58,.953,1.),.4);
+      }
       pixel=vec4(mix(display,mist,fog),${aa?'coverage':'1.0'});
     }`;
 
@@ -413,6 +422,7 @@ function deepRig(gl,rooms=[],grove=false,packed=false){
   gl.linkProgram(program);
   if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program));
   const loc=key=>gl.getUniformLocation(program,key);
+  const high=loc('panorama');
   const vpLoc=loc('vp'),eyeLoc=loc('eye'),kindLoc=loc('kind'),clockLoc=loc('clock');
   gl.useProgram(program);
   gl.uniform1i(loc('bones'),0);gl.uniform1i(loc('blade'),1);
@@ -600,8 +610,9 @@ function deepRig(gl,rooms=[],grove=false,packed=false){
   release();
 
   const idle=[0,0,0,-1],tired=[0,1,0,-1];
-  function draw({vp,eye,focus,tracked,ants,time,cradle}){
+  function draw({vp,eye,focus,tracked,ants,time,cradle,panorama=false}){
     gl.useProgram(program);
+    gl.uniform1i(high,panorama?1:0);
     gl.uniformMatrix4fv(vpLoc,false,vp);gl.uniform3fv(eyeLoc,eye);
     gl.uniform1f(clockLoc,time);
     gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,bones);
@@ -610,13 +621,26 @@ function deepRig(gl,rooms=[],grove=false,packed=false){
     draw.visible.length=0;
     const clear=deepClearance(eye,focus,cradle?0:tracked,ants);
     const nearby=[],visible=[];
+    const padX=panorama?1+Math.hypot(vp[0],vp[4],vp[8]):0;
+    const padY=panorama?1+Math.hypot(vp[1],vp[5],vp[9]):0;
     const u=focus[0]-eye[0],v=focus[2]-eye[2],range=Math.max(1,Math.hypot(u,v));
     for(const a of ants){
       const dx=a.x-eye[0],dz=a.y-eye[2];
       const dist2=dx*dx+dz*dz;
       const followed=tracked===a.id||(!cradle&&tracked==null&&Math.hypot(a.x-focus[0],a.y-focus[2])<.1);
       let alpha=1;
-      if(!followed){
+      if(panorama){
+        // Elevated views have no close obstruction in front of the lens.
+        // Keep the central lanes and their loads intact up to the fog.
+        if(dist2>290*290||a.y>44)continue;
+        const depth=vp[3]*a.x+vp[7]*a.y+vp[15];
+        if(depth< -25)continue;
+        // Bound the *whole* instance (including its blade) before
+        // submitting. Keep both members of a pair on the same decision.
+        const r=a.cargo==='leaf'?26:16;
+        if(Math.abs(vp[0]*a.x+vp[8]*a.y+vp[12])>depth+r*padX||
+           Math.abs(vp[1]*a.x+vp[9]*a.y+vp[13])>depth+r*padY)continue;
+      }else if(!followed){
         if(dist2>190*190||dist2<8*8)continue;
         const along=(dx*u+dz*v)/range;
         if(along< -12)continue;
@@ -648,7 +672,7 @@ function deepRig(gl,rooms=[],grove=false,packed=false){
       }
       visible.push({a,dist2,followed,alpha});
     }
-    if(packed){
+    if(packed&&!panorama){
       // Resolve only bodies that would interpenetrate at viewing distance.
       // Tracked workers always win, then laden workers, then stable ID.
       // Evaluate the strongest conflict, never compound a whole crowd.
@@ -699,7 +723,7 @@ function deepRig(gl,rooms=[],grove=false,packed=false){
         casing.instances.push(...row);
         cast.instances.push(...row);
       }
-      (followed||dist2<40*40?near:far).instances.push(...row);
+      (!panorama&&(followed||dist2<40*40)?near:far).instances.push(...row);
       // Preserve the legacy blade choices. In the grove even a handoff
       // keeps the cutting's original outline.
       if(a.cargo==='leaf'){
@@ -709,7 +733,7 @@ function deepRig(gl,rooms=[],grove=false,packed=false){
         if(a.cargo==='egg'||a.cargo==='water'){
           loads[a.cargo]??=a.cargo==='egg'?mesh(8,royalEgg()):mesh(9,waterDrop());
           eggShadow??=mesh(5,contacts(null));
-          if(dist2<112*112)eggShadow.instances.push(...row);
+          if(dist2<(panorama?180*180:112*112))eggShadow.instances.push(...row);
         }
         loads[a.cargo].instances.push(...row);
       }
@@ -718,7 +742,7 @@ function deepRig(gl,rooms=[],grove=false,packed=false){
         portion[7]=.86*(1-a.meal/4);
         loads.food.instances.push(...portion);
       }
-      if(dist2<112*112)shadow.instances.push(...row);
+      if(dist2<(panorama?180*180:112*112))shadow.instances.push(...row);
     }
     if(queen&&Math.hypot(queen.x-eye[0],queen.y-eye[2])<210){
       const x=queen.x-.27*queen.rx,z=queen.y-.02*queen.ry;

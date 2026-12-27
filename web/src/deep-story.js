@@ -1,6 +1,6 @@
 // A guided trip observes one real cutting. Seeking steps the whole world,
 // including diggers and any earlier priorities, until the selected event.
-function deepStory({water,walkPassage,farm,dispatch,court,plan,relief:chooseRelief,line=false,outbound,ration,piper,newborn,trace,world,focus,seek,scout,refresh}){
+function deepStory({divide,water,walkPassage,farm,dispatch,court,plan,relief:chooseRelief,line=false,outbound,ration,piper,newborn,trace,world,focus,seek,scout,refresh}){
   const field=world.grove;
   const [near,inga,cacao]=world.rooms.filter(r=>r.type==='patch');
   const fork=field?.fork,range=field?.range;
@@ -100,15 +100,27 @@ function deepStory({water,walkPassage,farm,dispatch,court,plan,relief:chooseReli
     return marker('end',crop.storedAt,leaf,'Stored in '+crop.firstStore,0,crop.firstStore);
   }
   function waterStop(){
-    const {first:d,source,limit,stock}=world.cistern;
+    const {source,limit,stock}=world.cistern;
+    const split=world.catchment;
+    const d=branch==='catchment'?split.basins[1].first:world.cistern.first;
+    const key=branch+':'+(d?.source??source)+':';
     function stop(kind,t,text,detail,ant=0,room=d?.room??source){
-      return stops['water:'+kind]??={kind,t,text,detail,ant,room,to:ant?-1:room,branch:'leaf'};
+      return stops[key+kind]??={kind,t,text,detail,ant,room,to:ant?-1:room,branch:'leaf'};
+    }
+    if(!d&&branch==='catchment'){
+      const b=split.basins[1];
+      if(world.time>=ford.end&&!b.stock)return stop('end',null,'Storm over','No eastern collection');
+      if(!split.openedAt)return stop('reporting',null,'Scout trails','Waiting for Inga');
+      if(!limit)return stop('off',null,'Collection off','Choose a water crew',0,b.source);
+      if(!split.share&&!b.stock)return stop('west',null,'Only Piper','Choose Both or Inga',0,b.source);
+      return stop('cloud',split.openedAt,'Inga reported','Awaiting a collector',0,b.source);
     }
     if(!d){
       if(world.time>=ford.end&&!stock)return stop('end',null,'Basin dry','The storm has passed');
       return limit?stop('cloud',null,'Piper basin','Waiting for rain'):stop('dry',null,'Collection off','Choose a crew');
     }
-    if(!d.pickupAt)return stop('fetch',d.bookedAt,'Collector #'+d.ant,'To Piper',d.ant);
+    if(!d.pickupAt&&d.queuedAt)return stop('queue',d.queuedAt,'Collector #'+d.ant,'Joined the queue',d.ant);
+    if(!d.pickupAt)return stop('fetch',d.bookedAt,'Collector #'+d.ant,'To '+world.rooms[d.source??source].name,d.ant);
     const drop='Water #'+d.cargoId;
     if(!d.deliveredAt)return stop('water',d.pickupAt,drop,'To garden '+d.room,d.ant);
     if(!d.usedAt)return stop('pool',d.deliveredAt,drop,'In garden '+d.room);
@@ -385,7 +397,7 @@ function deepStory({water,walkPassage,farm,dispatch,court,plan,relief:chooseReli
       if(branch==='egg'){
         focus(null,world.rooms[world.queen.room]);following=false;return;
       }
-      if(branch==='cistern'){update(true);return}
+      if(branch==='catchment'||branch==='cistern'){update(true);return}
       if(branch==='passage'){
         const inside=a=>a.route&&a.edge===world.link.room;
         const a=world.ants.find(a=>a.cargo&&inside(a))||world.ants.find(inside);
@@ -423,12 +435,12 @@ function deepStory({water,walkPassage,farm,dispatch,court,plan,relief:chooseReli
     toggle.onclick=()=>{branch=branch==='stands'?'food':'stands';update(true)};
   }
   const atBank=()=>branch==='inbound'||branch==='outbound';
-  let branch=world.cistern?'cistern':world.link?'passage':world.mature?'mature':world.district?'district':world.shuttle?'shuttle':world.balance?'balance':world.expedition?'paths':world.crossing?(outbound?'outbound':'inbound'):world.renewal?'renewal':works?'works':ration?'food':piper?'piper':world.sustain?'diner':world.queen?'egg':world.triage?'care':range&&trace.events.some(e=>e.kind==='meal')?'stands':'food',following=true,last=null;
+  let branch=world.catchment?'catchment':world.cistern?'cistern':world.link?'passage':world.mature?'mature':world.district?'district':world.shuttle?'shuttle':world.balance?'balance':world.expedition?'paths':world.crossing?(outbound?'outbound':'inbound'):world.renewal?'renewal':works?'works':ration?'food':piper?'piper':world.sustain?'diner':world.queen?'egg':world.triage?'care':range&&trace.events.some(e=>e.kind==='meal')?'stands':'food',following=true,last=null;
   const phrases={gate:'Through the gate',harvest:'Leaf on the move',store:'Leaf store',collect:'Bound for fungus',process:'Processed in garden',
     cleaner:'Scrap in transit',dump:'Scrap delivered',compost:'Composted',nurse:'Nurse on the move',
     feed:'Food delivered',meal:'Meal consumed'};
   function current(){
-    if(branch==='cistern')return waterStop();
+    if(branch==='catchment'||branch==='cistern')return waterStop();
     if(branch==='passage')return passageStop();
     if(branch==='mature')return harvestStop();
     if(branch==='district')return districtStop();
@@ -498,6 +510,16 @@ function deepStory({water,walkPassage,farm,dispatch,court,plan,relief:chooseReli
       toggle.hidden=true;
       if(weatherNote)weatherNote.hidden=true;
       if(world.link?.enabled){orderButton.hidden=true;status.textContent='Pause crosscut first'}
+    }else if(branch==='catchment'){
+      const {openedAt,share,basins:[p,i]}=world.catchment;
+      badge.textContent=world.time>=ford.end?'After the rain':share===50?'Both basins':share?'Inga only':'Piper only';
+      status.textContent=openedAt?'Queued · '+p.queue.length+' west / '+i.queue.length+' east':'Piper · '+p.stock+' drops';
+      orderButton.hidden=false;
+      orderButton.textContent='Basins';
+      orderButton.title='Divide new rain and inspect both trails';
+      toggle.hidden=true;
+      if(weatherNote)weatherNote.hidden=true;
+      if(['off','west'].includes(e.kind)||e.kind==='pool'&&!world.mature.level&&!world.rooms[i.first.room].beds.length)$('storyNext').hidden=true;
     }else if(branch==='cistern'){
       const c=world.cistern;
       badge.textContent=c.crew+' collectors · '+c.delivered+' drops in';
@@ -648,6 +670,7 @@ function deepStory({water,walkPassage,farm,dispatch,court,plan,relief:chooseReli
   for(const button of buttons)button.onclick=()=>{branch=button.dataset.product;update(true)};
   $('storyFocus').onclick=()=>update(true);
   $('storyOrder').onclick=()=>{
+    if(branch==='catchment'){divide();return}
     if(branch==='cistern'){water();return}
     if(branch==='passage'){
       const p=world.link,r=world.rooms[p.room];
@@ -675,11 +698,12 @@ function deepStory({water,walkPassage,farm,dispatch,court,plan,relief:chooseReli
   };
   $('storyNext').onclick=async ()=>{
     const before=current();
-    const pending=seek(()=>before!==current(),branch==='cistern'||branch==='passage'||branch==='mature'||branch==='district'||branch==='shuttle'||branch==='balance'||branch==='paths'||atBank()||branch==='renewal'||branch==='works'||branch==='diner'||branch==='piper'&&['opening','rest','wait'].includes(before.kind));
+    const pending=seek(()=>before!==current(),branch==='catchment'||branch==='cistern'||branch==='passage'||branch==='mature'||branch==='district'||branch==='shuttle'||branch==='balance'||branch==='paths'||atBank()||branch==='renewal'||branch==='works'||branch==='diner'||branch==='piper'&&['opening','rest','wait'].includes(before.kind));
     if(pending)await pending;
     update(true);
   };
   return {
+    catchment(){branch='catchment';update(true);refresh()},
     cistern(){branch='cistern';update(true);refresh()},
     passage(){branch='passage';update(true);refresh()},
     mature(){branch='mature';update(true);refresh()},

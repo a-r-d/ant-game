@@ -32,6 +32,8 @@ On the crossing, zoom in until you can see the claws. Watch the downhill feet re
 
 [Build a garden on level 12](https://a-r-d.github.io/ant-game/?deep=works&pause) or [watch the diggers break the rock](https://a-r-d.github.io/ant-game/?deep=queen&start=62&id=1260&3d&pause). [Project controls and results](docs/deep-nest.md#dig-toward-level-12).
 
+[Look down on the trail](https://a-r-d.github.io/ant-game/?deep=cistern&start=1550&overlook) · Tap a worker in the crowd to ride along. [Divide the storm between two trails](https://a-r-d.github.io/ant-game/?deep=catchment&start=1370&3d&pause) · [Basin guide](docs/deep-nest.md#two-rain-trails).
+
 [Catch the rain](https://a-r-d.github.io/ant-game/?deep=cistern&start=1441&3d&pause) · Carry water through a storm. [See 5,948 workers moving at once](https://a-r-d.github.io/ant-game/?deep=cistern&start=1550&overview&pause) · [Storm guide](docs/deep-nest.md#catch-the-rain).
 
 [Dig the crosscut](https://a-r-d.github.io/ant-game/?deep=passage&start=431&3d&pause) · Expose a seam of agate between two shafts. Follow a leaf through the breakthrough or walk across yourself. [Crosscut guide](docs/deep-nest.md#the-crosscut).

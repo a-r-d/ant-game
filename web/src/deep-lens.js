@@ -69,14 +69,34 @@ function deepCamera(rooms){
     }
     // A seasonal stand is a destination on the trail. The actual crown
     // grows in a gap beside it. Look up from that trail at the new crop.
+
+    if(target.panorama&&grove){
+      // Cruise the actual inbound Piper trail. The camera is on the
+      // forest side of the cliff even when orbiting around the workers.
+      const piper=rooms.find(r=>r.name==='Piper');
+      const portrait=aspect<.8;
+      const t=((target.seconds??0)+(portrait?2:39))*.104;
+      const goal=deepPoint(piper,112+28*Math.sin(t));
+      const angle=.92+turn+.34*Math.sin(t-.54);
+      const radius=(portrait?98:113)*zoom;
+      const eye=[goal.x-radius*Math.cos(angle),
+        clamp((portrait?67:76)*zoom+5*height+11*Math.sin(t+.7),42,115),
+        Math.min(-46,goal.y-16,goal.y-radius*Math.sin(angle))];
+      const focus=[goal.x,3,goal.y];
+      return {eye,focus,panorama:true,vp:deepProjection(eye,focus,aspect,portrait?1.21:.91,330)};
+    }
     if(target.cup){
       const {x:cx,z:cz,size}=target.cup;
-      const angle=1.3+turn,dist=(aspect<.8?26:22)*size*zoom;
+      // Approach Inga from the clear center of the trail. A tall
+      // trunk stands just beyond the back rim on the east side.
+      const inga=target.name==='Inga';
+      const angle=inga?Math.atan2(y-cz,x-cx)+.84*Math.sin(turn):1.3+turn;
+      const dist=(aspect<.8?26:22)*size*(inga?Math.min(1.24,zoom):zoom);
       if(target.type==='garden'){
         const inward=Math.atan2(y-cz,x-cx)+.35+.86*Math.sin(turn);
         return bankView(cx,cz,inward,Math.max(15,dist),14,2.6,aspect<.8?1.44:1.08);
       }
-      const eye=[cx+dist*Math.cos(angle),13*size+height,cz+dist*Math.sin(angle)];
+      const eye=[cx+dist*Math.cos(angle),(inga?18:13)*size+height,cz+dist*Math.sin(angle)];
       const focus=[cx,3*size,cz];
       return {eye,focus,vp:deepProjection(eye,focus,aspect,aspect<.8?1.47:1.12,330)};
     }
@@ -272,16 +292,16 @@ function deepProjection(eye,focus,aspect,fov,far=210){
   return result;
 }
 
-function deepLens(canvas,rooms,packed=false,cistern=null){
+function deepLens(canvas,rooms,packed=false,cistern=null,split=null){
   const gl=canvas.getContext('webgl2',{alpha:false,antialias:true});
   if(!gl)throw Error('WebGL 2 unavailable');
   const nest=rooms.filter(r=>r.type!=='patch'),grove=nest.length!==rooms.length;
-  const camera=deepCamera(rooms),cave=deepCave(gl,nest,grove),props=deepFurnish(gl,nest,cistern,rooms[cistern?.source]);
+  const camera=deepCamera(rooms),cave=deepCave(gl,nest,grove),props=deepFurnish(gl,nest,cistern,rooms[cistern?.source],split?.basins.map(cup=>({room:rooms[cup.source],cup})));
   const spoil=deepSpoil(gl,nest),rig=deepRig(gl,nest,grove,packed);
   const weather=rooms.some(r=>r.ford)?deepWeather(gl,rooms):null;
   const geode=deepGeode(gl,nest);
   const logs=grove?deepDeadwood(rooms):null;
-  const outside=grove?[deepCanopy(gl,rooms),deepMouth(gl),deepLoam(gl,rooms),deepForestFloor(gl,logs),deepFlora(gl,rooms,logs.pieces)]:[];
+  const outside=grove?[deepCanopy(gl,rooms),deepMouth(gl),deepLoam(gl,rooms,split),deepForestFloor(gl,logs),deepFlora(gl,rooms,logs.pieces)]:[];
   const observer=deepWalkEye(rooms);
   let frame,active=camera;
   function draw(target,ants,time,dt,cinema=0,walking=false){
@@ -308,7 +328,7 @@ function deepLens(canvas,rooms,packed=false,cistern=null){
       const point=[a.x,2.1+deepGrade(a.y),a.y,1];
       const axis=j=>point.reduce((s,x,i)=>s+x*vp[4*i+j],0);
       const depth=axis(3);
-      if(depth<1||depth>148)continue;
+      if(depth<1||depth>(frame.panorama?236:148))continue;
       const dx=clientX-box.left-(1+axis(0)/depth)*box.width*.5;
       const dy=clientY-box.top-(1-axis(1)/depth)*box.height*.5;
       const distance=Math.hypot(dx,dy);

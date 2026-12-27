@@ -1,8 +1,14 @@
 // A narrow worn strip under the workers, framed by damp banks. Every
 // tile is keyed by its coordinates so a camera jump never resamples it.
-function deepLoam(gl,rooms){
+function deepLoam(gl,rooms,split=null){
   const sites=rooms.filter(r=>r.type==='patch');
   const paths=sites.flatMap(r=>r.points);
+  // Give both collectors a level patch of ground. Include just the cup
+  // footprints in the terrain distance field, never in worker routes.
+  if(split)for(const b of split.basins){
+    const {x,z}=deepWaterCup(rooms[b.source],b);
+    paths.push({x,y:z});
+  }
   const program=gl.createProgram();
   function add(type,source){
     const shader=gl.createShader(type);

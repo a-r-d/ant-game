@@ -42,7 +42,7 @@ const deepCoverage=aa=>`
 
 // Three-dimensional stores for the gallery camera. Template meshes and
 // placement use a private seed. Only open, live inventories add instances.
-function deepFurnish(gl,rooms,cistern=null,source=null){
+function deepFurnish(gl,rooms,cistern=null,source=null,sources=null){
   const aa=gl.getParameter(gl.SAMPLES)>1;
   const vertex=`#version 300 es
     layout(location=0) in vec3 p;
@@ -665,7 +665,10 @@ function deepFurnish(gl,rooms,cistern=null,source=null){
       seed=r.id*2309;
       for(let i=0;i<r.waste;i++){
         const [x,z]=slot(i,16,.39);
-        put(husk,x+rnd()*3,z+2*rnd(),0,rnd()*tau,.51+.23*rnd(),.71,13,7);
+        // The leaf bowl takes up a patch of the outer scrap bank.
+        // Pull those husks into the inner row without moving live beds.
+        const inset=r.water&&x>.31*r.rx&&z>0?-.23*r.rx:0;
+        put(husk,x+inset+rnd()*3,z+2*rnd(),0,rnd()*tau,.51+.23*rnd(),.71,13,7);
       }
     }else if(r.type==='nursery'&&'hungrySince' in r){
       if(r.queen)for(const e of r.clutch){
@@ -726,7 +729,9 @@ function deepFurnish(gl,rooms,cistern=null,source=null){
     const bed=culture&&deepClearance(eye,[culture.x,4,culture.y],0);
     const clear=!bed?near:!near?bed:(x,z,d)=>Math.min(bed(x,z,d),near(x,z,d));
     for(const b of batches)b.rows.length=0;
-    if(cistern&&source)basin(source,cistern,eye,clear);
+    if(sources){
+      for(const {room,cup} of sources)if(room.known)basin(room,cup,eye,clear);
+    }else if(cistern&&source)basin(source,cistern,eye,clear);
     for(const r of rooms){
       if(!r.open||r.type==='junction'||r.type==='gate')continue;
       if(Math.hypot(eye[0]-r.x,eye[2]-r.y)>190+r.rx)continue;

@@ -10,6 +10,27 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## Two rain trails
+
+[Look down on the Piper rush](https://a-r-d.github.io/ant-game/?deep=cistern&start=1550&overlook) · [Choose where to catch rain](https://a-r-d.github.io/ant-game/?deep=catchment&start=199&basins&pause) · [Meet collector #10](https://a-r-d.github.io/ant-game/?deep=catchment&start=1370&3d&pause) · [Join #4933 at the back of the line](https://a-r-d.github.io/ant-game/?deep=catchment&start=1636&id=4933&3d&pause)
+
+**Trail overlook** takes a high, moving view of the entrance in WebGL 2. Drag to look around or tap any visible worker to follow her. **Explore → Trail overlook** brings the crowd back. Pausing stops the camera sweep. Reduced motion keeps the camera still. The viewpoint is temporary. A saved overlook resumes at the entrance. The cutaway and the full colony clock remain available without WebGL 2.
+
+[![The surface rush seen from the trail overlook](../assets/scene/trail-overlook.jpg)](https://a-r-d.github.io/ant-game/?deep=cistern&start=1550&overlook)
+
+**Two rain trails** keeps the same 2,400 places for water, divided between two 1,200-drop leaf cups. **Basins** lets you direct future rain to Piper, to Inga or equally to both. Until the colony gets a positive report from Inga, all the rain goes to Piper. The report comes back at 03:19 on seed 2027. Moving collection to a different stand leaves earlier reservations and queues in place. Each cup can serve up to five workers per second. The leading workers have to reach the rim first.
+
+At 35:00 the same 7,464 drops of rain give these results with 3,000 collectors allowed.
+
+| Rain allocation | Drops delivered | Overflow | Peak queue at Piper | Peak queue at Inga | Peak moving workers |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| [Piper only](https://a-r-d.github.io/ant-game/?deep=catchment&start=2100&split=0&basins&pause) | 2,288 | 3,632 | 406 | 0 | 5,808 |
+| [Equal shares](https://a-r-d.github.io/ant-game/?deep=catchment&start=2100&basins&pause) | 3,130 | 1,579 | 83 | 92 | 5,974 |
+
+Movement is sampled every ten seconds. The two queues peak at different times. At 27:16, #4933 joins 91 workers already waiting at Inga, with another 81 waiting at Piper. She lifts water #10247 at 27:35 and reaches garden 171 at 32:50. Queue positions can overlap in the longest lines. Service uses a separate ordered list at each cup.
+
+The guide follows the first Inga assignment. Collector #10 joins the queue at 22:50, lifts water #5919 at 22:57 and delivers it to garden 9 at 27:33. Cutting #2840 uses the drop at 27:41. Tender #792 finishes at 27:56. The portion reaches the shelf at 28:47 and worker #4286 eats it at 32:08.
+
 ## Catch the rain
 
 [Catch a drop at Piper](https://a-r-d.github.io/ant-game/?deep=cistern&start=1441&3d&pause) · [Ride with the crowd](https://a-r-d.github.io/ant-game/?deep=cistern&start=1550&3d&pause) · [See the whole colony](https://a-r-d.github.io/ant-game/?deep=cistern&start=1550&overview&pause) · [Choose a crew before the storm](https://a-r-d.github.io/ant-game/?deep=cistern&start=1200&water=0&watercrew&3d&pause)
