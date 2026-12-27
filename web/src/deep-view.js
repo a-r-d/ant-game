@@ -115,7 +115,7 @@ async function deepView(){
     <div id="deepPop" class="glass" role="status" hidden></div>
     <div id="deepInfo"><small id="deepLocation"></small><strong id="deepSubject"></strong><span id="deepDetail"></span></div>
     <div class="glass" id="deepActions">
-      <button id="pinOpen" aria-haspopup="dialog" aria-label="Worker book" title="Worker book (K)">☆</button><button id="deepRide" class="hot">Follow a leaf</button><button id="deepDig">Excavation</button>
+      <button id="pinOpen" aria-haspopup="dialog" aria-label="Worker book" title="Worker book (K)">☆</button><button id="deepRide" class="hot">Follow a leaf</button><button id="backWalk" hidden title="Return to your last walking position (W)">Back to walk</button><button id="deepDig">Excavation</button>
     </div>
     <div class="glass" id="deepControls">
       <button id="deepPause" aria-label="Pause"></button><time id="deepTime"></time>
@@ -146,9 +146,10 @@ async function deepView(){
       ${world.expedition?'<button id="planRoutes">Choose a fork</button>':'<a href="?deep=paths&amp;3d&amp;pause" target="_blank" rel="noopener">Choose a scout route ↗</a>'}
       ${world.crossing?'<button id="watchBanks">Return to the ford</button>':'<a href="?deep=ford&amp;start=1340&amp;3d&amp;pause" target="_blank" rel="noopener">Wait out the flood ↗</a>'}
       <a href="?deep=explore" target="_blank" rel="noopener">All expeditions ↗</a>
-      ${world.city?'<button id="visitVeil">Hanging garden<em>Level 2</em></button>':''}
+      ${world.city?'<button id="visitVault">Gilled vault · Level 9</button><button id="visitVeil">Hanging garden<em>Level 2</em></button>':''}
       ${giant?'<button id="visitRoot">Taproot gallery<em>Level 2</em></button>':''}
-      <button id="startWalk">Walk the galleries<em>W</em></button>
+      <button id="resumeWalk" hidden>Back to walk<em>W</em></button>
+      <button id="startWalk">Start a walk</button>
       ${grove?'<button id="deepSky">Forest light<em>'+skyName()+'</em></button>':''}
       <button id="startFilm">Live colony tour<em>C</em></button>
       <small>On this device</small>
@@ -207,11 +208,12 @@ async function deepView(){
   const types={gate:'Entrance',store:'Leaf store',garden:'Fungus garden',nursery:'Nursery',waste:'Waste vault',junction:'Gallery'};
   const jobs={carver:'Pantry digger',minim:'Minim nurse',planter:'Planter',builder:'Builder',backtrack:'Returning builder',clearer:'Trail crew',collector:'Collector',tender:'Garden tender',returning:'Returning courier',retired:'Retired worker',diner:'Hungry worker',courier:'Egg courier',scout:'Scout',forager:'Forager',gardener:'Gardener',digger:'Digger',cleaner:'Waste carrier',nurse:'Nurse'};
   const cargo={compost:'Compost',twig:'Twig',water:'Water',egg:'Egg',leaf:'Leaf',soil:'Soil',waste:'Scrap',food:'Fungus'};
-  const name=r=>world.city&&r.id===78?'Hanging garden 78':r.east?'East entrance':r.spur?'Cassia trail':r.join!=null?'Crosscut':giant&&r.id===76?'Taproot gallery':r.queen?'Queen’s nursery':r.type==='patch'?(world.expedition&&!r.known?'a new stand':r.name):types[r.type]+(r.id?' '+r.id:'');
+  const name=r=>world.city&&r.id===62?'Gilled vault 62':world.city&&r.id===78?'Hanging garden 78':r.east?'East entrance':r.spur?'Cassia trail':r.join!=null?'Crosscut':giant&&r.id===76?'Taproot gallery':r.queen?'Queen’s nursery':r.type==='patch'?(world.expedition&&!r.known?'a new stand':r.name):types[r.type]+(r.id?' '+r.id:'');
   const bankLabel=r=>r.spur?'Surface · Cassia trail':r.east?'East entrance':r.join!=null?'Crosscut · '+r.parent+' ↔ '+r.join:r.level?'Level '+r.level+'  /  '+deepBankName(r,giant):'Surface';
   let w,h,dpr,fit,x,y,z,tx,ty,tz,follow,room,wide,paused=false,rate=1,toast=0;
   let prev=0,phase=0,dirty=true;
   let overlook=false,sweepTime=0;
+  let parked=session.walk||null;
   let lens,inside=false,story,film,walker,walkUI,walking=false;
   const tunnel=$('tunnel');
   let section,observer,depth=0,sectionOn=false,anchor;
@@ -460,7 +462,9 @@ async function deepView(){
   }
   $('expResume').onclick=()=>location.assign('?deep=resume');
   function snapshot(){
-    return session.save({ant:follow?.id??0,room:room?.id??-1,wide:!!wide||sectionOn,
+    const walk=walking?{point:walker.capture(),held:walkUI.held,active:true,sky}:
+      parked?{...parked,active:false}:undefined;
+    return session.save({walk,ant:follow?.id??0,room:room?.id??-1,wide:!!wide||sectionOn,
       inside,branch:story?.branch??'food',following:story?.following??false});
   }
   $('expArchive').onclick=()=>{
@@ -633,12 +637,17 @@ async function deepView(){
   // changes reservations or takes ownership of the simulation clock.
   function leaveWalk(){
     if(!walking)return;
+    parked={point:walker.capture(),held:walkUI.held,active:false,sky};
     walking=false;
     walkUI.hide();
     visit(rooms[walker.room]);
   }
   function centerWalk(){lens.centerWalk();dirty=true}
-  function startWalk(id,to,steps=0){
+  function backWalk(){
+    if(!parked)return;
+    startWalk(undefined,undefined,0,parked);
+  }
+  function startWalk(id,to,steps=0,saved=null){
     if(walking)return;
     menu(false);film?.stop();
     walker??=deepWalk(rooms,world.grove);
@@ -646,20 +655,29 @@ async function deepView(){
     const source=rooms[id]||room||(edge?.join!=null?edge:rooms[follow?.room]);
     const from=source?.join!=null?rooms[source.parent]:source;
     let note='';
-    if(id!==undefined&&!rooms[id]||!walker.start(from?.id??0)){
+    if(saved){
+      if(!walker.restore(saved.point)){
+        message('Walking route unavailable');return;
+      }
+      if(saved.sky&&grove){
+        sky=saved.sky;
+        $('deepSky').lastElementChild.textContent=skyName();
+      }
+    }else if(id!==undefined&&!rooms[id]||!walker.start(from?.id??0)){
       walker.start(0);note='Start unavailable · At entrance';
     }
     visit(rooms[walker.room]);
     if(!inside)toggleView();
     if(!inside)return;
-    walking=true;
-    walkUI??=deepWalkUI({world,walker,leave:leaveWalk,home:overview,
+    parked=null;walking=true;
+    walkUI??=deepWalkUI({world,walker,archive:()=>$('expArchive').click(),leave:leaveWalk,home:overview,
       atlas:openAtlas,recenter:centerWalk,paused:()=>paused,toggleTime:()=>speed(paused?rate:0),refresh:()=>{dirty=true}});
     if(!note&&to!==undefined&&to!==walker.room&&!walker.go(to))note='Route unavailable';
     // A preview may start along the same open trail. Advance only the
     // visitor on that route, respecting flooded banks and the destination.
     if(!note&&Number.isInteger(steps)&&steps>0&&steps<=1200&&walker.pose().moving)walker.update(steps/20,20);
-    walker.update(1/60,0);centerWalk();walkUI.show(note);
+    if(!saved)walker.update(1/60,0);
+    centerWalk();walkUI.show(note,saved?.held);
   }
   function atlasVisit(r){
     if(walking){
@@ -670,8 +688,14 @@ async function deepView(){
     }
     visit(r);
   }
+  function vault(){
+    if(!rooms[62].open){menu(false);message('Garden 62 is still underground · Check Projects');return}
+    visit(rooms[62]);if(!inside)toggleView();
+  }
+  if(world.city)$('visitVault').onclick=vault;
   if(world.city)$('visitVeil').onclick=()=>{visit(rooms[78]);if(!inside)toggleView()};
   if(giant)$('visitRoot').onclick=()=>{visit(rooms[76]);if(!inside)toggleView()};
+  $('resumeWalk').onclick=$('backWalk').onclick=backWalk;
   $('startWalk').onclick=()=>startWalk();
   let atlas;
   function openAtlas(history=false){
@@ -692,7 +716,7 @@ async function deepView(){
       return;
     }
     if(film?.on&&e.key.toLowerCase()==='h'&&!e.repeat){film.toggleClean();return}
-    if(e.key.toLowerCase()==='w'&&!e.repeat){startWalk();return}
+    if(e.key.toLowerCase()==='w'&&!e.repeat){if(parked)backWalk();else startWalk();return}
     if(e.key.toLowerCase()==='c'&&!e.repeat){
       if(film?.on)film.stop();else startFilm();
       return;
@@ -807,6 +831,7 @@ async function deepView(){
     const pinned=follow&&session.hasPin(follow.id);
     put('pinOpen',pinned?'★':'☆');
     $('pinOpen').classList.toggle('pinned',!!pinned);
+    $('resumeWalk').hidden=$('backWalk').hidden=!parked;
     put('deepRide',follow?'Release #'+follow.id:site?'Follow digger':'Follow a leaf');
     put('deepDig',world.east?.enabled||room?.east&&!room.open?'East dig':world.link?.enabled?'Crosscut':world.works?.enabled?'Project':site?(emerge||room.work+room.crew>=room.need?'Next site':world.priority===room.id?'Clear priority':'Prioritize'):(count===rooms.length?'New chambers':'Excavation'));
     let title,detail,label;
@@ -924,6 +949,7 @@ async function deepView(){
           if(bed&&story.following)subject={...room,culture:bed};
           else if(c||room.water)subject={...room,cup:deepWaterCup(room,c)};
         }
+        if(world.city&&room?.id===62&&!follow&&!film?.on&&room.open)subject={...room,cathedral:true};
         if(room?.pantry&&!film?.on&&!follow&&(room.pantry.cut||room.pantry.crew))
           subject={...room,shelf:true};
         const egg=story?.branch==='minims'?world.minims.commit:story?.branch==='shuttle'?world.shuttle.first?.egg:story?.branch==='renewal'?world.renewal.first?.egg:world.queen?.first;
@@ -1044,7 +1070,7 @@ async function deepView(){
       message('20:00 · '+(world.preparation.result.passed?'Goals met':'Time is up')+' · Explore → Before the rain');
     }
     film?.tick(dt);
-    if(walking&&!document.hidden&&!$('deepAtlas')?.open){
+    if(walking&&!document.hidden&&!$('deepAtlas')?.open&&!$('fieldAlbum')?.open){
       if(walker.pose().moving&&!walkUI.held){
         walker.update(dt,20);dirty=true;
       }
@@ -1087,6 +1113,7 @@ async function deepView(){
     const r=rooms[Number(params.get('shelf'))];
     if(r?.open&&r.pantry)visit(r);
   }
+  if(!view&&world.city&&params.has('vault')&&rooms[62].open)visit(rooms[62]);
   if(!view&&world.city&&params.has('veil'))visit(rooms[78]);
   if(!view&&giant&&params.has('root'))visit(rooms[76]);
   if(!view&&giant&&params.has('geode'))visit(rooms[23]);
@@ -1101,6 +1128,7 @@ async function deepView(){
   x=tx;y=ty;z=tz;
   if(view?view.inside:params.has('3d'))toggleView();
   speed(view||params.has('pause')?0:1);
+  if(view&&parked?.active)backWalk();
   if(!view&&params.has('walk'))startWalk(Number(params.get('walk')),params.has('to')?Number(params.get('to')):undefined,Number(params.get('steps')));
   if(!view&&(params.has('atlas')||world.history&&params.has('history')))openAtlas(params.has('history'));
   else if(!view&&!walking&&params.has('cinema')){
@@ -1206,7 +1234,7 @@ async function deepView(){
     $('showLabor').onclick=roster;
     $('cityOpen').onclick=projects;
     $('deepList').querySelectorAll('a[href^="?deep="]:not([href="?deep=explore"])').forEach(n=>n.remove());
-    $('deepList').prepend($('showLabor'),$('pinBrowse'),$('expSave'),$('expArchive'),$('expResume'),$('deepSky'),$('strataOpen'),$('startFilm'),$('startWalk'));
+    $('deepList').prepend($('showLabor'),$('pinBrowse'),$('expSave'),$('expArchive'),$('expResume'),$('deepSky'),$('strataOpen'),$('startFilm'),$('resumeWalk'),$('startWalk'));
     if(!view&&!enterEarly&&!walking&&!film?.on&&!document.querySelector('dialog[open]')){
       if(params.has('labor'))roster();
       else if(params.has('projects'))projects();

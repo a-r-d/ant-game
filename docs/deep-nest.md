@@ -2,6 +2,24 @@
 
 [Choose a colony expedition](https://a-r-d.github.io/ant-game/?deep=explore) or select the Leafcutters title at the creek. Each preview is a frame from the game. Choose a walk, ride with a worker, or resume your last saved expedition. Opening the menu leaves the existing checkpoint untouched.
 
+## Back to the same bend
+
+[Start on the moonlit trail](https://a-r-d.github.io/ant-game/?deep=city&walk=0&to=217&steps=160&sky=night&start=115&pause) · [Visit the gilled vault](https://a-r-d.github.io/ant-game/?deep=city&vault&start=1500&3d&pause)
+
+| Hold on the trail | Tap a passing worker |
+|---|---|
+| ![Walking toward Piper](../assets/scene/moon-stop.jpg) | ![Following the forager](../assets/scene/piper-ride.jpg) |
+
+**Hold** stops your walk. **Play** and **Pause** control colony time separately. Tap a worker to ride, then choose **Back to walk** or press **W** to return to the same spot. Use **Explore → Start a walk** for a new starting point. A new walk replaces the previous route.
+
+**Archive** saves a walk in one of six local slots. The ordinary expedition save also keeps your parked route when you follow a worker. The record includes heading, direction, distance along the current passage, the rest of the route, the hold setting and forest light. Returning recenters the camera. Free-look angles, zoom and subsecond timing are temporary. The visitor still respects current water levels and opened galleries.
+
+### A garden on level nine
+
+![Fungus crowns over active beds in chamber 62](../assets/scene/gilled-vault.jpg)
+
+Visit **Explore → Gilled vault** once garden 62 is open. Look for the hanging lights above the combs. Stored portions spread the skirts and tending activity brightens the gills. These fungi are scenery. Only the beds and meals on the floor enter the food supply. The 25-minute link grows this colony from the start. Its time-lapse can take a while on slower devices.
+
 ## A worker census
 
 [Look inside the colony at five minutes](https://a-r-d.github.io/ant-game/?deep=city&pantry&start=300&labor&pause) · [Share at low stock](https://a-r-d.github.io/ant-game/?deep=city&pantry&dining&projects&pause)

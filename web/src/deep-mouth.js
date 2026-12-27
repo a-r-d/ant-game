@@ -33,7 +33,7 @@ function deepMouth(gl,east){
   const {sin,cos,PI}=Math;
   let seed=1824;
   const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
-  const data=[],faces=[];
+  const data=[],faces=[],roots=[];
   function vertex(x,y,z,u,v,kind){
     data.push(x,y,z,u,v,kind);
     return data.length/6-1;
@@ -103,7 +103,9 @@ function deepMouth(gl,east){
         path.push([x+sign*(sin(t*9+n)*7+extent*t*t*.6),90*(1-t)**2-2,
           -16-18*t-extent*t**3+5*cos(t*14+n)]);
       }
-      cord(path,3+rand()*12,1,11);
+      const start=faces.length,radius=3+rand()*12;
+      cord(path,radius,1,11);
+      roots.push({path,radius,start,end:faces.length});
     }
   }
   for(let i=0;i<115;i++){
@@ -235,16 +237,39 @@ function deepMouth(gl,east){
   gl.bindVertexArray(null);
   const count=faces.length;
   const twilightLight=deepNightBinding(gl,program);
-  return ({vp,eye,twilight})=>{
+  // One long feeder root can cut straight through the lens on a ride.
+  // Hide that cord as a unit and keep the rest of the bank in one batch
+  // per uninterrupted run. Walking, room and aerial views stay intact.
+  function bank(eye,focus,tracked,dx,end){
+    let start=0;
+    if(tracked>0&&eye[2]<0&&Math.abs(eye[0]-dx)<760){
+      const u=focus[0]-eye[0],v=focus[1]-eye[1],w=focus[2]-eye[2];
+      const span=Math.max(.01,u*u+v*v+w*w);
+      for(const root of roots){
+        if(Math.abs(root.path[0][0]+dx-eye[0])>166)continue;
+        for(let i=0;i<root.path.length;i++){
+          const p=root.path[i],x=p[0]+dx-eye[0],y=p[1]-eye[1],z=p[2]-eye[2];
+          const t=Math.min(1,Math.max(0,(x*u+y*v+z*w)/span));
+          const radius=root.radius*(1-.94*i/(root.path.length-1))+5+3*t;
+          if((x-t*u)**2+(y-t*v)**2+(z-t*w)**2>=radius*radius)continue;
+          if(root.start>start)gl.drawElements(gl.TRIANGLES,root.start-start,gl.UNSIGNED_INT,start*4);
+          start=root.end;
+          break;
+        }
+      }
+    }
+    if(end>start)gl.drawElements(gl.TRIANGLES,end-start,gl.UNSIGNED_INT,start*4);
+  }
+  return ({vp,eye,focus,tracked,twilight})=>{
     gl.disable(gl.BLEND);gl.disable(gl.CULL_FACE);gl.useProgram(program);twilightLight(twilight);
     gl.uniformMatrix4fv(matrix,false,vp);gl.uniform3fv(camera,eye);
     gl.bindVertexArray(vao);
     if(eye[2]>-410&&eye[2]<205){
       gl.uniform1f(shift,0);
-      if(Math.abs(eye[0])<1600)gl.drawElements(gl.TRIANGLES,bankCount,gl.UNSIGNED_INT,0);
+      if(Math.abs(eye[0])<1600)bank(eye,focus,tracked,0,bankCount);
       if(east&&eye[0]>east.x-1940){
         gl.uniform1f(shift,east.x);
-        gl.drawElements(gl.TRIANGLES,east.open?bankCount:clayEnd,gl.UNSIGNED_INT,0);
+        bank(eye,focus,tracked,east.x,east.open?bankCount:clayEnd);
         if(east.open)gl.drawElements(gl.TRIANGLES,count-clayEnd,gl.UNSIGNED_INT,4*clayEnd);
       }
     }

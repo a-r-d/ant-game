@@ -1,6 +1,6 @@
 // The observer follows a route without controlling the expedition clock.
 // The caller handles canvas drags and steps the route at zero speed on hold.
-function deepWalkUI({world,walker,leave,atlas,home,recenter,paused,toggleTime,refresh}){
+function deepWalkUI({world,walker,archive,leave,atlas,home,recenter,paused,toggleTime,refresh}){
   const frame=document.getElementById('deepFrame');
   const panel=document.createElement('section');
   panel.id='deepWalk';panel.hidden=true;
@@ -28,6 +28,7 @@ function deepWalkUI({world,walker,leave,atlas,home,recenter,paused,toggleTime,re
           <option value="garden">Garden with food</option>
           <option value="store">Store with leaves</option>
         </select>
+        <button id="walkArchive" class="glass" title="Save this walk in your colony archive">Archive</button>
         <span>Drag to look around · R to recenter</span>
       </div>
       <div class="glass walkBar">
@@ -46,6 +47,7 @@ function deepWalkUI({world,walker,leave,atlas,home,recenter,paused,toggleTime,re
       </div>
     </div>`;
   frame.append(panel);
+  panel.querySelector('#walkArchive').onclick=archive;
   const get=s=>panel.querySelector(s),choice=get('#walkChoice'),trip=get('#walkTrip');
   const forward=get('#walkForward'),reverse=get('#walkReverse');
   const level=get('#walkLevel'),place=get('#walkName'),target=get('#walkTarget'),fill=get('.walkTrack i');
@@ -227,9 +229,9 @@ function deepWalkUI({world,walker,leave,atlas,home,recenter,paused,toggleTime,re
     }
     return true;
   }
-  function show(note=''){
+  function show(note='',holding=false){
     announce(note);
-    choices='';held=false;panel.hidden=false;frame.classList.add('walking');
+    choices='';held=!!holding;panel.hidden=false;frame.classList.add('walking');
     update();
   }
   function hide(){panel.hidden=true;held=false;frame.classList.remove('walking')}

@@ -69,7 +69,7 @@ function deepAlbum({save,close}={}){
         const canvas=element(card,'canvas','');
         canvas.setAttribute('aria-hidden','true');
         deepMiniature(canvas,row.record);
-        const where=row.ant?'Worker #'+row.ant:row.room>=0?'Room '+row.room:'Overview';
+        const where=row.record.walk?.active?'Walk · '+(row.record.walk.held?'Holding':'On route'):row.ant?'Worker #'+row.ant:row.room>=0?'Room '+row.room:'Overview';
         element(card,'p',clockTime(row.time)+' · '+where+(row.pins?' · ★ '+row.pins:''));
         element(card,'small',new Date(row.savedAt).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}));
       }else element(card,'p',row.status==='empty'?'Empty':row.status==='broken'?'Unreadable snapshot':'Storage unavailable');

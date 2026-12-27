@@ -86,3 +86,7 @@
 @media(max-height:490px){
   #deepWalk #walkLine,#deepWalk #walkNotice{font-size:11px;max-width:calc(100vw - 340px)}
 }
+
+#deepWalk #walkArchive{display:inline-flex;padding:8px 15px;font-size:12px;vertical-align:middle}
+#deepActions #backWalk{color:var(--glow)}
+@media(max-width:380px){#deepActions:has(#backWalk:not([hidden])) button{padding-inline:4px;font-size:10px}}

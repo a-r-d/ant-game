@@ -212,6 +212,18 @@ function deepReadiness(world){
   const guava=world.grove.reports.some(e=>e.room===220&&!e.blocked&&e.stock>0);
   return {t:world.time,open,active,guava,tired:world.stats.tired,passed:open&&active>=2450&&guava};
 }
+// The visitor is an optional observer, independent of the simulation
+// and the saved camera target. Validate its shape before replay, then
+// validate the itinerary against the actual open rooms and known trails.
+function deepCheckWalk(walk,world){
+  const sky=walk!=null&&Object.hasOwn(walk,'sky');
+  deepRequire(deepShape(walk,sky?['point','held','active','sky']:['point','held','active'])&&
+    typeof walk.held==='boolean'&&typeof walk.active==='boolean'&&
+    (!sky||['day','dusk','night','cycle'].includes(walk.sky))&&
+    typeof deepWalkShape==='function'&&deepWalkShape(walk.point)&&(!walk.held||walk.point.edge));
+  if(world)deepRequire(typeof deepWalk==='function'&&deepWalk(world.rooms,world.grove).restore(walk.point),
+    'Saved walk no longer matches these paths');
+}
 function deepMemory({mode='nest',seed=2027,manual=false}={}){
   deepOptions(seed,mode,manual);
   const range=deepRangeMode(mode),fork=mode==='fork',emerge=mode==='emerge',grove=mode==='grove'||fork||emerge||range;
@@ -439,7 +451,7 @@ function deepMemory({mode='nest',seed=2027,manual=false}={}){
     record(field.auto?'resume':'hold');
     return true;
   }
-  function save({ant=0,room=-1,inside=false,branch=deepCityMode(mode)?'east':'food',following=false,wide=false}={}){
+  function save({ant=0,room=-1,inside=false,branch=deepCityMode(mode)?'east':'food',following=false,wide=false,walk}={}){
     deepRequire(deepInt(world.time,mode==='trace'?310:emerge?32:0,range?10800:deepReplayLimit),
       range?'Forest range saves cover three simulated hours':'Expedition saves cover the first two simulated hours');
     deepRequire(orders.length<=deepOrderLimit,'Too many orders to save this expedition');
@@ -447,9 +459,15 @@ function deepMemory({mode='nest',seed=2027,manual=false}={}){
     deepCheckView(view,mode,world,trace);
     const data={version:1,mode,seed,manual,time:world.time,orders,view,state:deepLedger(world,trace)};
     if(pins.length)data.pins=pins;
-    return JSON.stringify({...data,check:deepCheck(data)});
+    if(walk!==undefined){
+      deepCheckWalk(walk,world);
+      data.walk=walk;
+    }
+    const raw=JSON.stringify({...data,check:deepCheck(data)});
+    deepRequire(raw.length<=16384,'Expedition snapshot is too large');
+    return raw;
   }
-  return {mode,seed,manual,world,trace,view:null,scout,save,togglePin,
+  return {mode,seed,manual,world,trace,view:null,walk:null,scout,save,togglePin,
     hasPin(id){return pins.includes(id)},
     get pins(){return Object.freeze(pins.slice())},
     get orderCount(){return orders.length}};
@@ -462,11 +480,14 @@ function deepEnvelope(raw){
   const data=JSON.parse(raw);
   const fields=['version','mode','seed','manual','time','orders','view','state','check'];
   const pinned=data!=null&&Object.hasOwn(data,'pins');
+  const walking=data!=null&&Object.hasOwn(data,'walk');
   if(pinned)fields.push('pins');
+  if(walking)fields.push('walk');
   deepRequire(deepShape(data,fields));
-  const {version,mode,seed,manual,time,orders,view,state,check,pins}=data;
+  const {version,mode,seed,manual,time,orders,view,state,check,pins,walk}=data;
   deepRequire(version===1,'Unsupported expedition save version');
   deepOptions(seed,mode,manual);
+  if(walking)deepCheckWalk(walk);
   if(pinned)deepRequire(Array.isArray(pins)&&pins.length>=1&&pins.length<=deepPinLimit&&
     pins.every(id=>deepInt(id,1,deepAntLimit(mode)))&&new Set(pins).size===pins.length);
   const start=mode==='trace'?310:mode==='emerge'?32:0;
@@ -505,12 +526,12 @@ function deepEnvelope(raw){
     }
   }
   deepCheckView(view,mode);
-  deepRequire(deepCheck({version,mode,seed,manual,time,orders,view,state,...(pinned?{pins}:{})})===check,
+  deepRequire(deepCheck({version,mode,seed,manual,time,orders,view,state,...(pinned?{pins}:{}),...(walking?{walk}:{})})===check,
     'Damaged expedition save');
   return data;
 }
 function* deepReplay(raw){
-  const {mode,seed,manual,time,orders,view,state,pins}=deepEnvelope(raw);
+  const {mode,seed,manual,time,orders,view,state,pins,walk}=deepEnvelope(raw);
   const session=deepMemory({mode,seed,manual});
   const {world,trace}=session;
   let next=0;
@@ -553,6 +574,10 @@ function* deepReplay(raw){
   // New adults are allocated during replay. Reject stars for workers
   // who never emerged in this colony before the saved time.
   if(pins)for(const id of pins)deepRequire(session.togglePin(id));
+  if(walk){
+    deepCheckWalk(walk,world);
+    session.walk=walk;
+  }
   session.view=view;
   return session;
 }

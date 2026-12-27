@@ -1,3 +1,22 @@
+// Validate the small visitor record without starting an expedition. The
+// largest current map ends at edge 230. Eligibility is checked on restore.
+function deepWalkShape(s){
+  const keys=['room','previous','path','edge','distance','dir','angle','speed','fresh'];
+  if(!s||typeof s!=='object'||Array.isArray(s)||Object.keys(s).length!==keys.length||
+     !keys.every(k=>Object.hasOwn(s,k)))return false;
+  const id=n=>Number.isInteger(n)&&n>=0&&n<=230;
+  const {room,previous,path,edge,distance,dir,angle,speed,fresh}=s;
+  if(!id(room)||previous===room||previous!==-1&&!id(previous)||!id(edge)||
+     !Array.isArray(path)||path.length>230||new Set(path).size!==path.length||
+     !Number.isFinite(distance)||distance<0||distance>10000||
+     !Number.isFinite(speed)||speed<0||speed>10000||
+     !Number.isFinite(angle)||Math.abs(angle)>1e6||typeof fresh!=='boolean'||
+     fresh&&(previous!==-1||speed!==0))return false;
+  for(const n of path)if(!id(n))return false;
+  if(!edge)return !path.length&&dir===0&&distance===0&&speed===0;
+  return path.length>0&&(dir===1||dir===-1);
+}
+
 // An independent visitor to the open galleries. Distances use the same
 // parent-to-child arc tables as the workers, even on the return journey.
 function deepWalk(rooms,field=null){
@@ -201,6 +220,38 @@ function deepWalk(rooms,field=null){
     const best=Math.min(via(r.parent,distance),via(end(edge),r.length-distance));
     return Number.isFinite(best)?best:null;
   }
+  // Keep the chosen itinerary, including a path planned before a shortcut
+  // opened. On reversal, the first landing may be the last room visited.
+  function capture(){
+    return {room,previous,path:path.slice(),edge,distance,dir,angle,speed,fresh};
+  }
+  function restore(s){
+    if(!deepWalkShape(s)||!lineage(s.room)||!s.path.every(id=>lineage(id)))return false;
+    function joined(a,b){
+      return rooms[a].parent===b||rooms[b].parent===a||usable(connects(a,b));
+    }
+    if(s.previous!==-1&&(!lineage(s.previous)||!joined(s.previous,s.room)))return false;
+    let d=s.distance,leftToWalk=0;
+    if(s.edge){
+      const r=rooms[s.edge];
+      if(!r?.open||r.blocked||!lineage(r.parent)||!lineage(end(s.edge)))return false;
+      const from=s.dir>0?r.parent:end(s.edge),to=s.dir>0?end(s.edge):r.parent;
+      if(s.path[0]!==to||s.room!==from&&s.room!==to||s.path.includes(from))return false;
+      // Arc length can vary by the last few bits between JS engines.
+      if(Math.abs(d-r.length)<1e-8)d=r.length;
+      if(d>r.length)return false;
+      const atStart=d===(s.dir>0?0:r.length);
+      if(d===(s.dir>0?r.length:0)||atStart&&s.room!==from||s.fresh&&!atStart)return false;
+      for(let i=1;i<s.path.length;i++)if(!joined(s.path[i-1],s.path[i]))return false;
+      leftToWalk=(s.dir>0?r.length-d:d)+length(s.path);
+    }
+    // No stored coordinates, crossing permission or water level. A route
+    // already in progress meets today's bank in update(), from either side.
+    room=s.room;previous=s.previous;path=s.path.slice();edge=s.edge;
+    distance=d;dir=s.dir;angle=s.angle;speed=s.speed;fresh=s.fresh;
+    remaining=leftToWalk;
+    return true;
+  }
   function update(dt,rate=20){
     if(!Number.isFinite(dt)||dt<=0)return pose();
     fresh=false;
@@ -231,5 +282,5 @@ function deepWalk(rooms,field=null){
     return pose();
   }
   start();
-  return {start,go,canGo,reverse,neighbors,update,pose,route,distanceTo,get room(){return room}};
+  return {capture,restore,start,go,canGo,reverse,neighbors,update,pose,route,distanceTo,get room(){return room}};
 }

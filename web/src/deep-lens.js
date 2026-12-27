@@ -256,6 +256,13 @@ function deepCamera(rooms,raised=false){
       const eye=[focus[0]+d*Math.cos(a),clamp((portrait?60:41)*zoom+height,8,88),focus[2]+d*Math.sin(a)];
       return {eye,focus,vp:deepProjection(eye,focus,aspect,portrait?1.35:1.08,330)};
     }
+    if(target.cathedral){
+      const portrait=aspect<.8,span=zoom*(portrait?73:53);
+      const a=.81*Math.sin(turn)+(portrait?.014:.095);
+      const eye=[x-102+span*Math.cos(a),clamp(7+height,5,23),y+span*Math.sin(a)];
+      const focus=[x-102,19,y];
+      return {eye,focus,vp:deepProjection(deepLift(eye),deepLift(focus),aspect,portrait?1.24:1.03,330)};
+    }
     if(target.shelf){
       const side=Math.sign(x-target.points[0].x)||1;
       const portrait=aspect<.8;
@@ -521,6 +528,7 @@ function deepLens(canvas,rooms,packed=false,cistern=null,split=null,raised=false
   const spoil=deepSpoil(gl,nest),rig=deepRig(gl,nest,grove,packed,ford,raised);
   const weather=rooms.some(r=>r.ford)?deepWeather(gl,rooms):null;
   const geode=deepGeode(gl,nest),veil=raised?deepVeil(gl,nest):null;
+  const cathedral=raised?deepCathedral(gl,nest):null;
   let fireflies;
   const logs=grove?deepDeadwood(rooms):null;
   const outside=grove?[deepCanopy(gl,rooms),deepMouth(gl,nest.find(r=>r.east)),deepLoam(gl,rooms,split),deepForestFloor(gl,logs),deepFlora(gl,rooms,logs.pieces,raised)]:[];
@@ -550,7 +558,7 @@ function deepLens(canvas,rooms,packed=false,cistern=null,split=null,raised=false
     if(frame.eye[2]<310)for(const draw of outside)draw(frame);
     if(!grove||frame.eye[2]>-354){cave(frame);props(frame);spoil(frame)}
     else if(cistern)props(frame);
-    bridge?.(frame);rig(frame);geode(frame);veil?.(frame);
+    bridge?.(frame);rig(frame);geode(frame);veil?.(frame);cathedral?.(frame);
     weather?.(frame);
     if(glowing)fireflies(frame);
   }
