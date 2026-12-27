@@ -31,6 +31,8 @@ import './check-strata-stats.mjs';
 import './check-pulse.mjs';
 import './check-second-storm.mjs';
 import './check-second-rain-save.mjs';
+import './check-pins.mjs';
+import './check-worker-record.mjs';
 import './check-city.mjs';
 import './check-city-save.mjs';
 import './check-timber.mjs';

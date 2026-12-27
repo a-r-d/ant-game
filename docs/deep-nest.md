@@ -10,6 +10,24 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## Worker book
+
+[Find retired digger #2400](https://a-r-d.github.io/ant-game/?deep=renewal&start=439&book=2400&pause) · [Ride with her successor](https://a-r-d.github.io/ant-game/?deep=renewal&start=690&book=2461&pause) · [Find a loaded forager](https://a-r-d.github.io/ant-game/?deep=grove&start=480&book=1089&pause)
+
+Tap **☆** beside the riding controls, choose **Explore → Worker book**, or press **K**. The clock pauses. Find an individual by number, choose **On duty** to see another worker in motion, or select a pin. The portrait shows her current load and the card distinguishes her usual role from the job she took this time. **Ride** returns to the colony at the previous speed. A pinned worker also has a tappable flag in the cutaway.
+
+[![Forager #1089 carrying cutting #981](../assets/scene/book-leaf.jpg)](https://a-r-d.github.io/ant-game/?deep=grove&start=480&book=1089&pause)
+
+In Changing shifts, #2400 delivers her last soil load and retires at 00:47. Her card links to courier #472 while the replacement egg is in transit. Egg #844 receives eight meals in nursery 45. At 07:19 the link leads to the newly emerged #2461. By 11:30 the young worker is carrying cutting #2976.
+
+| Founder | New adult |
+| --- | --- |
+| ![Digger 2400 with successor link](../assets/scene/book-retired.jpg) | ![Worker 2461 with predecessor link](../assets/scene/book-young.jpg) |
+
+Keep up to eight pins in one expedition. **Save expedition** stores them with your orders in the existing local slot. A retired worker keeps her place in the book until you unpin her. Her replacement has a separate identity. Opening a card or pinning someone does not issue a job, advance the clock or overwrite a save. The original save format is unchanged when the pin list is empty.
+
+Run `node web/check-pins.mjs --succession` and `node web/check-worker-record.mjs` to check the save boundary and the complete replacement chain.
+
 ## Sunlight under the canopy
 
 [Ride the Inga trail](https://a-r-d.github.io/ant-game/?deep=grove&start=480&3d) · [Approach the arch](https://a-r-d.github.io/ant-game/?deep=grove&start=513&3d&pause) · [Head out to Piper](https://a-r-d.github.io/ant-game/?deep=east&start=66&id=2901&3d)

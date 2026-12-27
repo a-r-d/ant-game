@@ -1,6 +1,6 @@
 // One expedition is the seed and the player's orders in simulation order.
 // The UI owns storage. Nothing in this module reads or writes a browser slot.
-const deepReplayLimit=7200,deepOrderLimit=512;
+const deepReplayLimit=7200,deepOrderLimit=512,deepPinLimit=8;
 function deepRequire(ok,message='Invalid expedition save'){
   if(!ok)throw Error(message);
 }
@@ -40,10 +40,13 @@ function deepOptions(seed,mode,manual){
   deepRequire(mode!=='rainTimber'||seed===1);
   deepRequire(typeof manual==='boolean'&&(!manual||mode==='grove'||deepRangeMode(mode)));
 }
+function deepAntLimit(mode){
+  return deepMatureMode(mode)?8748:deepRenewalMode(mode)?5028:deepGiantMode(mode)?4128:1968;
+}
 function deepCheckView(view,mode,world,trace){
   deepRequire(deepShape(view,['ant','room','inside','branch','following','wide']));
   const {ant,room,inside,branch,following,wide}=view;
-  deepRequire(deepInt(ant,0,deepMatureMode(mode)?8748:deepRenewalMode(mode)?5028:deepGiantMode(mode)?4128:1968)&&
+  deepRequire(deepInt(ant,0,deepAntLimit(mode))&&
     (deepEastMode(mode)&&room===229||deepInt(room,-1,deepGiantMode(mode)?227:deepRangeMode(mode)?107:mode==='grove'||mode==='fork'||mode==='emerge'?99:96)));
   deepRequire([wide,inside,following].every(x=>typeof x==='boolean'));
   deepRequire(mode==='rainMonsoon'&&branch==='monsoon'||deepTimberMode(mode)&&branch==='timber'||deepEastMode(mode)&&branch==='east'||deepHighwayMode(mode)&&branch==='highway'||deepCatchmentMode(mode)&&branch==='catchment'||deepCisternMode(mode)&&branch==='cistern'||deepPassageMode(mode)&&branch==='passage'||deepMatureMode(mode)&&branch==='mature'||deepDistrictMode(mode)&&branch==='district'||deepShuttleMode(mode)&&branch==='shuttle'||deepBalanceMode(mode)&&branch==='balance'||deepPathsMode(mode)&&branch==='paths'||deepCrossingMode(mode)&&['inbound','outbound'].includes(branch)||branch==='renewal'&&deepRenewalMode(mode)||branch==='works'&&deepWorksMode(mode)||
@@ -200,7 +203,17 @@ function deepMemory({mode='nest',seed=2027,manual=false}={}){
   const world=deepWorld(seed,{grove,trace,fork,range,rain:mode.startsWith('rain'),
     giant:deepGiantMode(mode),wild:deepWildMode(mode),season:deepSeasonMode(mode),queen:deepQueenMode(mode),
     sustain:deepSustainMode(mode),works:deepWorksMode(mode),renewal:deepRenewalMode(mode),crossing:deepCrossingMode(mode),timber:deepTimberMode(mode),expedition:deepPathsMode(mode),balance:deepBalanceMode(mode),shuttle:deepShuttleMode(mode),district:deepDistrictMode(mode),mature:deepMatureMode(mode),link:deepPassageMode(mode),cistern:deepCisternMode(mode),catchment:deepCatchmentMode(mode),highway:deepHighwayMode(mode),east:deepEastMode(mode),city:deepCityMode(mode),monsoon:mode==='rainMonsoon'});
-  const field=world.grove,orders=[];
+  const field=world.grove,orders=[],pins=[];
+  // Stars belong to the observer. An ID still refers to the same worker
+  // after retirement, even when a replacement has begun her shift.
+  function togglePin(id){
+    if(!deepInt(id,1,world.ants.length)||world.ants[id-1]?.id!==id)return false;
+    const index=pins.indexOf(id);
+    if(index>=0)pins.splice(index,1);
+    else if(pins.length<deepPinLimit)pins.push(id);
+    else return false;
+    return true;
+  }
   if(manual)field.auto=false;
   function record(action){
     // Keep one overflow marker. A long game stays playable and cannot
@@ -377,9 +390,13 @@ function deepMemory({mode='nest',seed=2027,manual=false}={}){
     const view={ant,room,inside,branch,following,wide};
     deepCheckView(view,mode,world,trace);
     const data={version:1,mode,seed,manual,time:world.time,orders,view,state:deepLedger(world,trace)};
+    if(pins.length)data.pins=pins;
     return JSON.stringify({...data,check:deepCheck(data)});
   }
-  return {mode,seed,manual,world,trace,view:null,scout,save,get orderCount(){return orders.length}};
+  return {mode,seed,manual,world,trace,view:null,scout,save,togglePin,
+    hasPin(id){return pins.includes(id)},
+    get pins(){return Object.freeze(pins.slice())},
+    get orderCount(){return orders.length}};
 }
 
 // Validate the entire small envelope before spending time stepping a world.
@@ -387,10 +404,15 @@ function deepMemory({mode='nest',seed=2027,manual=false}={}){
 function* deepReplay(raw){
   deepRequire(typeof raw==='string'&&raw.length<=16384);
   const data=JSON.parse(raw);
-  deepRequire(deepShape(data,['version','mode','seed','manual','time','orders','view','state','check']));
-  const {version,mode,seed,manual,time,orders,view,state,check}=data;
+  const fields=['version','mode','seed','manual','time','orders','view','state','check'];
+  const pinned=data!=null&&Object.hasOwn(data,'pins');
+  if(pinned)fields.push('pins');
+  deepRequire(deepShape(data,fields));
+  const {version,mode,seed,manual,time,orders,view,state,check,pins}=data;
   deepRequire(version===1,'Unsupported expedition save version');
   deepOptions(seed,mode,manual);
+  if(pinned)deepRequire(Array.isArray(pins)&&pins.length>=1&&pins.length<=deepPinLimit&&
+    pins.every(id=>deepInt(id,1,deepAntLimit(mode)))&&new Set(pins).size===pins.length);
   const start=mode==='trace'?310:mode==='emerge'?32:0;
   deepRequire(deepInt(time,start,deepRangeMode(mode)?10800:deepReplayLimit)&&deepInt(state,0,0xffffffff));
   deepRequire(Array.isArray(orders)&&orders.length<=deepOrderLimit);
@@ -422,7 +444,7 @@ function* deepReplay(raw){
     }
   }
   deepCheckView(view,mode);
-  deepRequire(deepCheck({version,mode,seed,manual,time,orders,view,state})===check,
+  deepRequire(deepCheck({version,mode,seed,manual,time,orders,view,state,...(pinned?{pins}:{})})===check,
     'Damaged expedition save');
   const session=deepMemory({mode,seed,manual});
   const {world,trace}=session;
@@ -458,6 +480,9 @@ function* deepReplay(raw){
   deepRequire(next===orders.length,'Unapplied expedition order');
   deepCheckView(view,mode,world,trace);
   deepRequire(deepLedger(world,trace)===state,'Expedition replay no longer matches this save');
+  // New adults are allocated during replay. Reject stars for workers
+  // who never emerged in this colony before the saved time.
+  if(pinned)for(const id of pins)deepRequire(session.togglePin(id));
   session.view=view;
   return session;
 }

@@ -106,7 +106,7 @@ async function deepView(){
     <div id="deepPop" class="glass" role="status" hidden></div>
     <div id="deepInfo"><small id="deepLocation"></small><strong id="deepSubject"></strong><span id="deepDetail"></span></div>
     <div class="glass" id="deepActions">
-      <button id="deepRide" class="hot">Follow a leaf</button><button id="deepDig">Excavation</button>
+      <button id="pinOpen" aria-haspopup="dialog" aria-label="Worker book" title="Worker book (K)">☆</button><button id="deepRide" class="hot">Follow a leaf</button><button id="deepDig">Excavation</button>
     </div>
     <div class="glass" id="deepControls">
       <button id="deepPause" aria-label="Pause"></button><time id="deepTime"></time>
@@ -141,6 +141,7 @@ async function deepView(){
       <button id="startWalk">Walk the galleries<em>W</em></button>
       <button id="startFilm">Live colony tour<em>C</em></button>
       <small>On this device</small>
+      <button id="pinBrowse">Worker book<em>K</em></button>
       <button id="expSave">Save expedition<em>One slot</em></button>
       <button id="expResume" hidden>Resume saved trip<em></em></button>
       ${world.renewal?'<button id="watchShift">Follow the next generation</button>':'<a href="?deep=renewal&amp;start=47&amp;3d&amp;pause" target="_blank" rel="noopener">Follow the next generation ↗</a>'}
@@ -567,6 +568,11 @@ async function deepView(){
     }
     const px=x+(e.clientX-w/2)/z,py=y+(e.clientY-h/2)/z;
     const dist=p=>Math.hypot(p.x-px,p.y-py);
+    const hit=session.pins.findLast(id=>{
+      const p=poses[id];
+      return !ants[id-1].retiredAt&&Math.hypot((p.x-px)*z,(p.y-py)*z-pinOffset(z))<=13;
+    });
+    if(hit)return ride(ants[hit-1]);
     if(z>.75){
       const a=ants.reduce((best,a)=>dist(poses[a.id])<dist(poses[best.id])?a:best);
       if(dist(poses[a.id])<Math.max(10,18/z))return ride(a);
@@ -641,7 +647,8 @@ async function deepView(){
   $('atlasOpen').onclick=openAtlas;
   addEventListener('resize',size);
   addEventListener('keydown',e=>{
-    if(e.defaultPrevented||$('cityPanel')?.open||$('basins')?.open||$('cistern')?.open||$('farm')?.open||$('district')?.open||$('court')?.open||$('relief')?.open||$('paths')?.open||$('preparation')?.open||$('seasonSeek')?.open||$('deepAtlas')?.open||e.metaKey||e.altKey||e.ctrlKey)return;
+    if(e.defaultPrevented||$('pinPanel')?.open||$('cityPanel')?.open||$('basins')?.open||$('cistern')?.open||$('farm')?.open||$('district')?.open||$('court')?.open||$('relief')?.open||$('paths')?.open||$('preparation')?.open||$('seasonSeek')?.open||$('deepAtlas')?.open||e.metaKey||e.altKey||e.ctrlKey)return;
+    if(e.key.toLowerCase()==='k'&&!e.repeat&&!walking){$('pinOpen').click();return}
     if(walking){
       walkUI.key(e);
       return;
@@ -755,6 +762,9 @@ async function deepView(){
     const deepest=Math.max(...rooms.filter(r=>r.open).map(r=>r.level));
     const site=room&&!room.open;
     put('deepTime',clockTime(world.time));
+    const pinned=follow&&session.hasPin(follow.id);
+    put('pinOpen',pinned?'★':'☆');
+    $('pinOpen').classList.toggle('pinned',!!pinned);
     put('deepRide',follow?'Release #'+follow.id:site?'Follow digger':'Follow a leaf');
     put('deepDig',world.east?.enabled||room?.east&&!room.open?'East dig':world.link?.enabled?'Crosscut':world.works?.enabled?'Project':site?(emerge||room.work+room.crew>=room.need?'Next site':world.priority===room.id?'Clear priority':'Prioritize'):(count===rooms.length?'New chambers':'Excavation'));
     let title,detail,label;
@@ -919,6 +929,9 @@ async function deepView(){
       }
       ctx.restore();
       life.ant(ctx,p,time,z);
+    }
+    for(const id of session.pins){
+      if(!ants[id-1].retiredAt)deepPinFlag(ctx,poses[id],z);
     }
     if(room&&!room.open){
       const p=face(room);
@@ -1122,8 +1135,19 @@ async function deepView(){
     });
     $('cityOpen').onclick=projects;
     $('deepList').querySelectorAll('a[href^="?deep="]:not([href="?deep=explore"])').forEach(n=>n.remove());
-    $('deepList').prepend($('expSave'),$('expResume'),$('strataOpen'),$('startFilm'),$('startWalk'));
+    $('deepList').prepend($('pinBrowse'),$('expSave'),$('expResume'),$('strataOpen'),$('startFilm'),$('startWalk'));
     if(!view&&!enterEarly&&!walking&&!film?.on&&!document.querySelector('dialog[open]')&&params.has('projects'))projects();
+  }
+  const openBook=deepPins(session,{
+    name,jobs,cargo,
+    halt(){menu(false);film?.stop();const prior=paused?0:rate;speed(0);return prior},
+    resume(n){speed(n);dirty=true},
+    watch(a){ride(a);if(!inside)toggleView()},
+    save:()=>$('expSave').click()
+  });
+  $('pinOpen').onclick=$('pinBrowse').onclick=()=>openBook(follow);
+  if(!view&&!enterEarly&&!walking&&!film?.on&&!document.querySelector('dialog[open]')&&params.has('book')){
+    openBook(ants[Number(params.get('book'))-1]||follow);
   }
   requestAnimationFrame(run);
 }

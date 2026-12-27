@@ -1,0 +1,50 @@
+#pinPanel{
+ width:min(710px,96vw);max-width:none;max-height:95dvh;margin:auto;padding:18px;
+ border:1px solid #e6d89744;color:#fdf3dd;background:linear-gradient(155deg,#273328,#141912);
+ font-size:13px;box-shadow:0 20px 75px #0009;overflow:hidden
+}
+#pinPanel[open]{display:flex;flex-direction:column;gap:13px}
+#pinPanel::backdrop{background:#080e09b8}
+#pinPanel button,#pinPanel input{
+ min-height:34px;border:1px solid #ffe7bc33;border-radius:20px;padding:6px 13px;
+ color:inherit;background:#18221b;min-width:0;font:600 13px system-ui
+}
+#pinPanel button:hover,#pinPanel button[aria-pressed=true]{background:#485336;color:#fcffd1}
+#pinPanel button:disabled{opacity:.55;cursor:default}
+#pinPanel button:focus-visible,#pinPanel input:focus-visible{outline:2px solid var(--glow)}
+#pinPanel :is(.pinBar,form,.pinButtons,.pinPortrait){display:flex;align-items:center;gap:7px}
+#pinPanel .pinBar,#pinPanel .pinButtons{justify-content:space-between}
+#pinPanel h2{margin:2px 0 0;font:31px/1 Georgia,serif;letter-spacing:-.025em}
+#pinPanel #pinClose{font-size:22px}
+#pinPanel input{flex:1;font-weight:400;color:#fff}
+#pinPanel input::placeholder{color:#d6cbb9}
+#pinPanel #pinWatch{background:var(--glow);color:#243117}
+.pinPage>section{min-width:0}
+.pinPage{display:grid;grid-template-columns:1.25fr 1fr;gap:18px;overflow:auto;overscroll-behavior:contain}
+#pinPanel h3{font:600 12px system-ui;letter-spacing:.08em;text-transform:uppercase;color:#e5d9ae;margin:4px 0 10px}
+#pinPanel p,#pinPanel dl{font-size:13px;line-height:1.48;margin:0;color:#d6d7bc}
+#pinPanel dl{display:block;border:0;padding:0;margin:11px 0}
+#pinPanel dl div{padding:6px 0;display:grid;grid-template-columns:92px 1fr;border-top:1px solid #dad8a924}
+#pinPanel dd{margin:0;text-align:left;color:#fff}
+#pinPanel dd button{padding:3px 10px;min-height:26px;color:#e7f7ad}
+.pinPortrait{background:#110f0966;border:1px solid #edd3aa22;padding:9px 8px 9px 1px;border-radius:18px}
+.pinPortrait canvas{position:static;width:116px;height:75px;pointer-events:none;flex:none}
+.pinPortrait strong{display:block;font:23px/1.15 Georgia,serif;padding:3px 0}
+#pinList{display:grid;gap:4px;max-height:320px;overflow:auto}
+#pinPanel #pinList button{border-radius:12px;white-space:normal;text-align:left}
+#pinList span{display:block;color:#d8d4bd;font-size:12px;font-weight:400}
+#pinPanel #pinNote{font-size:12px}
+#deepActions #pinOpen{min-width:32px;padding:0 8px;font-size:20px}
+#deepActions #pinOpen.pinned{color:var(--glow)}
+@media(max-width:600px){
+ #pinPanel{padding:14px;max-height:96dvh;gap:9px}
+ #pinPanel input{font-size:16px}
+ #pinPanel button,#pinPanel input{padding:6px 9px}
+ .pinPage{grid-template-columns:minmax(0,1fr);gap:10px}
+ #pinList{max-height:none}
+}
+@media(max-width:385px){
+ #deepActions button{padding:0 7px;font-size:11px}
+ #deepActions #pinOpen{min-width:26px;padding:0 4px}
+ .pinPortrait canvas{width:94px;height:64px}
+}
