@@ -1,9 +1,10 @@
 // The cutaway expedition has its own clock and never reads the free-play slot.
 // A task books both ends before departure. A piece can be waiting on a shelf,
 // promised to a worker, or actually on her back, but never in two places.
-function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false}={}){
+function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false,range=false}={}){
+  if(range){grove=true;fork=false}
   if(fork)grove=true;
-  const rooms=deepLayout(seed,grove,fork),ants=[],gate=rooms[0],fronts=[];
+  const rooms=deepLayout(seed,grove,fork,range),ants=[],gate=rooms[0],fronts=[];
   const active={gate:[],patch:[],junction:[],garden:[],store:[],nursery:[],waste:[]};
   const stats={harvested:0,delivered:0,processed:0,fed:0,born:0,composted:0,dug:0,opened:0,
     meals:0,dumped:0,initialLeaves:0,initialFood:0,initialWaste:0};
@@ -55,6 +56,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false}={}){
   }
   const field=grove?{reports:[],scout:null,auto:true,pending:false,send,canSearch,crossed:0}:null;
   if(field)world.grove=field;
+  if(range)field.range=true;
   if(fork){
     Object.assign(field,{seed,fork:true,choice:patches[1].id,first:null,source:null,
       choose(id){
@@ -184,6 +186,10 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false}={}){
     r.deliveries++;
     switch(a.job){
       case 'forager':
+        if(range&&a.cargoId===a.src.firstLeaf){
+          a.src.storedAt=world.time;
+          a.src.firstStore=r.id;
+        }
         r.incoming--;r.stock++;r.leaves.push(a.cargoId);stats.delivered++;break;
       case 'gardener':
         r.incoming--;r.stock++;r.waste++;stats.processed++;break;
@@ -224,7 +230,7 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false}={}){
           r.stock--;r.reserved--;
           if(!r.firstLeaf){
             r.firstLeaf=a.cargoId;r.firstAnt=a.id;r.cutAt=world.time;
-            if(fork?r.id===field.source:r===patches[1])trace?.choose?.(a.cargoId);
+            if(fork?r.id===field.source:r===patches[range?3:1])trace?.choose?.(a.cargoId);
           }
           if(!r.stock){r.strippedAt=world.time;r.lastAnt=a.id}
         }
@@ -253,7 +259,8 @@ function deepWorld(seed=2027,{closed=[],trace,grove=false,fork=false}={}){
       if(step>0){place(a);a.moving=true}
       if(step===remaining){
         if(++a.step<a.route.length){
-          if(field&&a.cargo==='leaf'&&a.dir<0&&r.type==='patch')crossing(a);
+          // A branch can pass through several spent stands before the gate.
+          if(field&&a.cargo==='leaf'&&a.dir<0&&r.type==='patch'&&r.parent===gate.id)crossing(a);
           rooms[a.dir<0?r.parent:r.id].traffic++;
           enter(a);
         }

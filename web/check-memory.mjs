@@ -191,3 +191,18 @@ const loaded=roundTrip(first,{...rider,ant:1210});
 advance(loaded,1840);
 assert.equal(loaded.trace.events.at(-1).room,loaded.world.ants[1209].nursery);
 roundTrip(loaded,{...overview,room:86,wide:false,branch:'waste',following:true});
+
+// Pausing the next search after an earlier discovery must survive replay.
+// The original two-hour cap and creek slot are independent of this mode.
+const expedition=deepMemory({mode:'range'});
+advance(expedition,1501);
+assert.equal(expedition.scout(),true);
+const pausedRange=roundTrip(expedition,{...rider,ant:594,branch:'stands'});
+advance(pausedRange,2600);
+assert.equal(pausedRange.world.grove.reports.length,3);
+assert.equal(pausedRange.world.grove.canSearch(),true);
+assert.equal(pausedRange.scout(),true);
+advance(pausedRange,2601);
+assert.equal(pausedRange.world.grove.scout.src.id,101);
+roundTrip(pausedRange,{...overview,wide:false,room:100,branch:'stands'});
+assert.throws(()=>pausedRange.save({...overview,wide:false,room:107}));

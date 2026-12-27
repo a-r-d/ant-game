@@ -28,18 +28,32 @@ async function deepView(){
       return;
     }
   }else{
-    session=deepMemory({mode:['grove','trace','fork','emerge'].includes(mode)?mode:'nest',
+    session=deepMemory({mode:['grove','trace','fork','emerge','range'].includes(mode)?mode:'nest',
       seed:mode==='trace'||mode==='emerge'?2027:Number(params.get('seed')??2027)>>>0,
-      manual:mode==='grove'&&params.has('manual')});
+      manual:(mode==='grove'||mode==='range')&&params.has('manual')});
   }
   const {world,trace,view}=session,{rooms,ants,stats}=world;
-  const grove=!!world.grove,guided=session.mode==='trace',emerge=session.mode==='emerge';
+  const range=session.mode==='range',grove=!!world.grove,guided=session.mode==='trace',emerge=session.mode==='emerge';
   const nest=grove?rooms.filter(r=>r.type!=='patch'):rooms;
-  const mapHeight=grove?3700:2860,mapTop=grove?1040:200;
+  const mapHeight=range?4660:grove?3700:2860,mapTop=range?2000:grove?1040:200;
   if(!view){
     if(world.grove?.fork&&params.get('route')==='cacao')world.grove.choose(99);
-    const start=Math.min(3600,Math.max(guided?310:emerge?32:0,Number(params.get('start'))|0));
-    while(world.time<start)world.tick();
+    const start=Math.min(range?10800:3600,Math.max(guided?310:emerge?32:0,Number(params.get('start'))|0));
+    if(range&&start>600){
+      document.body.className='deep';
+      document.body.innerHTML=`<main class="expLoad glass" role="status">
+        ${sprig}<small>Leafcutters · Forest range</small>
+        <h1>Growing the colony</h1><progress max="${start}"></progress>
+        <span></span><a href="?deep=range">Start at Piper</a></main>`;
+      const loading=document.querySelector('.expLoad');
+      while(world.time<start){
+        const end=performance.now()+35;
+        do{world.tick()}while(world.time<start&&performance.now()<end);
+        loading.querySelector('progress').value=world.time;
+        loading.querySelector('span').textContent=world.ants.length+' workers · '+clockTime(world.time);
+        await new Promise(resolve=>setTimeout(resolve,0));
+      }
+    }else while(world.time<start)world.tick();
   }
   const icon=d=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"/></svg>';
   document.title='The deep nest · Leafcutters';
@@ -71,6 +85,7 @@ async function deepView(){
       <small>On this device</small>
       <button id="expSave">Save expedition<em>One slot</em></button>
       <button id="expResume" hidden>Resume saved trip<em></em></button>
+      <a href="?deep=range&amp;start=1274&amp;pause" target="_blank" rel="noopener">Beyond the grove ↗</a>
       <a href="?deep=fork&amp;start=217&amp;pause" target="_blank" rel="noopener">Choose the next trail ↗</a>
       <a href="?deep=grove&amp;start=480&amp;3d" target="_blank" rel="noopener">Ride into the nest ↗</a>
       ${grove?'<button data-room="patch">Surface stands<em></em></button>':'<a href="?deep=grove&amp;pause" target="_blank" rel="noopener">Forage above ground ↗</a>'}
@@ -85,7 +100,7 @@ async function deepView(){
       <button data-room="garden">Fungus garden<em></em></button><button data-room="nursery">Nursery<em></em></button>
       <button data-room="waste">Waste vault<em></em></button>
       <p>Tap a worker to follow her. Use V for 3D. Drag to roam or orbit. Pinch or scroll to zoom. Esc returns to the overview.</p>
-      <p>Save up to two simulated hours and 512 orders. Your creek save stays separate.</p>
+      <p>Save up to ${range?'three':'two'} simulated hours and 512 orders. Your creek save stays separate.</p>
     </div>
   </main>`;
   const canvas=$('soil'),ctx=canvas.getContext('2d',{alpha:false}),mini=$('deepMap'),mc=mini.getContext('2d');
@@ -179,14 +194,14 @@ async function deepView(){
     $('deepPop').hidden=false;toast=performance.now()+3000;
   }
   function aim(px,py,zoom){
-    tx=clamp(px,-2170,2170);ty=clamp(py,grove?-990:-100,2570);tz=clamp(zoom,fit,9);
+    tx=clamp(px,-2170,2170);ty=clamp(py,range?-1950:grove?-990:-100,2570);tz=clamp(zoom,fit,9);
     menu(false);dirty=true;
   }
   function free(){story?.release();follow=room=null;wide=false;dirty=true}
   function overview(){
     perspective(false);free();wide=true;
     const bottom=Math.max(...rooms.filter(r=>r.open||r.progress).map(r=>r.y+r.ry))+55;
-    const top=grove?960:115;
+    const top=range?1890:grove?960:115;
     const scale=Math.min((w-48)/3990,(h-194)/(bottom+top));
     aim(0,(bottom-top)/2+(w<690?55:18/scale),scale);
   }
@@ -232,7 +247,7 @@ async function deepView(){
     w=innerWidth;h=innerHeight;dpr=Math.min(devicePixelRatio,2,Math.sqrt(3200000/(w*h)));
     canvas.width=w*dpr;canvas.height=h*dpr;
     tunnel.width=w*dpr;tunnel.height=h*dpr;
-    fit=Math.max(.045,Math.min((w-38)/4250,(h-128)/2720));
+    fit=Math.max(.045,Math.min((w-38)/4250,(h-128)/(range?4660:2720)));
     if(wide)overview();
     dirty=true;
   }
@@ -397,7 +412,7 @@ async function deepView(){
     }
     mc.stroke();
     for(const r of rooms)if(r.open&&r.known!==false){
-      mc.fillStyle=r.type==='junction'?'#dfac70':'#efd9a8';
+      mc.fillStyle=range&&r.type==='patch'?(r.exhaustedAt?'#a27852':'#b7ec56'):r.type==='junction'?'#dfac70':'#efd9a8';
       mc.beginPath();mc.ellipse(r.x,r.y,r.rx*.76,r.ry*.81,0,0,7);mc.fill();
     }
     mc.strokeStyle='#dcff89';mc.lineWidth=23;
@@ -430,7 +445,7 @@ async function deepView(){
       title=name(r);
       detail=r.type==='patch'?(r.known?r.stock+' left · '+r.reserved+' claimed · '+r.crossed+' at gate':'Awaiting scout report'):
         site?r.work+' / '+r.need+' soil loads removed · '+r.crew+' assigned':
-        ({garden:r.stock+' fungus portions · '+r.waste+' scraps',store:r.stock+' stored leaves',
+        ({garden:r.stock+' fungus portions · '+r.waste+' scraps',store:r.stock+(r.stock===1?' stored leaf':' stored leaves'),
           waste:r.stock+' scraps · '+r.spoil+' soil loads',nursery:r.brood+' brood · '+r.stock+(r.stock===1?' meal':' meals'),
           gate:grove?world.grove.crossed+' cuttings through the gate':stats.harvested+' leaves gathered',junction:r.traffic+' journeys'})[r.type]+
           (r.type==='nursery'?' · '+r.emerged+' emerged':r.type==='junction'||!r.id?'':' · '+r.deliveries+' deliveries');
@@ -535,6 +550,7 @@ async function deepView(){
     else if(view.room>=0)visit(rooms[view.room]);
     story?.restore(view);
   }
+  if(!view&&range&&params.has('overview'))overview();
   if(!view&&grove&&params.has('id'))ride(ants[Number(params.get('id'))-1]);
   if(mode==='dig')dig();
   if(mode==='follow')findWorker('forager');

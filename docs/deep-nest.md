@@ -6,6 +6,24 @@
 
 Tap a chamber for its stock and deliveries. Choose **Explore** to find a nurse, digger or leaf carrier. Drag to roam, tap a worker to follow, and pinch or scroll to zoom. Tap the small locator to jump across the nest. **Overview** or **Esc** brings the whole nest back into view. On narrow screens the first view starts with the two inner shafts.
 
+## Beyond the grove
+
+[Start at Piper](https://a-r-d.github.io/ant-game/?deep=range&pause) · [Meet the fourth stand’s scout](https://a-r-d.github.io/ant-game/?deep=range&start=1274&pause) · [See all eleven trails](https://a-r-d.github.io/ant-game/?deep=range&start=7200&overview&pause)
+
+Follow the last loads through a stand that’s already bare. Depleted plants can still be junctions. From Cacao the routes branch to Fig and Cecropia, then from Cecropia to Kapok. A scout must bring a count to the entrance before the colony can put a new stand on its map or book carriers. The 11 stands supply 6,896 cuttings in total. They never refill.
+
+[![The first load from Guava](../assets/scene/guava-trail.jpg)](https://a-r-d.github.io/ant-game/?deep=range&start=1501&3d)
+
+On seed 2027 with no orders, scout #594 leaves at 21:14 and surveys Guava at 23:21. At 24:11 she returns with a report of 640 cuttings. She goes right back out as a forager, takes leaf #2112 at 25:01, reaches the entrance at 25:55 and delivers to store 14 at 28:28. The attributed meal feeds Nursery 11 at 33:29.
+
+Choose **Follow the frontier** to leave the cutting and see the latest discovery. **Next stop** follows the colony through scouting, harvest, the first deposit and depletion. Tap **Trace Guava** to return to the cutting’s current stage. **Hold scout** delays future dispatches while existing loads keep moving. **Send scout** or **Auto scout** restores automatic searches. Try [holding the first search](https://a-r-d.github.io/ant-game/?deep=range&manual&start=500&pause).
+
+[![Eleven stands, eight levels and 1,898 workers](../assets/scene/forest-range.jpg)](https://a-r-d.github.io/ant-game/?deep=range&start=7200&overview&pause)
+
+At [two simulated hours](https://a-r-d.github.io/ant-game/?deep=range&start=7200&overview&pause), 1,837 of 1,898 workers are moving and 763 have cargo. The colony has dug 32 new spaces, carried 1,160 soil loads, harvested 6,122 cuttings and delivered 5,872. The other 250 are still in transit. The last stand has 774 pieces left. The final leaf crosses the entrance at 2:08:31. As the stores run out the workforce reaches its cap of 1,968 and falls idle. There’s no worker death or spontaneous new food.
+
+Forest range supports [resuming](https://a-r-d.github.io/ant-game/?deep=resume) through three simulated hours. Opening late links replays from the seed and can take a while. Run `node web/check-deep-range.mjs` for the full 9,800-second stock, transport and brood audit.
+
 ## Down the west ramp
 
 [Ride behind #44 at the crest](https://a-r-d.github.io/ant-game/?deep=ant&id=44&start=72&3d) · [Enter garden 3](https://a-r-d.github.io/ant-game/?deep=room&id=3&start=145&3d) · [See the brood beds](https://a-r-d.github.io/ant-game/?deep=room&id=84&start=145&3d)
@@ -66,7 +84,7 @@ Choose **Explore → Save expedition** to record a checkpoint in this browser. *
 
 Try [holding the scout](https://a-r-d.github.io/ant-game/?deep=grove&manual&start=500&pause), sending her, then advancing four stops and saving the first Inga carrier. Resume and choose **Next stop**. The same worker should cross the gate with the same leaf. The saved choice of food or scrap, selected worker or chamber, camera mode and excavation orders survive a reload. A freely panned view returns to the overview. The precise orbit, zoom, playback speed and partial second are not saved.
 
-The checkpoint stores the seed and timed player orders. A progress bar shows the replay while the game checks that inventories, assignments, reports and cutting history match. A damaged or incompatible checkpoint is left in place. The limit is two simulated hours and 512 successful orders. The game continues beyond those limits, but a later checkpoint cannot replace the earlier one. Clearing browser storage removes local saves. Run `node web/check-memory.mjs` to test replay and rejection of invalid checkpoints.
+The checkpoint stores the seed and timed player orders. A progress bar shows the replay while the game checks that inventories, assignments, reports and cutting history match. A damaged or incompatible checkpoint is left in place. The limit is 512 successful orders and two simulated hours, or three hours in Forest range. The game continues beyond those limits, but a later checkpoint cannot replace the earlier one. Clearing browser storage removes local saves. Run `node web/check-memory.mjs` to test replay and rejection of invalid checkpoints.
 
 ## Beyond the entrance
 

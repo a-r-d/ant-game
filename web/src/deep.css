@@ -109,3 +109,5 @@ body.deep{background:#211912;--glow:#e1f5a7;--pad:clamp(14px,2.4vw,32px);font-va
 #trailChoice button[aria-pressed=true]{background:var(--glow)}
 #trailReports{font:500 11px/1.4 system-ui;color:#f5dfbd}
 @media(max-width:410px){#trailReports{font-size:10px}}
+
+#leafStory #rangeSwitch{grid-column:1/-1;height:26px;background:#b9df7624;color:var(--glow)}

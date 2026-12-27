@@ -1,6 +1,7 @@
 // Each excavated passage has one centerline, shared by the illustrator,
 // the route planner, the survey map and the pursuit camera.
-function deepLayout(seed=2027,grove=false,fork=false){
+function deepLayout(seed=2027,grove=false,fork=false,range=false){
+  if(range){grove=true;fork=false}
   let state=seed>>>0;
   function jitter(n){
     state=(Math.imul(state,1664525)+1013904223)>>>0;
@@ -17,7 +18,7 @@ function deepLayout(seed=2027,grove=false,fork=false){
       const meander=jitter(stem?72:60);
       const a=fan?(Math.abs(dx)>850 ? .51 : .18):stem?.18:.28;
       const b=fan?.94:stem?.8:.77;
-      const high=type==='patch'&&y<-700;
+      const high=type==='patch'&&parent===0&&y<-700;
       const x1=high?-100:u+dx*a+(stem&&!fan?meander:0);
       const y1=high?-500:v+dy*(fan?.02:.25)+(stem?0:meander);
       const x2=u+dx*b-(stem&&!fan?meander*.8:0);
@@ -60,6 +61,20 @@ function deepLayout(seed=2027,grove=false,fork=false){
       const r=rooms[add(0,0,'patch',x,y,60,45,true)];
       const known=name==='Piper';
       Object.assign(r,{name,capacity:fork&&!known?null:capacity,known,crossed:0});
+    }
+  }
+  // Beyond the first stands, a trail starts at an older stand. Keep all
+  // new edges after the original grove to preserve its seeded geometry.
+  if(range){
+    const branches=[
+      [97,'Guava',-989,-375,640],[98,'Cassia',1190,-389,704],
+      [99,'Cecropia',-567,-1350,768],[98,'Mango',610,-1290,800],
+      [99,'Fig',-1490,-1080,840],[100,'Avocado',-1760,-482,880],
+      [101,'Hibiscus',1730,-847,960],[102,'Kapok',0,-1700,1024],
+    ];
+    for(const [parent,name,x,y,capacity] of branches){
+      const r=rooms[add(parent,0,'patch',x,y,60,45,true)];
+      Object.assign(r,{name,capacity,known:false,crossed:0});
     }
   }
   return rooms;

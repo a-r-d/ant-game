@@ -1,7 +1,8 @@
 // A narrow worn strip under the workers, framed by damp banks. Every
 // tile is keyed by its coordinates so a camera jump never resamples it.
 function deepLoam(gl,rooms){
-  const paths=rooms.filter(r=>r.type==='patch').flatMap(r=>r.points);
+  const sites=rooms.filter(r=>r.type==='patch');
+  const paths=sites.flatMap(r=>r.points);
   const program=gl.createProgram();
   function add(type,source){
     const shader=gl.createShader(type);
@@ -66,6 +67,17 @@ function deepLoam(gl,rooms){
       // Water collects in low pores. Its meniscus catches a pale strip
       // of reflected sky against the darker, saturated clay.
       float basin=bed.z*.69+soil.z*.25+chips.z*.06;
+      ${sites.length>3?`
+      // The western gully traps damp leaf mould. The eastern ridge
+      // exposes bright laterite while the shaded far bank grows moss.
+      float cool=smoothstep(610.,1490.,-p.x);
+      float rust=smoothstep(680.,1490.,p.x);
+      float north=smoothstep(850.,1550.,-p.z);
+      base*=mix(vec3(1.),vec3(.69,.88,.87),cool);
+      base*=mix(vec3(1.),vec3(1.27,.93,.68),rust);
+      base=mix(base,vec3(.18,.35,.086)*(.54+grain),north*(1.-wear)*.68);
+      basin+=.051*rust-.079*cool-.047*north;
+      `:''}
       float wet=1.-smoothstep(.255,.35,basin);
       float film=1.-smoothstep(.214,.245,basin);
       float edge=1.-smoothstep(.002,.016,abs(basin-.231));

@@ -1,9 +1,34 @@
+// Cutaway and pursuit cameras grow the same species on the same bank.
+// A stand can be a junction. Choose a gap between its incoming and
+// outgoing branches so the trunk never blocks the new through trail.
+function deepStand(sites,r){
+  const start=Math.atan2(r.y,r.x);
+  let yaw=start,clearance=0;
+  for(let i=0;i<24;i++){
+    const a=start+i*Math.PI/12,x=r.x+56*Math.cos(a),z=r.y+56*Math.sin(a);
+    let d=56**2;
+    for(const s of sites)for(const p of s.points)d=Math.min(d,(p.x-x)**2+(p.y-z)**2);
+    if(d>clearance){clearance=d;yaw=a}
+    if(d>51**2)break;
+  }
+  // Half-width, foliage, blossom or fruit.
+  const profile={
+    Guava:[.29,'#79b435','#fff5cc'],Cassia:[.195,'#90bf3a','#ffc31e'],
+    Cecropia:[.26,'#49a67f','#dcb77c'],Mango:[.158,'#437a28','#ff7e27'],
+    Fig:[.35,'#91ad3d','#a54270'],Avocado:[.275,'#358946','#6d9c22'],
+    Hibiscus:[.31,'#629d36','#f32745'],Kapok:[.185,'#338b65','#fff3d5']
+  }[r.name];
+  return {yaw,profile};
+}
+
 // The grove shares a plane with the gate. Trails are the actual routing
 // polylines. Ground and understory are baked once, then only each plant's
 // harvestable canopy changes as workers cut it down.
 function deepGrove(rooms){
   const sites=rooms.filter(r=>r.type==='patch');
   if(!sites.length)return ()=>{};
+  const wide=sites.length>3;
+  const span=wide?2080:1200,depth=wide?2020:1100;
   const {sin,cos,PI}=Math,tau=PI*2;
   let state=49893;
   const rand=()=>((state=Math.imul(state,1664525)+1013904223>>>0)/4294967296);
@@ -137,19 +162,25 @@ function deepGrove(rooms){
   }
   function landscape(c){
     const pattern=c.createPattern(litter(),'repeat');
-    c.fillStyle=pattern;c.fillRect(-1200,-1100,2400,1100);
+    c.fillStyle=pattern;c.fillRect(-span,-depth,2*span,depth);
     bough(c,-560,-1110,1.16,418,62);
     bough(c,1200,-425,3.3,333,52);
     bough(c,-1030,20,-.33,490,47);
     bough(c,340,20,-1.02,284,48);
+    if(wide){
+      bough(c,-span,-1050,.41,658,68);
+      bough(c,span,-1430,2.96,827,79);
+      bough(c,-1000,-depth,1.27,594,61);
+      bough(c,920,-depth,1.64,455,45);
+    }
     for(const r of sites)trail(c,r);
     for(const r of sites){
       glow(c,r.x,r.y,130,'#fce19bc9');
       glow(c,r.x,r.y,83,'#9a532b');
     }
     // Dappled shafts fall diagonally through breaks in the canopy.
-    for(let i=0;i<95;i++){
-      const x=rand()*2400-1200,y=-rand()*1100;
+    for(let i=0;i<(wide?294:95);i++){
+      const x=rand()*2*span-span,y=-rand()*depth;
       c.save();c.translate(x,y);c.rotate(.61);c.scale(1,.48);
       glow(c,0,0,140+rand()*145,i%3?'#07141575':'#f3d38566');
       if(i%3===0)for(let j=0;j<30;j++){
@@ -160,20 +191,20 @@ function deepGrove(rooms){
     // Bake two scales of grit. Keep the fine tile for close cameras too.
     c.save();c.globalCompositeOperation='overlay';
     c.fillStyle=grain;
-    c.fillRect(-1200,-1100,2400,1100);
-    c.scale(4,4);c.globalAlpha=.54;c.fillRect(-300,-275,600,275);
+    c.fillRect(-span,-depth,2*span,depth);
+    c.scale(4,4);c.globalAlpha=.54;c.fillRect(-span/4,-depth/4,span/2,depth/4);
     c.restore();
     // Return to the cutaway at the entrance and darken distant undergrowth.
-    c.fillStyle=color(c.createLinearGradient(0,-1050,0,-840),'#0d201cee','#10221c00');
-    c.fillRect(-1200,-1100,2400,270);
+    c.fillStyle=color(c.createLinearGradient(0,50-depth,0,260-depth),'#0d201cee','#10221c00');
+    c.fillRect(-span,-depth,2*span,270);
     c.save();c.globalCompositeOperation='destination-in';
     c.fillStyle=color(c.createLinearGradient(0,-58,0,0),'#000','transparent');
-    c.fillRect(-1200,-1100,2400,1100);
-    c.fillStyle=color(c.createLinearGradient(0,-1100,0,-965),'transparent','#000');
-    c.fillRect(-1200,-1100,2400,1100);
+    c.fillRect(-span,-depth,2*span,depth);
+    c.fillStyle=color(c.createLinearGradient(0,-depth,0,135-depth),'transparent','#000');
+    c.fillRect(-span,-depth,2*span,depth);
     for(const s of [-1,1]){
-      c.fillStyle=color(c.createLinearGradient(s*1200,0,s*1040,0),'transparent','#000');
-      c.fillRect(-1200,-1100,2400,1100);
+      c.fillStyle=color(c.createLinearGradient(s*span,0,s*(span-160),0),'transparent','#000');
+      c.fillRect(-span,-depth,2*span,depth);
     }
     c.restore();
     return pattern;
@@ -183,26 +214,49 @@ function deepGrove(rooms){
   function crown(c,r,index,count){
     state=764395+index*233;
     c.save();c.translate(r.x,r.y);
-    c.rotate(Math.atan2(r.y,r.x));
+    const {yaw,profile}=wide?deepStand(sites,r):{yaw:Math.atan2(r.y,r.x)};
+    c.rotate(yaw);
     glow(c,53,4,103,'#111a11de');
     for(let i=0;i<24;i++){
       const a=(i*2.4)%tau+(rand()-.5)*.33;
       const x=49+(4+rand()*28)*cos(a),y=(7+rand()*31)*sin(a);
-      const l=37+rand()*39,w=l*[.39,.21,.29][index];
+      const l=37+rand()*39,w=l*(profile?.[0]??[.39,.21,.29][index]);
       const dx=cos(a),dy=sin(a);
       c.beginPath();c.moveTo(50,0);
       c.quadraticCurveTo(40,y,x+dx*9,y+dy*9);
       ink(c,'#301d0c',3.4);ink(c,'#8b7033',1.25);
       if(i<count){
         const seed=state;
-        const tint=index===2&&i%3===0?5:index===1?4:i%4===0?1:3;
+        const tint=profile?(i%4===0?3:['Mango','Avocado','Cecropia','Kapok'].includes(r.name)?4:1):index===2&&i%3===0?5:index===1?4:i%4===0?1:3;
         leaf(c,x,y,a+rand()*.78-.39,l,w,tint,true);
         state=seed;
       }else dot(c,x+dx*9,y+dy*9,1.37,'#ffdd85');
     }
     for(let j=0;j<3;j++){
       c.save();c.translate(39+j*6,23-j*23);c.rotate(1.45-j*1.68);
-      if(index===0){
+      if(profile){
+        const tone=profile[2];
+        if(['Guava','Cassia','Hibiscus','Kapok'].includes(r.name)){
+          for(let n=0;n<5;n++){
+            c.rotate(tau/5);
+            c.fillStyle=color(c.createLinearGradient(0,0,17,0),'#9a2d13',tone,tone,'#fff6c8');
+            c.beginPath();c.ellipse(9,0,10,7,.14,0,tau);c.fill();
+          }
+          for(let n=0;n<21;n++){
+            const x=cos(n*2.4)*Math.sqrt(n),y=sin(n*2.4)*Math.sqrt(n);
+            dot(c,x,y,1.3,'#ffcd2e');
+          }
+        }else if(r.name==='Cecropia'){
+          for(let n=-2;n<=2;n++){
+            c.beginPath();c.moveTo(0,0);c.quadraticCurveTo(23,n,28,8*n);
+            ink(c,'#502f1a',5);ink(c,tone,3);
+          }
+        }else{
+          c.scale(r.name==='Fig'?1:1.56,1);
+          c.fillStyle=color(c.createRadialGradient(8,-4,1,11,0,14),'#fff5b0',tone,'#461c10');
+          c.beginPath();c.ellipse(11,0,13,10,.17,0,tau);c.fill();
+        }
+      }else if(index===0){
         for(let k=0;k<20;k++){
           const x=k*2,y=6*sin(k*.12),w=2+2*sin(k*.14);
           dot(c,x,y,w,'#9b8024');dot(c,x,y-1,w*.72,'#f3d476');
@@ -235,8 +289,10 @@ function deepGrove(rooms){
   }
   grit.putImageData(image,0,0);
   const grain=grit.createPattern(grit.canvas,'repeat');
-  const floor=sheet(3600,1650);
-  floor.setTransform(1.5,0,0,1.5,1800,1650);
+  // Limit the new atlas to 4096 pixels on the longest side.
+  const floor=wide?sheet(4096,1990):sheet(3600,1650);
+  floor.setTransform(floor.canvas.width/(span*2),0,0,floor.canvas.height/depth,
+    floor.canvas.width/2,floor.canvas.height);
   floor.lineJoin=floor.lineCap='round';
   const far=landscape(floor);
   // Continue the distant understory into the same soft soil transition
@@ -251,19 +307,19 @@ function deepGrove(rooms){
   return (c,{left,right,top,bottom,scale})=>{
     if(top>=0)return;
     c.save();
-    if(left<-1040||right>1040||top<-965){
+    if(left<160-span||right>span-160||top<135-depth){
       const h=Math.max(0,Math.min(-58,bottom)-top);
       c.fillStyle=far;c.fillRect(left,top,right-left,h);
       c.fillStyle='#0a1d18ae';c.fillRect(left,top,right-left,h);
       if(bottom>-58){
         c.save();
         for(let x=Math.floor(left/640)*640;x<right;x+=640){
-          if(x>=-1040&&x+640<=1040)continue;
-          if(x+640<=-1200||x>=1200){
+          if(x>=160-span&&x+640<=span-160)continue;
+          if(x+640<=-span||x>=span){
             c.globalAlpha=1;c.drawImage(seam.canvas,x,-58);continue;
           }
           for(let u=0;u<640;u+=10){
-            const alpha=(Math.abs(x+u+5)-1040)/160;
+            const alpha=(Math.abs(x+u+5)-(span-160))/160;
             if(alpha<=0)continue;
             c.globalAlpha=Math.min(1,alpha);
             c.drawImage(seam.canvas,u,0,10,58,x+u,-58,10,58);
@@ -272,7 +328,7 @@ function deepGrove(rooms){
         c.restore();
       }
     }
-    c.drawImage(floor.canvas,-1200,-1100,2400,1100);
+    c.drawImage(floor.canvas,-span,-depth,2*span,depth);
     for(const [i,r] of sites.entries()){
       if(r.x<left-170||r.x>right+170||r.y<top-170||r.y>bottom+170)continue;
       const n=deepCrown(r);

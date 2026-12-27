@@ -2,6 +2,7 @@
 // same instance data for a leaf blade and its projected shadow.
 function deepFlora(gl,rooms){
   const sites=rooms.filter(r=>r.type==='patch');
+  const wide=sites.length>3;
   const program=gl.createProgram();
   function shader(type,source){
     const s=gl.createShader(type);
@@ -44,6 +45,8 @@ function deepFlora(gl,rooms){
         float a=uv.y*2.*pi;
         float radial=kind==1.?1.-.36*t:pow(max(.00001,wave),.56);
         if(kind==3.)radial*=1.+.12*sin(10.*a);
+        if(kind==4.)radial*=.58+.69*t;
+        if(kind==5.)radial*=.93+.15*sin(a*5.+4.*t);
         p+=radial*r*(side*cos(a)+up*sin(a));
       }
       if(shade){
@@ -99,6 +102,18 @@ function deepFlora(gl,rooms){
         float rim=pow(1.-max(0.,dot(V,N)),2.);
         rgb=mix(vec3(.14,.28,.11),vec3(.8,.96,.94),rim)
           +vec3(.32,.51,.42)*max(0.,N.y)+1.8*pow(glint,30.);
+      }else if(kind>=4.){
+        float rim=1.-clamp(dot(V,N),0.,1.);
+        float speck=sin(143.*st.x+pigment.w)*sin(78.*st.y+st.x*7.);
+        rgb*=.57+.59*max(0.,diffuse)+.33*glow+.055*speck;
+        if(kind==4.){
+          float fiber=sin(st.y*33.+st.x*4.);
+          rgb*=.58+.69*st.x+.079*fiber;
+          rgb+=vec3(.56,.27,.12)*rim*rim;
+        }else{
+          rgb*=.82+.26*st.x;
+          rgb+=vec3(.52,.63,.42)*(.27*pow(glint,19.)+.19*rim*rim);
+        }
       }else{
         float bark=sin(33.*st.y+sin(st.x*8.)+.23*sin(4.*p.y));
         rgb*=.72+.14*bark+.64*max(0.,diffuse)+.25*glow;
@@ -193,8 +208,35 @@ function deepFlora(gl,rooms){
       }
     }
   }
+  function pigment(hex){
+    return [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255);
+  }
+  function blossom(name,p,a,tint){
+    if(['Guava','Cassia','Hibiscus','Kapok'].includes(name)){
+      const size=name==='Hibiscus'?13:name==='Guava'?7:10;
+      for(let j=0;j<5;j++){
+        const b=a+j*Math.PI*.4;
+        add(4,p,b,size,size*(.26+.13*cos(b)),size*.41,tint,.43);
+      }
+      // Stamens and pollen sit above the recurved petals.
+      const shaft=name==='Hibiscus'?14:5;
+      for(let j=0;j<17;j++){
+        const b=j*2.4,l=rand()*3,h=shaft+rand()*2;
+        add(1,p,b,l,h,.13,cream);
+        add(5,[p[0]+l*cos(b),p[1]+h,p[2]+l*sin(b)],b,.01,1,.51,[1,.73,.14]);
+      }
+    }else if(name==='Cecropia'){
+      for(let j=-2;j<=2;j++)add(5,p,a+.41*j,14,-8,1.3,tint,3);
+    }else{
+      const fig=name==='Fig',pear=name==='Avocado';
+      for(let j=0;j<(fig?3:1);j++){
+        const b=a+j*2.4;
+        add(5,p,b,fig?7:3,fig?-7:-16,fig?3.52:6,tint,pear?-1:.4);
+      }
+    }
+  }
   for(const [site,r] of sites.entries()){
-    const yaw=Math.atan2(r.y,r.x);
+    const {yaw,profile}=wide?deepStand(sites,r):{yaw:Math.atan2(r.y,r.x)};
     const x=r.x+56*cos(yaw),z=r.y+56*sin(yaw);
     add(1,[x,0,z],yaw,3,105,4,timber);
     // Keep petioles in place as each of the 24 canopy portions is clipped.
@@ -202,14 +244,20 @@ function deepFlora(gl,rooms){
       const a=yaw+j*2.4,len=6+rand()*23,h=11+rand()*57;
       add(1,[x,0,z],a,len,h,.99,reed,6);
       const p=[x+len*cos(a),h,z+len*sin(a)];
-      const color=site===0?lime:site===1?teal:j%4===0?ruby:olive;
+      const color=profile?(j%5===0?lime:pigment(profile[1])):
+        site===0?lime:site===1?teal:j%4===0?ruby:olive;
       const size=38+rand()*34;
-      blade(p,a,size,rand()*22-9,size*[.35,.22,.31][site],color,12,r,j);
+      if(r.name==='Cecropia'||r.name==='Kapok'){
+        // A palmately divided leaf is one harvestable portion.
+        for(let k=-2;k<=2;k++)blade(p,a+k*.49,size*(.76-.074*Math.abs(k)),
+          rand()*11-6,size*.104,color,8,r,j);
+      }else blade(p,a,size,rand()*22-9,size*(profile?.[0]??[.35,.22,.31][site]),color,12,r,j);
     }
     for(let i=0;i<4;i++){
-      const a=yaw+1.3+i*1.23,h=9+rand()*20;
+      const a=yaw+1.3+i*1.23,h=(profile?19:9)+rand()*20;
       const p=[x+19*cos(a),h,z+19*sin(a)];
       add(1,[x,0,z],a,19,h,.75,reed,4);
+      if(profile)blossom(r.name,p,a,pigment(profile[2]));
       if(site===2)add(3,p,a,2,-h*.88,5.4,ruby);
       if(site===0){
         for(let j=0;j<17;j++)add(3,[p[0]+cos(a)*j*.37,h+j*.79,p[2]+sin(a)*j*.37],a,.23,1.35,1.9-j*.056,cream);
@@ -236,13 +284,21 @@ function deepFlora(gl,rooms){
   }
   // Keep tree trunks away from every sampled trail, including the fork.
   const paths=sites.flatMap(r=>r.points);
-  for(let ix=-11;ix<=9;ix++)for(let iz=-10;iz<0;iz++){
+  const reach=wide?20:10;
+  for(let ix=-reach-1;ix<reach;ix++)for(let iz=-reach;iz<0;iz++){
     const x=ix*106+rand()*80,z=iz*106+rand()*80;
     let dist=Infinity;
     for(const p of paths)dist=Math.min(dist,(p.x-x)**2+(p.y-z)**2);
     if(dist>335**2||dist<54**2||z>-85)continue;
     const h=130+rand()*178;
     add(1,[x,0,z],rand()*6,rand()*42+.1,h,7+rand()*17,timber);
+    if(wide){
+      // Buttress roots hug the forest margins outside the traffic lanes.
+      for(let j=0;j<5;j++){
+        const a=j*2.4+rand()*.41;
+        add(1,[x,24,z],a,27,-24,5.8,timber,-4);
+      }
+    }
     fan(x,z,53+rand()*62,false);
     for(let i=0;i<8;i++){
       const a=i*2.4+rand();
@@ -280,7 +336,9 @@ function deepFlora(gl,rooms){
         hiddenBlade=data[3]===0;
         continue;
       }
-      const tier=d2<(38+.6*radius)**2&&data[7]>.42?fine:small;
+      // Keep round fruit and the curl of petals legible from the approach.
+      const detail=data[3]>=4?112:38;
+      const tier=d2<(detail+.6*radius)**2&&data[7]>.42?fine:small;
       tier.rows.push(...data);
     }
     gl.useProgram(program);
